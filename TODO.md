@@ -56,6 +56,21 @@ the same change, including the guided tour.**
 - [ ] **Maximum volume is too quiet** — at 0.0 dB with the Mac at full, it is far quieter than YouTube, so system alarms are startling by comparison. Needs real headroom, not a taper change. Also: the top of the dial should read **-0.0 dB**, not 0.0 dB.
 - [ ] **Unlimited cmd-z undo within a session**, alongside Back. Scope question asked in the channel (does cmd-z also undo a Next, or do the two stay separate).
 
+## Owner replies, 2026-07-29 (fourth round) — three of which I destroyed before reading
+
+**I rewrote fromMartin wholesale again, in the same file where I had just
+written that I would not.** Items 75, 76 and 77 were answers he had already
+given, and I overwrote them before reading them, then built my own guess on
+top. All three are recovered from brain2's git history and are in the archive
+marked as recovered. The practice is now enforced by habit and not by promise:
+that file is only ever edited by deleting lines I have actioned.
+
+- [x] *(REVERTED v0.0.66)* **The lanes are Low / Mid / High again.** "I didn't ask for them to be called Hat, Snare and Kick. High, Mid and Low is a good starting point." He is right; the rows are click-to-rename, so a user who wants a kit names one. The dead dropdowns stay removed — he did not object to that, and it was the fault he actually named.
+- [x] *(SHIPPED v0.0.66 — his item 77)* **Lane reordering and removal stop eating the header.** "Give each a small title, but don't let minor things like title editing and ordering take up a tonne of UI space, when people will mainly be editing normally." ▲ ▼ × now fade in on hover or focus and hold their space so nothing jumps; they stay in the accessibility tree and are always visible on touch, where there is no hover. The grip still drags at any time and Alt+↑/↓ still reorders.
+- [x] *(RESEARCHED AND ACTED ON — his item 75)* **Up-and-down versus point-where-you-want, on dials.** The finding is one-sided and it went against what I had just built: angular drag breaks down near the centre where a millimetre swings the angle wildly, and professional audio software standardised on vertical drag decades ago because it is predictable and identical on mouse and touch. The counter-point is real too — people do instinctively try to circle a knob, and a control that ignores that fights them. So vertical is the primary everywhere, angular is an assist in the annulus between hub and face edge, **and it is off entirely for a touch pointer** — which is exactly his own instinct, "for small dials on iOS I guess up/down may win".
+- [ ] **Build the patching system, then per-section differences** — his item 76, "Yes please", to the question of whether both come forward into the preset work and in that order. Patching is what makes a parameter do what you tell it rather than drift at random; per-section is what an instrument does in the chorus versus the verse.
+- [ ] **The GitHub support link was wrong.** He could not reach a page that would take the text and used his best guess instead. Find the actual submission URL for a gc request before quoting one again.
+
 ## Owner replies, 2026-07-29 (third round)
 
 - [x] *(SHIPPED v0.0.64)* **Only the genres he did not criticise are offered** — Synthwave and Techno Tools. The other ten stay as files and still compile, so every existing share link keeps playing what it always played.
