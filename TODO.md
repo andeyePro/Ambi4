@@ -589,7 +589,7 @@ The brief: everything the author could do in code when writing the stock genres 
 - [ ] **Utility (maths) modules** — Sample & hold clocked by note/bar/chord/section, Mix (signed sum), Multiply, Slew. Keeps one-slot-per-dial while allowing sources to be merged upstream
 - [!] *(pointer only — the work lives in the gesture-rebuild row, shipped v0.0.56)* *(moved earlier — see the gesture-rebuild version.)* The live-value pointer needs only the walk, which has existed since v7, so deferring it here would leave several versions where a span's behaviour is invisible on the dial
 - [x] *(SHIPPED v0.0.272 — Randomness, Swing and Density dials gained the live pointer first; Joins-at moved to the Auto lamp)* **Then** remove the per-track summary line ("level 55% · random 15% · swing 2% · density 1×"). It is not a duplicate of the dials — `applyResolved` (:8756) polls `engine.getResolved()` at 4 Hz and prints what is actually sounding, every range resolved through its walk. Delete it only once the pointer above carries that information
-- [ ] **Dissolve the Randomise row** — Volume, Timing and Pan become spreads on their own dials; Pitch splits into Passing notes and Octave wander; Voice becomes a probability dial. `vary.*` migrates: `null` to a MACRO patch, an explicit number to a spread. The *write* path may retire after one release, but the **decode-side shim must live forever** — old share links carrying `vary.*` never expire
+- [x] *(SHIPPED v0.0.275 — Volume became the Dynamics dial; Pan and Timing spreads; Octave wander, Passing notes, Voice chance; `foldLegacyVary` is the forever shim in engine and page; the write path retired at once, the schema-5 stamp warning older builds)* **Dissolve the Randomise row** — Volume, Timing and Pan become spreads on their own dials; Pitch splits into Passing notes and Octave wander; Voice becomes a probability dial. `vary.*` migrates: `null` to a MACRO patch, an explicit number to a spread. The *write* path may retire after one release, but the **decode-side shim must live forever** — old share links carrying `vary.*` never expire
 - [x] *(SHIPPED v0.0.249 — per-tier budgets 4/8/16/32, a sentence under the genre picker)* Connection-count performance warning wired into the existing governor (`power.js`), which already senses CPU pressure and frame times. Warn on active connections, not LFO count
 
 ## Backlog — generative transparency *(was v0.0.41; regrouped 2026-07-29, owner item 87)*
@@ -668,7 +668,7 @@ The brief: everything the author could do in code when writing the stock genres 
 - [ ] Bass verdict — craft pass BUILT (v24) but failed the owner's ears twice; stays default-off until a listen passes
 - [ ] Bass voice envelopes cap articulation (~1 s minimum note from `sub`) — halving it is a deliberate timbre decision
 - [ ] Transport buttons: review which (if any) demote to Advanced-only
-- [ ] Remind Martin to feed back on the dissolved Randomise row once he has tried it in a build — *waits on the dissolve itself (the Randomise row is still live: index.astro's Randomise title, the engine's `vary.*` paths); this is that row's closing step, not a task of its own*
+- [ ] Remind Martin to feed back on the dissolved Randomise row once he has tried it in a build — *the dissolve shipped v0.0.275 (on dev); this is that row's closing step, not a task of its own*
 
 ## Should not be built
 
