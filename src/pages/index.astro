@@ -6595,12 +6595,15 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           value: speedTFromBpm(settings.bpm),
           format: (t) => `${Math.round(bpmFromSpeedT(t))} bpm`,
           parse: (n) => speedTFromBpm(clamp(n, 20, 220)),
+          // fc-42: one arrow press or wheel notch is one bpm, not 0.001 of
+          // the log scale (about 0.2 bpm, which rounded away).
+          unitStep: 1,
           defaultValue: speedTFromBpm(DEFAULTS.bpm),
         },
         (t) => setTempo(mapRangeValue(t, bpmFromSpeedT), { skipSpeedThumb: true, landing: 'bar' })
       );
 
-      describeDial(speedDial, dialHint('Fast', 'Slow', null, null, 'Vary the tempo'));
+      describeDial(speedDial, dialHint('Fast', 'Slow', null, 'An arrow key or a wheel notch moves it one bpm.', 'Vary the tempo'));
 
       // v0.0.83 (his item 90): the Simple tab gets Tempo back. Two views of
       // the one bpm; this one lands its change on the next BEAT (v0.0.57's
@@ -6624,6 +6627,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           value: speedTFromBpm(settings.bpm),
           format: (t) => `${Math.round(bpmFromSpeedT(t))} bpm`,
           parse: (n) => speedTFromBpm(clamp(n, 20, 220)),
+          // fc-42: one arrow press or wheel notch is one bpm, not 0.001 of
+          // the log scale (about 0.2 bpm, which rounded away).
+          unitStep: 1,
           defaultValue: speedTFromBpm(DEFAULTS.bpm),
           allowRange: false,
           onRangeRefused: () =>
@@ -6639,7 +6645,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       );
       describeDial(
         simpleSpeedDial,
-        dialHint('Fast', 'Slow', null, 'Steady by design — vary tempo from the Advanced tab if you must.', null)
+        dialHint('Fast', 'Slow', null, 'Steady by design — vary tempo from the Advanced tab if you must. An arrow key or a wheel notch moves it one bpm.', null)
       );
 
       /**
@@ -25754,6 +25760,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         row('[  ]', 'Previous / next genre, or preset');
         row('S  A', 'Simple / Advanced tab');
         row('⌘Z  ⇧⌘Z', 'Undo / redo anything');
+        row('↑  ↓', 'A focused dial up or down one step of its readout (1 bpm on Tempo); Page Up/Down ten');
         row('Backspace', 'A focused dial back to its default');
         row('P', 'Pin a focused dial to Simple, or unpin it');
         row('?', 'This sheet');
@@ -26619,7 +26626,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'simple',
           target: '#panel-simple .sliders-module',
-          text: 'These dials are the whole instrument for most people. Drag up and down for the value, LEFT AND RIGHT for a range to drift between (not Tempo, which holds one speed here), or click the number to type one (on a range whose two ends agree, one number sets both). Double-click restores the default; a thicker pointer means it is still following your drag. Change at zero means hold: it loops exactly what it is playing. Spread, a dial shows \'now\' as it plays. Right-click a dial (hold on touch, or P) to pin it here.',
+          text: 'These dials are the whole instrument for most people. Drag up and down for the value, LEFT AND RIGHT for a range to drift between (not Tempo, which holds one speed here), or click the number to type one (on a range whose two ends agree, one number sets both); an arrow key or wheel notch moves it one step of its readout. Double-click restores the default; a thicker pointer means it is still following your drag. Change at zero means hold: it loops exactly what it is playing. Spread, a dial shows \'now\' as it plays. Right-click a dial (hold on touch, or P) to pin it here.',
         },
         {
           tab: 'simple',

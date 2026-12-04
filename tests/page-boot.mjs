@@ -4353,6 +4353,47 @@ try {
     }
   })();
 
+  // fc-42: one arrow press or wheel notch on the Advanced Tempo dial is one
+  // bpm AT THE ENGINE. 0.001 of its log scale (about 0.2 bpm) used to round
+  // away, so neither the readout nor the engine moved for four or five presses.
+  await (async () => {
+    const engine = window.__ambi4Engine;
+    const knob = doc.querySelector('#speed-dial-adv .knob');
+    const readout = knob && knob.querySelector('.knob-value');
+    if (!engine || !knob || !readout) {
+      failures.push('fc-42: no Advanced Tempo dial or engine seam');
+      return;
+    }
+    // Pin the tempo through the dial's own typed readout first.
+    readout.click();
+    const edit = knob.querySelector('.knob-value-edit');
+    if (!edit) {
+      failures.push('fc-42: the Tempo readout opened no typing box');
+      return;
+    }
+    edit.value = '94';
+    edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    if (!(await waitUntil(() => engine.getParams().bpm === 94))) {
+      failures.push(`fc-42: typing 94 into Tempo left the engine at ${engine.getParams().bpm} bpm`);
+      return;
+    }
+    const press = (key) => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+    const steps = [
+      ['one ArrowUp', () => press('ArrowUp'), 95],
+      ['one ArrowDown', () => press('ArrowDown'), 94],
+      ['one wheel notch up', () => knob.dispatchEvent(new window.WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })), 95],
+      ['Page Down', () => press('PageDown'), 85],
+    ];
+    for (const [what, act, want] of steps) {
+      act();
+      if (!(await waitUntil(() => engine.getParams().bpm === want))) {
+        failures.push(`fc-42: ${what} on Tempo left the engine at ${engine.getParams().bpm} bpm, not ${want} (readout ${readout.textContent})`);
+        return;
+      }
+      if (readout.textContent.trim() !== `${want} bpm`) failures.push(`fc-42: after ${what} Tempo reads "${readout.textContent}", not ${want} bpm`);
+    }
+  })();
+
   // v0.0.178 — unit 10: the Rules panel shows the genre's essence, and an
   // edit reaches the ENGINE. Pin the genre first (a fresh visit draws a
   // random one). The Tempo dial's typed readout takes "lo-hi" — the same

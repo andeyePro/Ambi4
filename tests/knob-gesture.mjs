@@ -461,6 +461,64 @@ test('an open span still moves only the end being worked', () => {
 });
 
 // --------------------------------------------------------------------------
+// fc-42: one press or notch is one shown unit
+// --------------------------------------------------------------------------
+
+// Tempo's own mapping: a 0-1 log scale over 20-220 bpm, step 0.001 (about
+// 0.2 bpm at 80, which the whole-bpm readout rounds away).
+const bpmOf = (t) => 20 * Math.pow(11, t);
+const tOf = (b) => Math.log(Math.min(220, Math.max(20, b)) / 20) / Math.log(11);
+const tempoKnob = (extra = {}) => makeKnob({
+  min: 0, max: 1, step: 0.001, value: tOf(80),
+  format: (t) => `${Math.round(bpmOf(t))} bpm`,
+  parse: (n) => tOf(n),
+  ...extra,
+});
+const bpmSeen = (seen) => Math.round(bpmOf(last(seen)));
+
+test('one ArrowUp on a log-mapped Tempo is one bpm at the value it emits', () => {
+  const { el, seen } = tempoKnob({ unitStep: 1 });
+  el.dispatch('keydown', { key: 'ArrowUp' });
+  assert.equal(bpmSeen(seen), 81);
+  el.dispatch('keydown', { key: 'ArrowDown' });
+  el.dispatch('keydown', { key: 'ArrowDown' });
+  assert.equal(bpmSeen(seen), 79);
+});
+
+test('one wheel notch on Tempo is one bpm', () => {
+  const { el, seen } = tempoKnob({ unitStep: 1 });
+  el.dispatch('wheel', { deltaY: -100 });
+  assert.equal(bpmSeen(seen), 81);
+  el.dispatch('wheel', { deltaY: 100 });
+  assert.equal(bpmSeen(seen), 80);
+});
+
+test('Page Up on Tempo is ten bpm', () => {
+  const { el, seen } = tempoKnob({ unitStep: 1 });
+  el.dispatch('keydown', { key: 'PageUp' });
+  assert.equal(bpmSeen(seen), 90);
+});
+
+test('every press moves the readout, even on a dial with no unitStep', () => {
+  // A percentage dial on a 0.001 grid: one raw step is 0.1%, which a
+  // whole-percent readout rounds away.
+  const { el, seen } = makeKnob({ min: 0, max: 1, step: 0.001, value: 0.5, format: (v) => `${Math.round(v * 100)}%` });
+  for (let i = 1; i <= 3; i++) {
+    el.dispatch('keydown', { key: 'ArrowUp' });
+    assert.equal(Math.round(last(seen) * 100), 50 + i, `press ${i}`);
+  }
+  const { el: el2, seen: seen2 } = tempoKnob();
+  el2.dispatch('keydown', { key: 'ArrowUp' });
+  assert.equal(bpmSeen(seen2), 81, 'a guarded Tempo without unitStep still moves one shown bpm');
+});
+
+test('a press at the top of the scale stays put rather than looping', () => {
+  const { el, seen } = tempoKnob({ unitStep: 1, value: 1 });
+  el.dispatch('keydown', { key: 'ArrowUp' });
+  assert.equal(seen.length, 0);
+});
+
+// --------------------------------------------------------------------------
 // Display states
 // --------------------------------------------------------------------------
 

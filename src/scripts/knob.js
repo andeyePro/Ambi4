@@ -61,7 +61,10 @@
  * keyboard equivalent of the horizontal drag, without which a keyboard user
  * could not create a span at all) and Backspace/Delete to reset, which is the
  * keyboard's double-click. `step` is optional — without it the knob is
- * continuous and keys move by (max-min)/200. The value readout below the knob
+ * continuous and keys move by (max-min)/200. fc-42: a press or notch that
+ * would leave the readout unchanged keeps going until it shows, and
+ * `unitStep` (with `parse`) sizes a press in displayed units instead, so one
+ * press on Tempo is one bpm and Page Up/Down ten. The value readout below the knob
  * is a second, independent focusable control — click or Enter/Space to type an
  * exact value (see "v14 click-to-type" below).
  *
@@ -262,6 +265,14 @@ export function createKnob(container, options) {
   const step = Number.isFinite(opts.step) && opts.step > 0 ? opts.step : null;
   const keyStep = step || range / 200;
   const wheelStep = step || range / 100;
+  // fc-42 (fromClaude 42, option a): `unitStep` is a per-press size in the
+  // units the READOUT prints (1 on Tempo, i.e. one bpm), for a log-mapped dial
+  // whose internal step is a sliver of its scale. 0.001 of Tempo's log scale
+  // is about 0.2 bpm, which rounds away: four or five presses went by before
+  // the readout or the engine moved at all. It needs `parse` (format's
+  // inverse) to map the shown number back. See nudge() below for the guard
+  // every other formatted dial gets.
+  const unitStep = Number.isFinite(opts.unitStep) && opts.unitStep > 0 ? opts.unitStep : null;
   const onInput = typeof opts.onInput === 'function' ? opts.onInput : null;
   // v0.0.275: told on EVERY reset (double-click, Backspace/Delete), after the
   // onInput a reset that moved the value emits — and even when it moved
@@ -1540,6 +1551,39 @@ export function createKnob(container, options) {
     endPointer(e);
   }
 
+  /**
+   * fc-42: where one arrow press or wheel notch (`count` of them, signed by
+   * `dir`) takes `cur`. A dial with `unitStep` and `parse` moves by that many
+   * DISPLAYED units. Every formatted dial is then guarded: a step that would
+   * leave the readout printing the same text keeps going, one grid step at a
+   * time, until the readout moves or a bound is reached, so no press ever
+   * "does nothing" while the value creeps underneath. Without a `format`, the
+   * readout is the number itself and the guard has nothing to round away.
+   */
+  function shownNumber(v) {
+    const m = /-?\d+(?:\.\d+)?/.exec(String(fmt(v)));
+    return m ? Number(m[0]) : NaN;
+  }
+  function nudge(cur, dir, count, baseStep) {
+    let next = cur + dir * count * baseStep;
+    if (unitStep && parse) {
+      const shown = shownNumber(cur);
+      const t = Number.isFinite(shown) ? parsed(shown + dir * count * unitStep) : NaN;
+      if (Number.isFinite(t)) next = t;
+    }
+    if (!format) return next;
+    const before = fmt(cur);
+    const grain = step || keyStep;
+    const limit = Math.ceil(range / grain) + 1;
+    for (let i = 0; i < limit; i++) {
+      const q = quantise(next);
+      if (fmt(q) !== before) break;
+      if ((dir > 0 && q >= max) || (dir < 0 && q <= min)) break;
+      next = q + dir * grain;
+    }
+    return next;
+  }
+
   function onWheel(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     const dy = e && typeof e.deltaY === 'number' ? e.deltaY : 0;
@@ -1548,12 +1592,12 @@ export function createKnob(container, options) {
     if (mode === 'range') {
       const target = e && e.shiftKey ? 'max' : 'min';
       activeThumb = target;
-      if (target === 'max') commitMax(valueMax + dir * wheelStep, true);
-      else commit(value + dir * wheelStep, true);
+      if (target === 'max') commitMax(nudge(valueMax, dir, 1, wheelStep), true);
+      else commit(nudge(value, dir, 1, wheelStep), true);
       return;
     }
     const fine = e && e.shiftKey ? 0.1 : 1;
-    commit(value + dir * wheelStep * fine, true);
+    commit(nudge(value, dir, fine, wheelStep), true);
   }
 
   function onKeyDown(e) {
@@ -1631,17 +1675,17 @@ export function createKnob(container, options) {
     switch (key) {
       case 'ArrowUp':
       case 'ArrowRight':
-        next = cur + keyStep;
+        next = nudge(cur, 1, 1, keyStep);
         break;
       case 'ArrowDown':
       case 'ArrowLeft':
-        next = cur - keyStep;
+        next = nudge(cur, -1, 1, keyStep);
         break;
       case 'PageUp':
-        next = cur + keyStep * 10;
+        next = nudge(cur, 1, 10, keyStep);
         break;
       case 'PageDown':
-        next = cur - keyStep * 10;
+        next = nudge(cur, -1, 10, keyStep);
         break;
       case 'Home':
         next = min;

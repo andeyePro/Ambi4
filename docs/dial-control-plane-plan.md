@@ -230,6 +230,13 @@ it.
   220 at both ends, not a 220-440 sweep. The box opens on the one number. In
   an open span a lone number still moves the end last worked, and "a-b" still
   sets both ends.
+- **One press, one shown unit (fc-42).** An arrow key or a wheel notch never
+  "does nothing": a press that would leave the readout printing the same text
+  keeps going until it moves (`nudge` in `knob.js`). A log-mapped dial
+  declares `unitStep` in its displayed units instead, so one press on Tempo
+  is one bpm and Page Up/Down ten, where 0.001 of its log scale was about
+  0.2 bpm and four or five presses passed before the readout or the engine
+  moved.
 
 ### 2.2 Walks show their live Now
 
