@@ -130,8 +130,17 @@ const passthrough = [
 ];
 export function adoptGlobals(win) {
   for (const key of passthrough) {
-    if (win[key] !== undefined) {
-      Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: win[key] });
+    let value;
+    try {
+      value = win[key];
+    } catch (err) {
+      // A window whose localStorage getter throws (storage: 'blocked') keeps
+      // throwing through the global too, every time it is adopted again.
+      Object.defineProperty(globalThis, key, { configurable: true, get() { throw err; } });
+      continue;
+    }
+    if (value !== undefined) {
+      Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
     }
   }
   globalThis.self = win;
@@ -183,18 +192,13 @@ export async function boot(url, { label = 'page', cookie = null, seed = null, st
   if (seed) seed(win);
   if (storage === 'dead') {
     Object.defineProperty(win, 'localStorage', { configurable: true, value: deadStorage() });
+  } else if (storage === 'blocked') {
+    // On the window itself, so every later adoptGlobals(win) (a test's own
+    // re-adopt before a click) keeps it blocked rather than adopting jsdom's.
+    Object.defineProperty(win, 'localStorage', { configurable: true, get: securityError });
   }
   installClipboard(win);
-  if (storage === 'blocked') {
-    for (const key of passthrough) {
-      if (key === 'localStorage') continue;
-      if (win[key] !== undefined) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: win[key] });
-    }
-    globalThis.self = win;
-    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: securityError });
-  } else {
-    adoptGlobals(win);
-  }
+  adoptGlobals(win);
   bootCount += 1;
   const errorsBefore = consoleErrors.length;
   await import(`${pathToFileURL(bundlePath).href}?harness-${bootCount}-${label}`);
