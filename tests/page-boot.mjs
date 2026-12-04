@@ -2568,6 +2568,40 @@ try {
       await pick(was || back);
     }
 
+    // fc-40: Cutoff opens as a span whose ends agree. Typing 220 into it is a
+    // cutoff of 220 at the ENGINE, both ends, not a 220-to-old sweep.
+    {
+      const engine = window.__ambi4Engine;
+      const editor = await openEditor('pad');
+      const cell = editor && editor.querySelector('.patch-controls .knob-cell[data-field="filter.cutoff"]');
+      const knob = cell && cell.querySelector('.knob');
+      const readout = cell && cell.querySelector('.knob-value');
+      if (!engine || !knob || !readout) {
+        failures.push('fc-40: the pad editor has no Cutoff dial to type into');
+      } else if (!/\(range collapsed\)$/.test(knob.getAttribute('aria-valuetext') || '')) {
+        failures.push(`fc-40: Cutoff did not open as a collapsed span (${knob.getAttribute('aria-valuetext')}), so this proves nothing`);
+      } else {
+        readout.click();
+        const edit = cell.querySelector('.knob-value-edit');
+        if (!edit) {
+          failures.push('fc-40: clicking the Cutoff readout opened no typing box');
+        } else {
+          edit.value = '220';
+          edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          const cutoff = () => {
+            const params = engine.getParams();
+            const voice = params.tracks.pad.voice;
+            return params.patches && params.patches.pad && params.patches.pad[voice] && params.patches.pad[voice].filter
+              ? params.patches.pad[voice].filter.cutoff
+              : undefined;
+          };
+          const is220 = (v) => (v && typeof v === 'object' ? v.min === 220 && v.max === 220 : v === 220);
+          if (!(await waitUntil(() => is220(cutoff())))) {
+            failures.push(`fc-40: typing 220 into a collapsed Cutoff left the engine at ${JSON.stringify(cutoff())}, not 220 at both ends`);
+          }
+        }
+      }
+    }
     // v0.0.182 — unit 8: My voices. Pin the pad on Warm, move Cutoff through
     // the real typed readout, save it under a name; the picker gains a My
     // voices entry that is selected; picking Glass then picking the saved

@@ -420,6 +420,47 @@ test('plain arrows still move the value', () => {
 });
 
 // --------------------------------------------------------------------------
+// fc-40: a typed number into a span whose ends agree sets both ends
+// --------------------------------------------------------------------------
+
+/** Click the readout, type into its box, press Enter. */
+function typeInto(el, text) {
+  const value = el.children.find((c) => c.className === 'knob-value');
+  value.dispatch('click');
+  const box = el.children.find((c) => c.className === 'knob-value-edit');
+  assert.ok(box, 'the readout opened no typing box');
+  const prefill = box.value;
+  box.value = text;
+  box.dispatch('keydown', { key: 'Enter' });
+  return prefill;
+}
+
+test('a typed number into a collapsed span sets both ends', () => {
+  const { el, seen } = makeKnob({ value: 44, rangeDefault: true });
+  typeInto(el, '22');
+  assert.deepEqual(last(seen), { min: 22, max: 22 });
+});
+
+test('a typed number above a collapsed span sets both ends too', () => {
+  const { el, seen } = makeKnob({ value: 44, rangeDefault: true });
+  el.dispatch('keydown', { key: 'ArrowUp', shiftKey: true }); // the max end is now the active one…
+  el.dispatch('keydown', { key: 'ArrowDown', shiftKey: true }); // …and back onto the min: collapsed again
+  typeInto(el, '70');
+  assert.deepEqual(last(seen), { min: 70, max: 70 });
+});
+
+test('a collapsed span opens its typing box on the one value', () => {
+  const { el } = makeKnob({ value: 44, rangeDefault: true, format: (v) => `${v} Hz`, parse: (n) => n });
+  assert.equal(typeInto(el, ''), '44');
+});
+
+test('an open span still moves only the end being worked', () => {
+  const { el, seen } = makeKnob({ value: { min: 20, max: 80 } });
+  typeInto(el, '30');
+  assert.deepEqual(last(seen), { min: 30, max: 80 });
+});
+
+// --------------------------------------------------------------------------
 // Display states
 // --------------------------------------------------------------------------
 
