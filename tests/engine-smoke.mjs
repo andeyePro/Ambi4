@@ -10579,6 +10579,54 @@ test('2026-11-06: a key on a STOPPED piece wakes the idle-suspended context, and
   }
 });
 
+// --------------------------------------------------------------------------
+// Review of v0.0.297–312. Each of these was red on 313ce5f.
+// --------------------------------------------------------------------------
+
+test('review-312: the sleep after the last key on a stopped piece fades the output first', async () => {
+  // v0.0.312 lets a key wake a stopped engine, opens the output for it, and
+  // four seconds after the last key up suspends the context again — with the
+  // output still at the listening level. A release or a reverb tail longer
+  // than that was cut mid-signal: a step, not a fade.
+  const spy = keySpy();
+  const bank = bankFor('melody');
+  bank.keySpy = spy.voice;
+  try {
+    const engine = createEngine({
+      bpm: 120, structure: 'drone', volume: 0.8,
+      tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
+    });
+    await engine.start();
+    const ctx = liveContexts.at(-1);
+    const limiter = ctx.nodes.find((node) => node.connections.includes(ctx.destination));
+    const output = ctx.nodes.filter((node) => node.kind === 'gain').find((node) => node.connections.includes(limiter));
+    assert.ok(output, 'precondition: the output fader was found');
+    engine.stop();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    assert.equal(ctx.state, 'suspended', 'precondition: a stopped engine sleeps after its fade');
+    assert.equal(engine.noteOn('melody', 64, 0.6), true);
+    assert.ok(output.gain.value > 0.5, 'precondition: the key opened the output');
+    let levelAtSuspend = null;
+    const suspend = ctx.suspend.bind(ctx);
+    ctx.suspend = () => { levelAtSuspend = output.gain.value; return suspend(); };
+    engine.noteOff('melody', 64);
+    for (let i = 0; i < 70 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(ctx.state, 'suspended', 'the stopped engine never went back to sleep after the keys');
+    assert.ok(levelAtSuspend !== null && levelAtSuspend <= 0.001,
+      `the context was suspended with the output at ${levelAtSuspend} — whatever was still ringing was cut, not faded`);
+    // And a key during that fade still opens the output again.
+    assert.equal(engine.noteOn('melody', 67, 0.6), true);
+    assert.equal(ctx.state, 'running');
+    assert.ok(output.gain.value > 0.5, 'a key after the keys-idle fade did not reopen the output');
+    engine.noteOff('melody', 67);
+    engine.stop();
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
 test('2026-11-06: a context rebuild closes a held key\'s capture row on the OLD clock', async () => {
   const engine = createEngine({ bpm: 120, speed: 1, timeSignature: '4/4', structure: 'drone' });
   await engine.start();

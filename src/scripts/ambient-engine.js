@@ -8291,7 +8291,8 @@ export function createEngine(initialParams, options = {}) {
    * A key press IS a user gesture, so it may wake the context: the pending
    * suspend is cancelled (it would also cancel the very note being played)
    * and idleSuspended cleared, which resume() would otherwise refuse to get
-   * past. The last key up re-arms the suspend (noteOff) — but only when the
+   * past. The last key up re-arms the suspend (noteOff: the output fades
+   * after KEYS_IDLE_SUSPEND, then the context sleeps) — but only when the
    * keys are what woke it: a context arm() left awake for a gestureless
    * start() (an alarm, a sleep timer) must stay awake, keys or no keys.
    */
@@ -8313,7 +8314,20 @@ export function createEngine(initialParams, options = {}) {
   function keysIdle() {
     if (!keysWokeContext || isRunning || paused || heldKeys.size > 0 || !ctx) return;
     keysWokeContext = false;
-    scheduleSuspend(KEYS_IDLE_SUSPEND);
+    // Review of v0.0.312: openLiveChain opened the output to the listening
+    // level for the keys, and suspending a context with the output open cuts
+    // whatever is still ringing (a long release, the reverb's tail) mid-signal
+    // — a step, where stop() fades first. So the output fades on the audio
+    // clock once the wait is up, and the context sleeps after the fade. A key
+    // in the meantime cancels both: wakeForKeys clears the timer and
+    // openLiveChain re-anchors the gain at whatever it has reached.
+    if (graph) {
+      const at = ctx.currentTime + KEYS_IDLE_SUSPEND;
+      graph.output.gain.cancelScheduledValues(at);
+      graph.output.gain.setTargetAtTime(SILENCE, at, FADE_OUT / Math.log(1 / SILENCE));
+      outputRamp = null; // another writer than the ramp it remembers
+    }
+    scheduleSuspend(KEYS_IDLE_SUSPEND + FADE_OUT + 0.2);
   }
 
   /** How long the last key's release rings before an idle context may sleep. */
