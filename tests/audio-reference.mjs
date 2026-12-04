@@ -59,9 +59,11 @@
  *
  * Both halves are seeded: the genre compiler draws from `seededRng(COMPILE_SEED)`
  * and the engine plays from `seededRng(PLAY_SEED)`, the same discipline as
- * engine-smoke's note-for-note reproduction test. The mock clock races the
- * engine's real setInterval scheduler, so a loaded box buys fewer bars per mock
- * second — every run therefore waits for BARS (advanceUntil), never for seconds.
+ * engine-smoke's note-for-note reproduction test. The scheduler is ticked by
+ * hand, once per mock-clock step (tests/fixtures/hand-ticker.mjs, 2026-12-04):
+ * on the engine's real timer a loaded box starved the ticker and DRIFTed bass
+ * onsets by a third of a beat (shown with tests/fixtures/timer-chaos.mjs). The
+ * baseline did not move. Runs still wait for BARS (advanceUntil), not seconds.
  * The baseline's `generated` field carries package.json's version, never a wall
  * clock, so a regenerated baseline diffs only where the sound actually moved.
  */
@@ -69,6 +71,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
+
+// The scheduler is ticked by hand, once per mock-clock step, so the outcome
+// cannot depend on machine load (2026-12-04; was a real-timer race).
+const handTicker = installHandTicker();
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — the same one energy-measure.mjs drives the engine
@@ -354,16 +361,16 @@ function record(engine) {
 }
 
 /**
- * Advance the mock clock until `ready()` holds, up to a `seconds` budget. The
- * scheduler is a real timer racing a mock clock, so a busy box buys fewer bars
- * per mock second — anything needing N bars waits for the bars, not the seconds.
+ * Advance the mock clock until `ready()` holds, up to a `seconds` budget, one
+ * hand tick of the scheduler per step. Anything needing N bars waits for the
+ * bars, not the seconds.
  */
 async function advanceUntil(ready, seconds, { step, sleep }) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     if (ready()) return true;
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await new Promise((resolve) => setTimeout(resolve, sleep));
+    await handTicker.tick(); // one scheduler pass per step (fixtures/hand-ticker.mjs)
   }
   return ready();
 }
