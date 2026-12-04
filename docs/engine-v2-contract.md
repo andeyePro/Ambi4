@@ -2262,7 +2262,9 @@ quantiseCapture(notes, { origin, stepSeconds, stepCount, barSeconds?, lanes? })
   is 4 slots for 3½ — and folding by the lane walked every later bar's
   downbeat off slot 0. The onset's phase within its own bar is rounded to a
   slot; one that rounds to `stepCount` or past it is the next downbeat, slot
-  0. A row still open at `stopCapture` (`end: null`) carries no gate and a
+  0, and so is one nearer the barline than the slot it rounds to (a bar that
+  ends mid-slot: a downbeat played a touch early is still the downbeat). A
+  row still open at `stopCapture` (`end: null`) carries no gate and a
   raw-take `end` of null — never `Number(null)`, which is context time zero.
 - Each played slot becomes `{ on: true, prob: 1, vmin: v, vmax: v }` at the
   velocity it was struck, plus a v21 `gate` of (held seconds ÷ step seconds),
