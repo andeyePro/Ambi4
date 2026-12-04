@@ -10774,6 +10774,40 @@ test('review-312: a spread Complexity at repetition 1 keeps the auto arp mask fr
   assert.equal(new Set(sounding).size, 1, `the mask changed between bars at repetition 1:\n${sounding.join('\n')}`);
 });
 
+test('review-312: a key after Pause-then-Stop lets the context sleep again', async () => {
+  // Stop on a PAUSED piece leaves the context suspended by the pause, and
+  // the idle suspend that follows found nothing to do and marked nothing — so
+  // wakeForKeys did not count the wake as its own: the key sounded and the
+  // context then stayed awake, output open, until the next Play.
+  const spy = keySpy();
+  const bank = bankFor('melody');
+  bank.keySpy = spy.voice;
+  try {
+    const engine = createEngine({
+      bpm: 120, structure: 'drone',
+      tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
+    });
+    await engine.start();
+    const ctx = liveContexts.at(-1);
+    engine.pause();
+    for (let i = 0; i < 30 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(ctx.state, 'suspended', 'precondition: the pause suspended the context');
+    engine.stop();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    assert.equal(engine.noteOn('melody', 64, 0.6), true);
+    assert.equal(ctx.state, 'running', 'precondition: the key woke the context');
+    engine.noteOff('melody', 64);
+    for (let i = 0; i < 70 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(ctx.state, 'suspended', 'the context a key woke after Pause-then-Stop never went back to sleep');
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
 test('review-312: a key HELD on the pad is the player\'s — a key change and the closing bar leave it sounding', async () => {
   // v0.0.306 releases "every pad note still sounding" at a key change and at
   // the closing bar (v0.0.310: at a repeat's start too). The hands' notes
