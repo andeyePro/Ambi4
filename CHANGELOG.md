@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-04
+
+- [x] **v0.0.313 — eleven fixes from a review of v0.0.297–312; parked chord loops; forgetting a genre forgets its rule edits; Safari's pickers full height; the flaky every-preset check made deterministic** — an overnight run while the owner slept; each fix built on its own branch with a test proven red on v0.0.312, merged here and gated together. The v0.0.312 browser sweep, owed since 2026-11-07, ran first on the Mac test Air: Chromium 72 green, 4 flaky, 0 red of 76; WebKit 21 of 21; Firefox 20 green, 1 flaky of 21.
+  - **Review of v0.0.297–312** (`fix/review-312`): letting go of the last key on a stopped piece fades the output before the audio sleeps, so a release tail is no longer cut; a chord the player holds on the pad is not cut by the piece's own pad releases; a consent grant made in this tab is not mistaken for one from another tab; a stop() under a key that woke a stopped piece, and a key after Pause then Stop, both let the audio sleep again; a dial moved while holding a key on a stopped piece no longer fades the key; a downbeat played a touch early in a bar that ends mid-slot is still the downbeat; Keys or an on-screen key on a paused piece no longer wakes the paused clock; a spread Complexity no longer redraws the auto arp every bar, so Repetition 1 holds the pattern; an on-screen key counts as a hand on its pitch, like a computer or MIDI key.
+  - **State** (`fix/state-bugs`): forgetting the genre of your own that is playing forgets the rule edits made on it, so Rules and Next follow the genre it came from; a chord loop the new scale lacks a chord of is parked, not lost, the page says so, and it plays again when a scale has those chords; old share links carrying both legacy `vary` and the newer per-track dials load the same on the page as in the engine (one fold function in `spread-dials.js`).
+  - **Safari** (`fix/safari-select`): WebKit ignored the page's padding and minimum height on native selects, so every picker drew 22–23 px tall; in WebKit only, selects now draw their own chevron in the text colour and meet the tap-target floor. Chromium and Firefox unchanged.
+  - **Tests** (`fix/flaky-clock`): the Node suites that play the engine on a mock clock now tick its scheduler by hand, once per clock step, so `vary-migration-smoke`'s every-preset check no longer fails under load (frozen digests unchanged); 16 suites converted, and `tests/fixtures/timer-chaos.mjs` shows whether a suite depends on real timers without loading the machine.
+  `audio-reference` unchanged throughout.
+
 ## 2026-11-06
 
 - [x] **v0.0.312 — finer grids keep what you wrote; keys after Stop sound; three fixes to this week's own fixes** — from four read-only hunts (Create/Write, step grid, play-along, a review of v0.0.297–311). The fixes were built and gated on Claude's cloud (each branch's `tests/all.mjs` green, each new test red on v0.0.311):
