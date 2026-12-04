@@ -169,12 +169,14 @@ export const prefs = {
   },
 
   /**
-   * fc-43: true when this browser keeps anything at all for the site. Probed
-   * once (one throwaway key, removed at once) and remembered; a write refused
-   * later re-probes, so the answer follows a store that dies mid-visit.
+   * fc-43: true when this browser keeps anything at all for the site. A yes
+   * is probed once (one throwaway key, removed at once) and remembered; a no
+   * is probed again on each ask, so a store that comes back (or a no left by
+   * a write refused earlier) is never taken as dead from memory; a write
+   * refused later re-probes too, so the answer follows a store that dies.
    */
   storageWorks() {
-    if (storageProbed === null) storageProbed = probeStorage();
+    if (storageProbed !== true) storageProbed = probeStorage();
     return storageProbed;
   },
 
