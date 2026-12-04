@@ -81,6 +81,37 @@ function writeConsentCookie(value) {
 // What set() last saw the consent cookie say (see set()).
 let lastConsentSeen = null;
 
+// fc-43 (2026-12-04): whether this browser keeps anything at all. A private
+// window (older Safari) or a locked-down browser either has no localStorage
+// or refuses every write, and the page used to ask "Remember your settings
+// on this device", take a yes that kept nothing, and then call a refused
+// preset Save "storage is full". One throwaway key, written and removed at
+// once, is the whole probe: it is how the store's own existence is checked,
+// it holds nothing of the visitor's and outlives no instant, so it needs no
+// consent of its own (the cookie that records the answer is the same kind).
+const PROBE_KEY = NAMESPACE + 'probe';
+let storageProbed = null; // null = not yet probed; true/false after
+function probeStorage() {
+  const store = getLocalStorage();
+  if (!store) return false;
+  try {
+    store.setItem(PROBE_KEY, '1');
+    store.removeItem(PROBE_KEY);
+    return true;
+  } catch (_) {
+    try { store.removeItem(PROBE_KEY); } catch (_) { /* ignore */ }
+    // A store filled to the last few bytes refuses even the probe, but it
+    // HOLDS things: that is full, not dead. A store that keeps nothing holds
+    // nothing (a private window's refused every write it was given).
+    try { return store.length > 0; } catch (_) { return false; }
+  }
+}
+// Why the last set() did not reach localStorage: 'unavailable' (this browser
+// keeps nothing: no store, or even a one-byte write refused), 'full' (the
+// store works but refused THIS value), 'unasked' or 'declined' (consent), or
+// null when the last set() landed.
+let lastFailure = null;
+
 /**
  * Flush everything chosen pre-consent into localStorage (on grant).
  *
@@ -137,6 +168,21 @@ export const prefs = {
     else wipeNamespace();
   },
 
+  /**
+   * fc-43: true when this browser keeps anything at all for the site. Probed
+   * once (one throwaway key, removed at once) and remembered; a write refused
+   * later re-probes, so the answer follows a store that dies mid-visit.
+   */
+  storageWorks() {
+    if (storageProbed === null) storageProbed = probeStorage();
+    return storageProbed;
+  },
+
+  /** fc-43: why the last set() kept nothing — see lastFailure above. */
+  lastFailure() {
+    return lastFailure;
+  },
+
   /** Returns true only when the value was persisted to localStorage. */
   set(key, value) {
     const consent = readConsent();
@@ -153,11 +199,23 @@ export const prefs = {
         try {
           store.setItem(NAMESPACE + key, JSON.stringify(value));
           memory.delete(key); // memory is read first; don't shadow the store
+          lastFailure = null;
+          storageProbed = true;
           return true;
         } catch (_) {
-          /* quota/security exceeded — degrade to memory silently */
+          // Degrade to memory, but keep the reason (fc-43): a store that
+          // takes a one-byte write is full; one that refuses even that keeps
+          // nothing at all, and "full" would send the visitor deleting
+          // presets to make room that can never exist.
+          storageProbed = probeStorage();
+          lastFailure = storageProbed ? 'full' : 'unavailable';
         }
+      } else {
+        storageProbed = false;
+        lastFailure = 'unavailable';
       }
+    } else {
+      lastFailure = consent === 'denied' ? 'declined' : 'unasked';
     }
     memory.set(key, value);
     return false;

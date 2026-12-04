@@ -4285,10 +4285,37 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       let deniedThisSession = false;
       let consentAsking = null;
 
+      // fc-43 (2026-12-04): a browser that keeps nothing (a private window,
+      // storage turned off) is not asked "Remember your settings on this
+      // device": a yes there kept nothing. prefs.storageWorks() probes once
+      // (one throwaway key, removed at once); when it fails the slot says, in
+      // place of the ask, that presets last this visit only, and no cookie
+      // is set, so the question comes back on a visit that can keep things.
+      const STORAGE_DEAD_WHY = 'this browser is not keeping anything for this site (a private window, or storage turned off)';
+      let storageDeadSaid = false;
+      function storageIsDead() {
+        return prefs.consent() === 'granted'
+          ? prefs.lastFailure() === 'unavailable'
+          : !prefs.storageWorks();
+      }
+      function sayStorageDead() {
+        if (storageDeadSaid || !consentSlot) return;
+        storageDeadSaid = true;
+        const note = document.createElement('p');
+        note.className = 'hint consent-dead';
+        note.id = 'consent-dead';
+        note.setAttribute('role', 'status');
+        note.textContent = `Nothing can be remembered here: ${STORAGE_DEAD_WHY}, so your settings and presets last this visit only. A share link keeps a setup anywhere.`;
+        consentSlot.append(note);
+      }
       function ensureConsent() {
         const c = prefs.consent();
         if (c === 'granted') return Promise.resolve(true);
         if (c === 'denied' || deniedThisSession) return Promise.resolve(false);
+        if (!prefs.storageWorks()) {
+          sayStorageDead();
+          return Promise.resolve(false);
+        }
         if (!consentAsking) {
           consentAsking = Promise.resolve(
             consentPrompt(consentSlot, {
@@ -4338,7 +4365,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        */
       function visitOnlyNote(kind) {
         const declined = prefs.consent() === 'denied' || deniedThisSession;
-        if (!declined) return '';
+        const dead = !declined && prefs.consent() !== 'granted' && !prefs.storageWorks();
+        if (!declined && !dead) return '';
         // 2026-11-06 (share-link audit): what a link carries differs by kind.
         // A layout is a pref of its own and no link holds it; a voice of your
         // own travels only on a track that uses it, a genre of your own only
@@ -4348,6 +4376,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           : kind === 'genre'
             ? ' A share link made while it plays carries it.'
             : '';
+        if (dead) return ` For this visit only: ${STORAGE_DEAD_WHY}, so it goes when this tab closes.` + link;
         return ' For this visit only \u2014 you chose not to keep settings on this device, so it goes when this tab closes.' + link;
       }
       // v0.0.289: the refusal is news only about something the visitor DID. A
@@ -6842,6 +6871,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       // hidden list and the genre picker's own choices are a pin, a hide or a
       // favourite. Each lasts the visit either way (session memory).
       onStoreRefused = (key) => {
+        // fc-43: the real reason. A store that refuses even a one-byte probe
+        // is not full, and deleting presets can never make room in it.
+        if (prefs.lastFailure() === 'unavailable') {
+          const what = key === 'generator' ? 'That change' : key === 'voices' || key === 'genres' || key === 'layout' ? 'Not saved on this device: it' : 'That choice';
+          sayUnderDials(`${what} lasts this visit only: ${STORAGE_DEAD_WHY}. A share link keeps a setup anywhere.`, 9000, { hold: true });
+          return;
+        }
         const why = '\u2014 this device\u2019s storage refused it (full, or locked by a private window). Delete a preset or a layout to make room, then ';
         const text =
           key === 'generator'
@@ -25421,8 +25457,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // A Save the store refused (localStorage's per-site pot is full) used
         // to list the preset and say nothing: it lived in session memory and
         // a reload lost it (2026-10-30, browser bug hunt, tests/presets-drive).
-        if (!kept && prefs.consent() === 'granted') {
-          sayUnderDials(`${name} is listed for this visit only \u2014 this device\u2019s storage is full, so it could not be kept. Delete a preset or a layout to make room, then Save again.`, 9000, { hold: true });
+        if (!kept && storageIsDead()) {
+          // fc-43: a private window or a locked-down browser is not "full":
+          // the real reason, and no advice to delete things to make room.
+          sayUnderDials(`${name} is listed for this visit only: ${STORAGE_DEAD_WHY}, so it goes when this tab closes. A share link keeps it anywhere.`, 9000, { hold: true });
+        } else if (!kept && prefs.consent() === 'granted') {
+          sayUnderDials(`${name} is listed for this visit only: this device\u2019s storage is full, so it could not be kept. Delete a preset or a layout to make room, then Save again.`, 9000, { hold: true });
         } else if (!kept && (prefs.consent() === 'denied' || deniedThisSession)) {
           // Save under No thanks listed the preset and said nothing, and the
           // next visit had no such preset (2026-10-30, browser bug hunt,
