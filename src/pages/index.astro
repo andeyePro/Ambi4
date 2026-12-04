@@ -5503,7 +5503,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (live) live.selected = true;
       }
 
-      /** The track row's Back to factory: shown only while what plays there is edited. */
+      /**
+       * The track row's Back to factory: shown only while what plays there is
+       * edited. On a User voice it goes to the last save (v0.0.206), so there
+       * it says so (fc-41) rather than promising the genre's sound.
+       */
       function syncTrackFactoryButton(track, edited) {
         const select = document.getElementById(`track-voice-${track}`);
         if (!select) return;
@@ -5513,12 +5517,15 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           button.type = 'button';
           button.id = `track-factory-${track}`;
           button.className = 'secondary-button track-factory';
-          button.textContent = '↺ Factory';
-          button.setAttribute('aria-label', `Back to factory: ${TRACK_LABELS[track] || track}`);
-          button.title = 'Put this voice back to its factory sound — the genre\'s own where it ships one.';
           button.addEventListener('click', () => trackBackToFactory(track));
           select.after(button);
         }
+        const mine = isMySavedVoice(track, soundingVoice.get(track) || settings.tracks[track]?.voice);
+        button.textContent = mine ? '↺ Last save' : '↺ Factory';
+        button.setAttribute('aria-label', `${mine ? 'Back to last save' : 'Back to factory'}: ${TRACK_LABELS[track] || track}`);
+        button.title = mine
+          ? 'Put this voice back to how you last saved it.'
+          : 'Put this voice back to its factory sound — the genre\'s own where it ships one.';
         button.hidden = !edited;
       }
       function syncMyVoicesEverywhere() {
@@ -15499,7 +15506,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // before any dial is touched — it used to be the last thing in the
         // panel, below everything it would undo.
         function resetLabel() {
-          if (!kitKind) return '↺ Back to factory';
+          // fc-41: a User voice goes back to its last save, and says so.
+          if (!kitKind) return isMySavedVoice(track, voiceId) ? '↺ Back to last save' : '↺ Back to factory';
           const found = kitTabList().find(([k]) => k === kitKind);
           return `Clear ${found ? found[1] : kitKind} overrides`;
         }
@@ -15527,7 +15535,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           // past two changes it asks first, listing them.
           confirmBackToFactory(`${TRACK_LABELS[track] || track}: ${voiceLabel(track, voiceId)}`,
             patchChanges(track, voiceId).map(describeChange),
-            () => resetVoiceToFactory(track, voiceId));
+            () => resetVoiceToFactory(track, voiceId),
+            isMySavedVoice(track, voiceId) ? { verb: 'Back to last save' } : undefined);
         });
         // UI review fix 17: "Rules show" where it acts. Same setting as the
         // Advanced tab's select (setRuleLevel keeps every copy in step).
@@ -18182,6 +18191,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         return normalisedPatch(deepMerge(FALLBACK_PATCH, (entry && entry.defaults) || {}));
       }
       /** The stored patch a voice goes back to: the User voice's save, else the genre's, else none. */
+      /** Is this voice, on this track, a User voice with a save to go back to? */
+      function isMySavedVoice(track, voiceId) {
+        const tag = isPlainObject(settings.tracks[track]?.userVoice) ? settings.tracks[track].userVoice : null;
+        const mine = tag ? userVoiceById(tag.id) : null;
+        return Boolean(mine && mine.voice === voiceId && isPlainObject(mine.patch));
+      }
       function baselineStoredPatch(track, voiceId) {
         const tag = isPlainObject(settings.tracks[track]?.userVoice) ? settings.tracks[track].userVoice : null;
         const mine = tag ? userVoiceById(tag.id) : null;
@@ -18559,7 +18574,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (!voiceId) return;
         const changes = patchChanges(track, voiceId).map(describeChange);
         confirmBackToFactory(`${TRACK_LABELS[track] || track}: ${voiceLabel(track, voiceId)}`, changes,
-          () => resetVoiceToFactory(track, voiceId));
+          () => resetVoiceToFactory(track, voiceId),
+          isMySavedVoice(track, voiceId) ? { verb: 'Back to last save' } : undefined);
       }
 
       /**
@@ -26655,7 +26671,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'advanced',
           target: '#voice-edit-toggle-percussion',
-          text: 'Edit opens a track\'s panel: its head\'s button goes back to factory, the step sequencer sits on top, then the sound\'s dials. Pan and Timing take a sideways spread, each note landing inside it; a dial at Auto follows the track\'s Randomness. \u00d72 / \u00f72 set what a cell is worth; Triplets fits three in two. Drag across cells to tie them. An outlined cell is the app\'s step, not yours; on a tuned track a line in it shows the pitch. Hover a cell for note names.',
+          text: 'Edit opens a track\'s panel: its head\'s button undoes your edits, the step sequencer sits on top, then the sound\'s dials. Pan and Timing take a sideways spread, each note landing inside it; a dial at Auto follows the track\'s Randomness. \u00d72 / \u00f72 set what a cell is worth; Triplets fits three in two. Drag across cells to tie them. An outlined cell is the app\'s step, not yours; on a tuned track a line in it shows the pitch. Hover a cell for note names.',
         },
         {
           tab: 'advanced',

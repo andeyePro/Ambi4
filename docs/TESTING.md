@@ -613,6 +613,7 @@ Factory, edited and user (v0.0.206)
 - [ ] Each picker reads in headings: Edited (only when something is), User (saved voices), Stock.
 - [ ] Move any dial: the picker reads "<voice> · edited" under Edited, the row shows ↺ Factory, the genre reads "Synthwave · edited" with ↺ Back to factory beside it.
 - [ ] ↺ Factory on the row puts that voice back at once (two changes or fewer); with three or more it asks, counts them, and "Show them" lists each.
+- [ ] On a User voice (one you saved), edit a dial: the row's button reads ↺ Last save and the editor's head ↺ Back to last save, and both put back your save, not the genre's sound.
 - [ ] Pick another genre, or pick the same voice under Stock: the leave-guard asks first (below); Move on plays the factory sound, and your edit waits under Edited — pick it to hear it again.
 - [ ] ↺ Back to factory beside the genre: the same genre, same seed, every voice and rule as shipped.
 

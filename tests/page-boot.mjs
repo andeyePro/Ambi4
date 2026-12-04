@@ -5546,6 +5546,18 @@ try {
           await editPad('adsr.attack', 0.9);
           await editPad('sends.delay', 0.7);
           await waitUntil(() => near(release('pad', 'warm'), 1.0));
+          // fc-41: on a User voice the back-to-factory buttons go to the last
+          // save (v0.0.206), so their words must say so, not promise the genre.
+          {
+            const rowButton = doc.getElementById('track-factory-pad');
+            const words = rowButton ? `${rowButton.textContent} | ${rowButton.getAttribute('aria-label')} | ${rowButton.title}` : '';
+            if (!rowButton || rowButton.hidden) failures.push('fc-41: an edited User voice shows no row button to go back');
+            else if (!/last save/i.test(rowButton.textContent) || !/last save/i.test(rowButton.getAttribute('aria-label')) || !/last saved/i.test(rowButton.title) || /factory|genre/i.test(words)) {
+              failures.push(`fc-41: on a User voice the row's button promises the factory sound ("${words}")`);
+            }
+            const reset = doc.querySelector('#voice-editor-pad .ve-header .ve-reset');
+            if (!reset || reset.textContent !== '↺ Back to last save') failures.push(`fc-41: on a User voice the editor's reset reads "${reset?.textContent}", want "↺ Back to last save"`);
+          }
           doc.getElementById('voice-edit-toggle-pad').click();
           await settle();
           guard()?.querySelector('.leave-guard-revert')?.click();
@@ -5574,6 +5586,13 @@ try {
         // Next with two edited tracks asks ONCE, listing both.
         await editPad('adsr.release', 1.5);
         await waitUntil(() => near(release('pad', 'glass'), 1.5));
+        // fc-41, the other side: a stock voice's buttons still say factory.
+        {
+          const rowButton = doc.getElementById('track-factory-pad');
+          if (rowButton && !rowButton.hidden && rowButton.textContent !== '↺ Factory') failures.push(`fc-41: on a stock voice the row's button reads "${rowButton.textContent}", want "↺ Factory"`);
+          const reset = doc.querySelector('#voice-editor-pad .ve-header .ve-reset');
+          if (reset && reset.textContent !== '↺ Back to factory') failures.push(`fc-41: on a stock voice the editor's reset reads "${reset.textContent}", want "↺ Back to factory"`);
+        }
         const bassVoice = voiceOf('bass');
         const bassEditor = await openEditor('bass');
         await waitUntil(() => bassEditor.querySelector('.patch-controls .knob-cell[data-field="adsr.release"]'));
