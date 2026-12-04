@@ -10736,6 +10736,44 @@ test('review-312: arm() on a PAUSED piece does not wake the clock the pause is h
   engine.stop();
 });
 
+test('review-312: a spread Complexity at repetition 1 keeps the auto arp mask from bar to bar', async () => {
+  // v0.0.312 made the redraw check read the arp Density as STORED, not as
+  // walked — but the other half of its key was params.complexity, and a
+  // spread Complexity writes its walked value there every bar. So the mask
+  // was still redrawn each bar under a spread Complexity: Repetition 1 kept
+  // nothing. (The span stays inside one auto rate band, so only the mask
+  // can move the onsets.)
+  const engine = createEngine({
+    bpm: 120, structure: 'drone', timeSignature: '4/4', complexity: { min: 0.56, max: 0.64 }, repetition: 1, mode: 'dorian', root: 'D',
+    tracks: { pad: { state: 'off' }, bass: { state: 'off' }, melody: { state: 'off' }, texture: { state: 'off' }, percussion: { state: 'off' },
+      arp: { state: 'on', density: 1, randomness: 0.8 } },
+    arp: { mode: 'auto' },
+  }, { rng: seededRng(11) });
+  assert.deepEqual(engine.getParams().spans.complexity, { min: 0.56, max: 0.64 }, 'precondition: the span was stored');
+  const notes = [];
+  const bars = [];
+  const walked = new Set();
+  engine.on('note', (e) => notes.push(e));
+  engine.on('bar', (e) => { bars.push(e); walked.add(engine.getParams().complexity); });
+  await engine.start();
+  await advanceUntil(() => bars.length >= 14, 60, { step: 0.1, sleep: 10 });
+  engine.stop();
+  assert.ok(walked.size > 3, `precondition: Complexity walked (${[...walked].join(', ')})`);
+  const barSeconds = bars[3].time - bars[2].time;
+  const masks = [];
+  for (let b = 2; b < 13; b++) {
+    const t0 = bars[b].time;
+    const t1 = bars[b + 1].time;
+    const onsets = notes
+      .filter((n) => n.track === 'arp' && n.source !== 'double' && n.time >= t0 - 1e-6 && n.time < t1 - 1e-6)
+      .map((n) => Math.round(((n.time - t0) / barSeconds) * 12) % 12); // quaver triplets
+    masks.push([...new Set(onsets)].sort((a, c) => a - c).join(','));
+  }
+  const sounding = masks.slice(Math.max(0, masks.findIndex((m) => m.length)));
+  assert.ok(masks.some((m) => m.length) && sounding.length >= 6, 'the arp barely played — the case was not reached');
+  assert.equal(new Set(sounding).size, 1, `the mask changed between bars at repetition 1:\n${sounding.join('\n')}`);
+});
+
 test('review-312: a key HELD on the pad is the player\'s — a key change and the closing bar leave it sounding', async () => {
   // v0.0.306 releases "every pad note still sounding" at a key change and at
   // the closing bar (v0.0.310: at a repeat's start too). The hands' notes

@@ -10291,7 +10291,11 @@ export function createEngine(initialParams, options = {}) {
     // The dials as STORED, not as walked: a ranged Density with randomness
     // above 0 walks every bar, and comparing the walked value redrew the mask
     // every bar — Repetition 1 kept nothing (2026-11-06 review).
-    const key = `${params.complexity}|${JSON.stringify(params.tracks.arp.density ?? null)}`;
+    // Complexity too (review of v0.0.312): a SPREAD Complexity writes its
+    // walked number into params.complexity every bar, so the stored span is
+    // what the dial says.
+    const spread = params.spans && params.spans.complexity;
+    const key = `${spread ? JSON.stringify(spread) : params.complexity}|${JSON.stringify(params.tracks.arp.density ?? null)}`;
     const dialsMoved = autoArpKey !== null && key !== autoArpKey && !isFrozenTrack('arp');
     if (!autoArpSteps || reroll || dialsMoved) {
       autoArpKey = key;
