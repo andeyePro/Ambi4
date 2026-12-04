@@ -51,6 +51,8 @@ if (!failures.length) {
   if (engine.getParams().bpm !== bpmBefore) failures.push(`Forget changed what is playing (bpm ${bpmBefore} -> ${engine.getParams().bpm})`);
   // The fault: the overrides written on the forgotten genre, now read against Synthwave.
   if (toggle.textContent !== 'Rules') failures.push(`after Forget the Rules button reads ${JSON.stringify(toggle.textContent)}: the forgotten genre's rule edits are being read against Synthwave`);
+  // The setup is written to storage 250 ms after a change (persistSettings).
+  await waitUntil(() => prefs.get('generator')?.genreRules === undefined);
   const stored = prefs.get('generator');
   if (stored && stored.genreRules !== undefined) failures.push(`after Forget the stored setup still holds genreRules ${JSON.stringify(stored.genreRules)}`);
   const stillMine = (prefs.get('genres') || []).some((g) => g && g.slug === MINE.slug);
