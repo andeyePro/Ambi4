@@ -11798,13 +11798,19 @@ export function createEngine(initialParams, options = {}) {
     clearSuspend();
     idleSuspended = false;
     keysWokeContext = false;
-    if (ctx.state !== 'running') {
+    // Not on a PAUSED piece (review of v0.0.312): the pause holds the piece by
+    // freezing the clock, and noteOn refuses for that reason — but the page
+    // arms first (turning Keys on, an on-screen key with Keys off), and a
+    // resume here ran the clock on all the same. The context was running
+    // before the pause, so it is already unlocked; resume() brings it back.
+    if (ctx.state !== 'running' && !paused) {
       requestPlaybackAudioSession();
       resumeWithTimeout(); // fire and forget: arm() stays synchronous
     }
     // The arming gesture is the one chance to unlock the media-element sink
-    // for a later gestureless start() (a sleep timer, an alarm).
-    playOutputElement();
+    // for a later gestureless start() (a sleep timer, an alarm). A paused
+    // piece's sink was playing before the pause paused it, and stays paused.
+    if (!paused) playOutputElement();
     if (!voices) {
       loadVoices().then((loaded) => {
         voices = voices ?? loaded;

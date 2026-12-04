@@ -2176,7 +2176,9 @@ engine.getCapture()                     // → { armed, track, notes, held, undo
   awake for a gestureless `start()` stays awake. On a PAUSED engine `noteOn`
   returns false and records nothing: a pause holds the piece by freezing the
   clock, and waking it would spend the notes the pause is holding into a
-  master the pause has faded to silence.
+  master the pause has faded to silence. `arm()` on a paused engine leaves
+  the context suspended for the same reason (the page arms whenever Keys is
+  turned on).
 - **A held key is the player's.** The engine releases the piece's own pad at
   a key or scale change, at a repeat's start and at the closing bar; a key the
   player is holding on the pad track is not one of those notes and rings until
