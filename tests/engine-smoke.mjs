@@ -10627,6 +10627,36 @@ test('review-312: the sleep after the last key on a stopped piece fades the outp
   }
 });
 
+test('review-312: a stop() under a key that woke a stopped piece still lets the context sleep', async () => {
+  // stop() drops every held key (cancelLiveNotes), so the key's own release
+  // never reaches keysIdle: the context the key woke stayed awake, output
+  // open, until the next Play (an earbud's pause key on a stopped piece).
+  const spy = keySpy();
+  const bank = bankFor('melody');
+  bank.keySpy = spy.voice;
+  try {
+    const engine = createEngine({
+      bpm: 120, structure: 'drone',
+      tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
+    });
+    await engine.start();
+    const ctx = liveContexts.at(-1);
+    engine.stop();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    assert.equal(ctx.state, 'suspended', 'precondition: a stopped engine sleeps after its fade');
+    assert.equal(engine.noteOn('melody', 64, 0.6), true);
+    assert.equal(ctx.state, 'running');
+    engine.stop();
+    assert.equal(engine.noteOff('melody', 64), false, 'precondition: stop() let go of the key');
+    for (let i = 0; i < 70 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(ctx.state, 'suspended', 'the context a key woke was left running after stop() dropped the key');
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
 test('review-312: a key HELD on the pad is the player\'s — a key change and the closing bar leave it sounding', async () => {
   // v0.0.306 releases "every pad note still sounding" at a key change and at
   // the closing bar (v0.0.310: at a repeat's start too). The hands' notes
