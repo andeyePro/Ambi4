@@ -24,6 +24,11 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
+
+// The scheduler is ticked by hand, once per mock-clock step, so the outcome
+// cannot depend on machine load (2026-12-04; was a real-timer race).
+const handTicker = installHandTicker();
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — the thin shape auto-ladder-smoke.mjs uses; this
@@ -153,7 +158,7 @@ async function advance(seconds, { step = 0.5, sleep = 6 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await new Promise((resolve) => setTimeout(resolve, sleep));
+    await handTicker.tick(); // one scheduler pass per step (fixtures/hand-ticker.mjs)
   }
 }
 async function hiddenTab(fn) {

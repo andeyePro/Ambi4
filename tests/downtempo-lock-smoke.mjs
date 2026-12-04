@@ -33,6 +33,11 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
+
+// The scheduler is ticked by hand, once per mock-clock step, so the outcome
+// cannot depend on machine load (2026-12-04; was a real-timer race).
+const handTicker = installHandTicker();
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — enough surface for the engine's graph and for
@@ -188,7 +193,7 @@ async function play(seed, kitComplexity) {
   const seconds = spb * 4 * BARS;
   for (let t = 0; t < seconds; t += 0.5) {
     for (const ctx of liveContexts) ctx.currentTime += 0.5;
-    await new Promise((resolve) => setTimeout(resolve, 6));
+    await handTicker.tick(); // one scheduler pass per step (fixtures/hand-ticker.mjs)
   }
   engine.stop();
   liveContexts.length = 0;
