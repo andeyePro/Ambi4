@@ -2168,8 +2168,11 @@ engine.getCapture()                     // → { armed, track, notes, held, undo
   `stop()` the engine suspends its context once the fade is done, to save
   power. A key press is a user gesture, so `noteOn` on a stopped engine
   cancels that pending suspend and resumes a context it already suspended;
-  once the last key is up, the suspend is re-armed (4 s, for the release to
-  ring) — but only if the keys are what woke it, so a context `arm()` left
+  once the last key is up, the suspend is re-armed (4 s for the release to
+  ring, then the output — which the key opened — fades over the 0.5 s a
+  `stop()` takes, and only then does the context sleep: a release or a reverb
+  tail longer than the wait is faded, never cut) — but only if the keys are
+  what woke it, so a context `arm()` left
   awake for a gestureless `start()` stays awake. On a PAUSED engine `noteOn`
   returns false and records nothing: a pause holds the piece by freezing the
   clock, and waking it would spend the notes the pause is holding into a
