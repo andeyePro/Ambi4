@@ -298,6 +298,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 - [ ] Reload — settings persisted.
 - [ ] New private window, repeat, click "No thanks" — settings still work for the session (change a slider, it holds), but nothing lands in storage; reload loses them; not re-asked this session.
 - [ ] Still under "No thanks", (Advanced → Presets → more) Save a preset: it is listed, and the line under the dials says it is listed for this visit only and that a share link keeps it anywhere (v0.0.286). Reload: gone, as it said.
+- [ ] A browser that keeps nothing (Safari with "Block all cookies", or a browser with site data turned off): move a slider. NO "Remember your settings…?" ask appears and no `ambi4-consent` cookie is set; the slot reads "Nothing can be remembered here: this browser is not keeping anything for this site (a private window, or storage turned off), so your settings and presets last this visit only." Save a preset: the line under the dials gives that reason, and never says storage is full (fc-43).
 
 ## 10. Presets
 
