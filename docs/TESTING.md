@@ -1046,7 +1046,9 @@ A genre of your own (v0.0.180–181)
       ruled tempo still 200. Favourite it: it joins the mood groups.
 - [ ] Reload (consent granted): it is still in the picker and still draws.
       Forget this genre removes it and returns you to the genre it came from;
-      what is playing keeps playing.
+      what is playing keeps playing. With Rules edited on it first, the
+      edits go with it: the button reads plain Rules again, and the panel
+      shows the genre it came from (tests/forget-genre-rules-page.mjs).
 - [ ] Share while it is the current genre, open the link in a private window:
       the piece rebuilds, the genre is under User for that visit, and Save
       genre keeps it there.

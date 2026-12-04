@@ -21691,6 +21691,14 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         }
         const back = typeof genre.madeFrom === 'string' && GENRE_BY_SLUG.has(genre.madeFrom) ? genre.madeFrom : null;
         settings.genre = back;
+        const hadRules = genreRulesEdited();
+        // settings.genreRules is a sparse override read against the genre the
+        // setup is tagged with. Written on the genre being forgotten, it would
+        // now be read against another one: Rules said "edited" about a genre
+        // nobody edited, and Next drew from the mixture (2026-11-06 hunt).
+        // Forgetting a genre forgets the rules written on it, as it forgets
+        // the genre's own; what is playing keeps playing.
+        delete settings.genreRules;
         if (isPlainObject(settings.origin) && settings.origin.kind === 'genre') {
           if (back) settings.origin.id = back;
           else delete settings.origin;
@@ -21699,7 +21707,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         persistSettings();
         rulesModelDirty = false;
         syncGenreUI();
-        sayUnderDials('Forgotten. What is playing keeps playing.');
+        sayUnderDials(hadRules
+          ? `Forgotten, with the rule edits made on it${back ? `: Rules and Next now follow ${genreBySlug(back)?.name || back}` : ''}. What is playing keeps playing.`
+          : 'Forgotten. What is playing keeps playing.');
       }
 
       function resetGenreRules() {

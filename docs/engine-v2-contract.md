@@ -2758,7 +2758,13 @@ file may use), `name`, `madeFrom` (the stock slug it grew from), `cluster`
 copied so it has a mood, and the current patches captured into
 `essence.instrumentation.patches`. Saving bakes the panel's overrides in and
 clears `settings.genreRules`; the setup playing is a draw of the new genre and
-does not change. A share link whose origin names a user genre carries the genre itself under
+does not change. Forgetting the genre that is playing re-tags the setup with
+`madeFrom` and clears `settings.genreRules` too: the overrides were written
+against the forgotten genre and would otherwise be read against another
+(v0.0.312 kept them; `tests/forget-genre-rules-page.mjs`). A slug is minted
+fresh on every Save and never edited, so a link carrying a genre under a slug
+this device already holds carries the same genre unless the link was forged;
+Rules and Next then follow the device's own copy, which is left as it is. A share link whose origin names a user genre carries the genre itself under
 the compact payload's `g` key (v0.0.181, unit 13): the genre JSON, never code,
 accepted on arrival only if it is a user genre whose slug the origin names, of
 the compiler's shape, and not a slug the stock set holds. The base rebuilds
