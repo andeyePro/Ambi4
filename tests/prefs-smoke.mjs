@@ -369,6 +369,25 @@ ok('a grant made in THIS tab still flushes every key it held', () => {
   assert.equal(localStorage.getItem('ambi4:presetsU'), '["mine"]');
 });
 
+const { prefs: tabC } = await import('../src/scripts/prefs.js?tab=C');
+ok('a grant made in THIS tab whose flush the store refused keeps what it holds at the next write', () => {
+  // Review of v0.0.312 (red on 313ce5f): the "grant seen from another tab"
+  // flush also ran on the first write after a grant made HERE, and dropped
+  // from memory any key storage already held — so a value the full store had
+  // just refused was thrown away in favour of the older stored copy.
+  resetConsent();
+  localStorage.setItem('ambi4:presetsV', '["stale"]');
+  assert.equal(tabC.set('presetsV', ['mine']), false);
+  const realSetItem = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  tabC.setConsent(true); // the flush is refused: the store is full
+  localStorage.setItem = realSetItem;
+  assert.equal(tabC.set('pinV', 'dial-1'), true, 'a small key lands');
+  assert.deepEqual(tabC.get('presetsV'), ['mine'], 'the value this tab holds was dropped for the stale stored one');
+  tabC.remove('presetsV');
+  tabC.remove('pinV');
+});
+
 ok('a stray consent cookie with a bad value does not hide the real one behind it', () => {
   // 2026-11-06 hunt: readConsent() returned "unasked" at the FIRST
   // ambi4-consent it met, so a duplicate from another Path or Domain sorting
