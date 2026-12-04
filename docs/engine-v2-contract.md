@@ -2186,7 +2186,11 @@ engine.getCapture()                     // → { armed, track, notes, held, undo
   the chain that is already open. A track the scheduler is NOT currently
   playing (staged out, `state: 'off'`) still sounds under the hands — the
   key press is the instruction — and `applyTracks` closes the chain again on
-  its own terms once nothing of that track's is ringing.
+  its own terms once nothing of that track's is ringing. The master gain the
+  keys opened STAYS open under `setParams` (which otherwise ramps a stopped
+  engine's output shut): a dial moved while a key is held on a stopped piece
+  must not fade the key away, and the Volume dial still reaches it. A stop, a
+  finish and the idle suspend close it again.
 - Voice, patch (per-lane overrides included), sends and level are the target
   track's own. Polyphony is unlimited by the keys themselves; a re-press of a
   held key re-strikes it rather than stacking a second note. `mono`/glide do
