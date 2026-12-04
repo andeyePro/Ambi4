@@ -185,6 +185,20 @@ release without moving, no timing requirement of any kind.
 Users arriving from other synths will still double-click to reset; the muted
 grey default state is what teaches them they no longer need to.
 
+**Reset target follows the setup's origin (fromClaude 39, built on
+proto/fc-39).** "The default" a reset restores is not always the app's. On a
+setup with an origin (a genre, with its seed, or a factory preset), Tempo
+(both views), Swing and Reverb tail go back to THAT origin's value, read at the
+moment of the reset from the same rebuild a share link's diff is taken against
+(`originResetValue` in index.astro; edited genre Rules count as the genre's
+draw), and a line under the dials says where it went: "Tempo back to the
+genre's 89 bpm". With no origin (Blank, or one that cannot be rebuilt) it is
+the app default, as before. The knob asks through an optional `resetTarget`
+function (knob.js), so nothing is rebuilt when a Next or a preset load moves
+the origin. A reset while playing commits through the same path as a drag, so
+it lands on the beat or bar and ramps like any other move. Held by the
+"fromClaude 39" block in `tests/page-boot.mjs`.
+
 ### D9 — Range possible almost everywhere
 
 *Status: decided. `rangeable` is a column of the parameter registry
@@ -694,7 +708,9 @@ this programme, not a parallel one.
   deleting double-click would remove the only reset. Shipped since: Shift+Left
   and Shift+Right narrow and widen the spread and open one from a single value,
   and Backspace/Delete resets to the default (`knob.js` `onKeyDown`, held by
-  `tests/knob-gesture.mjs`). Still open, and filed in TODO as a decision: a
+  `tests/knob-gesture.mjs`); on Tempo, Swing and Reverb tail that default is
+  the setup's origin's value when it has one, and the reset says so (D2,
+  fromClaude 39). Still open, and filed in TODO as a decision: a
   dual-thumb aria contract — `role="slider"` with one `aria-valuenow` is wrong
   for two thumbs, and the fix (two focusable elements) changes every panel's
   tab order.

@@ -80,6 +80,12 @@
  * `defaultValue` collapses a scalar `value` on reset (and vice versa) exactly
  * like the initial-value case already did.
  *
+ * `resetTarget` (function, optional; fromClaude 39): asked at the moment of
+ * every reset, it may return a number | {min,max} that wins over
+ * `defaultValue` for that reset, or null to keep `defaultValue`. It is how a
+ * dial whose right "back to" moves with the setup (Tempo back to the genre's
+ * draw, not the app's 60 bpm) finds it without being rebuilt.
+ *
  * Range mode: `value` accepts number | {min,max}. With `allowRange` (the
  * default — pass `allowRange: false` for an enumeration, or for the one
  * dial ruled to stay single (Tempo on Simple); pair it with `onRangeRefused`
@@ -1643,13 +1649,35 @@ export function createKnob(container, options) {
 
   function resetToDefault() {
     closeEditor();
+    let toMode = resetMode;
+    let toValue = resetValue;
+    let toValueMax = resetValueMax;
+    if (typeof opts.resetTarget === 'function') {
+      let t = null;
+      try {
+        t = opts.resetTarget();
+      } catch {
+        t = null; // a listener error must never break the knob
+      }
+      if (t && typeof t === 'object' && Number.isFinite(t.min) && Number.isFinite(t.max)) {
+        const a = quantise(t.min);
+        const b = quantise(t.max);
+        toMode = 'range';
+        toValue = Math.min(a, b);
+        toValueMax = Math.max(a, b);
+      } else if (Number.isFinite(t)) {
+        toMode = 'single';
+        toValue = quantise(t);
+        toValueMax = toValue;
+      }
+    }
     const changed =
-      mode !== resetMode ||
-      value !== resetValue ||
-      (resetMode === 'range' && valueMax !== resetValueMax);
-    mode = resetMode;
-    value = resetValue;
-    valueMax = resetValueMax;
+      mode !== toMode ||
+      value !== toValue ||
+      (toMode === 'range' && valueMax !== toValueMax);
+    mode = toMode;
+    value = toValue;
+    valueMax = toValueMax;
     activeThumb = 'min';
     dragRaw = value;
     if (changed) {

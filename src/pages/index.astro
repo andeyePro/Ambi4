@@ -6581,6 +6581,61 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         return dial;
       }
 
+      // ---- fromClaude 39: a reset goes back to where the setup came from --
+      // Backspace or a double-click on Tempo used to send a genre that drew
+      // 89 bpm to the app's 60, and Reverb tail to the shipped 4 s where the
+      // genre drew 2.8, without a word. On a setup with an origin (a genre or
+      // a preset) the reset now returns to THAT origin's value and says so
+      // under the dials; with none (Blank, or an origin that cannot be
+      // rebuilt) it is the app default as before. The value is read from the
+      // origin at the moment of the reset — the same rebuild a share link's
+      // diff is taken against — so a Next or a preset load moves it with no
+      // dial rebuilt. Edited genre Rules are part of that genre's draw.
+      function originResetValue(key) {
+        const o = originSnapshot();
+        if (o.kind !== 'genre' && o.kind !== 'preset') return null;
+        let base = null;
+        try {
+          if (o.kind === 'genre' && genreRulesEdited() && settings.genre === o.id && Number.isFinite(o.seed)) {
+            const genre = genreBySlug(o.id);
+            const compiled = genre ? compileGenreParams(genreWithOverrides(genre, settings.genreRules), o.seed) : null;
+            base = compiled ? settingsFromGenre(compiled, o.id, { keepUser: false }) : null;
+          } else {
+            base = originBase();
+          }
+        } catch {
+          base = null;
+        }
+        const value = base ? base[key] : undefined;
+        if (!isNumberOrRange(value)) return null;
+        return { value, whose: o.kind === 'genre' ? 'the genre\u2019s' : 'the preset\u2019s' };
+      }
+
+      /**
+       * The two knob options that make a dial's reset origin-aware: a
+       * `resetTarget` the knob asks at reset time (in the DIAL's units, via
+       * `toDial`), and an `onReset` that says where it went. `words` renders
+       * one end of the stored value for the line ("89 bpm").
+       */
+      function originResetOpts(label, key, toDial, words) {
+        let landed = null;
+        return {
+          resetTarget: () => {
+            landed = originResetValue(key);
+            return landed ? mapRangeValue(landed.value, toDial) : null;
+          },
+          onReset: () => {
+            const r = landed;
+            landed = null;
+            if (!r) return;
+            const v = r.value;
+            const said = isPlainObject(v) && v.min !== v.max ? `${words(v.min)} to ${words(v.max)}` : words(isPlainObject(v) ? v.min : v);
+            sayUnderDials(`${label} back to ${r.whose} ${said}`);
+          },
+        };
+      }
+      const bpmWords = (v) => `${Math.round(v)} bpm`;
+
       // v0.0.50: Tempo and Complexity are Advanced-only component views now —
       // Simple drives them through Energy. Same params, same commits; one
       // slot each instead of a mirrored pair.
@@ -6596,11 +6651,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           format: (t) => `${Math.round(bpmFromSpeedT(t))} bpm`,
           parse: (n) => speedTFromBpm(clamp(n, 20, 220)),
           defaultValue: speedTFromBpm(DEFAULTS.bpm),
+          ...originResetOpts('Tempo', 'bpm', (b) => speedTFromBpm(clamp(b, 20, 220)), bpmWords),
         },
         (t) => setTempo(mapRangeValue(t, bpmFromSpeedT), { skipSpeedThumb: true, landing: 'bar' })
       );
 
-      describeDial(speedDial, dialHint('Fast', 'Slow', null, null, 'Vary the tempo'));
+      describeDial(speedDial, dialHint('Fast', 'Slow', null, 'Double-click or Backspace: back to the genre\u2019s or preset\u2019s tempo.', 'Vary the tempo'));
 
       // v0.0.83 (his item 90): the Simple tab gets Tempo back. Two views of
       // the one bpm; this one lands its change on the next BEAT (v0.0.57's
@@ -6625,6 +6681,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           format: (t) => `${Math.round(bpmFromSpeedT(t))} bpm`,
           parse: (n) => speedTFromBpm(clamp(n, 20, 220)),
           defaultValue: speedTFromBpm(DEFAULTS.bpm),
+          ...originResetOpts('Tempo', 'bpm', (b) => speedTFromBpm(clamp(b, 20, 220)), bpmWords),
           allowRange: false,
           onRangeRefused: () =>
             sayUnderDials(
@@ -6639,7 +6696,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       );
       describeDial(
         simpleSpeedDial,
-        dialHint('Fast', 'Slow', null, 'Steady by design — vary tempo from the Advanced tab if you must.', null)
+        dialHint('Fast', 'Slow', null, 'Steady by design — vary tempo from the Advanced tab if you must.\nDouble-click or Backspace: back to the genre\u2019s or preset\u2019s tempo.', null)
       );
 
       /**
@@ -7257,6 +7314,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             value: settings.swing,
             format: (v) => (v <= 0.005 ? 'Straight' : pctFormat(v)),
             defaultValue: DEFAULTS.swing,
+            ...originResetOpts('Swing', 'swing', (v) => clamp(v, 0, 1), (v) => (v <= 0.005 ? 'straight' : pctFormat(v))),
           },
           (value) => {
             settings.swing = value;
@@ -7267,7 +7325,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         describe(
           swingDial.el,
           dialHint('Swung', 'Straight', null,
-            'Delays every off-beat subdivision — straight at 0, a classic long-short shuffle at the top. Sequencers, arp and percussion all follow it.',
+            'Delays every off-beat subdivision — straight at 0, a classic long-short shuffle at the top. Sequencers, arp and percussion all follow it. Double-click or Backspace: back to the genre\u2019s or preset\u2019s swing.',
             'Vary the swing')
         );
       }
@@ -7297,6 +7355,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             value: stored,
             format: (v) => `${plainFormat(v)} s`,
             defaultValue: shipped,
+            ...originResetOpts('Reverb tail', 'reverbTail', (v) => clamp(v, 0.5, 6), (v) => `${Math.round(clamp(v, 0.5, 6) * 10) / 10} s`),
           },
           (value) => {
             settings.reverbTail = mapRangeValue(value, (v) => clamp(v, 0.5, 6));
@@ -7307,7 +7366,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         describe(
           reverbTailDial.el,
           dialHint('Cathedral', 'Room', null,
-            'How long the reverb rings on. The Processor caps it below Full whatever this says: Med at 4 s, Low at 2 s, Eco at 1 s.',
+            'How long the reverb rings on. The Processor caps it below Full whatever this says: Med at 4 s, Low at 2 s, Eco at 1 s. Double-click or Backspace: back to the genre\u2019s or preset\u2019s tail.',
             'Vary the tail')
         );
         applyReverbTail();
@@ -25754,7 +25813,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         row('[  ]', 'Previous / next genre, or preset');
         row('S  A', 'Simple / Advanced tab');
         row('⌘Z  ⇧⌘Z', 'Undo / redo anything');
-        row('Backspace', 'A focused dial back to its default');
+        row('Backspace', 'A focused dial back to its default (Tempo, Swing, Reverb tail: the genre\u2019s or preset\u2019s own)');
         row('P', 'Pin a focused dial to Simple, or unpin it');
         row('?', 'This sheet');
         const note = document.createElement('p');
@@ -26619,7 +26678,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'simple',
           target: '#panel-simple .sliders-module',
-          text: 'These dials are the whole instrument for most people. Drag up and down for the value, LEFT AND RIGHT for a range to drift between (not Tempo, which holds one speed here), or click the number to type one. Double-click restores the default; a thicker pointer means it is still following your drag. Change at zero means hold: it loops exactly what it is playing. Spread, a dial shows \'now\' as it plays. Right-click a dial (hold on touch, or P) to pin it here.',
+          text: 'These dials are the whole instrument for most people. Drag up and down for the value, LEFT AND RIGHT for a range to drift between (not Tempo, which holds one speed here), or click the number to type one. Double-click restores the default (Tempo, Swing and Reverb tail go back to the genre\'s or preset\'s own value, and a line under the dials says where); a thicker pointer means it is still following your drag. Change at zero means hold: it loops exactly what it is playing. Spread, a dial shows \'now\' as it plays. Right-click a dial (hold on touch, or P) to pin it here.',
         },
         {
           tab: 'simple',

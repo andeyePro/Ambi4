@@ -1122,6 +1122,73 @@ try {
     }
   })();
 
+  // fromClaude 39 — a reset goes back to where the setup came from. On
+  // v0.0.312 Backspace on Simple's Tempo sent the engine to the app's 60 bpm
+  // where the genre drew (say) 89, and Reverb tail to the shipped value where
+  // the genre drew 2.8 s, and nothing was said. Genre pinned (a fresh visit
+  // draws a random one) and the Processor pinned to Full (it caps the tail
+  // the engine is sent); the ENGINE's stored value is what is asserted.
+  await (async () => {
+    const engine = window.__ambi4Engine;
+    const gov = window.__ambi4Governor;
+    const priorTier = gov && typeof gov.getTier === 'function' ? gov.getTier() : null;
+    if (priorTier) gov.setTier('full');
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const press = (el, key) => el.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+    const genreSelect = doc.getElementById('genre-select');
+    if (!genreSelect || ![...genreSelect.options].some((o) => o.value === 'g:synthwave')) {
+      failures.push('fc39 origin reset: cannot pin the genre to Synthwave');
+      return;
+    }
+    genreSelect.value = 'g:synthwave';
+    genreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await waitUntil(() => engine.getParams().genre === 'synthwave');
+    await sleep(50);
+    const drawn = engine.getParams();
+    const tempo = doc.querySelector('#speed-dial .knob');
+    const tail = doc.querySelector('#reverb-tail-dial .knob');
+    const line = doc.getElementById('dial-confirm');
+    if (!tempo || !tail || !line) {
+      failures.push(`fc39 origin reset: missing ${!tempo ? 'Simple Tempo dial' : !tail ? 'Reverb tail dial' : 'the line under the dials'}`);
+      return;
+    }
+    if (!Number.isFinite(drawn.bpm) || drawn.bpm === 60) {
+      failures.push(`fc39 origin reset: Synthwave drew ${drawn.bpm} bpm, which cannot tell the genre's value from the app default`);
+    } else {
+      for (let i = 0; i < 40; i += 1) press(tempo, 'ArrowUp');
+      const moved = await waitUntil(() => engine.getParams().bpm !== drawn.bpm);
+      if (!moved) failures.push('fc39 origin reset: ArrowUp did not move the engine\'s tempo');
+      press(tempo, 'Backspace');
+      const back = await waitUntil(() => engine.getParams().bpm === drawn.bpm);
+      if (!back) {
+        failures.push(`fc39 origin reset: Backspace on Simple Tempo set the engine to ${JSON.stringify(engine.getParams().bpm)} bpm, not the genre's ${drawn.bpm}`);
+      }
+      const said = `Tempo back to the genre\u2019s ${drawn.bpm} bpm`;
+      if (!line.textContent.includes(said)) failures.push(`fc39 origin reset: the line under the dials read ${JSON.stringify(line.textContent)}, not "${said}"`);
+      // Double-click is the same reset.
+      for (let i = 0; i < 40; i += 1) press(tempo, 'ArrowDown');
+      await waitUntil(() => engine.getParams().bpm !== drawn.bpm);
+      tempo.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+      if (!(await waitUntil(() => engine.getParams().bpm === drawn.bpm))) {
+        failures.push(`fc39 origin reset: a double-click on Simple Tempo set the engine to ${JSON.stringify(engine.getParams().bpm)} bpm, not the genre's ${drawn.bpm}`);
+      }
+    }
+    if (typeof drawn.reverbTail === 'number') {
+      for (let i = 0; i < 15; i += 1) press(tail, 'PageUp');
+      await waitUntil(() => engine.getParams().reverbTail !== drawn.reverbTail);
+      press(tail, 'Backspace');
+      if (!(await waitUntil(() => Math.abs(engine.getParams().reverbTail - drawn.reverbTail) < 1e-6))) {
+        failures.push(`fc39 origin reset: Backspace on Reverb tail set the engine to ${JSON.stringify(engine.getParams().reverbTail)} s, not the genre's ${drawn.reverbTail}`);
+      }
+      if (!/^Reverb tail back to the genre\u2019s [\d.]+ s/.test(line.textContent)) {
+        failures.push(`fc39 origin reset: Reverb tail's reset said ${JSON.stringify(line.textContent)}`);
+      }
+    } else {
+      failures.push('fc39 origin reset: the engine reports no reverbTail to compare against');
+    }
+    if (priorTier) gov.setTier(priorTier);
+  })();
+
   // 2026-10-23 — every dial that DRAWS a range hands the engine a range.
   // A dial that takes the sideways gesture (data-spread="yes") and then reads
   // "drifting" must have left a {min, max} in the engine's params — CLAUDE.md:
@@ -1187,7 +1254,9 @@ try {
     // 4 s; jsdom's Auto sits at Low). A 2.8 s tail spread to 2-3.6 s reached
     // the engine as {min:2, max:2} — the governor's documented clip, not a
     // dial dropping its range. So the sweep pins the Processor to Full and
-    // starts every dial from its own default (Backspace), not from the draw.
+    // starts every dial from its own default (Backspace). Since fromClaude 39
+    // Tempo, Swing and Reverb tail's default IS the genre's draw; under Full
+    // even Cinematic's 5 s spreads to a span the engine receives.
     const gov = window.__ambi4Governor;
     const priorTier = gov && typeof gov.getTier === 'function' ? gov.getTier() : null;
     if (priorTier) gov.setTier('full');
