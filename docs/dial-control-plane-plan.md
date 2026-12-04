@@ -219,6 +219,11 @@ it.
   `<button>`; click, Enter or Space swaps it for a number field in the dial's
   own units (`knob.js` v14). No work needed. Its accessible name is
   "<dial name>: <readout>, type a value", not the bare number (2026-11-06).
+- **A collapsed span reads as one value (fc-38).** A span whose two ends
+  print the same text (Cutoff, Reverb, Delay and Randomness open that way in an
+  editor) shows the one value, "900 Hz", as the row above it does, not
+  "900 Hz – 900 Hz"; aria-valuetext says "900 Hz (range collapsed)". The span
+  is still there: a sideways drag or Shift+Right opens it and both ends show.
 
 ### 2.2 Walks show their live Now
 

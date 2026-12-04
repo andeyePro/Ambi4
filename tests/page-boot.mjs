@@ -1080,6 +1080,27 @@ try {
         if (hint.length < 20) failures.push(`D8 a11y: ${track} ${name} has no reachable hint (aria-describedby ${descId}, title ${knob.getAttribute('title')})`);
       }
     }
+    // fc-38: an editor dial that opens as a span whose ends agree (Cutoff,
+    // Reverb, Delay, Randomness) shows the one value, as the row above it
+    // does — never "900 Hz – 900 Hz". Every collapsed dial in the three
+    // editors is checked, and Cutoff must be among them or this proves nothing.
+    {
+      let collapsed = 0;
+      let cutoffSeen = false;
+      for (const track of ['melody', 'bass', 'pad']) {
+        const editor = doc.getElementById(`voice-editor-${track}`);
+        if (!editor) continue;
+        for (const knob of editor.querySelectorAll('.knob')) {
+          if (!/\(range collapsed\)$/.test(knob.getAttribute('aria-valuetext') || '')) continue;
+          collapsed++;
+          const shown = (knob.querySelector('.knob-value')?.textContent || '').trim();
+          const field = knob.closest('.knob-cell')?.getAttribute('data-field') || knob.getAttribute('aria-label');
+          if (field === 'filter.cutoff') cutoffSeen = true;
+          if (shown.includes('–')) failures.push(`fc-38: ${track} ${field} has both ends at one value but reads "${shown}"`);
+        }
+      }
+      if (!collapsed || !cutoffSeen) failures.push(`fc-38: no collapsed-span editor dial found to check (${collapsed} collapsed, Cutoff ${cutoffSeen ? 'seen' : 'not seen'})`);
+    }
     // The Auto patch, both ways, on the melody's Dynamics and Pan.
     if (!(await openEditor('melody'))) return;
     const key = (knob, k, shiftKey = false) => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }));

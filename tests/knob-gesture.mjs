@@ -423,6 +423,30 @@ test('plain arrows still move the value', () => {
 // Display states
 // --------------------------------------------------------------------------
 
+// fc-38: a span whose ends agree reads as the one value, as the row above an
+// editor does ("900 Hz", never "900 Hz – 900 Hz"); open it and both show.
+const readout = (el) => el.children.find((c) => c.className === 'knob-value')?.textContent;
+
+test('a collapsed span shows the one value, not the same number twice', () => {
+  const { el } = makeKnob({ value: 40, rangeDefault: true, format: (v) => `${v} Hz` });
+  assert.equal(el.getAttribute('aria-valuetext'), '40 Hz (range collapsed)');
+  assert.equal(readout(el), '40 Hz');
+});
+
+test('ends that only differ below the readout\'s rounding still read as one', () => {
+  const { el } = makeKnob({ value: { min: 40.2, max: 40.4 }, format: (v) => `${Math.round(v)} Hz` });
+  assert.equal(readout(el), '40 Hz');
+  assert.equal(el.getAttribute('aria-valuetext'), '40 Hz (range collapsed)');
+});
+
+test('opening the span brings both ends back to the readout', () => {
+  const { el } = makeKnob({ value: 40, step: 1, rangeDefault: true, format: (v) => `${v} Hz` });
+  el.dispatch('keydown', { key: 'ArrowRight', shiftKey: true });
+  assert.match(readout(el), /^\d+ Hz – \d+ Hz$/);
+  el.dispatch('keydown', { key: 'ArrowLeft', shiftKey: true });
+  assert.equal(readout(el), '40 Hz');
+});
+
 test('a dial at its minimum with no spread reads as zeroed', () => {
   const { el } = makeKnob({ value: 0 });
   assert.equal(el.getAttribute('data-zeroed'), 'true');
