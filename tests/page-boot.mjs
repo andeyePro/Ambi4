@@ -1944,6 +1944,13 @@ try {
         btn.click();
         if (!box.hidden) failures.push(`ⓘ coverage: the ⓘ for ${why} does not close on a second click`);
       }
+      // fc-51: Create's ⓘ promised "a zero-AI badge" that does not exist. No
+      // help text may offer a badge until the pledge behind it is built.
+      {
+        const createBox = doc.querySelector('#create-info .info-box');
+        if (!createBox || createBox.textContent.trim().length < 40) failures.push('ⓘ coverage: Create has no ⓘ text (#create-info)');
+        else if (/badge/i.test(createBox.textContent)) failures.push('Create\'s ⓘ promises a zero-AI badge, and no such badge exists');
+      }
       const ed = await openEditor('pad');
       const moreSlot = ed && ed.querySelector('.ve-more-info');
       const moreBtn = moreSlot && moreSlot.querySelector('button.info-button');
