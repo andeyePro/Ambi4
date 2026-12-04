@@ -37,7 +37,7 @@ import { recipeFromParams } from './recipe.js';
 import {
   VARY_ASPECTS as LEGACY_VARY_ASPECTS, MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY,
   PAN_SPREAD as DIAL_PAN_SPREAD, TIMING_SPREAD as DIAL_TIMING_SPREAD,
-  foldLegacyVary, cleanMacroPatch, spreadOf, spreadDialsFor,
+  foldLegacyVary, foldPartialDissolved, cleanMacroPatch, spreadOf, spreadDialsFor,
 } from './spread-dials.js';
 
 // ---------------------------------------------------------------------------
@@ -2323,16 +2323,12 @@ function sanitiseDissolved(partial, baseTrack, name, shape) {
   let macro = legacyBase ? defaults.macroPatch
     : cleanMacroPatch(baseTrack && baseTrack.macroPatch) ?? defaults.macroPatch;
   if (legacyBase) macro = foldLegacyVary(baseTrack.vary, fields, macro);
-  if (partial && partial.vary !== undefined) macro = foldLegacyVary(partial.vary, fields, macro);
-  const sentPatch = partial ? cleanMacroPatch(partial.macroPatch) : undefined;
-  for (const field of DISSOLVED_FIELDS) {
+  // The partial over that base, by the law the page's loaders share
+  // (spread-dials.js foldPartialDissolved): a sent field, then its vary.
+  macro = foldPartialDissolved(partial, fields, macro, (field) => {
     const [lo, hi] = DIAL_DOMAIN[field];
-    const sent = sanitiseRangeValue(partial ? partial[field] : undefined, lo, hi);
-    if (sent === undefined) continue;
-    fields[field] = sent;
-    if (sentPatch === undefined) macro = macro.filter((id) => id !== field);
-  }
-  if (sentPatch !== undefined) macro = sentPatch;
+    return sanitiseRangeValue(partial ? partial[field] : undefined, lo, hi);
+  });
   const out = { ...fields, macroPatch: macro };
   // 2026-10-30 (bug hunt): Passing notes is kept only where it is drawn —
   // melody, texture and a melodic user line call dissonanceDraw, and only
