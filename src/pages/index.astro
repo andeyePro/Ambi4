@@ -27493,6 +27493,36 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       outline-offset: 2px;
     }
 
+    /* Safari's native select ignores author padding and min-height: its
+       macOS pop-up button is drawn at a fixed 22-23px whatever the page asks,
+       so the genre picker's 44px floor and every voice picker's padding came
+       out under WCAG 2.5.8's 24px tap target (layout-states-drive, WebKit at
+       390px). appearance:none is the only thing that makes WebKit honour the
+       box, and it takes the arrow with it, so a chevron is drawn back in.
+       Scoped to WebKit (font: -apple-system-body is WebKit's alone) so
+       Chromium and Firefox keep the select they already draw: there author
+       padding and min-height already apply. Two gradients in currentColor
+       draw the chevron, so it is the text colour in either theme, dims with
+       a disabled select, and needs no per-theme image. The popup is still
+       the native one, and keyboard and VoiceOver handling are the select's
+       own: appearance changes the paint, not the control. The !important
+       is on the chevron's own longhands and the padding that makes room for
+       it, because every select rule here sets the background and padding
+       shorthands, which would otherwise wipe it. */
+    @supports (font: -apple-system-body) {
+      select:not([multiple]):not([size]) {
+        -webkit-appearance: none;
+        appearance: none;
+        padding-right: 26px !important;
+        background-image:
+          linear-gradient(45deg, transparent calc(50% - 0.8px), currentColor calc(50% - 0.8px), currentColor calc(50% + 0.8px), transparent calc(50% + 0.8px)),
+          linear-gradient(135deg, transparent calc(50% - 0.8px), currentColor calc(50% - 0.8px), currentColor calc(50% + 0.8px), transparent calc(50% + 0.8px)) !important;
+        background-position: calc(100% - 16px) calc(50% + 1px), calc(100% - 10px) calc(50% + 1px) !important;
+        background-size: 6px 6px !important;
+        background-repeat: no-repeat !important;
+      }
+    }
+
     /* -- v28 play along: the row under the genre picker -- */
 
     /* Same shape as the genre row: the track picker takes the slack and every
