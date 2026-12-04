@@ -169,6 +169,32 @@ export function foldLegacyVary(vary, target, macroPatch) {
   return MACRO_DIALS.filter((id) => list.has(id));
 }
 
+/**
+ * The PRECEDENCE law for one partial track, the one place it lives so the
+ * engine (sanitiseDissolved) and the page (its loaders) cannot fold in
+ * different orders (docs/engine-v2-contract.md, D8 "Precedence"). Newest
+ * first: a field the partial sends; then the partial's `vary` block (the
+ * shim); then whatever `fields` and `macroPatch` already hold (the base). A
+ * field sent without a `macroPatch` beside it unpatches its dial; a sent
+ * `macroPatch` is the whole list.
+ *
+ * `fields` is written in place; the resulting macroPatch list is returned.
+ * `sentValue(field)` is the partial's own usable value for a field, or
+ * undefined when it sends none (each side clamps with its own sanitiser).
+ */
+export function foldPartialDissolved(partial, fields, macroPatch, sentValue) {
+  let macro = cleanMacroPatch(macroPatch) || [];
+  if (partial && partial.vary !== undefined) macro = foldLegacyVary(partial.vary, fields, macro);
+  const sentPatch = partial ? cleanMacroPatch(partial.macroPatch) : undefined;
+  for (const field of MACRO_DIALS) {
+    const sent = sentValue(field);
+    if (sent === undefined) continue;
+    fields[field] = sent;
+    if (sentPatch === undefined) macro = macro.filter((id) => id !== field);
+  }
+  return sentPatch !== undefined ? sentPatch : macro;
+}
+
 /** A spread dial's value as its centre and full width (a number has width 0). */
 export function spreadOf(value) {
   if (isPlainObject(value)) return { centre: (value.min + value.max) / 2, width: value.max - value.min };
