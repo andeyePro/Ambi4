@@ -7962,9 +7962,16 @@ export function createEngine(initialParams, options = {}) {
    * now: the lookahead schedules a bar before it sounds, so cancelling on the
    * spot would leave a hole where the rest of the previous note should be.
    */
-  /** End every pad note still sounding at `time`, through its own cancel fade. */
+  /**
+   * End every pad note the PIECE has still sounding at `time`, through its own
+   * cancel fade. A key the player is holding on the pad is on the same ledger
+   * and is left alone: it is theirs to let go of (review of v0.0.312 — a held
+   * chord was cancelled under the fingers at a key change, at a repeat's
+   * start and at the closing bar).
+   */
   function releaseSoundingPad(time) {
     for (const entry of liveNotes) {
+      if (entry.fromHands) continue;
       if (entry.track !== 'pad' || !(entry.when < time) || !(entry.until > time)) continue;
       try { entry.handle && entry.handle.cancel && entry.handle.cancel(time); } catch { /* one note */ }
       entry.until = time;
@@ -8408,6 +8415,8 @@ export function createEngine(initialParams, options = {}) {
       when,
       until: when + LIVE_HOLD,
       end: when + LIVE_HOLD + CANCEL_TAIL,
+      // From the hands, not the piece: releaseSoundingPad leaves it alone.
+      fromHands: true,
     };
     liveNotes.add(entry);
     const held = { track: name, midi: pitch, entry, handle, row: null };

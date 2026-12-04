@@ -10627,6 +10627,51 @@ test('review-312: the sleep after the last key on a stopped piece fades the outp
   }
 });
 
+test('review-312: a key HELD on the pad is the player\'s — a key change and the closing bar leave it sounding', async () => {
+  // v0.0.306 releases "every pad note still sounding" at a key change and at
+  // the closing bar (v0.0.310: at a repeat's start too). The hands' notes
+  // are on the same ledger, so a chord the player was holding on the pad was
+  // cancelled under their fingers.
+  const spy = keySpy();
+  const bank = bankFor('pad');
+  bank.keySpy = spy.voice;
+  try {
+    const off = { state: 'off' };
+    const engine = createEngine({
+      bpm: 120, complexity: 0.5, structure: 'drone', mode: 'ionian', root: 'C',
+      harmony: { rhythm: 8 },
+      tracks: { pad: { state: 'on', voice: 'keySpy', vary: { voice: 0 } }, bass: off, melody: off, arp: off, texture: off, percussion: off },
+    }, { rng: seededRng(9101) });
+    const bars = [];
+    engine.on('bar', (e) => bars.push(e));
+    await engine.start();
+    await advanceUntil(() => bars.length >= 3, 40, { step: 0.1, sleep: 10 });
+    const before = spy.plays.length;
+    assert.equal(engine.noteOn('pad', 64, 0.6), true);
+    assert.equal(spy.plays.length, before + 1, 'precondition: the key sounded through the spy');
+    const held = spy.plays.at(-1);
+    const planned = bars.length;
+    engine.setParams({ root: 'F#' });
+    await advanceUntil(() => bars.length >= planned + 2, 40, { step: 0.1, sleep: 10 });
+    assert.ok(spy.plays.slice(0, before).some((p) => p.handle.cancelled),
+      'precondition: the key change released the piece\'s own old pad');
+    assert.equal(held.handle.cancelled, false, 'the key change cancelled a key the player was holding on the pad');
+    engine.noteOff('pad', 64);
+
+    assert.equal(engine.noteOn('pad', 67, 0.6), true);
+    const last = spy.plays.at(-1);
+    const ending = engine.finish({ fadeSeconds: 1 });
+    const closing = bars.length;
+    await advanceUntil(() => bars.length >= closing + 1, 20, { step: 0.1, sleep: 10 });
+    assert.equal(last.handle.cancelled, false, 'the closing bar cancelled a key the player was holding on the pad');
+    engine.noteOff('pad', 67);
+    assert.ok(await settleWithin(ending, 40), 'finish() never resolved');
+    engine.stop();
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
 test('2026-11-06: a context rebuild closes a held key\'s capture row on the OLD clock', async () => {
   const engine = createEngine({ bpm: 120, speed: 1, timeSignature: '4/4', structure: 'drone' });
   await engine.start();
