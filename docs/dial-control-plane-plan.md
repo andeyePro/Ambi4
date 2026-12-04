@@ -224,6 +224,12 @@ it.
   editor) shows the one value, "900 Hz", as the row above it does, not
   "900 Hz – 900 Hz"; aria-valuetext says "900 Hz (range collapsed)". The span
   is still there: a sideways drag or Shift+Right opens it and both ends show.
+- **A typed number into a span whose ends agree sets both (fc-40).** Cutoff,
+  Reverb and Delay open in an editor as a span with both ends on one value; a
+  lone typed number there is that one value, so typing 220 into 440-440 gives
+  220 at both ends, not a 220-440 sweep. The box opens on the one number. In
+  an open span a lone number still moves the end last worked, and "a-b" still
+  sets both ends.
 
 ### 2.2 Walks show their live Now
 

@@ -120,8 +120,10 @@
  * quantise/clamp path as drag/wheel/keys and fires onInput; Escape cancels
  * without committing. Parse grammar: "a-b" or "a to b" sets both thumbs
  * (range mode only, order-independent); a lone number sets the ACTIVE thumb
- * only in range mode (the last-edited one — same target as
- * PgUp/PgDn/Home/End) or the whole value in single mode — through the same
+ * only in an open span (the last-edited one — same target as
+ * PgUp/PgDn/Home/End), BOTH ends of a span whose ends agree (fc-40: a
+ * collapsed span reads as one value, so a typed number is that value), or
+ * the whole value in single mode — through the same
  * push-through commit/commitMax path as drag/wheel/keys, so a typed min
  * greater than the current max PUSHES max along (never swaps the two).
  * Unparsable text is discarded silently, leaving the value unchanged. The
@@ -949,6 +951,12 @@ export function createKnob(container, options) {
   let editInput = null;
   let editCleanup = null;
 
+  // fc-40: the two ends of a span agree when they are equal or print the
+  // same text (900.2 and 900.4 Hz both read "900 Hz").
+  function endsAgree() {
+    return mode === 'range' && (value === valueMax || fmt(value) === fmt(valueMax));
+  }
+
   /** Parse committed editor text and apply it through the normal clamp path. */
   function applyTypedValue(raw) {
     const text = String(raw == null ? '' : raw).trim();
@@ -972,11 +980,27 @@ export function createKnob(container, options) {
         if (changed) emit();
         return;
       }
-      // A lone number in range mode sets the ACTIVE thumb only — the same
-      // target PgUp/PgDn/Home/End would hit — via the existing per-thumb
-      // commit/commitMax clamp path.
       const single = parsed(Number(text));
       if (!Number.isFinite(single)) return;
+      // fc-40 (fromClaude 40, option a): a span whose ends agree is one value
+      // as far as anyone can see, so a typed number is that one value — both
+      // ends move. Typing 220 into a collapsed 440 Hz Cutoff used to move the
+      // active end alone and leave a 220-440 sweep nobody asked for.
+      if (endsAgree()) {
+        const both = quantise(single);
+        if (!Number.isFinite(both)) return;
+        const changed = both !== value || both !== valueMax;
+        value = both;
+        valueMax = both;
+        activeThumb = 'min';
+        dragRaw = value;
+        updateView();
+        if (changed) emit();
+        return;
+      }
+      // A lone number in an OPEN span sets the ACTIVE thumb only — the same
+      // target PgUp/PgDn/Home/End would hit — via the existing per-thumb
+      // commit/commitMax clamp path.
       if (activeThumb === 'max') commitMax(single, true);
       else commit(single, true);
       return;
@@ -1031,7 +1055,9 @@ export function createKnob(container, options) {
       const numeric = /-?[\d.]+/.exec(text);
       return numeric ? numeric[0] : String(v);
     };
-    input.value = mode === 'range' ? `${display(value)}-${display(valueMax)}` : display(value);
+    // fc-40: a collapsed span opens its box on the one value, which is what a
+    // typed number will set.
+    input.value = mode === 'range' && !endsAgree() ? `${display(value)}-${display(valueMax)}` : display(value);
 
     function commitEdit() {
       const raw = input.value;
