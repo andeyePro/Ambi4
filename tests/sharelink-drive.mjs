@@ -143,7 +143,7 @@ export default async function drive(page) {
     note: document.getElementById('share-note')?.textContent || '',
   }));
   check('a whole-tree link still boots the page', legacyLoaded.booted, (v) => v === true);
-  check('and is announced as a shared preset', /Save to keep it/.test(legacyLoaded.note), (v) => v === true);
+  check('and is announced as a shared preset', /until you Save/.test(legacyLoaded.note), (v) => v === true);
   results.push({ name: 'legacy note', ok: true, got: legacyLoaded.note, want: '(informational)' });
 
   // A link is a load: the visitor's OWN parked voice edits survive it

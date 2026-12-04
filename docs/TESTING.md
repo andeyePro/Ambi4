@@ -437,10 +437,14 @@ Share links (Advanced → Presets → more)
       moves when the name appears.
 - [ ] Open the link in a fresh window: the shared settings are live BEFORE
       anything is drawn (dials, tracks, sequencers, voice patches all match), a
-      note reads "Loaded misty-harbour-lantern — this link's name. Save to keep
-      it" with the SAME three words the sender saw, and the `#p=…` has been
-      stripped from the address bar. Reload: your own stored settings are
-      back — a shared link is a visit, not a takeover, until you Save it.
+      note reads "Loaded misty-harbour-lantern, this link's name. Nothing from
+      it is stored on this device until you Save; your own setup is kept as it
+      was and comes back on your next visit" with the SAME three words the
+      sender saw, and the `#p=…` has been stripped from the address bar.
+      Switch to Advanced and move a dial, then reload: your own stored
+      settings are back (on the tab you left), not the link's: a shared link
+      is a visit, not a takeover, until you Save it (fc-37/52). Open it again
+      and Save it as a preset, then reload: now the link's setup is yours.
 - [ ] Mangle the fragment (delete some characters) and open it: the page boots
       normally on your own settings, no error shown. Silence is correct here.
 - [ ] The link never carries code — only params (per the v10 boundary). If the
@@ -496,8 +500,8 @@ Preset URLs
 - [ ] Every factory preset has its own address: open `https://ambi4.work/deep-focus`
       (any card's name, lower case, hyphenated). It flashes a "Loading the …
       preset" line and lands on the generator WITH that preset applied — dials,
-      tracks and voice editors all match — plus a note reading "Loaded the … preset
-      — Save to keep it".
+      tracks and voice editors all match — plus a note reading "Loaded the … preset.
+      Nothing from it is stored on this device until you Save…".
 - [ ] The address bar reads `/` afterwards, not `/deep-focus`, and Back leaves
       the site rather than bouncing through the redirect.
 - [ ] Reload: your own stored settings are back. A preset link is a visit, not a

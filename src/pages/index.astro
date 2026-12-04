@@ -4003,6 +4003,16 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       let settings;
       let sharedParams = null;
       let routePreset = null;
+      // fc-37/52 (2026-12-04): a visit that arrived on a share link (or a
+      // /[slug] preset route) holds the link's setup on screen only. Until the
+      // visitor presses Save, the settings funnel stores the visitor's OWN
+      // setup with only the screen-only choices (settings.ui: the tab, the
+      // tour, the scope) brought up to date, so a tab switch or a dial move
+      // no longer replaces their stored setup with the link's, and their own
+      // comes back on the next plain visit. { own } is the stored setup as it
+      // stood before the link was applied, or null when the device held none
+      // (then nothing at all is stored until Save). null = not holding.
+      let linkHold = null;
       // The three-word name of the link this visit arrived on — the same name
       // the sender saw when they copied it (both ends hash the same payload).
       // A /[slug] factory route has a real name of its own and gets none.
@@ -4063,8 +4073,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // the stored settings for THIS visit, and takes the same migrate →
         // merge → normalise path a preset load does (so a link made by an older
         // build still lands). Applied here, before any dial is built, so the
-        // first render is already the shared preset. Nothing is persisted: the
-        // note tells the user to Save to keep it.
+        // first render is already the shared preset. Nothing from it is
+        // persisted until Save (linkHold, fc-37/52): the note says so.
         sharedParams = takeSharedParams();
         if (!sharedParams) {
           routePreset = takeRoutePreset();
@@ -4085,9 +4095,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             migrateLegacyArpSteps(clone);
             // v0.0.183: voices of someone's own named in the link join this visit.
             adoptArrivingUserVoices(clone);
+            const ownBefore = saved ? structuredClone(settings) : null;
             settings = deepMerge(DEFAULTS, clone);
             normaliseV6Tracks(settings);
             settings.ui = ui;
+            linkHold = { own: ownBefore };
             if (ownTake) settings.lastTake = ownTake;
             if (ownDrafts) settings.voiceDrafts = ownDrafts;
             if (!routePreset) arrivedShareName = shareNameFor(arrivedSharePayload, SHARE_WORDS);
@@ -4422,20 +4434,44 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       // down, which is exactly what the first cut of this did.
       let onSettingsCommitted = null;
 
+      // What the settings funnel stores: the live settings, or, while a link
+      // visit is held (see linkHold), the visitor's own setup with the live
+      // screen-only choices. null = store nothing (a held link on a device
+      // that had no setup of its own).
+      function settingsToStore() {
+        if (!linkHold) return settings;
+        if (!linkHold.own) return null;
+        return { ...linkHold.own, ui: settings.ui };
+      }
+      function storeSettings() {
+        const value = settingsToStore();
+        if (value) persistKey('generator', value);
+      }
       function persistSettings() {
         if (onSettingsCommitted) onSettingsCommitted();
         if (persistTimer !== null) clearTimeout(persistTimer);
         persistTimer = setTimeout(() => {
           persistTimer = null;
-          persistKey('generator', settings);
+          storeSettings();
         }, 250);
       }
       function flushPersistSettings() {
         if (persistTimer !== null) {
           clearTimeout(persistTimer);
           persistTimer = null;
-          persistKey('generator', settings);
+          storeSettings();
         }
+      }
+      // Save on a held link visit: the link's setup becomes the visitor's own
+      // from here on, stored now and by every later change.
+      function releaseLinkHold() {
+        if (!linkHold) return;
+        linkHold = null;
+        if (persistTimer !== null) {
+          clearTimeout(persistTimer);
+          persistTimer = null;
+        }
+        persistKey('generator', settings);
       }
 
       // ---- visualiser (optional decoration) -----------------------------
@@ -25379,6 +25415,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         else presets.push(entry);
         const kept = persistPresets();
         refreshPresetSelect(name);
+        // fc-37/52: the Save the arrival note asks for is what makes a link's
+        // setup the visitor's own; until it, the funnel kept their own stored.
+        releaseLinkHold();
         // A Save the store refused (localStorage's per-site pot is full) used
         // to list the preset and say nothing: it lived in session memory and
         // a reload lost it (2026-10-30, browser bug hunt, tests/presets-drive).
@@ -26670,7 +26709,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'advanced',
           target: '#preset-share',
-          text: 'Advanced comes in three sections — Sound, Music, Presets — each showing the essentials, with more beside its heading for the rest. Presets\' more holds Share, which copies a link of the style it grew from plus your own changes: nothing is uploaded and no code travels, so it pastes anywhere. Each link gets a three-word name, shown below it. Save keeps a setup on this device.',
+          text: 'Advanced comes in three sections — Sound, Music, Presets — each showing the essentials, with more beside its heading for the rest. Presets\' more holds Share, which copies a link of the style it grew from plus your own changes: nothing is uploaded and no code travels, so it pastes anywhere. Each link gets a three-word name, shown below it. Save keeps a setup on this device. A link you open plays without replacing your own setup: nothing from it is stored until you Save it.',
         },
         {
           target: null,
@@ -27228,11 +27267,17 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const baseNote = shareBaseMissing
           ? ' The style this was built from could not be rebuilt here, so only the sender’s own changes are loaded.'
           : '';
+        // fc-37/52: the words say exactly what the funnel does (linkHold):
+        // nothing from the link is stored until Save, and the visitor's own
+        // stored setup, when there is one, is left as it was.
+        const holdNote = linkHold && linkHold.own
+          ? ' Nothing from it is stored on this device until you Save; your own setup is kept as it was and comes back on your next visit.'
+          : ' Nothing from it is stored on this device until you Save.';
         shareNote.textContent = (routePreset
-          ? `Loaded the ${routePreset.name} preset — Save to keep it.`
+          ? `Loaded the ${routePreset.name} preset.`
           : arrivedShareName
-            ? `Loaded ${arrivedShareName} — this link's name. Save to keep it.`
-            : 'Loaded shared preset — Save to keep it.') + madeNote + newerNote + baseNote;
+            ? `Loaded ${arrivedShareName}, this link's name.`
+            : 'Loaded shared preset.') + holdNote + madeNote + newerNote + baseNote;
         shareNote.hidden = false;
       }
       // v29: a link announces itself by name in the Share row too, and offers
