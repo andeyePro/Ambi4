@@ -63,7 +63,7 @@ for (const storage of ['dead', 'blocked']) {
   }
   // ---- 2. a preset Save there --------------------------------------------
   savePreset(win, 'kept here?');
-  await sleep(60);
+  await waitUntil(() => underDials(win) !== "", 3000); // a loaded event loop can be slow to say it
   const line = underDials(win);
   if (!listed(win, 'kept here?')) fail(`${storage}: the preset was not listed for the visit`);
   if (!/listed for this visit only: this browser is not keeping anything for this site/.test(line)) {
@@ -81,7 +81,7 @@ forgetDevice();
   if (failed) fail(`granted-dead: the page did not boot: ${failed}`);
   else {
     savePreset(win, 'granted dead');
-    await sleep(60);
+    await waitUntil(() => underDials(win) !== "", 3000); // a loaded event loop can be slow to say it
     const line = underDials(win);
     if (/full/i.test(line) || !/this browser is not keeping anything for this site/.test(line)) {
       fail(`granted-dead: Save did not give the real reason (${JSON.stringify(line)})`);
@@ -127,7 +127,7 @@ forgetDevice();
   if (failed) fail(`full: the page did not boot: ${failed}`);
   else {
     savePreset(win, 'too big');
-    await sleep(60);
+    await waitUntil(() => underDials(win) !== "", 3000); // a loaded event loop can be slow to say it
     const line = underDials(win);
     if (!/storage is full/.test(line)) fail(`full: a really full store no longer says so (${JSON.stringify(line)})`);
     if (typeof prefs.lastFailure !== 'function') fail('prefs.lastFailure() does not exist');
