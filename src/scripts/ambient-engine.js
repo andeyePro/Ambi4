@@ -1113,7 +1113,11 @@ export function captureSlot(seconds, { origin = 0, stepSeconds, stepCount, barSe
   if (Number.isFinite(bar) && bar > 0) {
     const phase = (((at - from) % bar) + bar) % bar;
     const slot = Math.round(phase / step);
-    return slot >= slots ? 0 : slot;
+    if (slot >= slots) return 0;
+    // A bar that ends mid-slot (the arp in 7/8 at 1/4 is 3.5 slots): an
+    // onset nearer the barline than its own slot is the next downbeat played
+    // a touch early, not the last slot played late (review of v0.0.312).
+    return bar - phase < Math.abs(phase - slot * step) ? 0 : slot;
   }
   const slot = Math.round((at - from) / step);
   return ((slot % slots) + slots) % slots;

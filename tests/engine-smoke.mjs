@@ -10695,6 +10695,22 @@ test('review-312: a dial moved under a key held on a stopped piece does not fade
   }
 });
 
+test('review-312: a downbeat played a touch early is still the downbeat when the bar ends mid-slot', () => {
+  // v0.0.312 folds a take by the bar. Where the bar is not a whole number of
+  // slots (the arp in 7/8 at 1/4: 3.5 slots, a lane of 4) an onset just ahead
+  // of the barline rounded to the LAST slot, half a slot behind it, instead
+  // of the downbeat it was 30 ms from.
+  const arp78 = { origin: 0, stepSeconds: 0.5, stepCount: 4, barSeconds: 1.75 };
+  assert.equal(captureSlot(1.72, arp78), 0, 'an onset 30 ms before the barline is the next downbeat');
+  assert.equal(captureSlot(3.47, arp78), 0, 'and in the second bar');
+  assert.equal(captureSlot(1.5, arp78), 3, 'slot 3, played on time, stays slot 3');
+  assert.equal(captureSlot(1.6, arp78), 3, 'nearer slot 3 than the barline: slot 3');
+  // A bar that IS a whole number of slots is unchanged.
+  const even = { origin: 0, stepSeconds: 0.125, stepCount: 16, barSeconds: 2 };
+  assert.equal(captureSlot(1.93, even), 15);
+  assert.equal(captureSlot(1.95, even), 0);
+});
+
 test('review-312: a key HELD on the pad is the player\'s — a key change and the closing bar leave it sounding', async () => {
   // v0.0.306 releases "every pad note still sounding" at a key change and at
   // the closing bar (v0.0.310: at a repeat's start too). The hands' notes
