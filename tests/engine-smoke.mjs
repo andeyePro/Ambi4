@@ -10602,7 +10602,11 @@ test('review-312: the sleep after the last key on a stopped piece fades the outp
     const output = ctx.nodes.filter((node) => node.kind === 'gain').find((node) => node.connections.includes(limiter));
     assert.ok(output, 'precondition: the output fader was found');
     engine.stop();
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    // stop() arms the idle suspend for FADE_OUT + 0.2 s; polled, not a fixed
+    // wait, so a loaded machine's late timer is not read as a failure.
+    for (let i = 0; i < 40 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     assert.equal(ctx.state, 'suspended', 'precondition: a stopped engine sleeps after its fade');
     assert.equal(engine.noteOn('melody', 64, 0.6), true);
     assert.ok(output.gain.value > 0.5, 'precondition: the key opened the output');
@@ -10642,7 +10646,11 @@ test('review-312: a stop() under a key that woke a stopped piece still lets the 
     await engine.start();
     const ctx = liveContexts.at(-1);
     engine.stop();
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    // stop() arms the idle suspend for FADE_OUT + 0.2 s; polled, not a fixed
+    // wait, so a loaded machine's late timer is not read as a failure.
+    for (let i = 0; i < 40 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     assert.equal(ctx.state, 'suspended', 'precondition: a stopped engine sleeps after its fade');
     assert.equal(engine.noteOn('melody', 64, 0.6), true);
     assert.equal(ctx.state, 'running');
