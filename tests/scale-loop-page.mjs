@@ -53,7 +53,7 @@ if (chips.hidden || chips.querySelectorAll('.chord-chip').length !== 4) failures
 pick('minorPentatonic');
 await new Promise((r) => setTimeout(r, 60));
 if (!/^Parked/.test(hint.textContent)) failures.push(`in the pentatonic the hint reads ${JSON.stringify(hint.textContent)}, not that the loop is parked`);
-if (!/VII/.test(hint.textContent)) failures.push('the parked hint does not name the chord the scale lacks');
+if (!/\bvii\b/i.test(hint.textContent)) failures.push('the parked hint does not name the chord the scale lacks');
 if (!chips.hidden) failures.push('in the pentatonic the chord cards still show a loop the engine is not playing');
 if (degrees() !== '0,3,6,4') failures.push(`the engine did not keep the loop through the pentatonic (holds [${degrees()}])`);
 
