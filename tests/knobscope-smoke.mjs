@@ -521,7 +521,8 @@ test('knob v7: aria-valuetext + readout apply the format fn to both ends', () =>
 test('knob v7: rangeDefault splits a numeric initial into min=max=value', () => {
   const { knob, inputs } = makeTestKnob({ allowRange: true, rangeDefault: true });
   assert.equal(knob.el.getAttribute('aria-valuetext'), '5 (range collapsed)');
-  assert.equal(knob.el.children[2].textContent, '5 – 5');
+  // fc-38: both ends agree, so the readout shows the one value.
+  assert.equal(knob.el.children[2].textContent, '5');
   assert.deepEqual(inputs, []);
   // reset restores the range form (rangeDefault IS the initial mode).
   knob.el.dispatch('keydown', { key: 'End', shiftKey: true });

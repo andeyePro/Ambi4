@@ -95,9 +95,11 @@
  * Only the knob's own [min,max] bounds ever stop an end. The knob stays ONE
  * tab stop: PgUp/PgDn/Home/End act on the last-edited end (default min) and
  * aria-valuetext reads "min X, max Y, drifting" — except when the ends have
- * collapsed onto each other (value === valueMax), which reads "X (range
+ * collapsed onto each other (value === valueMax, or ends that format to the
+ * same text), which reads "X (range
  * collapsed)" instead, since "min X, max X, drifting" describes a spread that
- * no longer exists. With a live value (setLive) an unfocused spread reads
+ * no longer exists. The visible readout follows suit (fc-38): ends whose
+ * formatted text agrees show the one value, not "X – X". With a live value (setLive) an unfocused spread reads
  * "min X, max Y, now Z"; while the dial has FOCUS the "now Z" is left out,
  * because the page polls it several times a second and a focused control's
  * valuetext is re-read on every change. onInput emits a number in single mode and {min,max} in
@@ -831,7 +833,7 @@ export function createKnob(container, options) {
       livePointer.style.display = 'none';
       liveEl.style.display = 'none';
       liveEl.textContent = '';
-      if (mode === 'range' && value !== valueMax) {
+      if (mode === 'range' && !readsCollapsed()) {
         root.setAttribute('aria-valuetext', `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`);
       }
       return;
@@ -841,11 +843,19 @@ export function createKnob(container, options) {
     livePointer.setAttribute('transform', `rotate(${+degFor(v).toFixed(2)} ${CX} ${CY})`);
     liveEl.textContent = `now ${fmt(v)}`;
     liveEl.style.display = '';
-    if (value !== valueMax) {
+    if (!readsCollapsed()) {
       root.setAttribute('aria-valuetext', dialHasFocus()
         ? `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`
         : `min ${fmt(value)}, max ${fmt(valueMax)}, now ${fmt(v)}`);
     }
+  }
+
+  // fc-38: a span whose two ends READ the same is collapsed as far as anyone
+  // looking or listening can tell, so the readout and aria-valuetext both
+  // treat it as one value. Exact equality alone missed ends a hair apart
+  // (900.2 and 900.4 Hz both print "900 Hz").
+  function readsCollapsed() {
+    return value === valueMax || fmt(value) === fmt(valueMax);
   }
 
   function updateView() {
@@ -869,11 +879,16 @@ export function createKnob(container, options) {
       // a range that doesn't exist, so it collapses to a single-value form.
       root.setAttribute(
         'aria-valuetext',
-        value === valueMax
+        readsCollapsed()
           ? `${fmt(value)} (range collapsed)`
           : `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`
       );
-      setValueText(`${fmt(value)} – ${fmt(valueMax)}`);
+      // fc-38 (fromClaude 38, option a): ends that READ the same show the
+      // one value, as the row above them does. "900 Hz – 900 Hz" on a fresh
+      // editor told nobody anything the dial's own pointer did not, while the
+      // engine held one value. The span is still there (the arc, the max
+      // pointer, aria's "(range collapsed)"), and a sideways drag opens it.
+      setValueText(readsCollapsed() ? fmt(value) : `${fmt(value)} – ${fmt(valueMax)}`);
     } else {
       maxPointerGroup.style.display = 'none';
       rangeArc.style.display = 'none';
