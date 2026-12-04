@@ -651,6 +651,14 @@ when the base predates this build; the defaults. A field sent without a
 `macroPatch` beside it unpatches its dial (the old "an explicit number overrides
 the macro"); a sent `macroPatch` is the whole list.
 
+The page follows the same law, from the same function
+(`foldPartialDissolved` in spread-dials.js): its loaders fold a raw tree's
+`vary` against what the tree lands on (DEFAULTS, or a share diff's rebuilt
+origin) BEFORE the DEFAULTS merge, since after it a sent field and a default
+one look alike. Until this the page's normaliser folded `vary` last, so a
+track carrying both a `vary` block and the new fields read one way in the
+engine and the other on the page (`tests/vary-fold-order-page.mjs`).
+
 **Exactness.** Halving and doubling are exact in floating point, so every
 mapping above renders to the byte: `tests/vary-migration-smoke.mjs` holds two
 frozen schema-1 links and every shipped preset and genre against digests taken
