@@ -10657,6 +10657,44 @@ test('review-312: a stop() under a key that woke a stopped piece still lets the 
   }
 });
 
+test('review-312: a dial moved under a key held on a stopped piece does not fade the key out', async () => {
+  // With the piece stopped the keys open the output themselves; applyLevels
+  // (every setParams) then ramped a stopped engine's output back to silence,
+  // so holding a note and turning any dial faded the note away.
+  const spy = keySpy();
+  const bank = bankFor('melody');
+  bank.keySpy = spy.voice;
+  try {
+    const engine = createEngine({
+      bpm: 120, structure: 'drone', volume: 0.8,
+      tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
+    });
+    engine.arm();
+    await voicesLoaded();
+    const ctx = liveContexts.at(-1);
+    const limiter = ctx.nodes.find((node) => node.connections.includes(ctx.destination));
+    const output = ctx.nodes.filter((node) => node.kind === 'gain').find((node) => node.connections.includes(limiter));
+    assert.ok(output, 'precondition: the output fader was found');
+    assert.equal(engine.noteOn('melody', 64, 0.6), true);
+    assert.ok(Math.abs(output.gain.value - 0.8) < 1e-6, 'precondition: the key opened the output');
+    engine.setParams({ complexity: 0.3 });
+    assert.ok(Math.abs(output.gain.value - 0.8) < 1e-6,
+      `a dial moved under a held key sent the stopped engine's output to ${output.gain.value}`);
+    // The Volume dial still reaches the keys.
+    engine.setParams({ volume: 0.5 });
+    assert.ok(Math.abs(output.gain.value - 0.5) < 1e-6, `Volume under a held key left the output at ${output.gain.value}`);
+    engine.noteOff('melody', 64);
+    // A real stop still closes it.
+    await engine.start();
+    engine.stop();
+    assert.ok(output.gain.value <= 0.001, `stop() left the output at ${output.gain.value}`);
+    engine.setParams({ complexity: 0.4 });
+    assert.ok(output.gain.value <= 0.001, 'a dial moved on a stopped, silent engine opened the output');
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
 test('review-312: a key HELD on the pad is the player\'s — a key change and the closing bar leave it sounding', async () => {
   // v0.0.306 releases "every pad note still sounding" at a key change and at
   // the closing bar (v0.0.310: at a repeat's start too). The hands' notes

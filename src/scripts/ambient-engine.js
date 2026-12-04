@@ -7424,11 +7424,17 @@ export function createEngine(initialParams, options = {}) {
     // mix after all. resume() brings the level back.
     if (!outroStarted && !paused) {
       const v0 = Math.max(graph.output.gain.value, SILENCE);
-      const v1 = isRunning ? target : SILENCE;
+      // A stopped engine's output is shut — unless the keys opened it
+      // (openLiveChain). Every setParams lands here, and ramping it shut again
+      // faded a held key away the moment any dial moved (review of v0.0.312).
+      const v1 = isRunning || liveOutputOpen ? target : SILENCE;
       graph.output.gain.cancelScheduledValues(now);
       graph.output.gain.setValueAtTime(v0, now);
       graph.output.gain.exponentialRampToValueAtTime(v1, now + rampSeconds);
       outputRamp = { t0: now, v0, t1: now + rampSeconds, v1 };
+      // The cancel above took the keys-idle fade with it: arm it again, after
+      // this ramp, or the context would be suspended with the output open.
+      if (!isRunning && keysSleepPending) armKeysSleep(rampSeconds);
     }
 
     applyTracks(rampSeconds);
@@ -7842,6 +7848,7 @@ export function createEngine(initialParams, options = {}) {
 
   /** Hard-stop every sounding note. The voices' cancel fades are click-free. */
   function cancelLiveNotes() {
+    liveOutputOpen = false; // the hands are off: a stopped output is shut again
     for (const entry of liveNotes) {
       if (!entry.handle) continue;
       try {
@@ -8283,6 +8290,7 @@ export function createEngine(initialParams, options = {}) {
     const chain = graph.tracks[name];
     chain.input.gain.setTargetAtTime(Math.max(liveGain(name), SILENCE), at, LIVE_OPEN);
     if (isRunning || outroStarted) return;
+    liveOutputOpen = true;
     const target = Math.max(params.volume, SILENCE);
     const v0 = Math.max(graph.output.gain.value, SILENCE);
     graph.output.gain.cancelScheduledValues(at);
@@ -8304,6 +8312,12 @@ export function createEngine(initialParams, options = {}) {
    * start() (an alarm, a sleep timer) must stay awake, keys or no keys.
    */
   let keysWokeContext = false;
+  // The keys have opened a STOPPED engine's output (openLiveChain), so
+  // applyLevels must not ramp it shut again; cancelLiveNotes — every stop,
+  // every suspend — closes it. And whether keysIdle's fade-then-sleep is
+  // pending (armKeysSleep), so applyLevels can re-arm the fade it cancels.
+  let liveOutputOpen = false;
+  let keysSleepPending = false;
   function wakeForKeys() {
     const asleep = idleSuspended || suspendTimer !== null;
     if (!asleep && ctx.state === 'running') return;
@@ -8321,20 +8335,27 @@ export function createEngine(initialParams, options = {}) {
   function keysIdle() {
     if (!keysWokeContext || isRunning || paused || heldKeys.size > 0 || !ctx) return;
     keysWokeContext = false;
-    // Review of v0.0.312: openLiveChain opened the output to the listening
-    // level for the keys, and suspending a context with the output open cuts
-    // whatever is still ringing (a long release, the reverb's tail) mid-signal
-    // — a step, where stop() fades first. So the output fades on the audio
-    // clock once the wait is up, and the context sleeps after the fade. A key
-    // in the meantime cancels both: wakeForKeys clears the timer and
-    // openLiveChain re-anchors the gain at whatever it has reached.
+    armKeysSleep(0);
+  }
+
+  /**
+   * Review of v0.0.312: openLiveChain opened the output to the listening
+   * level for the keys, and suspending a context with the output open cuts
+   * whatever is still ringing (a long release, the reverb's tail) mid-signal
+   * — a step, where stop() fades first. So the output fades on the audio
+   * clock once the wait is up, and the context sleeps after the fade. A key
+   * in the meantime cancels both: wakeForKeys clears the timer and
+   * openLiveChain re-anchors the gain at whatever it has reached. `after` is
+   * a ramp applyLevels has just written, which the wait starts behind.
+   */
+  function armKeysSleep(after) {
     if (graph) {
-      const at = ctx.currentTime + KEYS_IDLE_SUSPEND;
+      const at = ctx.currentTime + after + KEYS_IDLE_SUSPEND;
       graph.output.gain.cancelScheduledValues(at);
       graph.output.gain.setTargetAtTime(SILENCE, at, FADE_OUT / Math.log(1 / SILENCE));
-      outputRamp = null; // another writer than the ramp it remembers
     }
-    scheduleSuspend(KEYS_IDLE_SUSPEND + FADE_OUT + 0.2);
+    scheduleSuspend(after + KEYS_IDLE_SUSPEND + FADE_OUT + 0.2);
+    keysSleepPending = true; // after scheduleSuspend, whose clearSuspend resets it
   }
 
   /** How long the last key's release rings before an idle context may sleep. */
@@ -11470,6 +11491,7 @@ export function createEngine(initialParams, options = {}) {
   }
 
   function clearSuspend() {
+    keysSleepPending = false;
     if (suspendTimer !== null) {
       clearTimeout(suspendTimer);
       suspendTimer = null;
@@ -11480,6 +11502,7 @@ export function createEngine(initialParams, options = {}) {
     clearSuspend();
     suspendTimer = setTimeout(() => {
       suspendTimer = null;
+      keysSleepPending = false;
       // A start() during the fade cancels this timer, so reaching here means we
       // are still stopped.
       if (!isRunning && ctx && ctx.state === 'running') {
@@ -11556,6 +11579,7 @@ export function createEngine(initialParams, options = {}) {
     stopScheduler();
     emit('state', { running: false, finished: true, paused: false });
     settleFinish();
+    liveOutputOpen = false; // the piece has ended: its output closes with it
     applyLevels(0.2);
     scheduleSuspend(FADE_OUT + 0.2);
   }
