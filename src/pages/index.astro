@@ -177,6 +177,16 @@ const VOICES: Record<string, [string, string][]> = {
     aria-controls="tutorial-panel"
   >?</button>
 
+  <!-- fc-44 (2026-12-04): No thanks sets a year-long cookie, and nothing in
+       the page used to ask again. While the answer is No, this reopens the
+       choice; hidden otherwise. -->
+  <span slot="footer-actions" id="consent-reopen-wrap" hidden> · <button
+    type="button"
+    id="consent-reopen"
+    class="footer-link-button"
+    title="You chose No thanks, so nothing is kept between visits. This asks again: say yes and your current settings and presets are kept on this device from now on."
+  >Remember on this device</button></span>
+
   <div id="generator-app" hidden>
     <!-- v0.0.41: two columns. TRANSPORT and PROCESSOR share the heading row,
          the play buttons and the processor dial share the row below it, and the
@@ -4308,6 +4318,63 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         note.textContent = `Nothing can be remembered here: ${STORAGE_DEAD_WHY}, so your settings and presets last this visit only. A share link keeps a setup anywhere.`;
         consentSlot.append(note);
       }
+      const CONSENT_ASK = {
+        message: 'Remember your settings and presets on this device?',
+        // Consent has to be informed: name the mechanism, say what goes
+        // in it, and disclose the one cookie that records the answer —
+        // which is set either way, and is the strictly-necessary kind
+        // that needs no consent of its own.
+        detail:
+          'Choosing Save keeps your dials, tracks and saved presets in this browser’s ' +
+          'local storage. Either way we set one small cookie so we remember your answer ' +
+          'and stop asking (Remember on this device, at the foot of the page, asks again). ' +
+          'Nothing is uploaded, and there is no tracking or advertising in this: see',
+        privacyUrl: 'https://andeye.com/privacy',
+      };
+      // fc-44: while the answer is No (a cookie for a year, or this visit's
+      // No), the footer offers the choice again. Showing it is all this
+      // does; the click below reopens the card.
+      const consentReopenWrap = document.getElementById('consent-reopen-wrap');
+      const consentReopen = document.getElementById('consent-reopen');
+      function syncConsentReopen() {
+        if (!consentReopenWrap) return;
+        const declined = prefs.consent() === 'denied' || (prefs.consent() === null && deniedThisSession);
+        // fc-43 with fc-44: a browser that keeps nothing cannot be offered
+        // "Remember on this device" either; a yes there would keep nothing.
+        consentReopenWrap.hidden = !declined || Boolean(consentAsking) || !prefs.storageWorks();
+      }
+      if (consentReopen) {
+        consentReopen.addEventListener('click', () => {
+          if (consentAsking) return;
+          consentReopenWrap.hidden = true;
+          consentAsking = Promise.resolve(
+            consentPrompt(consentSlot, { ...CONSENT_ASK, reask: true })
+          )
+            .then((granted) => {
+              // A yes flushes this visit's settings and presets into storage
+              // (prefs.setConsent); a second No writes the No again.
+              deniedThisSession = !granted;
+              consentAsking = null;
+              if (granted) {
+                // storeSettings, not the live settings: on a held link visit
+                // (fc-37/52) a yes keeps the visitor's own setup, not the link's.
+                flushPersistSettings();
+                storeSettings();
+              }
+              syncConsentReopen();
+              return granted;
+            })
+            .catch(() => {
+              consentAsking = null;
+              syncConsentReopen();
+              return false;
+            });
+          try {
+            consentSlot.scrollIntoView({ block: 'center' });
+          } catch {}
+        });
+      }
+      syncConsentReopen();
       function ensureConsent() {
         const c = prefs.consent();
         if (c === 'granted') return Promise.resolve(true);
@@ -4318,28 +4385,18 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         }
         if (!consentAsking) {
           consentAsking = Promise.resolve(
-            consentPrompt(consentSlot, {
-              message: 'Remember your settings and presets on this device?',
-              // Consent has to be informed: name the mechanism, say what goes
-              // in it, and disclose the one cookie that records the answer —
-              // which is set either way, and is the strictly-necessary kind
-              // that needs no consent of its own.
-              detail:
-                'Choosing Save keeps your dials, tracks and saved presets in this browser’s ' +
-                'local storage. Either way we set one small cookie so we remember your answer ' +
-                'and stop asking. Nothing is uploaded, and there is no tracking or advertising ' +
-                'in this — see',
-              privacyUrl: 'https://andeye.com/privacy',
-            })
+            consentPrompt(consentSlot, CONSENT_ASK)
           )
             .then((granted) => {
               if (!granted) deniedThisSession = true;
               consentAsking = null;
+              syncConsentReopen();
               return granted;
             })
             .catch(() => {
               deniedThisSession = true;
               consentAsking = null;
+              syncConsentReopen();
               return false;
             });
         }
@@ -25451,9 +25508,6 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         else presets.push(entry);
         const kept = persistPresets();
         refreshPresetSelect(name);
-        // fc-37/52: the Save the arrival note asks for is what makes a link's
-        // setup the visitor's own; until it, the funnel kept their own stored.
-        releaseLinkHold();
         // A Save the store refused (localStorage's per-site pot is full) used
         // to list the preset and say nothing: it lived in session memory and
         // a reload lost it (2026-10-30, browser bug hunt, tests/presets-drive).
@@ -25470,6 +25524,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           // to say what honouring it means.
           sayUnderDials(`${name} is listed for this visit only \u2014 you chose not to keep settings on this device, so it goes when this tab closes. A share link keeps it anywhere.`, 9000, { hold: true });
         }
+        // fc-37/52: the Save the arrival note asks for is what makes a link's
+        // setup the visitor's own; until it, the funnel kept their own stored.
+        // Last, so the message above reads the PRESET write's failure reason
+        // (fc-43), not this one's.
+        releaseLinkHold();
       });
 
       /**

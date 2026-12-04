@@ -460,7 +460,10 @@ export function consentPrompt(container, message) // renders an inline ask (not 
 Rules: nothing persistent is written before setConsent(true) — INCLUDING the generator's
 existing settings localStorage (Generator agent migrates: on first settings change with
 consent unasked, show consentPrompt "Remember your settings and presets on this device?";
-denied → memory-only for the session, never re-ask that session, re-ask next visit).
+denied → memory-only for the session, never re-ask that session; the No cookie lasts a year.
+fc-44: while the answer is No, the footer shows "Remember on this device" (#consent-reopen),
+which reopens the same card (consentPrompt's { reask: true }); a yes there grants and flushes
+this visit's settings and presets into storage, a second No keeps the No.
 fc-43: when prefs.storageWorks() is false (a private window, storage turned off) the ask is
 NOT shown and no cookie is set: the slot says settings and presets last this visit only, and
 a refused Save names that reason (never "full", which only a store that takes the probe is).
