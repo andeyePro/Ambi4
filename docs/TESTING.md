@@ -298,6 +298,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 - [ ] Reload — settings persisted.
 - [ ] New private window, repeat, click "No thanks" — settings still work for the session (change a slider, it holds), but nothing lands in storage; reload loses them; not re-asked this session.
 - [ ] Still under "No thanks", (Advanced → Presets → more) Save a preset: it is listed, and the line under the dials says it is listed for this visit only and that a share link keeps it anywhere (v0.0.286). Reload: gone, as it said.
+- [ ] Still under "No thanks": the footer reads "· Remember on this device" (it is absent before any answer and after a yes). Click it: the same card opens again. "Save on this device": the footer link goes, and the preset and dials of this visit are in DevTools' Local Storage at once; reload keeps them. Again in a fresh No-thanks window, click it and answer No thanks: the No stands and the link stays (fc-44).
 
 ## 10. Presets
 

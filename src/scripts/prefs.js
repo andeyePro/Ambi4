@@ -223,7 +223,8 @@ function styleButton(button, primary) {
  * Render an inline consent ask into `container`. Resolves with the user's
  * choice (true = granted) after calling prefs.setConsent() and removing the
  * card. Idempotent per container; short-circuits if consent is already
- * decided; resolves false without rendering outside a browser.
+ * decided, unless the object form carries reask: true (fc-44, the footer's
+ * Remember on this device); resolves false without rendering outside a browser.
  */
 export function consentPrompt(container, message) {
   const pending = container && typeof container === 'object'
@@ -231,8 +232,12 @@ export function consentPrompt(container, message) {
     : undefined;
   if (pending) return pending;
 
+  // fc-44: { reask: true } is the visitor asking for the choice again (the
+  // footer's Remember on this device, shown only after No thanks), so an
+  // answer already given does not short-circuit it.
+  const reask = Boolean(message && typeof message === 'object' && message.reask);
   const decided = readConsent();
-  if (decided !== null) return Promise.resolve(decided === 'granted');
+  if (decided !== null && !reask) return Promise.resolve(decided === 'granted');
 
   if (
     typeof document === 'undefined' ||

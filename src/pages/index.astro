@@ -177,6 +177,16 @@ const VOICES: Record<string, [string, string][]> = {
     aria-controls="tutorial-panel"
   >?</button>
 
+  <!-- fc-44 (2026-12-04): No thanks sets a year-long cookie, and nothing in
+       the page used to ask again. While the answer is No, this reopens the
+       choice; hidden otherwise. -->
+  <span slot="footer-actions" id="consent-reopen-wrap" hidden> · <button
+    type="button"
+    id="consent-reopen"
+    class="footer-link-button"
+    title="You chose No thanks, so nothing is kept between visits. This asks again: say yes and your current settings and presets are kept on this device from now on."
+  >Remember on this device</button></span>
+
   <div id="generator-app" hidden>
     <!-- v0.0.41: two columns. TRANSPORT and PROCESSOR share the heading row,
          the play buttons and the processor dial share the row below it, and the
@@ -4273,34 +4283,77 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       let deniedThisSession = false;
       let consentAsking = null;
 
+      const CONSENT_ASK = {
+        message: 'Remember your settings and presets on this device?',
+        // Consent has to be informed: name the mechanism, say what goes
+        // in it, and disclose the one cookie that records the answer —
+        // which is set either way, and is the strictly-necessary kind
+        // that needs no consent of its own.
+        detail:
+          'Choosing Save keeps your dials, tracks and saved presets in this browser’s ' +
+          'local storage. Either way we set one small cookie so we remember your answer ' +
+          'and stop asking (Remember on this device, at the foot of the page, asks again). ' +
+          'Nothing is uploaded, and there is no tracking or advertising in this: see',
+        privacyUrl: 'https://andeye.com/privacy',
+      };
+      // fc-44: while the answer is No (a cookie for a year, or this visit's
+      // No), the footer offers the choice again. Showing it is all this
+      // does; the click below reopens the card.
+      const consentReopenWrap = document.getElementById('consent-reopen-wrap');
+      const consentReopen = document.getElementById('consent-reopen');
+      function syncConsentReopen() {
+        if (!consentReopenWrap) return;
+        const declined = prefs.consent() === 'denied' || (prefs.consent() === null && deniedThisSession);
+        consentReopenWrap.hidden = !declined || Boolean(consentAsking);
+      }
+      if (consentReopen) {
+        consentReopen.addEventListener('click', () => {
+          if (consentAsking) return;
+          consentReopenWrap.hidden = true;
+          consentAsking = Promise.resolve(
+            consentPrompt(consentSlot, { ...CONSENT_ASK, reask: true })
+          )
+            .then((granted) => {
+              // A yes flushes this visit's settings and presets into storage
+              // (prefs.setConsent); a second No writes the No again.
+              deniedThisSession = !granted;
+              consentAsking = null;
+              if (granted) {
+                flushPersistSettings();
+                persistKey('generator', settings);
+              }
+              syncConsentReopen();
+              return granted;
+            })
+            .catch(() => {
+              consentAsking = null;
+              syncConsentReopen();
+              return false;
+            });
+          try {
+            consentSlot.scrollIntoView({ block: 'center' });
+          } catch {}
+        });
+      }
+      syncConsentReopen();
       function ensureConsent() {
         const c = prefs.consent();
         if (c === 'granted') return Promise.resolve(true);
         if (c === 'denied' || deniedThisSession) return Promise.resolve(false);
         if (!consentAsking) {
           consentAsking = Promise.resolve(
-            consentPrompt(consentSlot, {
-              message: 'Remember your settings and presets on this device?',
-              // Consent has to be informed: name the mechanism, say what goes
-              // in it, and disclose the one cookie that records the answer —
-              // which is set either way, and is the strictly-necessary kind
-              // that needs no consent of its own.
-              detail:
-                'Choosing Save keeps your dials, tracks and saved presets in this browser’s ' +
-                'local storage. Either way we set one small cookie so we remember your answer ' +
-                'and stop asking. Nothing is uploaded, and there is no tracking or advertising ' +
-                'in this — see',
-              privacyUrl: 'https://andeye.com/privacy',
-            })
+            consentPrompt(consentSlot, CONSENT_ASK)
           )
             .then((granted) => {
               if (!granted) deniedThisSession = true;
               consentAsking = null;
+              syncConsentReopen();
               return granted;
             })
             .catch(() => {
               deniedThisSession = true;
               consentAsking = null;
+              syncConsentReopen();
               return false;
             });
         }
