@@ -133,6 +133,11 @@ export const prefs = {
   /** Persist the decision; grant flushes memory, denial wipes our namespace. */
   setConsent(granted) {
     writeConsentCookie(granted ? 'granted' : 'denied');
+    // This tab made the decision, so set() must not take it for a grant seen
+    // from another tab: that flush drops from memory every key storage
+    // already holds, and a key the store refused just now (full) is exactly
+    // such a key — its older stored copy would win (review of v0.0.312).
+    lastConsentSeen = granted ? 'granted' : 'denied';
     if (granted) flushMemory();
     else wipeNamespace();
   },
