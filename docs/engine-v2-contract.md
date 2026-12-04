@@ -2012,6 +2012,17 @@ beat 4½ of a 7/8 bar).
   Complexity plays it, a 7 as played, a 9 a step wider. (Until the seed param
   existed this was a KNOWN LOSS — only the loop's shape survived; corrected
   2026-11-06 by the docs audit.)
+- The seed law (sanitiseHarmony): an explicit null releases the loop; a SENT
+  seed with a chord the current mode has no degree for is refused whole and
+  the stored one kept. A STORED seed is kept through every mode change, and
+  where the mode cannot play it the loop is PARKED: the hook plays
+  `playableHookSeed(seed, mode)`, null while parked, so the engine walks a
+  loop of its own and the stored one returns, at the end of a pass, the
+  moment a scale can play it. Until this the stored seed was re-filtered
+  against each new mode, so i iv VII v through a pentatonic came back as no
+  loop at all while the page still showed it. The page puts a parked loop's
+  chord cards away and says it is parked
+  (`tests/scale-loop-roundtrip-smoke.mjs`, `tests/scale-loop-page.mjs`).
 - Groove grammar, two paths. With `fallbackLists.grooves` (nine of twelve
   genres): every groove becomes a MANUAL percussion sequencer — low/mid/high
   masks on the sixteenth grid, one sequencer per groove, evenly weighted, so

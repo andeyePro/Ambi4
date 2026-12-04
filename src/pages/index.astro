@@ -7400,6 +7400,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         '',
         'So "i VI III VII" is a common minor loop, and "I IV V IV" is about as ordinary as music gets.',
         '',
+        'A loop written in a scale with more notes than the one you pick (a VII, say, in a five-note scale) is parked rather than lost: the cards are put away and the app writes its own loop until you pick a scale that has those chords, when yours comes back.',
+        '',
         'Voicing, under the cards, is how the loop is played. Now is each chord\u2019s lowest note (root position or turned over once or twice) and how wide it is. Chance is how likely the loop is to change each time round, each section or once a piece: Hold keeps it exactly, Auto lets Reprise decide as it always has. Pool is the voicings a change may pick from; empty, the loop changes its own way.',
       ].join('\n');
 
@@ -7563,6 +7565,25 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           : slot));
       }
 
+      /**
+       * The stored loop's chords the current scale has no degree for, as
+       * numerals; [] when it can play them all. The engine KEEPS such a loop
+       * and parks it (playableHookSeed): it walks a loop of its own until a
+       * scale can play the stored one, so the page must not show the stored
+       * one as playing (2026-11-06 hunt: a scale round trip).
+       */
+      function progressionParkedChords() {
+        const seed = settings.harmony && settings.harmony.seed;
+        if (!Array.isArray(seed) || !seed.length) return [];
+        const scale = currentScale();
+        const length = scale ? scale.length : 7;
+        return seed.filter((entry) => {
+          if (entry && typeof entry === 'object') return Math.round(entry.degree ?? 0) >= length;
+          const match = /^([ivIV]+)/.exec(String(entry).trim());
+          return match ? NUMERALS.indexOf(match[1].toLowerCase()) >= length : false;
+        }).map(slotToNumeral);
+      }
+
       /** The stored loop's degrees and colour alone, as the seed holds them. */
       function progressionSeedSlots() {
         const seed = settings.harmony && settings.harmony.seed;
@@ -7674,8 +7695,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         progressionChords.replaceChildren();
         const slots = progressionSlots();
         const scale = currentScale();
-        progressionChords.hidden = !slots || !scale;
-        if (!slots || !scale) return;
+        // A parked loop is not playing: its cards (whose arrows would rewrite
+        // it in this scale's degrees) are put away until a scale can play it.
+        const parked = progressionParkedChords().length > 0;
+        progressionChords.hidden = !slots || !scale || parked;
+        if (!slots || !scale || parked) return;
 
         const chips = [];
         slots.forEach((slot, index) => {
@@ -7873,7 +7897,14 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (!text && document.activeElement === clear) field.focus();
         clear.disabled = !text;
 
-        if (progressionHint) {
+        const parked = progressionParkedChords();
+        progressionRow.classList.toggle('progression-parked', parked.length > 0);
+        if (progressionHint && parked.length) {
+          const length = currentScale() ? currentScale().length : 7;
+          progressionHint.textContent =
+            `Parked: this scale has ${length} notes, so ${parked.join(' ')} ${parked.length === 1 ? 'has' : 'have'} no chord in it, ` +
+            'and the app is writing its own loop. Pick a scale that has them and your loop plays again, or edit it.';
+        } else if (progressionHint) {
           // Deliberately does NOT claim the loop is yours. A genre supplies one,
           // so what is usually in this box on arrival is the app's own choice
           // being shown for the first time — which is the point of the control —
@@ -30568,6 +30599,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       min-width: 0;
       font-family: var(--label-font, inherit);
       letter-spacing: 0.06em;
+    }
+
+    /* A parked loop (the scale has no chord for part of it) is kept but not
+       played: shown dimmed, with the hint saying so. */
+    .progression-parked .progression-input {
+      opacity: 0.6;
+      font-style: italic;
     }
 
     .progression-input::placeholder {
