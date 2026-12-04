@@ -12066,7 +12066,13 @@ export function createEngine(initialParams, options = {}) {
     // whatever key they were played in, on the next start().
     cancelLiveNotes();
     wanderedVoice.clear();
-    if (!isRunning) return;
+    if (!isRunning) {
+      // Already stopped: the only thing awake may be a context a key woke,
+      // and the key that would have let it sleep again (noteOff → keysIdle)
+      // has just been dropped with the rest (review of v0.0.312).
+      keysIdle();
+      return;
+    }
     isRunning = false;
     emit('state', { running: false, paused: false });
     if (!ctx || !graph) return;
