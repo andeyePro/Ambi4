@@ -30488,9 +30488,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       opacity: 0.8;
     }
 
+    /* fc-48: 0.62 measured 4.24:1 in the light theme; 0.68 clears 4.5:1
+       (tests/chordchip-drive.mjs measures it in both themes). */
     .chord-chip-notes {
       font-size: 0.72rem;
-      opacity: 0.62;
+      opacity: 0.68;
       letter-spacing: 0.04em;
     }
 
