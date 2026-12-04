@@ -10711,6 +10711,31 @@ test('review-312: a downbeat played a touch early is still the downbeat when the
   assert.equal(captureSlot(1.95, even), 0);
 });
 
+test('review-312: arm() on a PAUSED piece does not wake the clock the pause is holding', async () => {
+  // v0.0.312 has noteOn refuse a paused engine because waking the context
+  // runs the frozen clock on. But the page arms the engine first — turning
+  // Keys on, or pressing an on-screen key with Keys off, calls arm() — and
+  // arm() resumed the paused context all the same: the notes the pause was
+  // holding were spent into a silent output and the piece resynced to a new
+  // barline on Resume.
+  const engine = createEngine({ bpm: 120, structure: 'drone' });
+  await engine.start();
+  const ctx = liveContexts.at(-1);
+  engine.pause();
+  for (let i = 0; i < 30 && ctx.state !== 'suspended'; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(ctx.state, 'suspended', 'precondition: a pause suspends the context after its fade');
+  assert.equal(engine.arm(), true);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(ctx.state, 'suspended', 'arm() woke a paused context');
+  assert.equal(engine.noteOn('melody', 60, 0.6), false, 'and the key is still refused');
+  await engine.resume();
+  assert.equal(ctx.state, 'running', 'Resume still brings the piece back');
+  assert.equal(engine.paused, false);
+  engine.stop();
+});
+
 test('review-312: a key HELD on the pad is the player\'s — a key change and the closing bar leave it sounding', async () => {
   // v0.0.306 releases "every pad note still sounding" at a key change and at
   // the closing bar (v0.0.310: at a repeat's start too). The hands' notes
