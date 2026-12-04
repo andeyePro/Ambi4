@@ -4663,6 +4663,41 @@ try {
     }
   }
 
+  // fc-33: a name any row already shows is refused under the box, exactly as
+  // an empty name is: no row is built, the engine is not asked. Before this
+  // the engine suffixed the id and two rows shared one label.
+  if (engineTakesUserTracks && doc.getElementById('add-track')) {
+    const rows = () => doc.querySelectorAll('.track-row[data-track]').length;
+    const form = doc.getElementById('add-track-form');
+    const nameInput = doc.getElementById('add-track-name');
+    const err = doc.getElementById('add-track-error');
+    const submitName = async (name) => {
+      if (form.hidden) doc.getElementById('add-track').click();
+      nameInput.value = name;
+      const before = rows();
+      form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      await waitUntil(() => rows() !== before, 600);
+      return rows() - before;
+    };
+    for (const name of ['Bass', '  percussion ']) {
+      const added = await submitName(name);
+      if (added) failures.push(`fc-33: Add track took "${name}", a name a built-in row already shows (${added} new row)`);
+      else if (!/built-in/.test(err.textContent)) failures.push(`fc-33: refusing "${name}" said "${err.textContent}" under the box, not that a built-in track has it`);
+    }
+    const first = await submitName('Chimes 3');
+    if (first !== 1) {
+      failures.push('fc-33: a fresh name, Chimes 3, was not added');
+    } else {
+      const again = await submitName('chimes 3');
+      if (again) failures.push('fc-33: Add track took "chimes 3" while a row already shows Chimes 3');
+      else if (!/already have/.test(err.textContent)) failures.push(`fc-33: refusing a second Chimes 3 said "${err.textContent}"`);
+      const id = [...doc.querySelectorAll('.track-row[data-track]')].map((r) => r.getAttribute('data-track')).pop();
+      doc.getElementById(`track-remove-${id}`)?.click();
+      await waitUntil(() => !doc.querySelector(`.track-row[data-track="${id}"]`));
+    }
+    if (!form.hidden) doc.getElementById('add-track').click();
+  }
+
   // ---- v28 play along + Capture — probe-gated -------------------------------
   // The row renders only where the engine can sound a live note, for the same
   // reason the Add Track surface does: a control that cannot do anything is

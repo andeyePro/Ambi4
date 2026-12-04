@@ -1673,6 +1673,8 @@ Voices
 - [ ] Edit Warm on the pad, pick Glass, Move on, then raise the pad's Voice
       chance until it wanders back onto Warm: it plays the FACTORY Warm; the
       edit waits under Edited until you pick it.
+- [ ] Add track "Bass", then "Lead" twice: Bass and the second Lead are refused under
+      the box (a built-in track has it / you already have it), and no row is added.
 - [ ] Add track "Lead", edit its voice, remove the track, Add track "Lead"
       again: its picker shows no "· edited" draft.
 - [ ] Pick a genre, then "No genre", then another genre: no leave-guard for

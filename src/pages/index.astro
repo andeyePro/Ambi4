@@ -16707,6 +16707,18 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           : `${USER_TRACK_MAX - USER_TRACKS.length} of your own left.`;
       }
 
+      /**
+       * fc-33: the id a track already SHOWS this name on, or null. The engine
+       * would take a clashing name and suffix its id, leaving two rows with one
+       * label; the form refuses it here instead, as it refuses an empty name.
+       * Case and outer spaces do not make a name a different one.
+       */
+      function trackShowingName(label) {
+        const want = String(label ?? '').trim().toLowerCase();
+        if (!want) return null;
+        return TRACK_IDS.find((id) => String(TRACK_LABELS[id] ?? '').trim().toLowerCase() === want) ?? null;
+      }
+
       function setAddTrackFormOpen(open) {
         if (!addTrackForm) return;
         addTrackForm.hidden = !open;
@@ -16823,7 +16835,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const family = addTrackForm.querySelector('input[name="add-track-family"]:checked')?.value
             ?? 'melodic';
           const spec = { label: addTrackName.value.trim(), family };
-          const fault = addTrackFault(spec);
+          const showing = trackShowingName(spec.label);
+          const fault = showing
+            ? (isUserTrack(showing) ? 'duplicate-id' : 'reserved-id')
+            : addTrackFault(spec);
           if (fault) {
             addTrackError.textContent = ADD_TRACK_FAULTS[fault] || 'That track cannot be added.';
             return;
@@ -16842,7 +16857,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const lamp = made ? document.getElementById(`track-lamp-${made.id}`) : null;
           (lamp || addTrackButton).focus();
         });
-        describe(addTrackButton, 'Make a track of your own. It plays a stock voice set and its own step grid.');
+        describe(addTrackButton, 'Make a track of your own, with a name no other track has. It plays a stock voice set and its own step grid.');
         refreshAddTrackControl();
       }
 
@@ -26665,7 +26680,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'advanced',
           target: '#add-track',
-          text: 'Add track gives you tracks of your own, under the six built-in ones: name it, say whether it is melodic or percussive, and it gets a row, a voice and an editor like the rest. Six of your own is the limit, and only your own can be removed.',
+          text: 'Add track gives you tracks of your own, under the six built-in ones: name it (a name no other row shows), say whether it is melodic or percussive, and it gets a row, a voice and an editor like the rest. Six of your own is the limit, and only your own can be removed.',
         },
         {
           tab: 'advanced',
