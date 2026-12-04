@@ -172,6 +172,7 @@ const engineModule = await import('../src/scripts/ambient-engine.js');
 
 const {
   sanitiseParams,
+  playableHookSeed,
   metrePulses,
   metreComponents,
   metreAt,
@@ -9471,8 +9472,16 @@ test('v26: harmony.seed takes symbols or slots, and a seed the mode cannot play 
     'an explicit null must release the seed');
   assert.equal(sanitiseParams({ harmony: { rhythm: 4 } }, stored).harmony.seed.length, 3,
     'editing the harmonic rhythm dropped the seed beside it');
-  assert.equal(sanitiseParams({ mode: 'minorPentatonic' }, stored).harmony.seed, null,
-    'a stored seed must be re-filtered against the mode it is about to play in');
+  // A STORED seed is kept through a mode that cannot play it, and parked
+  // there (2026-11-06 hunt: a scale round trip used to lose the loop).
+  const wide = sanitiseParams({ mode: 'ionian', harmony: { seed: ['I', 'IV', 'VII'] } });
+  const parked = sanitiseParams({ mode: 'minorPentatonic' }, wide);
+  assert.equal(parked.harmony.seed.length, 3,
+    'a stored seed must be kept through a mode that cannot play it');
+  assert.equal(playableHookSeed(parked.harmony.seed, parked.mode), null,
+    'a stored seed the mode cannot play must be parked, not played');
+  assert.equal(playableHookSeed(sanitiseParams({ harmony: { seed: ['I', 'IV', 'V'] } }).harmony.seed, 'minorPentatonic')?.length, 3,
+    'a seed the mode can play is played');
 
   const engine = createEngine({ mode: 'ionian', harmony: { seed: ['I', 'IV', 'vi'] } });
   const handed = engine.getParams();

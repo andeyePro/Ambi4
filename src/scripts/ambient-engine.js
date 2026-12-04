@@ -37,7 +37,7 @@ import { recipeFromParams } from './recipe.js';
 import {
   VARY_ASPECTS as LEGACY_VARY_ASPECTS, MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY,
   PAN_SPREAD as DIAL_PAN_SPREAD, TIMING_SPREAD as DIAL_TIMING_SPREAD,
-  foldLegacyVary, cleanMacroPatch, spreadOf, spreadDialsFor,
+  foldLegacyVary, foldPartialDissolved, cleanMacroPatch, spreadOf, spreadDialsFor,
 } from './spread-dials.js';
 
 // ---------------------------------------------------------------------------
@@ -1773,8 +1773,31 @@ function seedSlot(value, scaleLength) {
  * for, and the walk the engine would fill the rest with is nobody's.
  */
 function sanitiseHookSeed(value, mode) {
-  if (!Array.isArray(value) || !value.length || value.length > HOOK_MAX_CHORDS) return undefined;
+  return seedWithin(value, (SCALES[mode] ?? SCALES[DEFAULT_PARAMS.mode]).length);
+}
+
+/**
+ * The loop as KEPT, whatever the mode: every slot a degree some scale has.
+ * A stored seed is no longer re-filtered against each new mode (2026-11-06
+ * hunt): i iv VII v taken through a pentatonic used to come back from it as
+ * no loop at all, while the page still showed it. It is kept and PARKED
+ * where the mode cannot play it (playableHookSeed), and plays again the
+ * moment the scale can.
+ */
+const SEED_DEGREES_MAX = Math.max(...Object.values(SCALES).map((s) => s.length));
+function keptHookSeed(value) {
+  return seedWithin(value, SEED_DEGREES_MAX);
+}
+
+/** The seed the hook plays in `mode`: the stored loop, or null while it is parked. */
+export function playableHookSeed(seed, mode) {
+  if (!Array.isArray(seed) || !seed.length) return null;
   const scaleLength = (SCALES[mode] ?? SCALES[DEFAULT_PARAMS.mode]).length;
+  return seed.every((slot) => slot && slot.degree < scaleLength) ? seed : null;
+}
+
+function seedWithin(value, scaleLength) {
+  if (!Array.isArray(value) || !value.length || value.length > HOOK_MAX_CHORDS) return undefined;
   const slots = [];
   for (const entry of value) {
     const slot = seedSlot(entry, scaleLength);
@@ -1853,12 +1876,14 @@ function sanitiseHarmony(value, base, mode) {
   const from = base && typeof base === 'object' ? base : DEFAULT_PARAMS.harmony;
   const v = value && typeof value === 'object' ? value : null;
   const sent = v && 'rhythm' in v ? harmonyRhythm(v.rhythm) : null;
-  // Seed law, as for the genre tag: an explicit null releases it, an unusable
-  // value keeps the stored one, and the stored one is re-filtered against the
-  // mode so a seed written for a seven-note mode cannot ride into a pentatonic.
+  // Seed law, as for the genre tag: an explicit null releases it, and a SENT
+  // seed the mode cannot play is refused whole, keeping the stored one. The
+  // stored one is KEPT through a mode that cannot play it (2026-11-06 hunt: a
+  // scale round trip used to lose it) and parked there: the hook plays
+  // playableHookSeed, which is null while any slot is a degree the mode lacks.
   const seed = v && 'seed' in v && v.seed === null ? null
     : (v && 'seed' in v ? sanitiseHookSeed(v.seed, mode) : undefined)
-      ?? sanitiseHookSeed(from.seed, mode) ?? null;
+      ?? keptHookSeed(from.seed) ?? null;
   const out = { rhythm: sent ?? harmonyRhythm(from.rhythm) ?? 'auto', seed };
   // The voicing rule, sparse, by the same law: an explicit null clears, an
   // unusable value keeps the stored one, absent keeps the stored one.
@@ -2302,16 +2327,12 @@ function sanitiseDissolved(partial, baseTrack, name, shape) {
   let macro = legacyBase ? defaults.macroPatch
     : cleanMacroPatch(baseTrack && baseTrack.macroPatch) ?? defaults.macroPatch;
   if (legacyBase) macro = foldLegacyVary(baseTrack.vary, fields, macro);
-  if (partial && partial.vary !== undefined) macro = foldLegacyVary(partial.vary, fields, macro);
-  const sentPatch = partial ? cleanMacroPatch(partial.macroPatch) : undefined;
-  for (const field of DISSOLVED_FIELDS) {
+  // The partial over that base, by the law the page's loaders share
+  // (spread-dials.js foldPartialDissolved): a sent field, then its vary.
+  macro = foldPartialDissolved(partial, fields, macro, (field) => {
     const [lo, hi] = DIAL_DOMAIN[field];
-    const sent = sanitiseRangeValue(partial ? partial[field] : undefined, lo, hi);
-    if (sent === undefined) continue;
-    fields[field] = sent;
-    if (sentPatch === undefined) macro = macro.filter((id) => id !== field);
-  }
-  if (sentPatch !== undefined) macro = sentPatch;
+    return sanitiseRangeValue(partial ? partial[field] : undefined, lo, hi);
+  });
   const out = { ...fields, macroPatch: macro };
   // 2026-10-30 (bug hunt): Passing notes is kept only where it is drawn —
   // melody, texture and a melodic user line call dissonanceDraw, and only
@@ -8789,16 +8810,24 @@ export function createEngine(initialParams, options = {}) {
   /** The hook rule, or null when none is set (the pre-rule law, to the byte). */
   const hookRule = () => params.harmony.hookRule ?? null;
 
+  /**
+   * The stored loop where the scale can play it, null while it is parked —
+   * so a scale that cannot play it changes the loop exactly as a dropped
+   * seed always did (at the end of a pass), and a scale that can brings it
+   * back the same way.
+   */
+  const playingSeed = () => playableHookSeed(params.harmony.seed, params.mode);
+
   /** Establish the loop and arm the first recall cycle. */
   function establishHook() {
     hook = buildHook({
       scaleLength: scale().length,
       complexity: params.complexity,
       repetition: params.repetition,
-      seed: params.harmony.seed,
+      seed: playingSeed(),
       rng,
     });
-    hookSeedKey = seedKey(params.harmony.seed);
+    hookSeedKey = seedKey(playingSeed());
     // The Now is part of establishment: no draw, so a piece that sets one
     // consumes the same randomness as a piece that does not.
     if (params.harmony.voicing) hook = applyHookVoicing(hook, params.harmony.voicing);
@@ -8925,7 +8954,7 @@ export function createEngine(initialParams, options = {}) {
     // — never mid-loop, where half of one progression would play into half of
     // another. The bank goes with it: the ear-worms banked off the old seed
     // belong to the progression that has just been replaced.
-    if (seedKey(params.harmony.seed) !== hookSeedKey) {
+    if (seedKey(playingSeed()) !== hookSeedKey) {
       establishHook();
       hookFresh = false; // slot 0 of the new loop is being published right now
       return;
@@ -12335,7 +12364,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function establishedVoicing() {
     const variant = hookBase
-      ?? (params.harmony.seed ? buildHook({ seed: params.harmony.seed, scaleLength: scale().length }) : null);
+      ?? (playingSeed() ? buildHook({ seed: playingSeed(), scaleLength: scale().length }) : null);
     if (!variant) return null;
     return variant.degrees.map((_, i) => ({ inversion: variant.inversions[i], extension: variant.extensions[i] }));
   }

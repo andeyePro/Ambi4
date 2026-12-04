@@ -651,6 +651,14 @@ when the base predates this build; the defaults. A field sent without a
 `macroPatch` beside it unpatches its dial (the old "an explicit number overrides
 the macro"); a sent `macroPatch` is the whole list.
 
+The page follows the same law, from the same function
+(`foldPartialDissolved` in spread-dials.js): its loaders fold a raw tree's
+`vary` against what the tree lands on (DEFAULTS, or a share diff's rebuilt
+origin) BEFORE the DEFAULTS merge, since after it a sent field and a default
+one look alike. Until this the page's normaliser folded `vary` last, so a
+track carrying both a `vary` block and the new fields read one way in the
+engine and the other on the page (`tests/vary-fold-order-page.mjs`).
+
 **Exactness.** Halving and doubling are exact in floating point, so every
 mapping above renders to the byte: `tests/vary-migration-smoke.mjs` holds two
 frozen schema-1 links and every shipped preset and genre against digests taken
@@ -2012,6 +2020,17 @@ beat 4½ of a 7/8 bar).
   Complexity plays it, a 7 as played, a 9 a step wider. (Until the seed param
   existed this was a KNOWN LOSS — only the loop's shape survived; corrected
   2026-11-06 by the docs audit.)
+- The seed law (sanitiseHarmony): an explicit null releases the loop; a SENT
+  seed with a chord the current mode has no degree for is refused whole and
+  the stored one kept. A STORED seed is kept through every mode change, and
+  where the mode cannot play it the loop is PARKED: the hook plays
+  `playableHookSeed(seed, mode)`, null while parked, so the engine walks a
+  loop of its own and the stored one returns, at the end of a pass, the
+  moment a scale can play it. Until this the stored seed was re-filtered
+  against each new mode, so i iv VII v through a pentatonic came back as no
+  loop at all while the page still showed it. The page puts a parked loop's
+  chord cards away and says it is parked
+  (`tests/scale-loop-roundtrip-smoke.mjs`, `tests/scale-loop-page.mjs`).
 - Groove grammar, two paths. With `fallbackLists.grooves` (nine of twelve
   genres): every groove becomes a MANUAL percussion sequencer — low/mid/high
   masks on the sixteenth grid, one sequencer per groove, evenly weighted, so
@@ -2773,7 +2792,13 @@ file may use), `name`, `madeFrom` (the stock slug it grew from), `cluster`
 copied so it has a mood, and the current patches captured into
 `essence.instrumentation.patches`. Saving bakes the panel's overrides in and
 clears `settings.genreRules`; the setup playing is a draw of the new genre and
-does not change. A share link whose origin names a user genre carries the genre itself under
+does not change. Forgetting the genre that is playing re-tags the setup with
+`madeFrom` and clears `settings.genreRules` too: the overrides were written
+against the forgotten genre and would otherwise be read against another
+(v0.0.312 kept them; `tests/forget-genre-rules-page.mjs`). A slug is minted
+fresh on every Save and never edited, so a link carrying a genre under a slug
+this device already holds carries the same genre unless the link was forged;
+Rules and Next then follow the device's own copy, which is left as it is. A share link whose origin names a user genre carries the genre itself under
 the compact payload's `g` key (v0.0.181, unit 13): the genre JSON, never code,
 accepted on arrival only if it is a user genre whose slug the origin names, of
 the compiler's shape, and not a slug the stock set holds. The base rebuilds

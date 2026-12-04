@@ -1216,7 +1216,7 @@ const VOICES: Record<string, [string, string][]> = {
     // v0.0.275 (D8): the dissolved Randomise row — its field map and the
     // decode-side shim every stored piece and old share link goes through.
     // Pure data and arithmetic, needed the instant a shared link lands.
-    import { MACRO_DIALS, DIAL_DOMAIN, foldLegacyVary, cleanMacroPatch, spreadDialsFor } from '../scripts/spread-dials.js';
+    import { MACRO_DIALS, DIAL_DOMAIN, foldLegacyVary, foldPartialDissolved, cleanMacroPatch, spreadDialsFor } from '../scripts/spread-dials.js';
     // The Energy dial's knot table: one copy, shared with tests/energy-measure.mjs
     // so the suite measures the mapping that ships (it had a stale private copy).
     import {
@@ -2297,6 +2297,38 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
      * new Step shape once, per the contract (on → prob 1, band 0.5–0.9);
      * slots 16–19 pad with "on" (the legacy default). Mutates `saved`.
      */
+    /**
+     * A legacy `vary` block, folded into a RAW tree's tracks by the engine's
+     * precedence law (spread-dials.js foldPartialDissolved; the contract's D8
+     * "Precedence"): a field the track sends beats its vary, a sent
+     * macroPatch is the whole list. It has to run BEFORE the tree meets
+     * DEFAULTS, which carry every field: normaliseV6Tracks, folding later,
+     * could no longer tell a sent field from a default one and let vary win
+     * (the page and engine folded a mixed track in opposite orders).
+     * `base` is what the tree lands on — DEFAULTS for a whole tree, the
+     * rebuilt origin for a share diff. A track with no vary is left alone.
+     */
+    function foldVaryLikeEngine(tree, base) {
+      if (!isPlainObject(tree) || !isPlainObject(tree.tracks)) return;
+      for (const [id, t] of Object.entries(tree.tracks)) {
+        if (!isPlainObject(t) || !isPlainObject(t.vary)) continue;
+        const own = isPlainObject(base) && isPlainObject(base.tracks) && isPlainObject(base.tracks[id]) ? base.tracks[id] : {};
+        const fields = {};
+        for (const field of SPREAD_FIELDS) {
+          if (own[field] !== undefined) fields[field] = structuredClone(own[field]);
+        }
+        const macro = foldPartialDissolved(t, fields, cleanMacroPatch(own.macroPatch) ?? defaultSpreads().macroPatch, (field) => {
+          const [lo, hi] = DIAL_DOMAIN[field];
+          return sanitiseRangeValueIn(t[field], lo, hi, undefined);
+        });
+        for (const field of SPREAD_FIELDS) {
+          if (fields[field] !== undefined) t[field] = fields[field];
+        }
+        t.macroPatch = macro;
+        delete t.vary;
+      }
+    }
+
     function migrateLegacyArpSteps(saved) {
       if (!isPlainObject(saved)) return;
       const legacy =
@@ -3976,7 +4008,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           delete base.ui;
           base.origin = { ...payload[SHARE_ORIGIN_KEY] };
         }
-        return applyShareDiff(base, payload[SHARE_DIFF_KEY]);
+        // A diff is a partial over its base: a legacy vary in it folds under
+        // the fields it sends, as the engine folds a partial (a copy, so the
+        // payload itself is never rewritten).
+        const diff = structuredClone(payload[SHARE_DIFF_KEY]);
+        foldVaryLikeEngine(diff, base);
+        return applyShareDiff(base, diff);
       }
 
       /**
@@ -4046,6 +4083,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           } catch {}
         }
         migrateLegacyArpSteps(saved);
+        foldVaryLikeEngine(saved, DEFAULTS);
         settings = deepMerge(DEFAULTS, saved || {});
         normaliseV6Tracks(settings);
         if (migratedFromLegacy && prefs.consent() === 'granted') {
@@ -4083,6 +4121,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           try {
             const clone = structuredClone(expandSharedParams(sharedParams));
             migrateLegacyArpSteps(clone);
+            foldVaryLikeEngine(clone, DEFAULTS);
             // v0.0.183: voices of someone's own named in the link join this visit.
             adoptArrivingUserVoices(clone);
             settings = deepMerge(DEFAULTS, clone);
@@ -7400,6 +7439,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         '',
         'So "i VI III VII" is a common minor loop, and "I IV V IV" is about as ordinary as music gets.',
         '',
+        'A loop written in a scale with more notes than the one you pick (a VII, say, in a five-note scale) is parked rather than lost: the cards are put away and the app writes its own loop until you pick a scale that has those chords, when yours comes back.',
+        '',
         'Voicing, under the cards, is how the loop is played. Now is each chord\u2019s lowest note (root position or turned over once or twice) and how wide it is. Chance is how likely the loop is to change each time round, each section or once a piece: Hold keeps it exactly, Auto lets Reprise decide as it always has. Pool is the voicings a change may pick from; empty, the loop changes its own way.',
       ].join('\n');
 
@@ -7563,6 +7604,25 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           : slot));
       }
 
+      /**
+       * The stored loop's chords the current scale has no degree for, as
+       * numerals; [] when it can play them all. The engine KEEPS such a loop
+       * and parks it (playableHookSeed): it walks a loop of its own until a
+       * scale can play the stored one, so the page must not show the stored
+       * one as playing (2026-11-06 hunt: a scale round trip).
+       */
+      function progressionParkedChords() {
+        const seed = settings.harmony && settings.harmony.seed;
+        if (!Array.isArray(seed) || !seed.length) return [];
+        const scale = currentScale();
+        const length = scale ? scale.length : 7;
+        return seed.filter((entry) => {
+          if (entry && typeof entry === 'object') return Math.round(entry.degree ?? 0) >= length;
+          const match = /^([ivIV]+)/.exec(String(entry).trim());
+          return match ? NUMERALS.indexOf(match[1].toLowerCase()) >= length : false;
+        }).map(slotToNumeral);
+      }
+
       /** The stored loop's degrees and colour alone, as the seed holds them. */
       function progressionSeedSlots() {
         const seed = settings.harmony && settings.harmony.seed;
@@ -7674,8 +7734,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         progressionChords.replaceChildren();
         const slots = progressionSlots();
         const scale = currentScale();
-        progressionChords.hidden = !slots || !scale;
-        if (!slots || !scale) return;
+        // A parked loop is not playing: its cards (whose arrows would rewrite
+        // it in this scale's degrees) are put away until a scale can play it.
+        const parked = progressionParkedChords().length > 0;
+        progressionChords.hidden = !slots || !scale || parked;
+        if (!slots || !scale || parked) return;
 
         const chips = [];
         slots.forEach((slot, index) => {
@@ -7873,7 +7936,14 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (!text && document.activeElement === clear) field.focus();
         clear.disabled = !text;
 
-        if (progressionHint) {
+        const parked = progressionParkedChords();
+        progressionRow.classList.toggle('progression-parked', parked.length > 0);
+        if (progressionHint && parked.length) {
+          const length = currentScale() ? currentScale().length : 7;
+          progressionHint.textContent =
+            `Parked: this scale has ${length} notes, so ${parked.join(' ')} ${parked.length === 1 ? 'has' : 'have'} no chord in it, ` +
+            'and the app is writing its own loop. Pick a scale that has them and your loop plays again, or edit it.';
+        } else if (progressionHint) {
           // Deliberately does NOT claim the loop is yours. A genre supplies one,
           // so what is usually in this box on arrival is the app's own choice
           // being shown for the first time — which is the point of the control —
@@ -21691,6 +21761,14 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         }
         const back = typeof genre.madeFrom === 'string' && GENRE_BY_SLUG.has(genre.madeFrom) ? genre.madeFrom : null;
         settings.genre = back;
+        const hadRules = genreRulesEdited();
+        // settings.genreRules is a sparse override read against the genre the
+        // setup is tagged with. Written on the genre being forgotten, it would
+        // now be read against another one: Rules said "edited" about a genre
+        // nobody edited, and Next drew from the mixture (2026-11-06 hunt).
+        // Forgetting a genre forgets the rules written on it, as it forgets
+        // the genre's own; what is playing keeps playing.
+        delete settings.genreRules;
         if (isPlainObject(settings.origin) && settings.origin.kind === 'genre') {
           if (back) settings.origin.id = back;
           else delete settings.origin;
@@ -21699,7 +21777,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         persistSettings();
         rulesModelDirty = false;
         syncGenreUI();
-        sayUnderDials('Forgotten. What is playing keeps playing.');
+        sayUnderDials(hadRules
+          ? `Forgotten, with the rule edits made on it${back ? `: Rules and Next now follow ${genreBySlug(back)?.name || back}` : ''}. What is playing keeps playing.`
+          : 'Forgotten. What is playing keeps playing.');
       }
 
       function resetGenreRules() {
@@ -25414,6 +25494,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const drafts = isPlainObject(settings.voiceDrafts) ? structuredClone(settings.voiceDrafts) : null;
         const clone = structuredClone(params);
         migrateLegacyArpSteps(clone);
+        foldVaryLikeEngine(clone, DEFAULTS);
         settings = deepMerge(DEFAULTS, clone);
         normaliseV6Tracks(settings);
         settings.ui = ui;
@@ -26316,6 +26397,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           if (!preset) return null;
           const clone = structuredClone(preset.params);
           migrateLegacyArpSteps(clone);
+          foldVaryLikeEngine(clone, DEFAULTS);
           const base = deepMerge(DEFAULTS, clone);
           normaliseV6Tracks(base);
           base.origin = { kind: 'preset', id: o.id };
@@ -30593,6 +30675,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       min-width: 0;
       font-family: var(--label-font, inherit);
       letter-spacing: 0.06em;
+    }
+
+    /* A parked loop (the scale has no chord for part of it) is kept but not
+       played: shown dimmed, with the hint saying so. */
+    .progression-parked .progression-input {
+      opacity: 0.6;
+      font-style: italic;
     }
 
     .progression-input::placeholder {
