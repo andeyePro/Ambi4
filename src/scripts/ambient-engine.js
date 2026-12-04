@@ -11524,6 +11524,13 @@ export function createEngine(initialParams, options = {}) {
         if (output && output.mode === 'element') {
           try { output.el.pause(); } catch { /* an unplayable sink can't pause */ }
         }
+      } else if (!isRunning && ctx && ctx.state === 'suspended') {
+        // Stopped, and already asleep: Stop on a PAUSED piece, whose context
+        // the pause suspended. It is the engine's own sleep all the same —
+        // without the mark, a key that woke it (wakeForKeys) did not count
+        // the wake as its own and the context never slept again (review of
+        // v0.0.312).
+        idleSuspended = true;
       }
     }, afterSeconds * 1000);
   }
