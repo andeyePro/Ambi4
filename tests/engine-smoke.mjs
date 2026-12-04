@@ -9480,7 +9480,7 @@ test('v26: harmony.seed takes symbols or slots, and a seed the mode cannot play 
     'a stored seed must be kept through a mode that cannot play it');
   assert.equal(playableHookSeed(parked.harmony.seed, parked.mode), null,
     'a stored seed the mode cannot play must be parked, not played');
-  assert.equal(playableHookSeed(stored.harmony.seed, 'minorPentatonic')?.length, 3,
+  assert.equal(playableHookSeed(sanitiseParams({ harmony: { seed: ['I', 'IV', 'V'] } }).harmony.seed, 'minorPentatonic')?.length, 3,
     'a seed the mode can play is played');
 
   const engine = createEngine({ mode: 'ionian', harmony: { seed: ['I', 'IV', 'vi'] } });
