@@ -16,7 +16,7 @@
 
 import assert from 'node:assert/strict';
 import {
-  syllableCount, stressIndex, scan, scanLine, metreOfScan, layOut,
+  cleanWord, syllableCount, stressIndex, scan, scanLine, metreOfScan, layOut,
 } from '../src/scripts/lyrics.js';
 
 const tests = [];
@@ -74,6 +74,18 @@ test('a line scans into syllables that remember their word', () => {
     'it scans as an iambic line, which is what it is');
   assert.equal(syllables[3].word, 'falling');
   assert.equal(syllables[3].of, 2, 'a syllable knows how long its word is');
+});
+
+test('accented letters fold to their base letter instead of vanishing', () => {
+  // The a-z filter used to drop every accented letter, so "café" sang as "caf"
+  // and "naïve" as "nave" (one syllable). Folding first keeps them.
+  assert.equal(cleanWord('café'), 'cafe');
+  assert.equal(cleanWord('Café'), 'cafe');
+  assert.equal(cleanWord('naïve'), 'naive');
+  assert.equal(cleanWord('Señor'), 'senor');
+  assert.equal(cleanWord('cafe\u0301'), 'cafe', 'an already-decomposed accent folds too');
+  assert.equal(syllableCount('naïve'), syllableCount('naive'));
+  assert.deepEqual(scanLine('café au lait').words, ['cafe', 'au', 'lait']);
 });
 
 test('scan drops blank lines and keeps the rest in order', () => {
