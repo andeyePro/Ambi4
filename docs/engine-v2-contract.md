@@ -2168,18 +2168,31 @@ engine.getCapture()                     // → { armed, track, notes, held, undo
   `stop()` the engine suspends its context once the fade is done, to save
   power. A key press is a user gesture, so `noteOn` on a stopped engine
   cancels that pending suspend and resumes a context it already suspended;
-  once the last key is up, the suspend is re-armed (4 s, for the release to
-  ring) — but only if the keys are what woke it, so a context `arm()` left
+  once the last key is up, the suspend is re-armed (4 s for the release to
+  ring, then the output — which the key opened — fades over the 0.5 s a
+  `stop()` takes, and only then does the context sleep: a release or a reverb
+  tail longer than the wait is faded, never cut) — but only if the keys are
+  what woke it, so a context `arm()` left
   awake for a gestureless `start()` stays awake. On a PAUSED engine `noteOn`
   returns false and records nothing: a pause holds the piece by freezing the
   clock, and waking it would spend the notes the pause is holding into a
-  master the pause has faded to silence.
+  master the pause has faded to silence. `arm()` on a paused engine leaves
+  the context suspended for the same reason (the page arms whenever Keys is
+  turned on).
+- **A held key is the player's.** The engine releases the piece's own pad at
+  a key or scale change, at a repeat's start and at the closing bar; a key the
+  player is holding on the pad track is not one of those notes and rings until
+  they let go (or the 8 s live hold ends).
 - With the piece stopped, `noteOn` opens the master gain the transport keeps
   shut and the target track's own chain; while it plays, the note simply uses
   the chain that is already open. A track the scheduler is NOT currently
   playing (staged out, `state: 'off'`) still sounds under the hands — the
   key press is the instruction — and `applyTracks` closes the chain again on
-  its own terms once nothing of that track's is ringing.
+  its own terms once nothing of that track's is ringing. The master gain the
+  keys opened STAYS open under `setParams` (which otherwise ramps a stopped
+  engine's output shut): a dial moved while a key is held on a stopped piece
+  must not fade the key away, and the Volume dial still reaches it. A stop, a
+  finish and the idle suspend close it again.
 - Voice, patch (per-lane overrides included), sends and level are the target
   track's own. Polyphony is unlimited by the keys themselves; a re-press of a
   held key re-strikes it rather than stacking a second note. `mono`/glide do
@@ -2251,7 +2264,9 @@ quantiseCapture(notes, { origin, stepSeconds, stepCount, barSeconds?, lanes? })
   is 4 slots for 3½ — and folding by the lane walked every later bar's
   downbeat off slot 0. The onset's phase within its own bar is rounded to a
   slot; one that rounds to `stepCount` or past it is the next downbeat, slot
-  0. A row still open at `stopCapture` (`end: null`) carries no gate and a
+  0, and so is one nearer the barline than the slot it rounds to (a bar that
+  ends mid-slot: a downbeat played a touch early is still the downbeat). A
+  row still open at `stopCapture` (`end: null`) carries no gate and a
   raw-take `end` of null — never `Number(null)`, which is context time zero.
 - Each played slot becomes `{ on: true, prob: 1, vmin: v, vmax: v }` at the
   velocity it was struck, plus a v21 `gate` of (held seconds ÷ step seconds),

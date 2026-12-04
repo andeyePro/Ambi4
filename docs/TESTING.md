@@ -1535,6 +1535,21 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       leaves it off.
 - [ ] Hold an on-screen key and turn Keys off (or switch window): the note
       stops AND the key goes dark at once, not when the finger lifts.
+- [ ] Keys on a STOPPED piece (review of v0.0.312; nobody in the test
+      container can hear these): press Stop, wait a few seconds, play a pad
+      note with a long release and let go. It rings out; about four seconds
+      later what is left FADES (half a second) rather than cutting off, and
+      the next key sounds at once.
+- [ ] Stopped, hold a key and turn any dial (Complexity, a voice's Cutoff):
+      the held note keeps sounding at the same level. Volume still moves it.
+- [ ] Hold a key that is also an on-screen key (`,` and the top C): press and
+      lift the on-screen key while the computer key is down. The note goes on
+      until the computer key lifts too, and the other way round.
+- [ ] Playing, hold a chord on the Pad track with the keys and change the key
+      of the piece (or let a repeat come round, or press Finish): the piece's
+      own pad changes; the chord under your fingers is not cut.
+- [ ] Pause, then turn Keys on (or press an on-screen key): nothing sounds,
+      and Resume carries on from the beat it left, not from a new bar.
 - [ ] Automated: `node tests/chord-follow-smoke.mjs` (the mapper over every
       mode in SCALES, and the engine law: lands at the next boundary, not
       before; under chord-length-in-beats the whole next bar; letting go

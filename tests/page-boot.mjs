@@ -4946,6 +4946,39 @@ try {
           if (heldNow() !== 0) failures.push('play-along: the shared pitch was still held after both keys were up');
           engineRef.allNotesOff();
 
+          // Review of v0.0.312 (red on 313ce5f): the on-screen keys are a
+          // hand on the pitch too. A pad lifted while a computer key holds
+          // the same note must not stop it, and the other way round.
+          {
+            const sent = [];
+            const realOn = engineRef.noteOn;
+            engineRef.noteOn = (...args) => { sent.push(args[1]); return realOn.apply(engineRef, args); };
+            let pad = null;
+            try {
+              codeKey('keydown', ',', 'Comma');
+              pad = [...doc.querySelectorAll('#play-along-pads button.play-along-pad')]
+                .find((el) => el.dataset.midi === String(sent[0]));
+              const Pointer = window.PointerEvent || window.MouseEvent;
+              const point = (type) => pad.dispatchEvent(new Pointer(type, { pointerId: 7, bubbles: true, cancelable: true }));
+              if (!pad) {
+                failures.push(`play-along: no on-screen key for the pitch , plays (${sent[0]})`);
+              } else {
+                point('pointerdown');
+                point('pointerup');
+                if (heldNow() !== 1) failures.push('play-along: lifting an on-screen key stopped the note a computer key was still holding');
+                point('pointerdown');
+                codeKey('keyup', ',', 'Comma');
+                if (heldNow() !== 1) failures.push('play-along: releasing a computer key stopped the note an on-screen key was still holding');
+                point('pointerup');
+                if (heldNow() !== 0) failures.push('play-along: the shared pitch was still held after the key and the on-screen key were both up');
+              }
+            } finally {
+              engineRef.noteOn = realOn;
+              codeKey('keyup', ',', 'Comma');
+            }
+            engineRef.allNotesOff();
+          }
+
           // A MIDI instrument unplugged mid-note: its note-off never comes.
           if (typeof midiMock.input.onmidimessage === 'function' && typeof midiMock.access.onstatechange === 'function') {
             midiMock.input.onmidimessage({ data: new Uint8Array([0x90, 60, 100]) });

@@ -22876,9 +22876,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       }
       function renderPads() {
         if (!padSurface) return;
-        for (const [, held] of padDown) {
-          try { engine.noteOff(held.track, held.midi); } catch {}
-        }
+        // Through the pitch's hold count, as every hand goes (below): a
+        // computer key still holding the same note keeps it.
+        for (const [, held] of padDown) releasePitch(held.track, held.midi);
         padDown.clear();
         padSurface.replaceChildren();
         const track = playAlongTarget();
@@ -22910,6 +22910,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             if (!sounded) return;
             try { el.setPointerCapture?.(event.pointerId); } catch {}
             padDown.set(event.pointerId, { track: target, midi: cell.midi, el });
+            // An on-screen key is a hand on the pitch like a computer key or
+            // a MIDI one (review of v0.0.312): the note stops when the LAST
+            // of them lifts, so a pad let go under a held key leaves it.
+            holdPitch(target, cell.midi);
             el.classList.add('play-along-pad-down');
             showPlayed(lanes ? cell.label : noteName(cell.midi));
             setPlayAlongUI();
@@ -22919,7 +22923,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             if (!held) return;
             padDown.delete(event.pointerId);
             held.el.classList.remove('play-along-pad-down');
-            try { engine.noteOff(held.track, held.midi); } catch {}
+            releasePitch(held.track, held.midi);
             setPlayAlongUI();
           };
           el.addEventListener('pointerup', lift);
@@ -22938,7 +22942,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             try {
               if (engine.noteOn(target, cell.midi, 0.7) === true) {
                 showPlayed(lanes ? cell.label : noteName(cell.midi));
-                setTimeout(() => { try { engine.noteOff(target, cell.midi); } catch {} }, 250);
+                holdPitch(target, cell.midi);
+                setTimeout(() => releasePitch(target, cell.midi), 250);
               }
             } catch {}
           });
