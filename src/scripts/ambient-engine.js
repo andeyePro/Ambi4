@@ -1113,7 +1113,11 @@ export function captureSlot(seconds, { origin = 0, stepSeconds, stepCount, barSe
   if (Number.isFinite(bar) && bar > 0) {
     const phase = (((at - from) % bar) + bar) % bar;
     const slot = Math.round(phase / step);
-    return slot >= slots ? 0 : slot;
+    if (slot >= slots) return 0;
+    // A bar that ends mid-slot (the arp in 7/8 at 1/4 is 3.5 slots): an
+    // onset nearer the barline than its own slot is the next downbeat played
+    // a touch early, not the last slot played late (review of v0.0.312).
+    return bar - phase < Math.abs(phase - slot * step) ? 0 : slot;
   }
   const slot = Math.round((at - from) / step);
   return ((slot % slots) + slots) % slots;
@@ -7424,11 +7428,17 @@ export function createEngine(initialParams, options = {}) {
     // mix after all. resume() brings the level back.
     if (!outroStarted && !paused) {
       const v0 = Math.max(graph.output.gain.value, SILENCE);
-      const v1 = isRunning ? target : SILENCE;
+      // A stopped engine's output is shut — unless the keys opened it
+      // (openLiveChain). Every setParams lands here, and ramping it shut again
+      // faded a held key away the moment any dial moved (review of v0.0.312).
+      const v1 = isRunning || liveOutputOpen ? target : SILENCE;
       graph.output.gain.cancelScheduledValues(now);
       graph.output.gain.setValueAtTime(v0, now);
       graph.output.gain.exponentialRampToValueAtTime(v1, now + rampSeconds);
       outputRamp = { t0: now, v0, t1: now + rampSeconds, v1 };
+      // The cancel above took the keys-idle fade with it: arm it again, after
+      // this ramp, or the context would be suspended with the output open.
+      if (!isRunning && keysSleepPending) armKeysSleep(rampSeconds);
     }
 
     applyTracks(rampSeconds);
@@ -7842,6 +7852,7 @@ export function createEngine(initialParams, options = {}) {
 
   /** Hard-stop every sounding note. The voices' cancel fades are click-free. */
   function cancelLiveNotes() {
+    liveOutputOpen = false; // the hands are off: a stopped output is shut again
     for (const entry of liveNotes) {
       if (!entry.handle) continue;
       try {
@@ -7962,9 +7973,16 @@ export function createEngine(initialParams, options = {}) {
    * now: the lookahead schedules a bar before it sounds, so cancelling on the
    * spot would leave a hole where the rest of the previous note should be.
    */
-  /** End every pad note still sounding at `time`, through its own cancel fade. */
+  /**
+   * End every pad note the PIECE has still sounding at `time`, through its own
+   * cancel fade. A key the player is holding on the pad is on the same ledger
+   * and is left alone: it is theirs to let go of (review of v0.0.312 — a held
+   * chord was cancelled under the fingers at a key change, at a repeat's
+   * start and at the closing bar).
+   */
   function releaseSoundingPad(time) {
     for (const entry of liveNotes) {
+      if (entry.fromHands) continue;
       if (entry.track !== 'pad' || !(entry.when < time) || !(entry.until > time)) continue;
       try { entry.handle && entry.handle.cancel && entry.handle.cancel(time); } catch { /* one note */ }
       entry.until = time;
@@ -8276,6 +8294,7 @@ export function createEngine(initialParams, options = {}) {
     const chain = graph.tracks[name];
     chain.input.gain.setTargetAtTime(Math.max(liveGain(name), SILENCE), at, LIVE_OPEN);
     if (isRunning || outroStarted) return;
+    liveOutputOpen = true;
     const target = Math.max(params.volume, SILENCE);
     const v0 = Math.max(graph.output.gain.value, SILENCE);
     graph.output.gain.cancelScheduledValues(at);
@@ -8291,11 +8310,18 @@ export function createEngine(initialParams, options = {}) {
    * A key press IS a user gesture, so it may wake the context: the pending
    * suspend is cancelled (it would also cancel the very note being played)
    * and idleSuspended cleared, which resume() would otherwise refuse to get
-   * past. The last key up re-arms the suspend (noteOff) — but only when the
+   * past. The last key up re-arms the suspend (noteOff: the output fades
+   * after KEYS_IDLE_SUSPEND, then the context sleeps) — but only when the
    * keys are what woke it: a context arm() left awake for a gestureless
    * start() (an alarm, a sleep timer) must stay awake, keys or no keys.
    */
   let keysWokeContext = false;
+  // The keys have opened a STOPPED engine's output (openLiveChain), so
+  // applyLevels must not ramp it shut again; cancelLiveNotes — every stop,
+  // every suspend — closes it. And whether keysIdle's fade-then-sleep is
+  // pending (armKeysSleep), so applyLevels can re-arm the fade it cancels.
+  let liveOutputOpen = false;
+  let keysSleepPending = false;
   function wakeForKeys() {
     const asleep = idleSuspended || suspendTimer !== null;
     if (!asleep && ctx.state === 'running') return;
@@ -8313,7 +8339,27 @@ export function createEngine(initialParams, options = {}) {
   function keysIdle() {
     if (!keysWokeContext || isRunning || paused || heldKeys.size > 0 || !ctx) return;
     keysWokeContext = false;
-    scheduleSuspend(KEYS_IDLE_SUSPEND);
+    armKeysSleep(0);
+  }
+
+  /**
+   * Review of v0.0.312: openLiveChain opened the output to the listening
+   * level for the keys, and suspending a context with the output open cuts
+   * whatever is still ringing (a long release, the reverb's tail) mid-signal
+   * — a step, where stop() fades first. So the output fades on the audio
+   * clock once the wait is up, and the context sleeps after the fade. A key
+   * in the meantime cancels both: wakeForKeys clears the timer and
+   * openLiveChain re-anchors the gain at whatever it has reached. `after` is
+   * a ramp applyLevels has just written, which the wait starts behind.
+   */
+  function armKeysSleep(after) {
+    if (graph) {
+      const at = ctx.currentTime + after + KEYS_IDLE_SUSPEND;
+      graph.output.gain.cancelScheduledValues(at);
+      graph.output.gain.setTargetAtTime(SILENCE, at, FADE_OUT / Math.log(1 / SILENCE));
+    }
+    scheduleSuspend(after + KEYS_IDLE_SUSPEND + FADE_OUT + 0.2);
+    keysSleepPending = true; // after scheduleSuspend, whose clearSuspend resets it
   }
 
   /** How long the last key's release rings before an idle context may sleep. */
@@ -8394,6 +8440,8 @@ export function createEngine(initialParams, options = {}) {
       when,
       until: when + LIVE_HOLD,
       end: when + LIVE_HOLD + CANCEL_TAIL,
+      // From the hands, not the piece: releaseSoundingPad leaves it alone.
+      fromHands: true,
     };
     liveNotes.add(entry);
     const held = { track: name, midi: pitch, entry, handle, row: null };
@@ -10243,7 +10291,11 @@ export function createEngine(initialParams, options = {}) {
     // The dials as STORED, not as walked: a ranged Density with randomness
     // above 0 walks every bar, and comparing the walked value redrew the mask
     // every bar — Repetition 1 kept nothing (2026-11-06 review).
-    const key = `${params.complexity}|${JSON.stringify(params.tracks.arp.density ?? null)}`;
+    // Complexity too (review of v0.0.312): a SPREAD Complexity writes its
+    // walked number into params.complexity every bar, so the stored span is
+    // what the dial says.
+    const spread = params.spans && params.spans.complexity;
+    const key = `${spread ? JSON.stringify(spread) : params.complexity}|${JSON.stringify(params.tracks.arp.density ?? null)}`;
     const dialsMoved = autoArpKey !== null && key !== autoArpKey && !isFrozenTrack('arp');
     if (!autoArpSteps || reroll || dialsMoved) {
       autoArpKey = key;
@@ -11447,6 +11499,7 @@ export function createEngine(initialParams, options = {}) {
   }
 
   function clearSuspend() {
+    keysSleepPending = false;
     if (suspendTimer !== null) {
       clearTimeout(suspendTimer);
       suspendTimer = null;
@@ -11457,6 +11510,7 @@ export function createEngine(initialParams, options = {}) {
     clearSuspend();
     suspendTimer = setTimeout(() => {
       suspendTimer = null;
+      keysSleepPending = false;
       // A start() during the fade cancels this timer, so reaching here means we
       // are still stopped.
       if (!isRunning && ctx && ctx.state === 'running') {
@@ -11470,6 +11524,13 @@ export function createEngine(initialParams, options = {}) {
         if (output && output.mode === 'element') {
           try { output.el.pause(); } catch { /* an unplayable sink can't pause */ }
         }
+      } else if (!isRunning && ctx && ctx.state === 'suspended') {
+        // Stopped, and already asleep: Stop on a PAUSED piece, whose context
+        // the pause suspended. It is the engine's own sleep all the same —
+        // without the mark, a key that woke it (wakeForKeys) did not count
+        // the wake as its own and the context never slept again (review of
+        // v0.0.312).
+        idleSuspended = true;
       }
     }, afterSeconds * 1000);
   }
@@ -11533,6 +11594,7 @@ export function createEngine(initialParams, options = {}) {
     stopScheduler();
     emit('state', { running: false, finished: true, paused: false });
     settleFinish();
+    liveOutputOpen = false; // the piece has ended: its output closes with it
     applyLevels(0.2);
     scheduleSuspend(FADE_OUT + 0.2);
   }
@@ -11747,13 +11809,19 @@ export function createEngine(initialParams, options = {}) {
     clearSuspend();
     idleSuspended = false;
     keysWokeContext = false;
-    if (ctx.state !== 'running') {
+    // Not on a PAUSED piece (review of v0.0.312): the pause holds the piece by
+    // freezing the clock, and noteOn refuses for that reason — but the page
+    // arms first (turning Keys on, an on-screen key with Keys off), and a
+    // resume here ran the clock on all the same. The context was running
+    // before the pause, so it is already unlocked; resume() brings it back.
+    if (ctx.state !== 'running' && !paused) {
       requestPlaybackAudioSession();
       resumeWithTimeout(); // fire and forget: arm() stays synchronous
     }
     // The arming gesture is the one chance to unlock the media-element sink
-    // for a later gestureless start() (a sleep timer, an alarm).
-    playOutputElement();
+    // for a later gestureless start() (a sleep timer, an alarm). A paused
+    // piece's sink was playing before the pause paused it, and stays paused.
+    if (!paused) playOutputElement();
     if (!voices) {
       loadVoices().then((loaded) => {
         voices = voices ?? loaded;
@@ -12043,7 +12111,13 @@ export function createEngine(initialParams, options = {}) {
     // whatever key they were played in, on the next start().
     cancelLiveNotes();
     wanderedVoice.clear();
-    if (!isRunning) return;
+    if (!isRunning) {
+      // Already stopped: the only thing awake may be a context a key woke,
+      // and the key that would have let it sleep again (noteOff → keysIdle)
+      // has just been dropped with the rest (review of v0.0.312).
+      keysIdle();
+      return;
+    }
     isRunning = false;
     emit('state', { running: false, paused: false });
     if (!ctx || !graph) return;

@@ -10579,6 +10579,288 @@ test('2026-11-06: a key on a STOPPED piece wakes the idle-suspended context, and
   }
 });
 
+// --------------------------------------------------------------------------
+// Review of v0.0.297–312. Each of these was red on 313ce5f.
+// --------------------------------------------------------------------------
+
+test('review-312: the sleep after the last key on a stopped piece fades the output first', async () => {
+  // v0.0.312 lets a key wake a stopped engine, opens the output for it, and
+  // four seconds after the last key up suspends the context again — with the
+  // output still at the listening level. A release or a reverb tail longer
+  // than that was cut mid-signal: a step, not a fade.
+  const spy = keySpy();
+  const bank = bankFor('melody');
+  bank.keySpy = spy.voice;
+  try {
+    const engine = createEngine({
+      bpm: 120, structure: 'drone', volume: 0.8,
+      tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
+    });
+    await engine.start();
+    const ctx = liveContexts.at(-1);
+    const limiter = ctx.nodes.find((node) => node.connections.includes(ctx.destination));
+    const output = ctx.nodes.filter((node) => node.kind === 'gain').find((node) => node.connections.includes(limiter));
+    assert.ok(output, 'precondition: the output fader was found');
+    engine.stop();
+    // stop() arms the idle suspend for FADE_OUT + 0.2 s; polled, not a fixed
+    // wait, so a loaded machine's late timer is not read as a failure.
+    for (let i = 0; i < 40 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(ctx.state, 'suspended', 'precondition: a stopped engine sleeps after its fade');
+    assert.equal(engine.noteOn('melody', 64, 0.6), true);
+    assert.ok(output.gain.value > 0.5, 'precondition: the key opened the output');
+    let levelAtSuspend = null;
+    const suspend = ctx.suspend.bind(ctx);
+    ctx.suspend = () => { levelAtSuspend = output.gain.value; return suspend(); };
+    engine.noteOff('melody', 64);
+    for (let i = 0; i < 70 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(ctx.state, 'suspended', 'the stopped engine never went back to sleep after the keys');
+    assert.ok(levelAtSuspend !== null && levelAtSuspend <= 0.001,
+      `the context was suspended with the output at ${levelAtSuspend} — whatever was still ringing was cut, not faded`);
+    // And a key during that fade still opens the output again.
+    assert.equal(engine.noteOn('melody', 67, 0.6), true);
+    assert.equal(ctx.state, 'running');
+    assert.ok(output.gain.value > 0.5, 'a key after the keys-idle fade did not reopen the output');
+    engine.noteOff('melody', 67);
+    engine.stop();
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
+test('review-312: a stop() under a key that woke a stopped piece still lets the context sleep', async () => {
+  // stop() drops every held key (cancelLiveNotes), so the key's own release
+  // never reaches keysIdle: the context the key woke stayed awake, output
+  // open, until the next Play (an earbud's pause key on a stopped piece).
+  const spy = keySpy();
+  const bank = bankFor('melody');
+  bank.keySpy = spy.voice;
+  try {
+    const engine = createEngine({
+      bpm: 120, structure: 'drone',
+      tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
+    });
+    await engine.start();
+    const ctx = liveContexts.at(-1);
+    engine.stop();
+    // stop() arms the idle suspend for FADE_OUT + 0.2 s; polled, not a fixed
+    // wait, so a loaded machine's late timer is not read as a failure.
+    for (let i = 0; i < 40 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(ctx.state, 'suspended', 'precondition: a stopped engine sleeps after its fade');
+    assert.equal(engine.noteOn('melody', 64, 0.6), true);
+    assert.equal(ctx.state, 'running');
+    engine.stop();
+    assert.equal(engine.noteOff('melody', 64), false, 'precondition: stop() let go of the key');
+    for (let i = 0; i < 70 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(ctx.state, 'suspended', 'the context a key woke was left running after stop() dropped the key');
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
+test('review-312: a dial moved under a key held on a stopped piece does not fade the key out', async () => {
+  // With the piece stopped the keys open the output themselves; applyLevels
+  // (every setParams) then ramped a stopped engine's output back to silence,
+  // so holding a note and turning any dial faded the note away.
+  const spy = keySpy();
+  const bank = bankFor('melody');
+  bank.keySpy = spy.voice;
+  try {
+    const engine = createEngine({
+      bpm: 120, structure: 'drone', volume: 0.8,
+      tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
+    });
+    engine.arm();
+    await voicesLoaded();
+    const ctx = liveContexts.at(-1);
+    const limiter = ctx.nodes.find((node) => node.connections.includes(ctx.destination));
+    const output = ctx.nodes.filter((node) => node.kind === 'gain').find((node) => node.connections.includes(limiter));
+    assert.ok(output, 'precondition: the output fader was found');
+    assert.equal(engine.noteOn('melody', 64, 0.6), true);
+    assert.ok(Math.abs(output.gain.value - 0.8) < 1e-6, 'precondition: the key opened the output');
+    engine.setParams({ complexity: 0.3 });
+    assert.ok(Math.abs(output.gain.value - 0.8) < 1e-6,
+      `a dial moved under a held key sent the stopped engine's output to ${output.gain.value}`);
+    // The Volume dial still reaches the keys.
+    engine.setParams({ volume: 0.5 });
+    assert.ok(Math.abs(output.gain.value - 0.5) < 1e-6, `Volume under a held key left the output at ${output.gain.value}`);
+    engine.noteOff('melody', 64);
+    // A real stop still closes it.
+    await engine.start();
+    engine.stop();
+    assert.ok(output.gain.value <= 0.001, `stop() left the output at ${output.gain.value}`);
+    engine.setParams({ complexity: 0.4 });
+    assert.ok(output.gain.value <= 0.001, 'a dial moved on a stopped, silent engine opened the output');
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
+test('review-312: a downbeat played a touch early is still the downbeat when the bar ends mid-slot', () => {
+  // v0.0.312 folds a take by the bar. Where the bar is not a whole number of
+  // slots (the arp in 7/8 at 1/4: 3.5 slots, a lane of 4) an onset just ahead
+  // of the barline rounded to the LAST slot, half a slot behind it, instead
+  // of the downbeat it was 30 ms from.
+  const arp78 = { origin: 0, stepSeconds: 0.5, stepCount: 4, barSeconds: 1.75 };
+  assert.equal(captureSlot(1.72, arp78), 0, 'an onset 30 ms before the barline is the next downbeat');
+  assert.equal(captureSlot(3.47, arp78), 0, 'and in the second bar');
+  assert.equal(captureSlot(1.5, arp78), 3, 'slot 3, played on time, stays slot 3');
+  assert.equal(captureSlot(1.6, arp78), 3, 'nearer slot 3 than the barline: slot 3');
+  // A bar that IS a whole number of slots is unchanged.
+  const even = { origin: 0, stepSeconds: 0.125, stepCount: 16, barSeconds: 2 };
+  assert.equal(captureSlot(1.93, even), 15);
+  assert.equal(captureSlot(1.95, even), 0);
+});
+
+test('review-312: arm() on a PAUSED piece does not wake the clock the pause is holding', async () => {
+  // v0.0.312 has noteOn refuse a paused engine because waking the context
+  // runs the frozen clock on. But the page arms the engine first — turning
+  // Keys on, or pressing an on-screen key with Keys off, calls arm() — and
+  // arm() resumed the paused context all the same: the notes the pause was
+  // holding were spent into a silent output and the piece resynced to a new
+  // barline on Resume.
+  const engine = createEngine({ bpm: 120, structure: 'drone' });
+  await engine.start();
+  const ctx = liveContexts.at(-1);
+  engine.pause();
+  for (let i = 0; i < 30 && ctx.state !== 'suspended'; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(ctx.state, 'suspended', 'precondition: a pause suspends the context after its fade');
+  assert.equal(engine.arm(), true);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(ctx.state, 'suspended', 'arm() woke a paused context');
+  assert.equal(engine.noteOn('melody', 60, 0.6), false, 'and the key is still refused');
+  await engine.resume();
+  assert.equal(ctx.state, 'running', 'Resume still brings the piece back');
+  assert.equal(engine.paused, false);
+  engine.stop();
+});
+
+test('review-312: a spread Complexity at repetition 1 keeps the auto arp mask from bar to bar', async () => {
+  // v0.0.312 made the redraw check read the arp Density as STORED, not as
+  // walked — but the other half of its key was params.complexity, and a
+  // spread Complexity writes its walked value there every bar. So the mask
+  // was still redrawn each bar under a spread Complexity: Repetition 1 kept
+  // nothing. (The span stays inside one auto rate band, so only the mask
+  // can move the onsets.)
+  const engine = createEngine({
+    bpm: 120, structure: 'drone', timeSignature: '4/4', complexity: { min: 0.56, max: 0.64 }, repetition: 1, mode: 'dorian', root: 'D',
+    tracks: { pad: { state: 'off' }, bass: { state: 'off' }, melody: { state: 'off' }, texture: { state: 'off' }, percussion: { state: 'off' },
+      arp: { state: 'on', density: 1, randomness: 0.8 } },
+    arp: { mode: 'auto' },
+  }, { rng: seededRng(11) });
+  assert.deepEqual(engine.getParams().spans.complexity, { min: 0.56, max: 0.64 }, 'precondition: the span was stored');
+  const notes = [];
+  const bars = [];
+  const walked = new Set();
+  engine.on('note', (e) => notes.push(e));
+  engine.on('bar', (e) => { bars.push(e); walked.add(engine.getParams().complexity); });
+  await engine.start();
+  await advanceUntil(() => bars.length >= 14, 60, { step: 0.1, sleep: 10 });
+  engine.stop();
+  assert.ok(walked.size > 3, `precondition: Complexity walked (${[...walked].join(', ')})`);
+  const barSeconds = bars[3].time - bars[2].time;
+  const masks = [];
+  for (let b = 2; b < 13; b++) {
+    const t0 = bars[b].time;
+    const t1 = bars[b + 1].time;
+    const onsets = notes
+      .filter((n) => n.track === 'arp' && n.source !== 'double' && n.time >= t0 - 1e-6 && n.time < t1 - 1e-6)
+      .map((n) => Math.round(((n.time - t0) / barSeconds) * 12) % 12); // quaver triplets
+    masks.push([...new Set(onsets)].sort((a, c) => a - c).join(','));
+  }
+  const sounding = masks.slice(Math.max(0, masks.findIndex((m) => m.length)));
+  assert.ok(masks.some((m) => m.length) && sounding.length >= 6, 'the arp barely played — the case was not reached');
+  assert.equal(new Set(sounding).size, 1, `the mask changed between bars at repetition 1:\n${sounding.join('\n')}`);
+});
+
+test('review-312: a key after Pause-then-Stop lets the context sleep again', async () => {
+  // Stop on a PAUSED piece leaves the context suspended by the pause, and
+  // the idle suspend that follows found nothing to do and marked nothing — so
+  // wakeForKeys did not count the wake as its own: the key sounded and the
+  // context then stayed awake, output open, until the next Play.
+  const spy = keySpy();
+  const bank = bankFor('melody');
+  bank.keySpy = spy.voice;
+  try {
+    const engine = createEngine({
+      bpm: 120, structure: 'drone',
+      tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
+    });
+    await engine.start();
+    const ctx = liveContexts.at(-1);
+    engine.pause();
+    for (let i = 0; i < 30 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(ctx.state, 'suspended', 'precondition: the pause suspended the context');
+    engine.stop();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    assert.equal(engine.noteOn('melody', 64, 0.6), true);
+    assert.equal(ctx.state, 'running', 'precondition: the key woke the context');
+    engine.noteOff('melody', 64);
+    for (let i = 0; i < 70 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(ctx.state, 'suspended', 'the context a key woke after Pause-then-Stop never went back to sleep');
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
+test('review-312: a key HELD on the pad is the player\'s — a key change and the closing bar leave it sounding', async () => {
+  // v0.0.306 releases "every pad note still sounding" at a key change and at
+  // the closing bar (v0.0.310: at a repeat's start too). The hands' notes
+  // are on the same ledger, so a chord the player was holding on the pad was
+  // cancelled under their fingers.
+  const spy = keySpy();
+  const bank = bankFor('pad');
+  bank.keySpy = spy.voice;
+  try {
+    const off = { state: 'off' };
+    const engine = createEngine({
+      bpm: 120, complexity: 0.5, structure: 'drone', mode: 'ionian', root: 'C',
+      harmony: { rhythm: 8 },
+      tracks: { pad: { state: 'on', voice: 'keySpy', vary: { voice: 0 } }, bass: off, melody: off, arp: off, texture: off, percussion: off },
+    }, { rng: seededRng(9101) });
+    const bars = [];
+    engine.on('bar', (e) => bars.push(e));
+    await engine.start();
+    await advanceUntil(() => bars.length >= 3, 40, { step: 0.1, sleep: 10 });
+    const before = spy.plays.length;
+    assert.equal(engine.noteOn('pad', 64, 0.6), true);
+    assert.equal(spy.plays.length, before + 1, 'precondition: the key sounded through the spy');
+    const held = spy.plays.at(-1);
+    const planned = bars.length;
+    engine.setParams({ root: 'F#' });
+    await advanceUntil(() => bars.length >= planned + 2, 40, { step: 0.1, sleep: 10 });
+    assert.ok(spy.plays.slice(0, before).some((p) => p.handle.cancelled),
+      'precondition: the key change released the piece\'s own old pad');
+    assert.equal(held.handle.cancelled, false, 'the key change cancelled a key the player was holding on the pad');
+    engine.noteOff('pad', 64);
+
+    assert.equal(engine.noteOn('pad', 67, 0.6), true);
+    const last = spy.plays.at(-1);
+    const ending = engine.finish({ fadeSeconds: 1 });
+    const closing = bars.length;
+    await advanceUntil(() => bars.length >= closing + 1, 20, { step: 0.1, sleep: 10 });
+    assert.equal(last.handle.cancelled, false, 'the closing bar cancelled a key the player was holding on the pad');
+    engine.noteOff('pad', 67);
+    assert.ok(await settleWithin(ending, 40), 'finish() never resolved');
+    engine.stop();
+  } finally {
+    delete bank.keySpy;
+  }
+});
+
 test('2026-11-06: a context rebuild closes a held key\'s capture row on the OLD clock', async () => {
   const engine = createEngine({ bpm: 120, speed: 1, timeSignature: '4/4', structure: 'drone' });
   await engine.start();
