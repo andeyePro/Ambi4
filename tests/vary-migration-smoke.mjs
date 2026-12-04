@@ -32,7 +32,8 @@
  * each node's kind, each panner's pan, each AudioParam ramp's target — up to
  * the twelfth bar, so per-track gain swing and per-note pan, which
  * audio-reference is blind to, are inside it. Ramp TIMES are left out: a few
- * are stamped from the mock clock, which races the scheduler.
+ * are stamped from the mock clock, which raced the scheduler until the
+ * scheduler was ticked by hand (2026-12-04); the digest was left as frozen.
  *
  * Red on the old code: the spread-dials module does not exist, the new
  * fields are dropped by the old sanitiser (so the new-field form plays the
@@ -42,6 +43,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 function makeParam(value) {
   return {
@@ -133,6 +135,15 @@ class MockAudioContext {
 }
 
 globalThis.AudioContext = MockAudioContext;
+
+// The scheduler is ticked BY HAND, once per clock step, through a stand-in
+// for the engine's ticker Worker (tests/fixtures/hand-ticker.mjs, texture-grid-smoke's pattern).
+// Until 2026-12-04 the clock was stepped 0.5 s per real 3 ms setTimeout while
+// the engine's own 25 ms ticker ran on real timers: about seven clock steps
+// per tick when idle, and under load a starved ticker let the clock run more
+// than RESYNC_GAP past the scheduler, which resynced the bar grid and moved a
+// different preset's digest each run (2 of 5 runs red on v0.0.311, idle).
+const handTicker = installHandTicker();
 
 // AMBI4_SRC points the suite at another tree's src/scripts (how FROZEN was
 // taken from the v0.0.271 engine); unset, it is this tree's.
@@ -307,8 +318,8 @@ const exact = (v) => (typeof v === 'number' ? (Object.is(v, -0) ? 0 : v) : v);
  * The STATIC graph — the nodes built before the first bar (track inputs,
  * tone filters, sends, buses) — with every ramp scheduled to start before
  * the twelfth barline. Per-note voice nodes are left out: their count and
- * order depend on voice stealing against the mock clock, which races the
- * scheduler; what a note IS (pitch, velocity, time, length, pan) is in the
+ * order depend on voice stealing against the mock clock, which raced the
+ * scheduler before it was ticked by hand; what a note IS (pitch, velocity, time, length, pan) is in the
  * note list, exactly.
  */
 function staticGraph(ctx, count, before) {
@@ -338,9 +349,10 @@ async function renderDigest(params) {
   let graph = null;
   try {
     await engine.start();
+    assert.ok(handTicker.size > 0, 'the engine did not take the hand ticker (no Worker path), so the run is on real timers again');
     for (let i = 0; i < 4000 && cuts.length <= BARS; i++) {
       for (const ctx of liveContexts) ctx.currentTime += 0.5;
-      await new Promise((resolve) => setTimeout(resolve, 3));
+      await handTicker.tick();
     }
     assert.ok(cuts.length > BARS, `only ${cuts.length} bars played`);
     // Read BEFORE stop(): the stop fade is stamped from the clock.

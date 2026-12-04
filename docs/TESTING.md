@@ -143,6 +143,26 @@ npm run build && node tests/page-boot.mjs        # the built page in jsdom (abov
 Counts are deliberately NOT listed here any more: they moved every session and a
 stale number reads as a lost test. `tests/all.mjs` prints each suite's own count.
 
+### The mock clock and machine load
+
+A suite that plays the engine on a mock clock should tick the scheduler BY HAND,
+once per clock step, through `tests/fixtures/hand-ticker.mjs` (a stand-in for the
+engine's ticker Worker). Stepping the clock against the engine's real 25 ms
+interval is a race: under load the ticker starves, the clock runs past the
+scheduler, the bar grid resyncs and a different preset fails each run (that was
+vary-migration-smoke, red 2 of 5 runs on an idle machine, 2026-12-04). To see
+whether a suite depends on real-timer timing, run it under the timer-chaos
+preload — it drops and delays real timers deterministically, with no CPU load:
+
+```
+TIMER_CHAOS_SEED=1 node --import ./tests/fixtures/timer-chaos.mjs tests/<suite>.mjs
+```
+
+Still on real timers, deliberately: engine-smoke (it tests the ticker, hidden
+tabs and finish timers themselves), energy-measure (D2 measures latency, and the
+tick cadence is part of what it measures), cinematic-identity-smoke (captures
+setInterval itself), and the suites that stay green under chaos.
+
 ### The browser drives
 
 Everything above runs in Node against mocks. The drives run against the BUILT
