@@ -161,6 +161,8 @@ const triadOf = (d) => {
   const root = 48 + t.root;
   return [root, ...[...t.triad].filter((p) => p !== t.root).map((p) => 60 + p)];
 };
+// The C-major triads by degree, as the engine names them.
+const NAMES = ['C', 'Dm', 'Em', 'F', 'G', 'Am', 'Bdim'];
 const pc = (midi) => ((midi % 12) + 12) % 12;
 const near = (a, b) => Math.abs(a - b) < 1e-6;
 
@@ -208,7 +210,7 @@ test('setJam is a boolean, off by default, and getJam reports it', () => {
   liveContexts.length = 0;
   const engine = engineModule.createEngine(PARAMS, { rng: seededRng(1) });
   assert.equal(typeof engine.setJam, 'function', 'engine.setJam is missing');
-  assert.deepEqual(engine.getJam(), { on: false, following: false, degree: null, lift: 0 });
+  assert.deepEqual(engine.getJam(), { on: false, following: false, degree: null, name: null, lift: 0 });
   assert.equal(engine.setJam(true).on, true);
   assert.equal(engine.setJam('yes').on, false, 'only true turns it on');
   assert.equal(engine.setJam(true).on, true);
@@ -244,6 +246,14 @@ test('a struck chord is followed from the next barline, held through the window,
   // Returned: last onset at 3.5 bars, so bar 6 (two silent bars on) is the loop's.
   assert.equal(byBar(jam.chords, 6).jam.following, false, 'still following after two silent bars');
   assert.deepEqual(jam.jams.map((e) => [e.following, e.bar]), [[true, 4], [false, 6]]);
+  assert.equal(jam.jams[0].name, NAMES[d], 'the band named the wrong chord');
+  assert.equal(jam.jams[1].name, null);
+});
+
+test('a played seventh is named: D F A C is Dm7', async () => {
+  const jam = await run(3, player([50, 65, 69, 72], 0.5 * BAR, 0.9 * BAR));
+  assert.equal(jam.jams[0]?.name, 'Dm7');
+  assert.equal(jam.jams[0]?.degree, 1);
 });
 
 test('a chord span still running is ended at the barline through the pad fade, never a hard stop', async () => {

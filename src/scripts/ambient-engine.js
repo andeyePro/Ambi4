@@ -5949,6 +5949,7 @@ export function createEngine(initialParams, options = {}) {
   let jamChord = null;
   let jamLastOnset = -Infinity;
   let jamLift = 0;
+  let jamName = null;
   // Chord length in beats (harmony.beats): the bar's chords, one entry per
   // chord in force — { beat, degree, inversion, extension } — or null when the
   // bar has ONE chord, which is every bar unless harmony.beats is set. Read
@@ -8572,14 +8573,19 @@ export function createEngine(initialParams, options = {}) {
     jamLastOnset = -Infinity;
     if (!jamOn && jamChord !== null) {
       jamChord = null;
-      emit('jam', { following: false, degree: null, bar: currentBarNumber, time: ctx ? ctx.currentTime : 0 });
+      jamName = null;
+      emit('jam', { following: false, degree: null, name: null, bar: currentBarNumber, time: ctx ? ctx.currentTime : 0 });
     }
     return getJam();
   }
 
-  /** { on, following, degree, lift }: what the band is doing with the player. */
+  /**
+   * { on, following, degree, name, lift }: what the band is doing with the
+   * player. `name` is the chord it heard ("Dm", "Dm7" when the seventh was
+   * played), null while it plays its own loop.
+   */
   function getJam() {
-    return { on: jamOn, following: jamChord !== null, degree: jamChord, lift: jamLift };
+    return { on: jamOn, following: jamChord !== null, degree: jamChord, name: jamName, lift: jamLift };
   }
 
   /** One barline of Jam: the chord to follow, and the dynamics lift. */
@@ -8622,9 +8628,22 @@ export function createEngine(initialParams, options = {}) {
     } else if (!holding && !(jamLastOnset >= time - barDur * JAM.RETURN_BARS)) {
       jamChord = null;
     }
-    if (jamChord !== before) {
-      emit('jam', { following: jamChord !== null, degree: jamChord, bar: currentBarNumber, time });
+    let name = null;
+    if (jamChord !== null) {
+      const scaleNow = bar.scale;
+      const len = scaleNow.length;
+      const step = (k) => scaleNow[(((jamChord + k) % len) + len) % len];
+      const rootPc = (bar.rootPc + step(0)) % 12;
+      const pcsHeard = new Set(heard.map((m) => (((m - bar.rootPc) % 12) + 12) % 12));
+      const intervals = [0, 2, 4].map((k) => (step(k) - step(0) + 12) % 12);
+      if (pcsHeard.has(step(6))) intervals.push((step(6) - step(0) + 12) % 12);
+      name = nameChord(rootPc, intervals);
     }
+    if (jamChord !== before || (name !== null && name !== jamName)) {
+      jamName = name;
+      emit('jam', { following: jamChord !== null, degree: jamChord, name, bar: currentBarNumber, time });
+    }
+    jamName = name;
     // A chord span still running ends here when the player has moved on, the
     // way a key change ends it: released through the pad's cancel fade.
     const n = bar.scale.length;
