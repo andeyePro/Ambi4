@@ -493,14 +493,35 @@ const VOICES: Record<string, [string, string][]> = {
               disabled
             >Follow my chords</button>
             <span id="follow-chords-info"></span>
+            <!-- Jam: the band follows you. While on, what you play (any of the
+                 three keyboards) names the band's chord from the next bar line
+                 and its energy builds or thins with you; two quiet bars and it
+                 goes back to its own chords. Off by default; only live while
+                 Keys is. The status line says what it heard. -->
+            <button
+              type="button"
+              id="play-along-jam"
+              class="secondary-button"
+              aria-pressed="false"
+              aria-describedby="jam-note"
+              title="Jam: the band follows you. It plays the chord you play from the next bar, and builds or thins with how hard and how much you play."
+              disabled
+            >Jam</button>
+            <span id="jam-info"></span>
+            <span id="jam-status" class="hint jam-status" role="status" aria-live="polite"></span>
           </div>
+          <p id="jam-note" class="visually-hidden">
+            Jam: the band follows you. Play, and it moves to your chord at the next
+            bar line and builds or thins with how hard and how much you play; stop
+            for two bars and it goes back to its own chords.
+          </p>
           <p class="hint play-along-latency" id="play-along-latency" aria-live="polite">Press Keys to play; the delay from key to ear is measured the moment you do.</p>
           <p id="play-along-note" class="visually-hidden">
             Keys z x c v b n m play one octave and q w e r t y u the next; minus and
             equals change octave; a MIDI instrument plays the same track. Capture
             records the rhythm, velocity and note length you play into the track's
             step grid — the pitch comes from the piece's own harmony — and Undo puts
-            the old grid back.
+            the old grid back. Jam makes the band follow what you play.
           </p>
         </div>
           </div>
@@ -18124,6 +18145,17 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
       function applyResolved(resolved) {
         applyResolvedGlobals(resolved && resolved.globals);
+        // Jam's dynamics follow: the band builds or thins with the player by
+        // lifting the section's intensity; the Energy dial's live mark shows
+        // the energy it is playing at, so the dial visibly follows.
+        {
+          const lift = resolved && resolved.jam && Number(resolved.jam.lift);
+          if (lift && Number.isFinite(lift)) {
+            const g = resolved.globals || {};
+            const base = energyFromComplexity(typeof g.complexity === 'number' ? g.complexity : settings.complexity);
+            energyDial?.setLive?.(clamp(base + lift, 0, 1));
+          }
+        }
         applyResolvedTracks(resolved && resolved.tracks);
         applyResolvedArp(resolved && resolved.arp);
         // The motif rule's Now follows the cell actually playing.
@@ -22669,6 +22701,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       const captureButton = document.getElementById('play-along-capture');
       const captureUndoButton = document.getElementById('play-along-undo');
       const followButton = document.getElementById('play-along-follow');
+      const jamButton = document.getElementById('play-along-jam');
+      const jamStatus = document.getElementById('jam-status');
 
       if (!engineCaps.playAlong) UNAVAILABLE_TRANSPORT.add('playalong');
 
@@ -22732,6 +22766,24 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       const midiHeldByPort = new Map();
       const canFollow = typeof engine.setChordFollow === 'function'
         && typeof engine.getChordFollow === 'function';
+      // Jam: the band follows you (engine.setJam). Asked for, and Keys on.
+      let jamWanted = false;
+      const canJam = typeof engine.setJam === 'function' && typeof engine.getJam === 'function';
+      const jamLive = () => jamWanted && playAlongOn && canJam;
+      /** The status line: what the band heard, or that it has gone back. */
+      function sayJam(text) {
+        if (jamStatus && jamStatus.textContent !== text) jamStatus.textContent = text;
+      }
+      /** Engine and button in step with jamWanted and Keys; Keys off ends it. */
+      function syncJam() {
+        if (!canJam) return;
+        const live = jamLive();
+        try {
+          if (engine.getJam().on !== live) engine.setJam(live);
+        } catch {}
+        if (!live) sayJam('');
+        else if (!jamStatus?.textContent) sayJam('Jam: listening. Play, and the band follows you');
+      }
 
       const playAlongTarget = () =>
         (TRACK_IDS.includes(playAlongTrack.value) ? playAlongTrack.value : TRACK_IDS[0]);
@@ -22782,6 +22834,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           followButton.disabled = !playAlongOn || !canFollow;
           followButton.setAttribute('aria-pressed', String(followOn && playAlongOn));
         }
+        if (jamButton) {
+          jamButton.disabled = !playAlongOn || !canJam;
+          jamButton.setAttribute('aria-pressed', String(jamLive()));
+        }
+        syncJam();
         followHeldChord();
         const refit = document.getElementById('create-refit');
         if (refit) {
@@ -23047,6 +23104,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           // Keys off stands Follow my chords down with them: it never runs
           // without the keys, and comes back only when asked for.
           followOn = false;
+          // ... and Jam: the band goes back to its own chords.
+          jamWanted = false;
           releaseAll();
           // Keys off stands the Space drum down with them: tap mode
           // surviving disarmed keys was invisible state that swallowed Space
@@ -23287,6 +23346,20 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           followOn = !followOn;
           setPlayAlongUI();
         });
+        jamButton?.addEventListener('click', () => {
+          if (!playAlongOn || !canJam) return;
+          jamWanted = !jamWanted;
+          setPlayAlongUI();
+        });
+        // What the band heard, said once per change (the engine emits 'jam'
+        // at the barline it lands on): "Following you: Dm7", or back to its
+        // own chords after two quiet bars.
+        if (canJam && typeof engine.on === 'function') {
+          engine.on('jam', ({ following, name } = {}) => {
+            if (!jamLive()) return;
+            sayJam(following && name ? `Following you: ${name}` : 'Jam: back to its own chords until you play');
+          });
+        }
         playAlongTrack.addEventListener('change', () => {
           // A take belongs to the track it was played on: switching tracks
           // ends it where it stands rather than dragging it across.
@@ -23687,12 +23760,20 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               'Follow my chords lets you choose the harmony with your hands. While it is on, the notes you hold down \u2014 on the computer keys, the on-screen keys or a MIDI keyboard \u2014 pick the chord of the piece\u2019s key that fits them best, and the band moves to it at the next bar line where a chord starts \u2014 never in the middle of a chord. Hold C E G in C major and you get C major; one note on its own gives the chord built on that note; notes that fit no chord leave the current one playing. Let go of every key and the piece carries on with its own chords. It only works while Keys is on, and not on the drum kit.'
             );
           }
+          const jamInfo = document.getElementById('jam-info');
+          if (jamInfo) {
+            infoButton(
+              jamInfo,
+              'Jam',
+              'Jam makes the band play along with you, the way bandmates would. While it is on, it listens to what you play \u2014 on the computer keys, the on-screen keys or a MIDI keyboard \u2014 chords or single notes: the notes you hold and the ones you played in the last bar name a chord of the piece\u2019s key, and pad, bass, arpeggio and melody play that chord from the next bar line, never in the middle of a bar. Notes outside the key count against a chord rather than forcing one. How hard and how much you play moves the band too: loud, busy playing builds it up, soft and sparse playing thins it out, a little each bar and never far; the Energy dial\u2019s live mark shows where it has gone. Stop for two bars and the band goes back to its own chords. The line beside the button says what it heard, such as Following you: Dm7. It only works while Keys is on; Follow my chords, if it is also on, wins while you hold notes.'
+            );
+          }
           const typingInfo = document.getElementById('musical-typing-info');
           if (typingInfo) {
             infoButton(
               typingInfo,
               'Musical typing',
-              'Your computer keyboard plays the selected track: z x c v b n m are one octave and q w e r t y u the next, black keys on the rows above, - and = shift octave. While Keys is on, a MIDI keyboard plays the same track the moment it is connected \u2014 nothing else to set up (Chrome and Edge; iOS Safari has no MIDI). On a touch screen the keys under the row play the same track \u2014 one note per finger, louder the lower you strike (or by pressure, where the screen or pen reports one); on the kit they are one pad per sound. Capture records the rhythm, velocity and note length you play into that track\u2019s step grid \u2014 pitches follow the piece\u2019s own harmony \u2014 and Undo puts the old grid back. Follow my chords turns it round: the notes you hold choose the piece\u2019s chords (its own \u24d8 says how).'
+              'Your computer keyboard plays the selected track: z x c v b n m are one octave and q w e r t y u the next, black keys on the rows above, - and = shift octave. While Keys is on, a MIDI keyboard plays the same track the moment it is connected \u2014 nothing else to set up (Chrome and Edge; iOS Safari has no MIDI). On a touch screen the keys under the row play the same track \u2014 one note per finger, louder the lower you strike (or by pressure, where the screen or pen reports one); on the kit they are one pad per sound. Capture records the rhythm, velocity and note length you play into that track\u2019s step grid \u2014 pitches follow the piece\u2019s own harmony \u2014 and Undo puts the old grid back. Follow my chords turns it round: the notes you hold choose the piece\u2019s chords (its own \u24d8 says how). Jam goes further: the band follows what you play, chord and energy, as a live band would.'
             );
           }
         }
@@ -26723,7 +26804,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           // icon is pressed, and a hidden target resolves (tutorial-smoke and
           // page-boot both passed on it) but rings nothing on the page.
           target: '#play-along-open',
-          text: 'The orange piano icon — Create — is the app\'s second main door, with two doors of its own. Start: Blank slate, Help me start, Strip a layer. Write: Melody, Chords, Beat, Words, Tap a rhythm or MIDI file; Write a tune over these chords sets a melody on yours. Musical typing gives a track your keyboard, touch keys or MIDI; Capture records it; Follow my chords lets held notes pick chords. The ⓘs say more.',
+          text: 'The orange piano icon — Create — is the app\'s second main door, with two doors of its own. Start: Blank slate, Help me start, Strip a layer. Write: Melody, Chords, Beat, Words, Tap a rhythm or MIDI file; Write a tune over these chords sets a melody on yours. Musical typing gives a track your keyboard, touch keys or MIDI; Capture records it; Follow my chords lets held notes pick chords; Jam makes the band follow you. The ⓘs say more.',
         },
         {
           target: '#front-scope-module',
@@ -27723,6 +27804,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
     }
 
     /* v0.0.240: the touch surface — keys or drum pads, every finger a note. */
+    .jam-status {
+      flex: 1 1 12rem;
+      min-width: 0;
+    }
     .play-along-follow-row {
       display: flex;
       align-items: center;
