@@ -5149,6 +5149,35 @@ const TRACK_MIX = Object.freeze(Object.fromEntries(
 const floorMix = (name) => TRACK_MIX[name];
 
 /**
+ * Energy's filter axis (owner item 80): "LPFs would likely be open" at max
+ * Energy. Every track runs through a lowpass TONE CEILING (the `tone` row
+ * above, opened and closed by section intensity in applyTracks). From
+ * complexity 0.85 (Energy 0.8, where the wall-of-sound octave double starts:
+ * "something filling every pitch section" is the same sentence as the open
+ * LPFs) that ceiling opens towards ENERGY_TONE_OPEN_HZ, evenly in octaves on a
+ * smoothstep, and at full Energy every track's ceiling is fully open whatever
+ * the section says.
+ *
+ * At or below 0.85 the ceiling is returned UNCHANGED, bit for bit, so every
+ * piece at the default Energy (complexity 0.42) and every shipped preset and
+ * genre (the highest compiles to 0.825, lofi-beats) sounds exactly as before.
+ * 0.85 rather than the 0.75 the rhythm axes use is that margin. It is the track's
+ * shared tone stage, not a voice's Cutoff dial: no user-visible dial is
+ * scaled behind its back (that axis waits on the patch sockets, fromClaude 2),
+ * and the value is reported as `tone` in getResolved().tracks so it can be
+ * read rather than taken on trust. Pure arithmetic; exported for the tests.
+ */
+export const ENERGY_TONE_OPEN_FROM = 0.85;
+export const ENERGY_TONE_OPEN_HZ = 18000;
+export function energyToneCeiling(ceiling, complexity) {
+  const c = Number.isFinite(complexity) ? Math.min(1, Math.max(0, complexity)) : 0;
+  if (!(c > ENERGY_TONE_OPEN_FROM) || !(ceiling > 0) || ceiling >= ENERGY_TONE_OPEN_HZ) return ceiling;
+  const t = (c - ENERGY_TONE_OPEN_FROM) / (1 - ENERGY_TONE_OPEN_FROM);
+  const open = t * t * (3 - 2 * t);
+  return ceiling * Math.pow(ENERGY_TONE_OPEN_HZ / ceiling, open);
+}
+
+/**
  * The instance track layer (v23). Every derived table above is a module
  * constant, frozen at import and unreachable from a running engine, so an
  * engine reads its tracks through THESE accessors instead — one indirection
@@ -7186,6 +7215,17 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /**
+   * A track's tone ceiling in Hz: its mix row's tone, opened or closed by the
+   * section's intensity, then opened further by Energy's filter axis at the
+   * top of the dial (energyToneCeiling; identity up to 0.85). Always reached
+   * through setTargetAtTime, never set, so an Energy move is a glide.
+   */
+  function toneCeiling(name, intensity = sectionIntensity()) {
+    const sectioned = mixFor(name).tone * (0.55 + intensity * 0.75);
+    return clamp(energyToneCeiling(sectioned, params.complexity), 300, 18000);
+  }
+
+  /**
    * Track gains and brightness. Written with setTargetAtTime so it can be
    * scheduled at a future bar boundary without cancelling the master fade or
    * jumping from whatever value the ramp happens to be passing through.
@@ -7206,8 +7246,7 @@ export function createEngine(initialParams, options = {}) {
       if (level !== null) {
         track.input.gain.setTargetAtTime(Math.max(level, SILENCE), time, constant);
       }
-      const brightness = clamp(mixFor(name).tone * (0.55 + intensity * 0.75), 300, 18000);
-      track.tone.frequency.setTargetAtTime(brightness, time, constant);
+      track.tone.frequency.setTargetAtTime(toneCeiling(name, intensity), time, constant);
     }
   }
 
@@ -12390,6 +12429,10 @@ export function createEngine(initialParams, options = {}) {
         autoThreshold: autoThresholdFor(name),
         voice: effectiveVoice(name),
         level: resolveRange(name, 'level', config.level),
+        // Owner item 80: the track's lowpass tone ceiling in Hz, the value
+        // applyTracks is gliding it to now (section intensity and Energy's
+        // filter axis both included).
+        tone: Math.round(toneCeiling(name)),
         // v0.0.203: the bass groove's live Now — the four choices playing.
         ...(name === 'bass' && grooveChoice ? { groove: copyGrooveChoice(grooveChoice) } : {}),
         randomness: trackRandomness(name),
