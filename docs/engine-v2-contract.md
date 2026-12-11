@@ -325,8 +325,13 @@ Patch = {
   first fire is always absolute, since there is nothing yet to step from; the
   deterministic rules make no rng draw. Inert on a continuous shape. Supplying
   the map replaces it; absent inherits; a removed track takes its keys with it.
-  `STEP_RULES` exports the six tokens. Not on a share link and no control yet:
-  the fourth-bay selector waits on the same phase-3 gesture ruling as sampling.
+  `STEP_RULES` exports the six tokens. No control yet: the fourth-bay selector
+  waits on the same phase-3 gesture ruling as sampling. It has always ridden a
+  share link (the page's settings carry the map whole, like sampling), but
+  until v0.0.314 nothing stamped it, so a v0.0.230-or-older build played the
+  rule as a fresh draw in silence; a link carrying one is now stamped schema 3,
+  the first number such a build does not know. `tests/share-roundtrip.mjs`
+  opens a step-rule link end to end and holds the stamp.
 - Raw takes (v0.0.164): `getLastTake()` / `setLastTake(take)` move the beat-domain
   raw capture out of the engine and back — the page persists it in its own settings
   (NEVER in params, so it cannot reach a share link, a preset or the audio path) and
@@ -3525,7 +3530,7 @@ no download.
   build rather than playing it clean in silence. (The plucked string takes 3
   too; the Pulse bass, the Sync lead, a Vowel filter and a texture grid take
   4, since a v0.0.254-261 build reads a schema-3 link as its own and would
-  drop them without a word.)
+  drop them without a word. A step rule takes 3 as well, from v0.0.314.)
 - **Recipe.** `drive` ("Master drive") and `tracks.<id>.drive` ("<Track>
   drive"), numbers, named only when non-zero.
 - Gated by `tests/saturation-smoke.mjs` (7 checks, 6 red on the v0.0.248

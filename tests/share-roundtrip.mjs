@@ -465,6 +465,9 @@ const variants = [
   { want: 2, label: 'macro 1 moved', edit: (p) => { p.macro1 = p.macro1 === 0.8 ? 0.2 : 0.8; } },
   { want: 3, label: 'master Drive on', edit: (p) => { p.drive = 0.4; } },
   { want: 4, label: 'bass on the Pulse voice', edit: (p) => { p.tracks.bass.voice = 'pulse'; } },
+  // v0.0.314: a step rule alone — today's stamp was 1, so EVERY older build
+  // read it as its own; one before v0.0.231 plays the rule as a fresh draw.
+  { want: 3, label: 'a step rule alone', edit: (p) => { p.stepRule = { 'pad:level': 'up' }; } },
   { want: 5, label: 'one track\'s Octave wander in the diff', edit: (p) => { p.tracks.melody.octaveWander = 0.45; } },
   // 2026-10-30 (bug hunt): a user track arrives WHOLE in a diff; at its
   // default dials an older build plays it the same, so it is not stamp 5.
@@ -478,6 +481,28 @@ for (const variant of variants) {
   variant.edit(params);
   load(`roundtrip stamp ${variant.want}`, params);
   stampCases.push({ want: variant.want, label: variant.label, payload: decodeLink(await share()) });
+}
+// v0.0.314: a step rule (engine v0.0.231) rides the link like the sampling
+// map beside it, but nothing stamped it, so a v0.0.230-or-older build played
+// a pingpong as a fresh draw in silence. Schema 3 is the first number those
+// builds do not know. The link is also opened below, so the rule (and a
+// chord-sampled walk with it) is proved to ARRIVE, not just to be stamped.
+const STEP_RULE_EDIT = { 'pad:level': 'pingpong', 'bass:level': 'walk' };
+const SAMPLING_EDIT = { 'pad:level': 'chord' };
+let stepRuleLink = null;
+let stepRuleSent = null;
+{
+  const params = structuredClone(untouched);
+  params.stepRule = { ...STEP_RULE_EDIT };
+  params.sampling = { ...SAMPLING_EDIT };
+  load('roundtrip step rule', params);
+  const live = sengine.getParams();
+  if (JSON.stringify(live.stepRule) !== JSON.stringify(STEP_RULE_EDIT)) {
+    failures.push(`the sender's engine did not take the step rule through the preset load path: ${JSON.stringify(live.stepRule)}`);
+  }
+  stepRuleLink = await share();
+  stepRuleSent = structuredClone(sengine.getParams());
+  stampCases.push({ want: 3, label: 'a step rule and a chord-sampled walk', payload: decodeLink(stepRuleLink) });
 }
 
 // ==========================================================================
@@ -541,6 +566,7 @@ for (const [label, link, sent] of [
   ['edited compact', editedLink, editedSent],
   ['whole tree', wholeLink, wholeSent],
   ['own genre (g)', ownLink, ownSent],
+  ['step rule', stepRuleLink, stepRuleSent],
 ]) {
   const { params, said } = await receive(link, label.replace(/\W+/g, '-'));
   if (verbose) {
@@ -548,6 +574,10 @@ for (const [label, link, sent] of [
     console.log(`  ${label}: ${link.length} chars, ${payload.o ? `compact, diff keys ${Object.keys(payload.d).join(',')}` : 'whole tree'}, ${diffPaths(sent, params).length} difference(s)`);
   }
   excluded += compare(label, sent, params);
+  if (label === 'step rule') {
+    if (JSON.stringify(params.stepRule) !== JSON.stringify(STEP_RULE_EDIT)) failures.push(`the step rule arrived as ${JSON.stringify(params.stepRule)}, not ${JSON.stringify(STEP_RULE_EDIT)}`);
+    if (JSON.stringify(params.sampling) !== JSON.stringify(SAMPLING_EDIT)) failures.push(`the sampling map arrived as ${JSON.stringify(params.sampling)}, not ${JSON.stringify(SAMPLING_EDIT)}`);
+  }
   if (/newer|missing|could not/i.test(said)) failures.push(`${label}: the receiver warned "${said}"`);
 }
 
@@ -566,5 +596,5 @@ if (failures.length) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log(`share-roundtrip ok — 4 links opened end to end (untouched, edited, whole tree, own genre), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
+console.log(`share-roundtrip ok — 5 links opened end to end (untouched, edited, whole tree, own genre, step rule), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
 process.exit(0);
