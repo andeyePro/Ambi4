@@ -126,7 +126,7 @@ node tests/visualiser-smoke.mjs    # piano roll
 node tests/power-smoke.mjs         # the governor
 node tests/prefs-smoke.mjs         # consent + persistence
 node tests/share-name-smoke.mjs    # three-word link names
-node tests/energy-measure.mjs      # the Energy dial's own measurements
+node tests/energy-measure.mjs      # the Energy dial's own measurements (D5: the ladder at 0 / default / max, filters open at the top)
 node tests/saturation-smoke.mjs    # opt-in Drive: no nodes at 0, the curve, the law, the ramps
 node tests/texture-grid-smoke.mjs  # texture's opt-in grid: gridless = dev's stream, a manual grid plays exactly its steps
 node tests/content-check.mjs       # playlist frontmatter against the schema
@@ -265,7 +265,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 ## 2. Simple sliders (playing)
 
 - [ ] Tempo dial (Slow/Fast) — tempo audibly changes AND Advanced's Tempo dial moves with it (and vice versa). Click the Tempo readout and type a number: the dial follows. (There is no BPM field.)
-- [ ] Energy (Calm/Lively) low → sparse/drone-ish; high → busier, more tracks join. Moving it also resets structure/arp/track-states to Auto on the Advanced tab — verify.
+- [ ] Energy (Calm/Lively) low → sparse/drone-ish; high → busier, more tracks join; in the top fifth (past 80%) every track gets brighter, and at full the whole mix is open (each track's tone filter at 18 kHz), while the default sounds as before. Moving it also resets structure/arp/track-states to Auto on the Advanced tab — verify.
 - [ ] Change (Never · Now and then · Often) — each end audibly different over ~30 s. (The old Repetition is now Reprise, on Advanced → Sound → more.)
 - [ ] Volume dial (Quiet/Loud) — smooth level change, no zipper noise.
 

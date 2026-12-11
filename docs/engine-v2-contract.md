@@ -88,6 +88,25 @@ Six tracks, fixed order and ids: `pad`, `bass`, `melody`, `texture`, `arp`, `per
 Sections have `{ label, intensity 0–1 }`; intensity scales note density, active auto-tracks,
 filter brightness, chord extension chance. Section changes only on bar boundaries; crossfade
 gracefully (pads may sustain across).
+
+**Filter brightness is each track's tone ceiling** (owner item 80, Energy's
+filter axis). Every track chain runs input → lowpass `tone` (Q 0.4) → dry and
+sends; `applyTracks` glides its frequency (setTargetAtTime, never a step) to
+`toneCeiling(name)` = `clamp(energyToneCeiling(mix.tone × (0.55 + 0.75 ×
+intensity), complexity), 300, 18000)`. `energyToneCeiling` (exported, pure) is
+the identity at complexity ≤ 0.85 (Energy 0.8) — bit for bit, so the default
+Energy and every shipped preset and genre (the highest compiles to 0.825,
+lofi-beats) is untouched — and above it opens the ceiling towards 18 kHz evenly
+in octaves on a smoothstep, fully open at complexity 1 whatever the section
+says ("LPFs would likely be open" at max Energy). 0.85 is where the
+wall-of-sound octave double starts, the same sentence of his brief; the rhythm
+axes (doubled floor, fill tab, bass-follows-kick) start at 0.75. It is the track's shared
+tone stage, never a voice's Cutoff dial: a patch filter keeps exactly the
+value its dial shows, and opening those waits on the patch sockets
+(parameters as sources). The ceiling is read back as `tone` (Hz) in
+`getResolved().tracks`. Pinned by `tests/energy-measure.mjs` D5/D5b.
+`audio-reference` hashes scheduled notes, not filters, so it cannot see this
+axis; the threshold is what keeps the shipped configs' sound unchanged.
 - `drone`: single section, intensity 0.35, no changes
 - `waves`: slow sine of intensity 0.25→0.75, ~16-bar period
 - `build`: 0.2 → 0.85 over ~32 bars, then release to 0.3, repeat
