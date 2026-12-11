@@ -219,6 +219,24 @@ it.
   `<button>`; click, Enter or Space swaps it for a number field in the dial's
   own units (`knob.js` v14). No work needed. Its accessible name is
   "<dial name>: <readout>, type a value", not the bare number (2026-11-06).
+- **A collapsed span reads as one value (fc-38).** A span whose two ends
+  print the same text (Cutoff, Reverb, Delay and Randomness open that way in an
+  editor) shows the one value, "900 Hz", as the row above it does, not
+  "900 Hz – 900 Hz"; aria-valuetext says "900 Hz (range collapsed)". The span
+  is still there: a sideways drag or Shift+Right opens it and both ends show.
+- **A typed number into a span whose ends agree sets both (fc-40).** Cutoff,
+  Reverb and Delay open in an editor as a span with both ends on one value; a
+  lone typed number there is that one value, so typing 220 into 440-440 gives
+  220 at both ends, not a 220-440 sweep. The box opens on the one number. In
+  an open span a lone number still moves the end last worked, and "a-b" still
+  sets both ends.
+- **One press, one shown unit (fc-42).** An arrow key or a wheel notch never
+  "does nothing": a press that would leave the readout printing the same text
+  keeps going until it moves (`nudge` in `knob.js`). A log-mapped dial
+  declares `unitStep` in its displayed units instead, so one press on Tempo
+  is one bpm and Page Up/Down ten, where 0.001 of its log scale was about
+  0.2 bpm and four or five presses passed before the readout or the engine
+  moved.
 
 ### 2.2 Walks show their live Now
 

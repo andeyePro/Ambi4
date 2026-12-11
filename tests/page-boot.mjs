@@ -1080,6 +1080,27 @@ try {
         if (hint.length < 20) failures.push(`D8 a11y: ${track} ${name} has no reachable hint (aria-describedby ${descId}, title ${knob.getAttribute('title')})`);
       }
     }
+    // fc-38: an editor dial that opens as a span whose ends agree (Cutoff,
+    // Reverb, Delay, Randomness) shows the one value, as the row above it
+    // does — never "900 Hz – 900 Hz". Every collapsed dial in the three
+    // editors is checked, and Cutoff must be among them or this proves nothing.
+    {
+      let collapsed = 0;
+      let cutoffSeen = false;
+      for (const track of ['melody', 'bass', 'pad']) {
+        const editor = doc.getElementById(`voice-editor-${track}`);
+        if (!editor) continue;
+        for (const knob of editor.querySelectorAll('.knob')) {
+          if (!/\(range collapsed\)$/.test(knob.getAttribute('aria-valuetext') || '')) continue;
+          collapsed++;
+          const shown = (knob.querySelector('.knob-value')?.textContent || '').trim();
+          const field = knob.closest('.knob-cell')?.getAttribute('data-field') || knob.getAttribute('aria-label');
+          if (field === 'filter.cutoff') cutoffSeen = true;
+          if (shown.includes('–')) failures.push(`fc-38: ${track} ${field} has both ends at one value but reads "${shown}"`);
+        }
+      }
+      if (!collapsed || !cutoffSeen) failures.push(`fc-38: no collapsed-span editor dial found to check (${collapsed} collapsed, Cutoff ${cutoffSeen ? 'seen' : 'not seen'})`);
+    }
     // The Auto patch, both ways, on the melody's Dynamics and Pan.
     if (!(await openEditor('melody'))) return;
     const key = (knob, k, shiftKey = false) => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }));
@@ -2575,6 +2596,40 @@ try {
       await pick(was || back);
     }
 
+    // fc-40: Cutoff opens as a span whose ends agree. Typing 220 into it is a
+    // cutoff of 220 at the ENGINE, both ends, not a 220-to-old sweep.
+    {
+      const engine = window.__ambi4Engine;
+      const editor = await openEditor('pad');
+      const cell = editor && editor.querySelector('.patch-controls .knob-cell[data-field="filter.cutoff"]');
+      const knob = cell && cell.querySelector('.knob');
+      const readout = cell && cell.querySelector('.knob-value');
+      if (!engine || !knob || !readout) {
+        failures.push('fc-40: the pad editor has no Cutoff dial to type into');
+      } else if (!/\(range collapsed\)$/.test(knob.getAttribute('aria-valuetext') || '')) {
+        failures.push(`fc-40: Cutoff did not open as a collapsed span (${knob.getAttribute('aria-valuetext')}), so this proves nothing`);
+      } else {
+        readout.click();
+        const edit = cell.querySelector('.knob-value-edit');
+        if (!edit) {
+          failures.push('fc-40: clicking the Cutoff readout opened no typing box');
+        } else {
+          edit.value = '220';
+          edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          const cutoff = () => {
+            const params = engine.getParams();
+            const voice = params.tracks.pad.voice;
+            return params.patches && params.patches.pad && params.patches.pad[voice] && params.patches.pad[voice].filter
+              ? params.patches.pad[voice].filter.cutoff
+              : undefined;
+          };
+          const is220 = (v) => (v && typeof v === 'object' ? v.min === 220 && v.max === 220 : v === 220);
+          if (!(await waitUntil(() => is220(cutoff())))) {
+            failures.push(`fc-40: typing 220 into a collapsed Cutoff left the engine at ${JSON.stringify(cutoff())}, not 220 at both ends`);
+          }
+        }
+      }
+    }
     // v0.0.182 — unit 8: My voices. Pin the pad on Warm, move Cutoff through
     // the real typed readout, save it under a name; the picker gains a My
     // voices entry that is selected; picking Glass then picking the saved
@@ -4302,6 +4357,47 @@ try {
       if (!doc.getElementById('add-track-note')) {
         failures.push('the Add Track control has no always-present note line (#add-track-note)');
       }
+    }
+  })();
+
+  // fc-42: one arrow press or wheel notch on the Advanced Tempo dial is one
+  // bpm AT THE ENGINE. 0.001 of its log scale (about 0.2 bpm) used to round
+  // away, so neither the readout nor the engine moved for four or five presses.
+  await (async () => {
+    const engine = window.__ambi4Engine;
+    const knob = doc.querySelector('#speed-dial-adv .knob');
+    const readout = knob && knob.querySelector('.knob-value');
+    if (!engine || !knob || !readout) {
+      failures.push('fc-42: no Advanced Tempo dial or engine seam');
+      return;
+    }
+    // Pin the tempo through the dial's own typed readout first.
+    readout.click();
+    const edit = knob.querySelector('.knob-value-edit');
+    if (!edit) {
+      failures.push('fc-42: the Tempo readout opened no typing box');
+      return;
+    }
+    edit.value = '94';
+    edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    if (!(await waitUntil(() => engine.getParams().bpm === 94))) {
+      failures.push(`fc-42: typing 94 into Tempo left the engine at ${engine.getParams().bpm} bpm`);
+      return;
+    }
+    const press = (key) => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+    const steps = [
+      ['one ArrowUp', () => press('ArrowUp'), 95],
+      ['one ArrowDown', () => press('ArrowDown'), 94],
+      ['one wheel notch up', () => knob.dispatchEvent(new window.WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })), 95],
+      ['Page Down', () => press('PageDown'), 85],
+    ];
+    for (const [what, act, want] of steps) {
+      act();
+      if (!(await waitUntil(() => engine.getParams().bpm === want))) {
+        failures.push(`fc-42: ${what} on Tempo left the engine at ${engine.getParams().bpm} bpm, not ${want} (readout ${readout.textContent})`);
+        return;
+      }
+      if (readout.textContent.trim() !== `${want} bpm`) failures.push(`fc-42: after ${what} Tempo reads "${readout.textContent}", not ${want} bpm`);
     }
   })();
 
