@@ -416,7 +416,10 @@ export default async function drive(page) {
   await ue('openEditor', 'melody');
   await page.waitForFunction(() => window.__ue.editorOpen('melody'), { timeout: 5000 }).catch(() => {});
   await settle(300);
-  await action('sequencer: Manual mode (melody)', async () => ue('click', 'label[for="seq-mode-melody-manual"]'), { keep: true });
+  // Item 79 b: no Auto/Manual switch. Setup, not an action: hand the melody
+  // back to the app so the first tap below is the edit that makes it yours.
+  await page.evaluate(() => { const b = document.getElementById('seq-give-back-melody'); if (b && !b.hidden) b.click(); });
+  await settle(400);
   const tapCell = async (n) => {
     const box = await page.evaluate((n) => {
       const c = document.querySelectorAll('#voice-editor-melody .seq-cell')[n];
@@ -429,6 +432,7 @@ export default async function drive(page) {
     await page.mouse.click(box.x, box.y);
     return true;
   };
+  await action('sequencer: first tap makes it yours (melody)', async () => tapCell(2), { keep: true });
   await action('sequencer: tap a step (melody)', async () => tapCell(2));
   // v0.0.296: the note box opens with P on a FOCUSED cell (a click toggles
   // the step instead), which is why this action was skipped until now.
@@ -455,8 +459,15 @@ export default async function drive(page) {
   await ue('openEditor', 'percussion');
   await page.waitForFunction(() => window.__ue.editorOpen('percussion'), { timeout: 5000 }).catch(() => {});
   await settle(300);
-  // Setup, not an action: the kit may already be in Manual.
-  await page.evaluate(() => { const r = document.getElementById('seq-mode-percussion-manual'); if (r && !r.checked) document.querySelector('label[for="seq-mode-percussion-manual"]')?.click(); });
+  // Setup, not an action: the kit may already be yours (item 79 b: a tap on
+  // a step takes it over; a second tap puts the step back as it was).
+  await page.evaluate(() => {
+    if (document.getElementById('seq-give-back-percussion')?.hidden === false) return;
+    const c = document.querySelector('#voice-editor-percussion .seq-cell');
+    if (!c) return;
+    c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
   await settle(400);
   await action('sequencer: add a lane (kit)', async () => ue('click', '#voice-editor-percussion .seq-lane-add'), { keep: true });
   await action('sequencer: remove a lane of your own (kit)', async () => page.evaluate(() => { const b = [...document.querySelectorAll('#voice-editor-percussion .seq-lane-remove')].pop(); if (!b || b.disabled) return false; b.click(); return true; }));
@@ -465,13 +476,13 @@ export default async function drive(page) {
   await settle(300);
   await action('sequencer: resolution finer (melody)', async () => page.evaluate(() => { const b = [...document.querySelectorAll('#voice-editor-melody .seq-res-step')].find((x) => /^Finer grid/.test(x.getAttribute('aria-label') || '')); if (!b || b.disabled) return false; b.click(); return true; }));
   await action('sequencer: triplet (melody)', async () => page.evaluate(() => { const b = document.querySelector('#voice-editor-melody .seq-res-triplet'); if (!b || b.disabled) return false; b.click(); return true; }));
-  await action('sequencer: Auto mode again (melody)', async () => ue('click', 'label[for="seq-mode-melody-auto"]'));
+  await action('sequencer: Give it back to the app (melody)', async () => page.evaluate(() => { const b = document.getElementById('seq-give-back-melody'); if (!b || b.hidden) return false; b.click(); return true; }));
 
   // ---- arp mode -------------------------------------------------------------
   await ue('openEditor', 'arp');
   await page.waitForFunction(() => window.__ue.editorOpen('arp'), { timeout: 5000 }).catch(() => {});
   await settle(300);
-  await action('arp: Manual mode', async () => (await ue('exists', '#arp-mode-manual')) ? ue('click', 'label[for="arp-mode-manual"]') : false);
+  await action('arp: Give it back to the app', async () => page.evaluate(() => { const b = document.getElementById('arp-give-back'); if (!b || b.hidden) return false; b.click(); return true; }));
 
   // ---- structure ------------------------------------------------------------
   await action('structure: select Custom', async () => { await page.selectOption('#structure', 'custom'); return true; }, { keep: true });

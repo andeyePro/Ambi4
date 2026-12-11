@@ -163,10 +163,11 @@ off `getComputedStyle(canvas)`; devicePixelRatio-aware; rAF only while `engine.r
   (`blocks:<count>:<labels>`), so the takeover does not restart the cycle. Drone, Waves and
   Build are curves and say so. `getRecipe()` names the blocks a block preset plays as
   `customStructure`.
-- Arpeggiator editor: Auto/Manual toggle; pattern, rate, octaves and gate are always shown.
-  Under Auto they read what Complexity chose (`getResolved().arp`, tagged "· auto", dimmed),
-  and touching one takes over in Manual starting from exactly that choice (v0.0.201, "auto
-  writes its choice into Now"); `getRecipe()` names the resolved pattern/rate/octaves under
+- Arpeggiator editor: no Auto/Manual toggle (owner item 79, fromClaude 4 option b: there is no
+  mode, only data); pattern, rate, octaves and gate are always shown. While the app picks
+  (`arp.mode: 'auto'`) they read what Complexity chose (`getResolved().arp`, tagged "· auto", dimmed),
+  and touching one makes them yours (`arp.mode: 'manual'`) starting from exactly that choice
+  (v0.0.201, "auto writes its choice into Now"); Give it back to the app returns them; `getRecipe()` names the resolved pattern/rate/octaves under
   Auto. Plus the 16-step toggle grid. Octaves, Gate, Phase and Additive are dials and NOT
   rangeable: the arp is one repeating figure and these are its shape — its span, its
   articulation, and the two processes whose steady rate IS their movement (a wandering
@@ -572,7 +573,11 @@ interlinks, sleep/alarm, hardening) preserved.
   as a filled range); probability (per step — compact editable representation, e.g. a
   mini-bar row under each lane or a per-step secondary drag axis; MUST be keyboard/AT
   operable: cells are focusable with arrow navigation, Enter toggles, documented key pairs
-  adjust band and probability). Auto/Manual segmented control above (mode param); beat
+  adjust band and probability). No Auto/Manual control (item 79 b): the first edit on a
+  grid the app is writing copies the bar on screen into it and stores `mode: 'manual'` on
+  every pattern of the track (the whole track is yours); Give it back to the app stores a
+  cleared grid with `mode: 'auto'`. The `mode` param itself is unchanged, so old saves and
+  links load as before; beat
   numbers marked; all knob/panel styling from the v5 tokens.
 - All new engine features feature-detected (engine v6 may deploy later than the page).
 

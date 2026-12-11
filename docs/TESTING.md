@@ -289,7 +289,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 
 ## 5. Arpeggiator + structure (Advanced, playing)
 
-- [ ] Arp track On, arp editor to Manual — pattern up/down/updown/random audibly differ; rate 1/4 vs 1/16 obvious; toggling steps off in the 16-step grid creates matching gaps.
+- [ ] Arp track On, arp editor: touch Pattern so it is yours — pattern up/down/updown/random audibly differ; rate 1/4 vs 1/16 obvious; toggling steps off in the 16-step grid creates matching gaps.
 - [ ] (Advanced → Music → more) Structure select → Custom: build A(2 bars, low intensity) B(2 bars, high). Blocks audibly alternate sparse/busy every 2 bars. Add/remove/reorder buttons work.
 - [ ] Structure Waves for 1–2 min — slow intensity swell/ebb.
 
@@ -355,7 +355,7 @@ The six most valuable things to tell the orchestrator:
 - [ ] Sleep timer and "Schedule start" both live behind the one clock icon by Play, in the Timers popover (one popover since v0.0.40; the tab-open warning appears only under Schedule start). Esc closes it, countdown chips show when armed.
 - [ ] Melody defaults to Auto and Bass to Off at the engine's defaults (a genre draw overrides defaults anyway, so a fresh visit follows its genre); click a track's lamp to change its state.
 - [ ] Tracks list: per-track Level knob (drag it sideways to make a min-max drifting range — a plain click does nothing; double-click resets). A Randomness dial per track; the Random button and Hold toggle are gone.
-- [ ] Step sequencers at the top of Melody/Bass/Arp/Percussion editors (Auto/Manual): click cells on/off, drag vertically for the velocity band, [ ] or , . for probability. Percussion has three lanes; the Arp lane length follows its rate.
+- [ ] Step sequencers at the top of Melody/Bass/Arp/Percussion editors (no Auto/Manual switch): while playing, click one cell on a track the app is writing; the outlined bar becomes filled steps with your click on top, the line under the title reads Yours, and the next bar sounds like the last one. Give it back to the app clears the grid and the app writes again; Cmd-Z brings your grid back. Click cells on/off, drag vertically for the velocity band, [ ] or , . for probability. Percussion has three lanes; the Arp lane length follows its rate.
 - [ ] Voice editors open when a track row gains focus; only applicable knobs show per voice (e.g. Wash shows no oscillator section).
 - [ ] Heat check: leave it playing 10 min - the machine should run much cooler than the previous build (30 fps visuals, no glow blur).
 
@@ -551,7 +551,7 @@ Paid features hidden until launch
 
 Block editor (sequencer panels) (not in this build: blocks.js is not in the repo)
 - [ ] Melody / Bass / Arp / Percussion Edit panels: one small button to the
-      right of Auto/Manual — the blocks icon.
+      right of the owner line (Give it back to the app) — the blocks icon.
 - [ ] Click the blocks icon: the step grid is replaced by the block canvas
       (palette on the left, one row per lane). Percussion shows High at the TOP,
       as everywhere else.
@@ -1388,8 +1388,9 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       fold.
 - [ ] Arp editor: Octaves and Gate are dials beside each other under Pattern
       and Rate (Gate reads as a percentage). In Auto the Octaves dial is dimmed
-      and its label reads "Octaves · auto"; turn it and the arp drops to
-      Manual, seeded from what Auto just played. Double-click each: Octaves 2,
+      and its label reads "Octaves · auto"; turn it and Pattern, Rate and Octaves
+      become yours, seeded from what the app just played (Give it back to the app
+      returns them). Double-click each: Octaves 2,
       Gate 60 %.
 - [ ] (Advanced → Music → more) Structure → Custom (or a preset's blocks): each block's intensity is a
       dial; turning it on a preset's block takes the structure over as Custom.

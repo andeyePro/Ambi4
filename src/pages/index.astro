@@ -10814,6 +10814,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         'step to the next one · G paints the step into the selected probability group ' +
         '(Esc drops the selection). ' +
         'Hover a lit step (or read its label) and it says what the app plays there and why. ' +
+        'An outlined step is the app\'s; your first edit makes the whole track yours, starting from the bar on ' +
+        'screen, and Give it back to the app returns it (\u2318Z undoes either). ' +
         'Pointer: drag a cell vertically for the velocity band, grab the fat handle at ' +
         'the band top for its loudest edge, drag sideways across cells to tie them into ' +
         'one long note, and drag the thin bar under a step for its probability. The dots ' +
@@ -10917,28 +10919,37 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         title.textContent = 'Step sequencer';
         titleBox.append(title);
         infoButton(titleBox, 'the step sequencer', SEQ_LEGEND);
-        const modeGroup = document.createElement('div');
-        modeGroup.className = 'segmented';
-        modeGroup.setAttribute('role', 'radiogroup');
-        modeGroup.setAttribute('aria-label', `${label} sequencer mode`);
-        const modeRadios = [];
-        for (const m of ['auto', 'manual']) {
-          const input = document.createElement('input');
-          input.type = 'radio';
-          input.name = `seq-mode-${track}`;
-          input.id = `seq-mode-${track}-${m}`;
-          input.value = m;
-          input.checked = current().mode === m;
-          const lab = document.createElement('label');
-          lab.htmlFor = input.id;
-          lab.textContent = m === 'auto' ? 'Auto' : 'Manual';
-          input.addEventListener('change', () => {
-            if (!input.checked) return;
-            current().mode = m;
-            commitSequencer(track);
-          });
-          modeGroup.append(input, lab);
-          modeRadios.push(input);
+        // Owner item 79 (fromClaude 4, option b): there is no Auto/Manual
+        // switch, only data. A grid is either written by the app or YOURS,
+        // and the first edit is what makes it yours: takeOver() copies the bar
+        // the grid is showing into it, then the edit lands on top, so the
+        // bar after the edit sounds like the bar before it with your change.
+        // "Give it back to the app" is the way back, and Cmd-Z undoes either.
+        // The stored `mode` field is unchanged ('manual' = yours), so every
+        // old save and share link loads exactly as it always did.
+        const ownGroup = document.createElement('div');
+        ownGroup.className = 'seq-owner';
+        const ownText = document.createElement('span');
+        ownText.className = 'seq-owner-text';
+        ownText.id = `seq-owner-${track}`;
+        ownText.setAttribute('role', 'status');
+        const giveBack = document.createElement('button');
+        giveBack.type = 'button';
+        giveBack.className = 'secondary-button seq-give-back';
+        giveBack.id = `seq-give-back-${track}`;
+        giveBack.textContent = 'Give it back to the app';
+        giveBack.setAttribute('aria-label', `Give ${label} back to the app`);
+        describe(giveBack, `The app writes ${label} again, bar by bar, and your steps are cleared. `
+          + '\u2318Z brings them back.');
+        ownGroup.append(ownText, giveBack);
+        const isYours = () => list().some((seq) => seq && seq.mode === 'manual');
+        function syncOwnership() {
+          const yours = isYours();
+          ownText.textContent = yours
+            ? 'Yours: the app has stopped writing it.'
+            : 'The app is writing it. Edit any step to make it yours.';
+          giveBack.hidden = !yours;
+          root.classList.toggle('seq-yours', yours);
         }
 
         // -- v13/v16 editor entries: blocks now, JS later -------------------
@@ -10968,7 +10979,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           describe(codeButton, 'JS editor coming.');
           editors.append(codeButton);
         }
-        head.append(titleBox, modeGroup, editors);
+        head.append(titleBox, ownGroup, editors);
 
         // -- v14 multi-sequencer tab strip + per-sequencer weight -----------
         const tabsRow = document.createElement('div');
@@ -11249,7 +11260,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const notes = chosenNotesAt(lane, i);
           const notePart = notes ? `, the app plays ${notes}` : '';
           return (
-            `${lanePart}step ${i + 1}: ${s.on ? 'on' : 'off'}, ` +
+            `${lanePart}step ${i + 1}: ${isYours() ? (s.on ? 'on' : 'off') : 'the app\u2019s'}, ` +
             `velocity ${Math.round(s.vmin * 100)} to ${Math.round(s.vmax * 100)}%, ` +
             probPart +
             gatePart +
@@ -11275,7 +11286,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const lane = lanes[li];
           const s = laneSteps(lane)[i];
           const ref = cellRefs[li][i];
-          ref.cell.classList.toggle('seq-cell-on', s.on);
+          // Item 79 b: while the app writes the track its stored steps are
+          // inert, so they are not drawn as lit; the outlines are what plays.
+          ref.cell.classList.toggle('seq-cell-on', s.on && isYours());
           ref.cell.classList.toggle('seq-cell-tie', s.tie === true);
           // role=gridcell + a label stating on/off/velocity/probability is
           // the valid pattern here: aria-selected implies row/grid
@@ -11394,7 +11407,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               for (let i = 0; i < n; i++) { massFns[idx](steps[i], i); untie(steps[i]); }
               for (let i = 0; i < n; i++) updateCell(li, i);
               applyTieSpans(li);
-              commitSequencer(track);
+              commitGrid(track);
             });
           });
         }
@@ -11504,7 +11517,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           }
           rebuildDotRow(li);
           repaintDots();
-          commitSequencer(track);
+          commitGrid(track);
         }
 
         /**
@@ -11560,7 +11573,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             s.group = activeGroup.id;
           }
           repaintDots();
-          commitSequencer(track);
+          commitGrid(track);
         }
 
         /** The pin, visible on the cell: a tiny note-name label. */
@@ -11622,7 +11635,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               s.on = true; // naming a pitch implies the step should sound
             }
             updateCell(li, i);
-            commitSequencer(track);
+            commitGrid(track);
           };
           input.addEventListener('keydown', (event) => {
             event.stopPropagation();
@@ -11642,7 +11655,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const commit = (opts) => {
             updateCell(li, i);
             applyTieSpans(li);
-            commitSequencer(track, opts);
+            commitGrid(track, opts);
           };
 
           // v0.0.145: the dots are wired per group slot in wireDots — a single
@@ -11668,7 +11681,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               bandTop.removeEventListener('pointermove', onMove);
               bandTop.removeEventListener('pointerup', onUp);
               bandTop.removeEventListener('pointercancel', onUp);
-              commitSequencer(track);
+              commitGrid(track);
             };
             try {
               bandTop.setPointerCapture(e.pointerId);
@@ -11682,6 +11695,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             if (e.pointerType === 'mouse' && e.button !== 0) return;
             e.preventDefault();
             setFocus(li, i);
+            // Item 79 b: copy the shown bar in BEFORE the gesture, so a tap on
+            // an outlined step acts on the step the app was playing there.
+            takeOver();
             const rect = cell.getBoundingClientRect();
             const vAt = (clientY) => clamp(1 - (clientY - rect.top) / rect.height, 0, 1);
             const v0 = vAt(e.clientY);
@@ -11784,7 +11800,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
                 tapped = s.on; // a step switched ON by a tap is what wakes a silent track
                 updateCell(li, i);
               }
-              commitSequencer(track, { tapped });
+              commitGrid(track, { tapped });
             };
             const up = finish(true);
             const cancel = finish(false);
@@ -11815,7 +11831,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               probEl.removeEventListener('pointermove', onMove);
               probEl.removeEventListener('pointerup', onUp);
               probEl.removeEventListener('pointercancel', onUp);
-              commitSequencer(track);
+              commitGrid(track);
             };
             try {
               probEl.setPointerCapture(e.pointerId);
@@ -11831,6 +11847,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             const snap = (v) => Math.round(v * 20) / 20;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
+              takeOver(); // item 79 b: the shown bar first, then the toggle on top
               s.on = !s.on;
               commit({ tapped: s.on });
             } else if (e.key === 't' || e.key === 'T') {
@@ -11949,7 +11966,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           lanes = laneListFor(track, t);
           focusPos = { lane: Math.min(focusPos.lane, lanes.length - 1), step: focusPos.step };
           render();
-          commitSequencer(track);
+          commitGrid(track);
           if (onLanes) onLanes();
           if (focusLaneId) {
             const index = lanes.findIndex((lane) => lane.key === focusLaneId);
@@ -12634,7 +12651,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           normaliseSequencerList(settings.tracks[track], track);
           active = list().length - 1;
           render();
-          commitSequencer(track);
+          commitGrid(track);
         });
 
         weightInput.addEventListener('input', () => {
@@ -12644,7 +12661,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           // One number per sequencer: "how likely everyone is to hand over to
           // this one", written into every sequencer's transition row.
           for (const seq of list()) seq.weights[active] = w;
-          commitSequencer(track);
+          commitGrid(track);
         });
 
         function render() {
@@ -12664,7 +12681,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           cellRefs = lanes.map(() => []);
           laneNameButtons = [];
           addLaneButton.disabled = lanes.length >= PERC_MAX_LANES;
-          for (const radio of modeRadios) radio.checked = radio.value === current().mode;
+          syncOwnership();
           renderTabs();
           syncResolutionUI();
           for (let i = 0; i < n; i++) {
@@ -12967,6 +12984,61 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           paintPitch();
         }
 
+        /**
+         * Item 79, option b: the first edit on a grid the app is writing makes
+         * the whole track yours. Before the edit lands, the bar the grid is
+         * showing (the outlined steps, with their pitches on a tuned lane) is
+         * written into the active pattern, and every pattern of the track
+         * becomes yours. A no-op once it is yours. True when it took over.
+         */
+        function takeOver() {
+          if (isYours()) return false;
+          const n = stepsPerBarFor(track);
+          lanes.forEach((lane, li) => {
+            const steps = laneSteps(lane);
+            if (!Array.isArray(steps)) return;
+            const key = lane.key ?? '';
+            const set = chosen.get(key) || null;
+            const pitches = chosenPitch.get(key) || null;
+            // The grid BECOMES the bar the app played: what it stored while
+            // the app was writing (the all-on default, an old inert pattern)
+            // never sounded, so none of it survives the copy.
+            for (let i = 0; i < steps.length; i++) {
+              if (!steps[i]) continue;
+              const played = i < n && !!set && set.has(i);
+              steps[i].on = played;
+              steps[i].tie = null;
+              const notes = played && pitches ? pitches.get(i) : null;
+              if (pitchAxis) steps[i].midi = notes && notes.size ? Math.min(...notes) : null;
+            }
+          });
+          for (const seq of list()) if (seq) seq.mode = 'manual';
+          syncOwnership();
+          cellRefs.forEach((row, li) => {
+            row.forEach((ref, i) => { if (ref) updateCell(li, i); });
+            applyTieSpans(li);
+          });
+          return true;
+        }
+
+        /** Every grid edit commits through here: it is yours from the first. */
+        function commitGrid(tr, opts) {
+          takeOver();
+          commitSequencer(tr, opts);
+        }
+
+        giveBack.addEventListener('click', () => {
+          const t = trackSettings();
+          const fresh = defaultSequencer(track);
+          // Percussion's lanes are the user's (renamed, added); an empty step
+          // map lets the repair rebuild a default lane for each of them.
+          t.sequencers = [{ mode: 'auto', weights: [1], steps: track === 'percussion' ? {} : fresh.steps }];
+          normaliseSequencerList(t, track);
+          active = 0;
+          render();
+          commitSequencer(track);
+        });
+
         function setPlayhead(index) {
           const n = stepsPerBarFor(track);
           for (let li = 0; li < cellRefs.length; li++) {
@@ -13027,7 +13099,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           if (typeof incoming.mode === 'string') seq.mode = incoming.mode;
           normaliseSequencerList(settings.tracks[track], track);
           render();
-          commitSequencer(track);
+          commitGrid(track);
         }
 
         function closeBlocks() {
@@ -13138,40 +13210,36 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         title.textContent = 'Arpeggiator';
         panel.append(title);
 
-        const modeGroup = document.createElement('div');
-        modeGroup.className = 'segmented';
-        modeGroup.setAttribute('role', 'radiogroup');
-        modeGroup.setAttribute('aria-label', 'Arpeggiator mode');
-        const modeRadios = [];
-        for (const m of ['auto', 'manual']) {
-          const input = document.createElement('input');
-          input.type = 'radio';
-          input.name = 'arp-mode';
-          input.id = `arp-mode-${m}`;
-          input.value = m;
-          const lab = document.createElement('label');
-          lab.htmlFor = input.id;
-          lab.textContent = m === 'auto' ? 'Auto' : 'Manual';
-          input.addEventListener('change', () => {
-            if (!input.checked) return;
-            // Owner ruling 2026-09-25: auto writes its ACTUAL choice into Now
-            // rather than switching to whatever Manual was last left at, so
-            // the sound does not jump on the mode toggle either.
-            seedArpManualFromResolved(m === 'manual' && settings.arp.mode === 'auto');
-            settings.arp.mode = m;
-            engine.setParams({ arp: m === 'manual'
-              ? { mode: m, pattern: settings.arp.pattern, rate: settings.arp.rate, octaves: settings.arp.octaves }
-              : { mode: m } });
-            syncArpUI();
-            updateComplexityDisplay();
-            persistSettings();
-          });
-          modeGroup.append(input, lab);
-          modeRadios.push(input);
-        }
-        panel.append(modeGroup);
-        describe(modeGroup, 'Auto decides Pattern, Rate and Octaves from Complexity, and writes what it '
-          + 'chose here — Now. Touching a field below takes over from there, starting from what Auto just played.');
+        // Owner item 79 (fromClaude 4, option b): no Auto/Manual switch here
+        // either. The app picks Pattern, Rate and Octaves and shows its pick
+        // in the fields below; touching one makes them yours, starting from
+        // what the app just played (touchArpManual), and this button is the
+        // way back. settings.arp.mode is still the stored flag.
+        const arpOwner = document.createElement('div');
+        arpOwner.className = 'seq-owner arp-owner';
+        const arpOwnText = document.createElement('span');
+        arpOwnText.className = 'seq-owner-text';
+        arpOwnText.id = 'arp-owner';
+        arpOwnText.setAttribute('role', 'status');
+        const arpGiveBack = document.createElement('button');
+        arpGiveBack.type = 'button';
+        arpGiveBack.className = 'secondary-button seq-give-back';
+        arpGiveBack.id = 'arp-give-back';
+        arpGiveBack.textContent = 'Give it back to the app';
+        arpGiveBack.setAttribute('aria-label', 'Give the arpeggiator\u2019s Pattern, Rate and Octaves back to the app');
+        arpGiveBack.addEventListener('click', () => {
+          settings.arp.mode = 'auto';
+          engine.setParams({ arp: { mode: 'auto' } });
+          syncArpUI();
+          updateComplexityDisplay();
+          persistSettings();
+        });
+        arpOwner.append(arpOwnText, arpGiveBack);
+        panel.append(arpOwner);
+        describe(arpGiveBack, 'The app picks Pattern, Rate and Octaves from Complexity again, bar by bar. '
+          + '\u2318Z takes it back.');
+        describe(arpOwnText, 'The app picks Pattern, Rate and Octaves from Complexity and shows its pick below. '
+          + 'Touch any of them and they are yours, starting from what the app just played.');
 
         // v0.0.201: no longer hidden in auto — the manual fields double as the
         // live "Now" readout for what auto is actually playing (see
@@ -13427,7 +13495,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
         container.append(panel);
         arpUI = {
-          modeRadios,
+          ownText: arpOwnText,
+          giveBack: arpGiveBack,
           manual,
           pattern,
           patternOut: patternField.readout,
@@ -15681,7 +15750,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           addGrid.className = 'secondary-button';
           addGrid.id = `seq-add-grid-${track}`;
           addGrid.textContent = 'Add a step grid';
-          describe(addGrid, `${TRACK_LABELS[track] || track} drifts over the chords and scale with no grid. Add one to place its notes yourself: set steps, choose Manual, and it plays exactly those. Create \u2192 Write \u2192 Melody onto ${TRACK_LABELS[track] || track} writes one for you.`);
+          describe(addGrid, `${TRACK_LABELS[track] || track} drifts over the chords and scale with no grid. Add one to place its notes yourself: set a step and the grid is yours, and it plays exactly those. Create \u2192 Write \u2192 Melody onto ${TRACK_LABELS[track] || track} writes one for you.`);
           addGrid.addEventListener('click', () => {
             const t = settings.tracks[track];
             const blankStep = () => ({ on: false, prob: 1, vmin: 0.6, vmax: 0.8 });
@@ -20089,8 +20158,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       function syncArpUI() {
         updateComplexityDisplay();
         if (!arpUI) return; // arp editor closed — nothing rendered to sync
-        for (const radio of arpUI.modeRadios) {
-          radio.checked = radio.value === settings.arp.mode;
+        {
+          const yours = settings.arp.mode === 'manual';
+          arpUI.giveBack.hidden = !yours;
+          arpUI.ownText.textContent = yours
+            ? 'Pattern, Rate and Octaves are yours.'
+            : 'The app picks Pattern, Rate and Octaves. Touch one to make them yours.';
         }
         arpUI.pattern.value = settings.arp.pattern;
         arpUI.rate.value = settings.arp.rate;
@@ -23642,7 +23715,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               clearSequencerSteps(seq);
             });
           }
-        }, 'Melodic grids cleared and set to Manual. Rhythms and chords kept.'));
+        }, 'Melodic grids cleared and made yours. Rhythms and chords kept.'));
         document.getElementById('zero-rhythms')?.addEventListener('click', zeroWith((p) => {
           p.swing = 0;
           // Every kit, the user's own as well as the built-in one.
@@ -25669,7 +25742,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       if (blankSlate) {
         describe(
           blankSlate,
-          'Silence everything: all tracks off, all sequencers cleared and set to Manual, no genre, ' +
+          'Silence everything: all tracks off, all sequencers cleared and made yours, no genre, ' +
             'one chord instead of a progression, and every tuned instrument reset to a plain ' +
             'single-oscillator sound — filter open, resonance off, envelope a plain gate. ' +
             'Whatever plays after this is entirely yours.'
@@ -26742,7 +26815,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'advanced',
           target: '#voice-edit-toggle-percussion',
-          text: 'Edit opens a track\'s panel: its head\'s button goes back to factory, the step sequencer sits on top, then the sound\'s dials. Pan and Timing take a sideways spread, each note landing inside it; a dial at Auto follows the track\'s Randomness. \u00d72 / \u00f72 set what a cell is worth; Triplets fits three in two. Drag across cells to tie them. An outlined cell is the app\'s step, not yours; on a tuned track a line in it shows the pitch. Hover a cell for note names.',
+          text: 'Edit opens a track\'s panel: its head\'s button goes back to factory, the step sequencer sits on top, then the sound\'s dials. Pan and Timing take a sideways spread, each note landing inside it; a dial at Auto follows the track\'s Randomness. \u00d72 / \u00f72 set what a cell is worth; Triplets fits three in two. Drag across cells to tie them. An outlined cell is the app\'s; edit one and the track is yours until Give it back to the app. Hover a cell for note names.',
         },
         {
           tab: 'advanced',
@@ -30464,6 +30537,18 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
     .seq {
       margin-bottom: 20px;
+    }
+
+    .seq-owner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .seq-owner-text {
+      font-size: 0.85rem;
+      color: var(--muted, inherit);
     }
 
     .seq-head {

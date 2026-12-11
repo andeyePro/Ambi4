@@ -551,6 +551,76 @@ for (const [label, link, sent] of [
   if (/newer|missing|could not/i.test(said)) failures.push(`${label}: the receiver warned "${said}"`);
 }
 
+// ==========================================================================
+// Case 5 — item 79 (fromClaude 4, option b): no Auto/Manual switch, only
+// data. The stored `mode` flag is unchanged, so an OLD link carrying it
+// (hand-written here, the shape every link before this change minted) must
+// arrive exactly as before, and its editor must say whose the track is; and
+// a NEW link, minted after a first edit made a generated track yours through
+// the grid itself, must arrive yours.
+// ==========================================================================
+/** Open `link` fresh; resolve to its engine params and the melody grid's ownership. */
+async function receiveOwnership(link, label) {
+  forgetDevice();
+  const at = link.indexOf('#p=');
+  const win = await boot(`https://ambi4.work/${link.slice(at)}`, label);
+  const doc = win.document;
+  const toggle = doc.getElementById('voice-edit-toggle-melody');
+  if (toggle && doc.getElementById('voice-editor-melody')?.hidden !== false) toggle.click();
+  await waitUntil(() => Boolean(doc.getElementById('seq-give-back-melody')));
+  const give = doc.getElementById('seq-give-back-melody');
+  const out = {
+    params: structuredClone(win.__ambi4Engine.getParams()),
+    radios: doc.querySelectorAll('input[name="seq-mode-melody"]').length,
+    giveBack: give ? (give.hidden ? 'hidden' : 'shown') : 'missing',
+    owner: doc.getElementById('seq-owner-melody')?.textContent || '',
+  };
+  win.close();
+  adoptGlobals(sender);
+  return out;
+}
+const oldStep = (on) => ({ on, prob: 1, vmin: 0.5, vmax: 0.9 });
+for (const mode of ['manual', 'auto']) {
+  const steps = Array.from({ length: 16 }, (_, i) => oldStep(i % 4 === 0));
+  const payload = Buffer.from(JSON.stringify({
+    bpm: 80, tracks: { melody: { state: 'auto', sequencer: { mode, weights: [1], steps } } }, v: 1,
+  }), 'utf8').toString('base64url');
+  const got = await receiveOwnership(`https://ambi4.work/#p=${payload}`, `old-link-${mode}`);
+  const seqs = got.params.tracks.melody.sequencers || [got.params.tracks.melody.sequencer];
+  if (!seqs.length || seqs[0].mode !== mode) failures.push(`item 79: an old link storing mode ${mode} arrived as ${JSON.stringify(seqs[0] && seqs[0].mode)}`);
+  const ons = seqs[0] ? seqs[0].steps.filter((st) => st.on).length : -1;
+  if (ons !== 4) failures.push(`item 79: an old ${mode} link's four steps arrived as ${ons}`);
+  if (got.radios) failures.push(`item 79: the melody grid still draws an Auto/Manual switch (${got.radios} radios) on an old ${mode} link`);
+  const want = mode === 'manual' ? 'shown' : 'hidden';
+  if (got.giveBack !== want) failures.push(`item 79: on an old ${mode} link, Give it back to the app is ${got.giveBack}, want ${want} (owner line "${got.owner}")`);
+}
+{
+  // The new link: the sender's melody handed back to the app, then ONE step
+  // pressed through the grid. That edit alone must make the track yours.
+  adoptGlobals(sender);
+  const toggle = sdoc.getElementById('voice-edit-toggle-melody');
+  if (sdoc.getElementById('voice-editor-melody')?.hidden !== false) toggle.click();
+  await waitUntil(() => Boolean(sdoc.getElementById('seq-give-back-melody')));
+  const give = sdoc.getElementById('seq-give-back-melody');
+  if (!give) {
+    failures.push('item 79: the sender\'s melody grid has no Give it back to the app');
+  } else {
+    if (!give.hidden) give.click();
+    await waitUntil(() => sengine.getParams().tracks.melody.sequencers.every((q) => q.mode === 'auto'));
+    const cell = sdoc.querySelectorAll('#voice-editor-melody .seq-cell')[2];
+    cell.dispatchEvent(new sender.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await waitUntil(() => sengine.getParams().tracks.melody.sequencers[0].mode === 'manual');
+    const sent = structuredClone(sengine.getParams());
+    if (sent.tracks.melody.sequencers[0].mode !== 'manual') failures.push('item 79: a first edit on a generated melody did not make it yours in the sender\'s engine');
+    const link = await share();
+    const got = await receiveOwnership(link, 'new-link-yours');
+    // The tracks are the point here; the sender stands on its own genre from
+    // case 4, which a fresh device rebuilds by its own rules (case 4 checks it).
+    compare('item 79 new link', { tracks: sent.tracks }, { tracks: got.params.tracks });
+    if (got.giveBack !== 'shown') failures.push(`item 79: a link minted after a first edit arrived with Give it back to the app ${got.giveBack}`);
+  }
+}
+
 const setPaths = new Set(edited.set.map(({ path }) => path));
 const registryPaths = Object.keys(PARAM_REGISTRY);
 const uncovered = registryPaths.filter((p) => !setPaths.has(p));
@@ -566,5 +636,5 @@ if (failures.length) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log(`share-roundtrip ok — 4 links opened end to end (untouched, edited, whole tree, own genre), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
+console.log(`share-roundtrip ok — 7 links opened end to end (untouched, edited, whole tree, own genre; item 79's old manual, old auto and first-edit links), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
 process.exit(0);

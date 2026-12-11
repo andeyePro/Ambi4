@@ -1433,6 +1433,88 @@ try {
     }
   }
 
+  // ---- item 79 (fromClaude 4, option b): no Auto/Manual, only data --------
+  // The grid has no mode switch. While the app writes a track its grid shows
+  // the app's notes outlined and nothing lit; the FIRST edit copies the bar on
+  // screen into the grid (pitches pinned on a tuned lane), puts the edit on
+  // top and makes the whole track yours AT THE ENGINE; Give it back to the app
+  // returns it to generation; Cmd-Z undoes the give-back. Red on origin/dev,
+  // which draws the radios and has no Give it back to the app.
+  await (async () => {
+    const engine = window.__ambi4Engine;
+    const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
+    const editor = await openEditor('melody');
+    if (editor.querySelector('input[name="seq-mode-melody"]')) {
+      failures.push('item 79: the melody grid still draws an Auto/Manual switch');
+    }
+    const give = doc.getElementById('seq-give-back-melody');
+    const owner = doc.getElementById('seq-owner-melody');
+    if (!give || !owner) {
+      failures.push('item 79: the melody grid has no owner line or no Give it back to the app button');
+      return;
+    }
+    if (!/back to the app/i.test(give.getAttribute('aria-label') || '') || !/Melody/.test(give.getAttribute('aria-label') || '')) {
+      failures.push(`item 79 a11y: Give it back to the app is named ${JSON.stringify(give.getAttribute('aria-label'))}, not for its track`);
+    }
+    const seqs = () => engine.getParams().tracks.melody.sequencers;
+    if (!give.hidden) give.click();
+    if (!(await waitUntil(() => seqs().every((q) => q.mode === 'auto')))) {
+      failures.push('item 79: Give it back to the app did not hand the melody back at the engine');
+    }
+    await settle();
+    if (!give.hidden) failures.push('item 79: Give it back to the app still shows on a track the app is writing');
+    if (!/app/i.test(owner.textContent)) failures.push(`item 79: the owner line on an app-written track reads ${JSON.stringify(owner.textContent)}`);
+    const cells = () => doc.querySelectorAll('#voice-editor-melody .seq-cell');
+    if ([...cells()].some((c) => c.classList.contains('seq-cell-on'))) {
+      failures.push('item 79: a grid the app is writing draws its inert stored steps lit');
+    }
+    const seq = window.__ambi4Editors && window.__ambi4Editors.get('melody') && window.__ambi4Editors.get('melody').seq;
+    if (!seq) { failures.push('item 79: no melody seq handle to drive'); return; }
+    seq.clearChosen();
+    // The bar the app is playing: steps 1, 7 and 12 at C4, G4 and E4.
+    seq.noteChosen(0, null, 9201, 60, 'root', 'motif', null);
+    seq.noteChosen(6, null, 9201, 67, 'fifth', 'motif', null);
+    seq.noteChosen(11, null, 9201, 64, 'third', 'motif', null);
+    // The first edit: Enter on step 4, a step the app did not play.
+    cells()[3].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    if (!(await waitUntil(() => seqs().every((q) => q.mode === 'manual')))) {
+      failures.push(`item 79: a first edit on a generated melody did not make it yours at the engine (modes ${JSON.stringify(seqs().map((q) => q.mode))})`);
+    }
+    const onAt = () => seqs()[0].steps.map((st, i) => (st.on ? i : -1)).filter((i) => i >= 0).join(',');
+    if (onAt() !== '0,3,6,11') {
+      failures.push(`item 79: the engine's grid after the first edit is on at [${onAt()}], want the app's bar [0,6,11] plus the edit [3]`);
+    }
+    const st = seqs()[0].steps;
+    const pins = [st[0].midi, st[6].midi, st[11].midi].join(',');
+    if (pins !== '60,67,64') failures.push(`item 79: the copied bar's pitches reached the engine as [${pins}], want [60,67,64]`);
+    if (Number.isFinite(st[3].midi)) failures.push(`item 79: the step the person added was pinned to ${st[3].midi}; it should follow the chord`);
+    if (give.hidden || !/yours/i.test(owner.textContent)) {
+      failures.push(`item 79: after the first edit the owner line reads ${JSON.stringify(owner.textContent)} and Give it back is ${give.hidden ? 'hidden' : 'shown'}`);
+    }
+    if (!cells()[6].classList.contains('seq-cell-on')) failures.push('item 79: a copied step is not drawn lit once the track is yours');
+    // A second edit does not copy again: it is already yours.
+    seq.noteChosen(1, null, 9202, 62, 'second', 'motif', null);
+    cells()[3].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await waitUntil(() => onAt() === '0,6,11');
+    if (onAt() !== '0,6,11') failures.push(`item 79: a second edit on a grid that is already yours left it on at [${onAt()}], want [0,6,11]`);
+    await settle();
+    // Give it back: the app writes it again, at the engine.
+    give.click();
+    if (!(await waitUntil(() => seqs().every((q) => q.mode === 'auto')))) {
+      failures.push('item 79: Give it back to the app did not return the melody to generation at the engine');
+    }
+    await settle();
+    // Cmd-Z: the grid that was yours comes back, at the engine.
+    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }));
+    if (!(await waitUntil(() => seqs()[0].mode === 'manual' && onAt() === '0,6,11'))) {
+      failures.push(`item 79: Cmd-Z after Give it back did not bring the grid back (engine mode ${seqs()[0].mode}, on at [${onAt()}])`);
+    }
+    await settle();
+    const give2 = doc.getElementById('seq-give-back-melody');
+    if (give2 && !give2.hidden) give2.click();
+    await settle();
+  })();
+
   // Kit lanes: the list renders HIGH kinds at the top, "Add lane" copies the
   // pattern of the lane it lands beside, the name is click-to-type, and the
   // built-ins keep their remove-proof status.
@@ -2155,8 +2237,13 @@ try {
       toggle.click(); // reopen — rebuilds arpUI fresh against complexity 0.83
       await waitUntil(() => !editorEl.hidden);
 
-      const autoRadio = doc.getElementById('arp-mode-auto');
-      const manualRadio = doc.getElementById('arp-mode-manual');
+      // Item 79 (fromClaude 4, option b): the Auto/Manual radios are gone;
+      // touching a field makes the arp's settings yours, and Give it back to
+      // the app is the way back.
+      if (doc.getElementById('arp-mode-auto') || doc.getElementById('arp-mode-manual')) {
+        failures.push('item 79: the arp editor still draws an Auto/Manual switch');
+      }
+      const giveBack = doc.getElementById('arp-give-back');
       const patternSelect = doc.getElementById('arp-pattern');
       const rateSelect = doc.getElementById('arp-rate');
       // UI review fix 10: Octaves is a dial now — its value is the knob's
@@ -2166,11 +2253,11 @@ try {
       const rateOut = rateSelect && rateSelect.closest('.control').querySelector('.value-readout');
       const octavesValue = octavesCell && octavesCell.querySelector('.knob-value');
       const octavesOut = octavesCell && octavesCell.querySelector('.knob-label');
-      if (!autoRadio || !manualRadio || !patternSelect || !rateSelect || !octavesCell
+      if (!giveBack || !patternSelect || !rateSelect || !octavesCell
         || !patternOut || !rateOut || !octavesValue || !octavesOut) {
-        failures.push('the arp editor is missing a mode radio, a Pattern/Rate/Octaves control, or its readout');
+        failures.push('the arp editor is missing Give it back to the app, a Pattern/Rate/Octaves control, or its readout');
       } else {
-        if (!autoRadio.checked) failures.push('the arp editor did not reopen in auto mode');
+        if (!giveBack.hidden) failures.push('the arp editor reopened with its settings marked yours, not the app\'s');
         const resolved = engine.getResolved().arp;
         if (!resolved || resolved.auto !== true) {
           failures.push(`getResolved().arp did not report auto: true while arp.mode is auto (${JSON.stringify(resolved)})`);
@@ -2220,9 +2307,14 @@ try {
           failures.push(`the first manual bar's rate (${JSON.stringify(afterParams.rate)}) does not match `
             + `the last auto bar's (${JSON.stringify(lastAutoRate)}) — the sound would have jumped`);
         }
-        if (!manualRadio.checked || autoRadio.checked) {
-          failures.push('the mode radios did not follow the switch to manual triggered by touching Octaves');
+        if (giveBack.hidden) {
+          failures.push('item 79: touching Octaves made the arp yours but Give it back to the app did not appear');
         }
+        giveBack.click();
+        if (!(await waitUntil(() => engine.getParams().arp.mode === 'auto'))) {
+          failures.push('item 79: Give it back to the app on the arp did not return the ENGINE to auto');
+        }
+        if (!giveBack.hidden) failures.push('item 79: Give it back to the app stayed on screen after the arp went back to the app');
         // Reset for whatever runs after this block.
         engine.setParams({ complexity: 0.5, arp: { mode: 'auto' } });
       }
