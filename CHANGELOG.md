@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11
+
+- [x] **v0.0.314 — Jam: the band follows what you play** — the owner's brief: "a way to jam with a live input midi instrument like a live band would". Create → Musical typing gains a Jam toggle beside Follow my chords (`feat/jam`). **Harmony follow**: the engine hears the notes you hold and what you played in the last bar (MIDI, computer keys or on-screen keys), names a chord in the current key with the mapper Follow my chords already uses, and pad, bass, arp and melody move to it at the next bar line; a chord meant to last several bars fades out there rather than being cut; after two bars with nothing played the band goes back to its own loop. **Dynamics follow**: how hard and how busily you play over the last two bars lifts or thins the band's intensity, at most 0.08 a bar and 0.25 either way, shown on the Energy dial's live mark. A status line, announced to screen readers, says "Jam: listening…", "Following you: Dm7" or "Jam: back to its own chords until you play". New `tests/jam-smoke.mjs` (hand-ticked; five of six red on v0.0.313); Jam off is byte-identical (`audio-reference` unchanged). Not built: key follow, tempo follow, the bass moving on the next beat. Also (`fix/engine-smoke-clock`): engine-smoke ticks the scheduler by hand for its music checks, so it no longer fails under the timer-chaos preload; `docs/rendering-host.md` names the three overrides the Air needs.
+
 ## 2026-12-04
 
 - [x] **v0.0.313 — eleven fixes from a review of v0.0.297–312; parked chord loops; forgetting a genre forgets its rule edits; Safari's pickers full height; the flaky every-preset check made deterministic** — an overnight run while the owner slept; each fix built on its own branch with a test proven red on v0.0.312, merged here and gated together. The v0.0.312 browser sweep, owed since 2026-11-07, ran first on the Mac test Air: Chromium 72 green, 4 flaky, 0 red of 76; WebKit 21 of 21; Firefox 20 green, 1 flaky of 21.
