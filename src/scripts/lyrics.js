@@ -44,9 +44,14 @@ const PENULT_ENDINGS = ['tion', 'sion', 'cion', 'ic', 'ical', 'ity', 'ify', 'iou
 
 const VOWELS = 'aeiouy';
 
-/** Strip a word down to the letters a syllable count can look at. */
+/**
+ * Strip a word down to the letters a syllable count can look at. Accents are
+ * folded first (NFD, then the combining marks dropped), so "café" sings as
+ * "cafe" rather than losing its last letter to the a-z filter as "caf".
+ */
 export function cleanWord(word) {
-  return String(word ?? '').toLowerCase().replace(/[^a-z']/g, '');
+  return String(word ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z']/g, '');
 }
 
 /**

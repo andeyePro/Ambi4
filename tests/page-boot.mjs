@@ -1944,6 +1944,13 @@ try {
         btn.click();
         if (!box.hidden) failures.push(`ⓘ coverage: the ⓘ for ${why} does not close on a second click`);
       }
+      // fc-51: Create's ⓘ promised "a zero-AI badge" that does not exist. No
+      // help text may offer a badge until the pledge behind it is built.
+      {
+        const createBox = doc.querySelector('#create-info .info-box');
+        if (!createBox || createBox.textContent.trim().length < 40) failures.push('ⓘ coverage: Create has no ⓘ text (#create-info)');
+        else if (/badge/i.test(createBox.textContent)) failures.push('Create\'s ⓘ promises a zero-AI badge, and no such badge exists');
+      }
       const ed = await openEditor('pad');
       const moreSlot = ed && ed.querySelector('.ve-more-info');
       const moreBtn = moreSlot && moreSlot.querySelector('button.info-button');
@@ -4663,6 +4670,41 @@ try {
     }
   }
 
+  // fc-33: a name any row already shows is refused under the box, exactly as
+  // an empty name is: no row is built, the engine is not asked. Before this
+  // the engine suffixed the id and two rows shared one label.
+  if (engineTakesUserTracks && doc.getElementById('add-track')) {
+    const rows = () => doc.querySelectorAll('.track-row[data-track]').length;
+    const form = doc.getElementById('add-track-form');
+    const nameInput = doc.getElementById('add-track-name');
+    const err = doc.getElementById('add-track-error');
+    const submitName = async (name) => {
+      if (form.hidden) doc.getElementById('add-track').click();
+      nameInput.value = name;
+      const before = rows();
+      form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      await waitUntil(() => rows() !== before, 600);
+      return rows() - before;
+    };
+    for (const name of ['Bass', '  percussion ']) {
+      const added = await submitName(name);
+      if (added) failures.push(`fc-33: Add track took "${name}", a name a built-in row already shows (${added} new row)`);
+      else if (!/built-in/.test(err.textContent)) failures.push(`fc-33: refusing "${name}" said "${err.textContent}" under the box, not that a built-in track has it`);
+    }
+    const first = await submitName('Chimes 3');
+    if (first !== 1) {
+      failures.push('fc-33: a fresh name, Chimes 3, was not added');
+    } else {
+      const again = await submitName('chimes 3');
+      if (again) failures.push('fc-33: Add track took "chimes 3" while a row already shows Chimes 3');
+      else if (!/already have/.test(err.textContent)) failures.push(`fc-33: refusing a second Chimes 3 said "${err.textContent}"`);
+      const id = [...doc.querySelectorAll('.track-row[data-track]')].map((r) => r.getAttribute('data-track')).pop();
+      doc.getElementById(`track-remove-${id}`)?.click();
+      await waitUntil(() => !doc.querySelector(`.track-row[data-track="${id}"]`));
+    }
+    if (!form.hidden) doc.getElementById('add-track').click();
+  }
+
   // ---- v28 play along + Capture — probe-gated -------------------------------
   // The row renders only where the engine can sound a live note, for the same
   // reason the Add Track surface does: a control that cannot do anything is
@@ -5579,6 +5621,18 @@ try {
           await editPad('adsr.attack', 0.9);
           await editPad('sends.delay', 0.7);
           await waitUntil(() => near(release('pad', 'warm'), 1.0));
+          // fc-41: on a User voice the back-to-factory buttons go to the last
+          // save (v0.0.206), so their words must say so, not promise the genre.
+          {
+            const rowButton = doc.getElementById('track-factory-pad');
+            const words = rowButton ? `${rowButton.textContent} | ${rowButton.getAttribute('aria-label')} | ${rowButton.title}` : '';
+            if (!rowButton || rowButton.hidden) failures.push('fc-41: an edited User voice shows no row button to go back');
+            else if (!/last save/i.test(rowButton.textContent) || !/last save/i.test(rowButton.getAttribute('aria-label')) || !/last saved/i.test(rowButton.title) || /factory|genre/i.test(words)) {
+              failures.push(`fc-41: on a User voice the row's button promises the factory sound ("${words}")`);
+            }
+            const reset = doc.querySelector('#voice-editor-pad .ve-header .ve-reset');
+            if (!reset || reset.textContent !== '↺ Back to last save') failures.push(`fc-41: on a User voice the editor's reset reads "${reset?.textContent}", want "↺ Back to last save"`);
+          }
           doc.getElementById('voice-edit-toggle-pad').click();
           await settle();
           guard()?.querySelector('.leave-guard-revert')?.click();
@@ -5607,6 +5661,13 @@ try {
         // Next with two edited tracks asks ONCE, listing both.
         await editPad('adsr.release', 1.5);
         await waitUntil(() => near(release('pad', 'glass'), 1.5));
+        // fc-41, the other side: a stock voice's buttons still say factory.
+        {
+          const rowButton = doc.getElementById('track-factory-pad');
+          if (rowButton && !rowButton.hidden && rowButton.textContent !== '↺ Factory') failures.push(`fc-41: on a stock voice the row's button reads "${rowButton.textContent}", want "↺ Factory"`);
+          const reset = doc.querySelector('#voice-editor-pad .ve-header .ve-reset');
+          if (reset && reset.textContent !== '↺ Back to factory') failures.push(`fc-41: on a stock voice the editor's reset reads "${reset.textContent}", want "↺ Back to factory"`);
+        }
         const bassVoice = voiceOf('bass');
         const bassEditor = await openEditor('bass');
         await waitUntil(() => bassEditor.querySelector('.patch-controls .knob-cell[data-field="adsr.release"]'));
