@@ -30,12 +30,18 @@ History audit: brain2 `Ambi4-history-audit-2026-07-27`. UX brief: brain2
 
 ---
 
+## Jam, 2026-12-11 (v0.0.314)
+
+- [ ] **[decide] Jam and Follow my chords overlap** (side by side; Follow my chords wins while notes are held). One toggle or two?
+- [ ] Jam: key follow and tap-tempo follow; the bass moving on the next beat rather than the next bar.
+- [ ] Jam: no test covers the "Following you: Dm7" text (page-boot cannot make the engine play bars); a browser drive should.
+
 ## Pending at wrap-up, 2026-12-05
 
 - [ ] **Prototypes of the recommended answer to fromClaude 33, 35, 37+52, 38, 39, 40, 41, 42, 43, 44, 48 and 51** are pushed as proto/fc-NN branches (combined: proto/fc-small-all, proto/fc-dials-all, proto/fc-storage-all), each test red on v0.0.312. Merge the ones he answers a; the dials combo and fc-39 still owe one full gate after a tour-length fix.
 - [ ] **fc-48 browser contrast drive never ran** (both Macs refused or unreachable at the time); the ratio was worked by hand: light 4.24 to 5.08, dark 5.73 to 6.62.
 - [ ] **The Mac bridge defaults are wrong for the Air**: .vibe/measure.sh needs AMBI4_SHOT_MAC=air AMBI4_SHOT_KEY=id_ed25519_ambi4shot AMBI4_SHOT_NODE set to the test account Node under shot/node/bin; MBP08L was unreachable on 2026-12-04 (mDNS and its Tailscale address both timed out).
-- [ ] **engine-smoke still depends on real timers** and fails under the timer-chaos preload (genre tag, voice blend draws, arp grid); convert its checks one at a time.
+- [x] *(FIXED v0.0.314, fix/engine-smoke-clock: music checks hand-ticked; the ticker, throttled-timer, late-pulse, finish and reverb timing tests stay on real timers on purpose)* **engine-smoke still depends on real timers** and fails under the timer-chaos preload (genre tag, voice blend draws, arp grid); convert its checks one at a time.
 
 ## Pending at wrap-up, 2026-11-07
 
