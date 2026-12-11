@@ -10083,6 +10083,9 @@ function reverbTails(ctx) {
  * Wait for a deferred reverb rebuild (a macrotask) and, optionally, for the
  * crossfade timer that retires the old convolver behind it. Both run on real
  * wall-clock timers, exactly as the AudioParam ramps do in a real context.
+ * Real timers, deliberately: the rebuild debounce and the fade retirement ARE
+ * timers, so these tests are timing tests and are not hand ticked (they race
+ * under timer-chaos by construction).
  */
 const reverbBuilt = () => new Promise((resolve) => setTimeout(resolve, 0));
 // v0.0.294: an outgoing tail fades over min(its own length, 2 s).
