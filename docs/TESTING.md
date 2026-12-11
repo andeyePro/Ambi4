@@ -1558,6 +1558,46 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       carries on) and page-boot (the toggle exists, boots off, and three held
       keys and three held MIDI notes reach the engine's stored follow degree).
 
+## Jam delta — the band follows you
+
+- [ ] Create → Musical typing: "Jam" sits beside Follow my chords, greyed
+      until Keys is on, with its own ⓘ and a tooltip ("Jam: the band follows
+      you ..."). Nothing else in the row moves when it is pressed.
+- [ ] Keys on, set the piece to C major, Play, Jam on. The line beside it
+      says "Jam: listening. Play, and the band follows you" (a screen reader
+      announces it: it is a status line).
+- [ ] Play D F A (or a D minor arpeggio, one note at a time) in the middle
+      of a bar: the pad and bass change at the NEXT bar line, not under your
+      fingers, and the line says "Following you: Dm". Add C on top: "Dm7".
+- [ ] Single notes in a run still steer it: the notes of the last bar count,
+      so a melody that outlines G B D moves the band to G.
+- [ ] A long pad chord (Chord length several bars): play another chord. The
+      old pad fades out at the next bar line rather than cutting off, and the
+      new chord comes in. No click.
+- [ ] Stop playing: two bars later the band returns to its own chord loop and
+      the line says "Jam: back to its own chords until you play".
+- [ ] Play loud and busy (MIDI at full velocity, eighth notes) for a few
+      bars: the band builds (tracks come in, the arp and drums get busier) and
+      the Energy dial's live mark rises above its pointer, a little each bar.
+      Play soft single notes: it thins, and the mark sits below. Stop: it eases
+      back.
+- [ ] Works the same from the computer keys and the on-screen keys, with no
+      MIDI device plugged in (the computer keys play at a fixed velocity, so
+      only how much you play moves the energy there).
+- [ ] Keys off: Jam goes off with it, the line clears, the band carries on
+      with its own chords and its own energy (the lift eases out over a few
+      bars, it does not drop).
+- [ ] Jam off is the piece exactly as it was: `node tests/audio-reference.mjs`
+      is unmoved.
+- [ ] Automated: `node tests/jam-smoke.mjs` (hand-ticked: a struck chord lands
+      at the next barline with the pad and bass in it, held through the
+      window, two silent bars return the loop; a running chord span ends
+      through the pad's fade, not a hard stop; the lift rises with loud busy
+      playing, at most 0.08 a bar and never past 0.25, falls with soft sparse
+      playing, eases back when Jam goes off; Jam off and Jam on with nothing
+      played are byte-identical) and page-boot (the toggle, its ⓘ, tooltip
+      and status line; it reaches the engine; Keys off ends it).
+
 ## Save as WAV delta — the music as an uncompressed file
 
 Hidden before launch, like Record (wav recording is Plus in the pricing

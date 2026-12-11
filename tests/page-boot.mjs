@@ -1881,7 +1881,7 @@ try {
     }
     if (pads.length && !doc.getElementById('play-along-pads').getAttribute('aria-label')) failures.push('a11y: the pads group has no name');
     // Toggles expose their state; the disabled Follow says so by attribute.
-    for (const id of ['play-along-toggle', 'play-along-capture', 'play-along-follow', 'create-tap', 'wav-save']) {
+    for (const id of ['play-along-toggle', 'play-along-capture', 'play-along-follow', 'play-along-jam', 'create-tap', 'wav-save']) {
       const el = doc.getElementById(id);
       if (el && !['true', 'false'].includes(el.getAttribute('aria-pressed'))) failures.push(`a11y: #${id} exposes no aria-pressed state`);
     }
@@ -5044,6 +5044,36 @@ try {
           }
         }
 
+        // Jam: the band follows you. Off by default, live while Keys is, and
+        // it reaches the ENGINE (getJam().on) rather than only lighting up;
+        // the status line says it is listening, and off it goes quiet.
+        {
+          const engineRef = window.__ambi4Engine;
+          const jam = doc.getElementById('play-along-jam');
+          const status = doc.getElementById('jam-status');
+          if (!jam) {
+            failures.push('Jam: no toggle (#play-along-jam) beside the play-along keys');
+          } else if (typeof engineRef.getJam !== 'function') {
+            failures.push('Jam: the engine has no getJam seam');
+          } else {
+            if (jam.getAttribute('aria-pressed') !== 'false') failures.push('Jam boots pressed — it is off until asked for');
+            if (engineRef.getJam().on) failures.push('Jam: the engine boots with Jam on');
+            if (jam.disabled) failures.push('Jam is disabled with Keys armed');
+            if (!doc.querySelector('#jam-info button')) failures.push('Jam has no ⓘ');
+            if (!status || status.getAttribute('role') !== 'status') failures.push('Jam: no status line (role=status) to say what the band heard');
+            if (!/follows you/.test(jam.getAttribute('title') || '')) failures.push('Jam: the toggle has no tooltip saying the band follows you');
+            jam.click();
+            if (jam.getAttribute('aria-pressed') !== 'true') failures.push('clicking Jam did not switch it on');
+            if (!engineRef.getJam().on) failures.push('clicking Jam lit the button but never reached the engine');
+            if (!/listening/i.test(status?.textContent || '')) failures.push(`Jam on: the status line says ${JSON.stringify(status?.textContent)}, not that the band is listening`);
+            jam.click();
+            if (engineRef.getJam().on) failures.push('clicking Jam again left the engine following');
+            if ((status?.textContent || '') !== '') failures.push('Jam off: the status line still speaks');
+            // On again, for the Keys-off check at the end.
+            jam.click();
+          }
+        }
+
         // Capture: arm, play, write — and Undo becomes the way back. The
         // undoable flag comes from the ENGINE, so it going live is proof the
         // take actually reached a step lane.
@@ -5084,6 +5114,10 @@ try {
         // Follow my chords never runs without the keys.
         const followAfter = doc.getElementById('play-along-follow');
         if (followAfter && !followAfter.disabled) failures.push('Follow my chords is still live with Keys switched off');
+        // ... nor Jam: Keys off sends the band back to its own chords.
+        const jamAfter = doc.getElementById('play-along-jam');
+        if (jamAfter && !jamAfter.disabled) failures.push('Jam is still live with Keys switched off');
+        if (window.__ambi4Engine.getJam?.().on) failures.push('Keys off left the engine jamming');
       }
     }
   })();
@@ -6912,7 +6946,7 @@ try {
     if (!chordsDesc || /one per bar/.test(chordsDesc.textContent)) {
       failures.push(`one model: Write it on the chords row describes itself as ${JSON.stringify(chordsDesc && chordsDesc.textContent)}`);
     }
-    for (const [slot, name] of [['create-info', 'Create'], ['follow-chords-info', 'Follow my chords'], ['musical-typing-info', 'Musical typing']]) {
+    for (const [slot, name] of [['create-info', 'Create'], ['follow-chords-info', 'Follow my chords'], ['jam-info', 'Jam'], ['musical-typing-info', 'Musical typing']]) {
       const btn = doc.querySelector(`#${slot} .info-button`);
       if (!btn || btn.getAttribute('aria-label') !== `About ${name}`) {
         failures.push(`one model: the ⓘ by ${name} is named ${JSON.stringify(btn && btn.getAttribute('aria-label'))}, not "About ${name}"`);

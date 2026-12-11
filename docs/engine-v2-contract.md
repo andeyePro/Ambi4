@@ -1381,6 +1381,49 @@ space, so users sculpt real-world impressions themselves:
     disabled while Keys is off, ignored on a kit) recomputes on every note on
     and off from the computer keys, the on-screen keys and a MIDI keyboard
     together, and clears the follow when nothing is held.
+- **Jam — `engine.setJam(on)` / `getJam()`** (runtime, NOT a param, like
+  Follow my chords: never in `getParams`, a recipe, a preset or a share link).
+  The band follows the player, as bandmates would.
+  - `setJam(true)` turns it on; anything else turns it off. Each change empties
+    the onset window. `getJam()` is `{ on, following, degree, name, lift }`;
+    `getResolved().jam` carries the same. Event `'jam'`
+    `{ following, degree, name, bar, time }` fires at the barline where the
+    band starts following, changes chord, or goes back to its own loop.
+  - **What it hears**: every `noteOn` while on (any track, so all three
+    keyboards), stored as `{ midi, at, vel }`; a kit pad is stored with no
+    pitch and counts for dynamics only.
+  - **Harmony, at each barline** (`jamBar`, called once a bar after the
+    key-change check, never on a replayed bar of a repeat bracket): the notes
+    held now plus those struck in the last `JAM.WINDOW_BARS` (1) go through
+    the same mapper as Follow my chords (`followDegree`). Only a set that
+    names a chord on its own starts a follow; after that ties go to the chord
+    already followed. No note in the window, nothing held and no onset for
+    `JAM.RETURN_BARS` (2) bars: back to the loop (`degree` null). The degree
+    is applied in `advanceHarmony` under the same law as `setChordFollow`
+    (which outranks it), and `nextChordAhead()` answers null while following.
+  - **It lands at the next barline even mid-span**: when the followed chord
+    differs from the sounding one and the span has bars left, the span ends
+    at this barline and the sounding pad is released through its cancel fade
+    (`releaseSoundingPad`), exactly as a key change does. Never a hard stop
+    (`tests/jam-smoke.mjs` holds it against the mock's source stops).
+  - **`name`** is `nameChord` over the degree's triad, plus its seventh when
+    the seventh was among the notes heard ("Dm7").
+  - **Dynamics**: over the last `JAM.DYN_BARS` (2), mean velocity and onsets
+    per beat give a target lift `(vel - 0.6) * 0.5 + clamp(perBeat - 1, -1, 2)
+    * 0.08`, bounded to ±0.25; `jamLift` moves at most 0.08 toward it each
+    bar, and `sectionIntensity()` returns the section's intensity plus the
+    lift, clamped. Silence aims at zero; so does Jam off, and the lift eases
+    out rather than dropping. Intensity moves track activity, densities and
+    the arp/percussion draws per bar, and track gains already ramp (0.4 s), so
+    no level steps. The page shows it as the Energy dial's live mark (energy
+    plus lift).
+  - Off (the default), and on with nothing played, the engine is unchanged to
+    the byte: `jamLift` is exactly 0 so the sum is never taken, and no
+    randomness is drawn differently. `audio-reference` is unmoved.
+  - **The page**: Create → Musical typing → Jam, beside Follow my chords, off by
+    default, disabled while Keys is off (Keys off turns it off). Its status line
+    (`#jam-status`, role=status) says "Jam: listening ...", "Following you:
+    Dm7", or "Jam: back to its own chords until you play".
 - Pad breathing: swell phase locks to bar phase (existing sin contour keyed to
   bar clock — already bar-phased; expose padBreath 0-1 depth param). padBreath
   is NOT rangeable: it is the depth of a swell the pad already makes every

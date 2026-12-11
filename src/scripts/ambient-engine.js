@@ -34,6 +34,8 @@ export { VOWELS as PATCH_VOWELS } from './vowel-formants.js';
 // import of this one, so getRecipe()/applyRecipe() below are read/write seams
 // over it rather than a second copy of what a recipe is.
 import { recipeFromParams } from './recipe.js';
+// Jam: the band follows the player's chord. Pure, no imports of its own.
+import { followDegree } from './chord-follow.js';
 import {
   VARY_ASPECTS as LEGACY_VARY_ASPECTS, MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY,
   PAN_SPREAD as DIAL_PAN_SPREAD, TIMING_SPREAD as DIAL_TIMING_SPREAD,
@@ -5938,6 +5940,16 @@ export function createEngine(initialParams, options = {}) {
   // ask for, or null. Runtime only — never a param, so it is never saved,
   // shared or put in a recipe — and null is the engine as it always was.
   let chordFollow = null;
+  // Jam (the band follows the player): on, the recent onsets { midi, at, vel }
+  // (midi null for a kit pad, which counts for dynamics only), the degree the
+  // band is following (null = its own loop), the last onset's time, and the
+  // dynamics lift on the section intensity. See setJam.
+  let jamOn = false;
+  const jamNotes = [];
+  let jamChord = null;
+  let jamLastOnset = -Infinity;
+  let jamLift = 0;
+  let jamName = null;
   // Chord length in beats (harmony.beats): the bar's chords, one entry per
   // chord in force — { beat, degree, inversion, extension } — or null when the
   // bar has ONE chord, which is every bar unless harmony.beats is set. Read
@@ -7120,7 +7132,10 @@ export function createEngine(initialParams, options = {}) {
   // -- track activity --------------------------------------------------------
 
   function sectionIntensity() {
-    return currentSection ? currentSection.intensity : 0.5;
+    const base = currentSection ? currentSection.intensity : 0.5;
+    // Jam's dynamics follow: the player's lift, eased once a bar and bounded.
+    // Exactly zero whenever Jam has never been on, so the sum is never taken.
+    return jamLift !== 0 ? clamp(base + jamLift, 0, 1) : base;
   }
 
   function isActive(name) {
@@ -8471,6 +8486,11 @@ export function createEngine(initialParams, options = {}) {
       capture.notes.push(held.row);
     }
     heldKeys.set(`${name}|${pitch}`, held);
+    if (jamOn) {
+      jamNotes.push({ midi: kit ? null : pitch, at: when, vel });
+      if (jamNotes.length > JAM.MAX_NOTES) jamNotes.splice(0, jamNotes.length - JAM.MAX_NOTES);
+      jamLastOnset = when;
+    }
     emit('note', {
       track: name,
       midi: note.midi,
@@ -8517,6 +8537,121 @@ export function createEngine(initialParams, options = {}) {
   /** { follow, degree }: the stored follow degree, and the chord sounding. */
   function getChordFollow() {
     return { follow: chordFollow, degree: chordDegree };
+  }
+
+  /**
+   * Jam — the band follows the player, as bandmates would (runtime, not a
+   * param: the hands' state, never in getParams, a recipe or a share link).
+   *
+   * While on, every live note (noteOn, from any keyboard) is heard. At each
+   * barline jamBar() names the chord of the notes held now plus those struck
+   * in the last JAM.WINDOW_BARS (src/scripts/chord-follow.js, the same mapper
+   * as Follow my chords) and the band plays it from that barline: a chord
+   * span still running is ended there and the old pad released through its
+   * cancel fade, exactly as a key change does. Nothing played for
+   * JAM.RETURN_BARS and nothing held, the band goes back to its own loop.
+   * The hook keeps its own clock underneath throughout.
+   *
+   * Dynamics: the mean velocity and the onsets per beat over the last
+   * JAM.DYN_BARS set a target lift on the section intensity (louder, busier
+   * playing builds; sparse, soft playing thins), bounded to +/- JAM.MAX_LIFT
+   * and reached at most JAM.LIFT_STEP a bar. Silence aims back at zero, and so
+   * does turning Jam off: the lift eases out, it is never dropped.
+   *
+   * An explicit Follow my chords degree outranks Jam's. Returns the state.
+   */
+  const JAM = Object.freeze({
+    WINDOW_BARS: 1, RETURN_BARS: 2, DYN_BARS: 2, MAX_LIFT: 0.25, LIFT_STEP: 0.08,
+    VEL_MID: 0.6, VEL_GAIN: 0.5, DENSITY_GAIN: 0.08, MAX_NOTES: 256,
+  });
+
+  function setJam(on) {
+    const next = on === true;
+    if (next === jamOn) return getJam();
+    jamOn = next;
+    jamNotes.length = 0;
+    jamLastOnset = -Infinity;
+    if (!jamOn && jamChord !== null) {
+      jamChord = null;
+      jamName = null;
+      emit('jam', { following: false, degree: null, name: null, bar: currentBarNumber, time: ctx ? ctx.currentTime : 0 });
+    }
+    return getJam();
+  }
+
+  /**
+   * { on, following, degree, name, lift }: what the band is doing with the
+   * player. `name` is the chord it heard ("Dm", "Dm7" when the seventh was
+   * played), null while it plays its own loop.
+   */
+  function getJam() {
+    return { on: jamOn, following: jamChord !== null, degree: jamChord, name: jamName, lift: jamLift };
+  }
+
+  /** One barline of Jam: the chord to follow, and the dynamics lift. */
+  function jamBar(time) {
+    if (!jamOn && jamLift === 0) return;
+    const barDur = bar.duration;
+    const keepFrom = time - barDur * Math.max(JAM.WINDOW_BARS, JAM.DYN_BARS);
+    while (jamNotes.length && jamNotes[0].at < keepFrom) jamNotes.shift();
+    // Dynamics, eased: one step a bar toward the target, never a jump.
+    let target = 0;
+    if (jamOn) {
+      const dyn = jamNotes.filter((n) => n.at >= keepFrom && n.at <= time);
+      if (dyn.length) {
+        const vel = dyn.reduce((sum, n) => sum + n.vel, 0) / dyn.length;
+        const perBeat = dyn.length / Math.max(1, bar.beats * JAM.DYN_BARS);
+        target = clamp(
+          (vel - JAM.VEL_MID) * JAM.VEL_GAIN + clamp(perBeat - 1, -1, 2) * JAM.DENSITY_GAIN,
+          -JAM.MAX_LIFT, JAM.MAX_LIFT,
+        );
+      }
+    }
+    jamLift += clamp(target - jamLift, -JAM.LIFT_STEP, JAM.LIFT_STEP);
+    if (Math.abs(jamLift) < 1e-9) jamLift = 0;
+    if (!jamOn) return;
+    // Harmony: the notes held now and those struck inside the window.
+    const heard = [];
+    for (const held of heldKeys.values()) if (!liveKit(held.track)) heard.push(held.midi);
+    const holding = heard.length > 0;
+    for (const n of jamNotes) {
+      if (n.midi !== null && n.at >= time - barDur * JAM.WINDOW_BARS) heard.push(n.midi);
+    }
+    const before = jamChord;
+    if (heard.length) {
+      const key = { root: bar.rootPc, mode: bar.scale };
+      // Only notes that name a chord on their own may start a follow; after
+      // that, ties go to the chord the band is already playing with you.
+      if (followDegree(heard, { ...key, current: null }) !== null) {
+        jamChord = followDegree(heard, { ...key, current: jamChord !== null ? jamChord : chordDegree });
+      }
+    } else if (!holding && !(jamLastOnset >= time - barDur * JAM.RETURN_BARS)) {
+      jamChord = null;
+    }
+    let name = null;
+    if (jamChord !== null) {
+      const scaleNow = bar.scale;
+      const len = scaleNow.length;
+      const step = (k) => scaleNow[(((jamChord + k) % len) + len) % len];
+      const rootPc = (bar.rootPc + step(0)) % 12;
+      const pcsHeard = new Set(heard.map((m) => (((m - bar.rootPc) % 12) + 12) % 12));
+      const intervals = [0, 2, 4].map((k) => (step(k) - step(0) + 12) % 12);
+      if (pcsHeard.has(step(6))) intervals.push((step(6) - step(0) + 12) % 12);
+      name = nameChord(rootPc, intervals);
+    }
+    if (jamChord !== before || (name !== null && name !== jamName)) {
+      jamName = name;
+      emit('jam', { following: jamChord !== null, degree: jamChord, name, bar: currentBarNumber, time });
+    }
+    jamName = name;
+    // A chord span still running ends here when the player has moved on, the
+    // way a key change ends it: released through the pad's cancel fade.
+    const n = bar.scale.length;
+    if (jamChord !== null && chordFollow === null && chordBarsLeft > 0
+      && ((jamChord % n) + n) % n !== chordDegree) {
+      chordBarsLeft = 0;
+      releaseSoundingPad(time);
+    }
   }
 
   /** Every key up at once — the panic button, and what a toggle-off runs. */
@@ -9073,6 +9208,8 @@ export function createEngine(initialParams, options = {}) {
     // Read only here, which is only ever a chord boundary: a follow lands at
     // the next one and never cuts a chord that is already sounding.
     if (chordFollow !== null) chordDegree = ((chordFollow % n) + n) % n;
+    // Jam: the player's chord, under the same law (an explicit follow wins).
+    else if (jamChord !== null) chordDegree = ((jamChord % n) + n) % n;
   }
 
   // -- the melody's motif ----------------------------------------------------
@@ -9797,7 +9934,7 @@ export function createEngine(initialParams, options = {}) {
   function nextChordAhead() {
     if (!hook || hookFresh) return null;
     // Following the hands, the next chord is whatever they hold next: unknown.
-    if (chordFollow !== null) return null;
+    if (chordFollow !== null || jamChord !== null) return null;
     const at = hookIndex + 1;
     if (at >= hook.degrees.length) return null;
     const n = scale().length;
@@ -10827,6 +10964,9 @@ export function createEngine(initialParams, options = {}) {
       chordBarsLeft = 0;
       releaseSoundingPad(time);
     }
+    // Jam: what the player has played decides this barline's chord and lift.
+    // Not on a replayed bar: a repeat bracket's harmony is frozen with it.
+    if (!replaying) jamBar(time);
 
     retuneDelay(time, secPerBeat);
 
@@ -12441,6 +12581,8 @@ export function createEngine(initialParams, options = {}) {
       bar: currentBarNumber,
       section: { label: currentSection.label, intensity: currentSection.intensity },
       globals,
+      // Jam: whether the band is following the player, and its dynamics lift.
+      jam: getJam(),
       tracks,
       patches,
       arp: resolvedArpSettings(),
@@ -12668,6 +12810,8 @@ export function createEngine(initialParams, options = {}) {
     allNotesOff,
     setChordFollow,
     getChordFollow,
+    setJam,
+    getJam,
     armCapture,
     stopCapture,
     undoCapture,
