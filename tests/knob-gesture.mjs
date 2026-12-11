@@ -323,6 +323,25 @@ test('a double-click resets the spread too', () => {
   assert.equal(last(seen), 60, 'the reset must collapse a span, not just move it');
 });
 
+test('fromClaude 39: a resetTarget asked at reset time wins over the default', () => {
+  let target = 45;
+  const { el, seen } = makeKnob({ value: 20, defaultValue: 60, resetTarget: () => target });
+  el.dispatch('dblclick', {});
+  assert.equal(last(seen), 45, 'the reset must go to the target, not the declared default');
+  target = { min: 30, max: 50 };
+  el.dispatch('dblclick', {});
+  assert.deepEqual(last(seen), { min: 30, max: 50 }, 'a range target restores a span');
+  target = null;
+  el.dispatch('dblclick', {});
+  assert.equal(last(seen), 60, 'a null target falls back to the declared default');
+});
+
+test('fromClaude 39: a resetTarget that throws still resets to the default', () => {
+  const { el, seen } = makeKnob({ value: 20, defaultValue: 60, resetTarget: () => { throw new Error('x'); } });
+  el.dispatch('dblclick', {});
+  assert.equal(last(seen), 60);
+});
+
 test('a tap outside the hub does nothing', () => {
   const { el, seen } = makeKnob({ value: 20, defaultValue: 60 });
   tap(el, { x: 90, y: 50 });
