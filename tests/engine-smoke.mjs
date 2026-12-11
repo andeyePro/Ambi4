@@ -29,6 +29,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — enough surface for the engine's node graph and
@@ -167,6 +168,15 @@ class MockAudioContext {
 }
 
 globalThis.AudioContext = MockAudioContext;
+
+// The scheduler is ticked BY HAND, once per clock step (advance, advanceUntil,
+// settleWithin), through a stand-in for the engine's ticker Worker, so the music
+// checks do not depend on how real timers interleave with the mock clock
+// (tests/fixtures/hand-ticker.mjs; docs/TESTING.md). The tests ABOUT the ticker,
+// throttled timers and finish timers install their own Worker or use
+// advanceReal, and put this one back afterwards.
+const handTicker = installHandTicker();
+const HandWorker = globalThis.Worker;
 
 const engineModule = await import('../src/scripts/ambient-engine.js');
 
@@ -2632,6 +2642,8 @@ test('scheduler survives throttled 1 Hz timers and resumes mid-piece after a sta
   // A hidden tab: timers clamp to >=1 s. bpm 100 in 4/4 = 2.4 s bars, so the
   // v2 failure mode (a resync minting a fresh bar on every tick) would emit a
   // bar per second — 2.4× too many — with restarted structure accounting.
+  // Real timers, deliberately: the engine's own setInterval fallback is the thing under test.
+  delete globalThis.Worker;
   globalThis.document = { hidden: true, addEventListener() {} };
   try {
     const engine = createEngine({
@@ -2689,6 +2701,7 @@ test('scheduler survives throttled 1 Hz timers and resumes mid-piece after a sta
       assert.equal(bars[i].bar, bars[i - 1].bar + 1, 'counting must be consecutive again after the resync');
     }
   } finally {
+    globalThis.Worker = HandWorker;
     delete globalThis.document;
   }
 });
@@ -2698,6 +2711,8 @@ test('getStats().late counts the pulses a stalled scheduler reached after their 
   // scheduled after its own start time. The engine counts them so the power
   // governor can step down on it; a frame-time EMA alone missed a bar sent
   // 240 ms late on a 20x-throttled tab (tests/slow-device-drive, 2026-10-30).
+  // Real timers, deliberately: a stalled real scheduler is what 'late' counts.
+  delete globalThis.Worker;
   globalThis.document = { hidden: false, addEventListener() {} };
   try {
     const engine = createEngine({
@@ -2725,6 +2740,7 @@ test('getStats().late counts the pulses a stalled scheduler reached after their 
     assert.ok(after.count >= 1, `a 3 s stall must count at least one late pulse, got ${after.count}`);
     assert.ok(after.worstSeconds >= 1, `the worst lateness must reflect the stall, got ${after.worstSeconds}`);
   } finally {
+    globalThis.Worker = HandWorker;
     delete globalThis.document;
   }
 });
@@ -2757,14 +2773,14 @@ test('concurrent start() leaves exactly one ticker and stop() clears it', async 
     assert.equal(engine.running, true);
     assert.equal(MockTickerWorker.live.size, 1,
       `concurrent start() installed ${MockTickerWorker.live.size} tickers`);
-    await advance(2, { step: 0.12, sleep: 16 });
+    await advanceReal(2, { step: 0.12, sleep: 16 });
     assert.ok(bars.length > 0, 'the single ticker never ticked');
     bars.forEach((e, i) => assert.equal(e.bar, i, 'double scheduling corrupts bar accounting'));
 
     engine.stop();
     assert.equal(MockTickerWorker.live.size, 0, 'stop() must terminate the ticker');
     const after = bars.length;
-    await advance(1, { step: 0.12, sleep: 16 });
+    await advanceReal(1, { step: 0.12, sleep: 16 });
     assert.equal(bars.length, after, 'a leaked ticker kept running after stop()');
 
     // restart still works, and still holds the single-ticker invariant
@@ -2773,7 +2789,7 @@ test('concurrent start() leaves exactly one ticker and stop() clears it', async 
     engine.stop();
     assert.equal(MockTickerWorker.live.size, 0);
   } finally {
-    delete globalThis.Worker;
+    globalThis.Worker = HandWorker;
   }
 
   // Worker creation throwing (CSP) must fall back to setInterval, not silence.
@@ -2783,14 +2799,14 @@ test('concurrent start() leaves exactly one ticker and stop() clears it', async 
     const bars = [];
     engine.on('bar', (e) => bars.push(e));
     await engine.start();
-    await advance(2, { step: 0.12, sleep: 16 });
+    await advanceReal(2, { step: 0.12, sleep: 16 });
     engine.stop();
     assert.ok(bars.length > 0, 'the setInterval fallback never ran');
     const after = bars.length;
-    await advance(1, { step: 0.12, sleep: 16 });
+    await advanceReal(1, { step: 0.12, sleep: 16 });
     assert.equal(bars.length, after, 'the fallback interval leaked past stop()');
   } finally {
-    delete globalThis.Worker;
+    globalThis.Worker = HandWorker;
   }
 });
 
@@ -9704,7 +9720,7 @@ test('v26: pause() holds the piece where it stands, and resume() continues it ex
     engine.on('note', (note) => notes.push(note));
     engine.on('state', (state) => states.push(state));
     await engine.start();
-    await advance(3, { step: 0.12, sleep: 16 });
+    await advanceReal(3, { step: 0.12, sleep: 16 });
     const ctx = liveContexts[liveContexts.length - 1];
     assert.ok(bars.length > 1, 'the piece never got going');
 
@@ -9761,7 +9777,7 @@ test('v26: pause() holds the piece where it stands, and resume() continues it ex
     assert.equal(MockTickerWorker.live.size, 1, 'resume() must put exactly one ticker back');
     assert.deepEqual(states[states.length - 1], { running: true, paused: false });
 
-    await advance(3, { step: 0.12, sleep: 16 });
+    await advanceReal(3, { step: 0.12, sleep: 16 });
     assert.ok(bars.length > lastBar + 1, 'the piece never continued after resume()');
     assert.equal(bars[lastBar + 1].bar, lastBar + 1,
       'the bar counter must continue across a pause, not jump or restart');
@@ -9772,7 +9788,7 @@ test('v26: pause() holds the piece where it stands, and resume() continues it ex
     assert.equal(engine.paused, false, 'stop() must clear the pause');
     assert.equal(MockTickerWorker.live.size, 0);
   } finally {
-    delete globalThis.Worker;
+    globalThis.Worker = HandWorker;
   }
 });
 
@@ -9802,7 +9818,20 @@ test('v26: play on a paused engine unpauses it rather than starting a new piece'
  * event loop so the engine's setInterval scheduler gets to run. Steps stay well
  * under the scheduler's resync threshold so bar counting is not disturbed.
  */
-async function advance(seconds, { step = 0.08, sleep = 15 } = {}) {
+async function advance(seconds, { step = 0.08 } = {}) {
+  const steps = Math.ceil(seconds / step);
+  for (let i = 0; i < steps; i++) {
+    for (const ctx of liveContexts) ctx.currentTime += step;
+    await handTicker.tick();
+  }
+}
+
+/**
+ * The same, on REAL timers: for the tests about the ticker itself (they install
+ * their own MockTickerWorker, a real setInterval) and the setInterval fallback,
+ * where the real interval is the thing under test.
+ */
+async function advanceReal(seconds, { step = 0.08, sleep = 15 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
@@ -9818,12 +9847,12 @@ async function advance(seconds, { step = 0.08, sleep = 15 } = {}) {
  * needs N bars of piece before it can judge anything must wait for the bars
  * rather than for the seconds.
  */
-async function advanceUntil(ready, seconds, { step = 0.08, sleep = 15 } = {}) {
+async function advanceUntil(ready, seconds, { step = 0.08 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     if (ready()) return true;
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await new Promise((resolve) => setTimeout(resolve, sleep));
+    await handTicker.tick();
   }
   return ready();
 }
@@ -9834,11 +9863,13 @@ async function advanceUntil(ready, seconds, { step = 0.08, sleep = 15 } = {}) {
  * must fail the test, not hang it.
  */
 async function settleWithin(promise, seconds, { step = 0.12, sleep = 8 } = {}) {
+  // Hand ticked AND a real sleep: finish() waits on its own real setTimeout against the mock clock.
   let settled = false;
   promise.then(() => { settled = true; }, () => { settled = true; });
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps && !settled; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
+    await handTicker.tick();
     await new Promise((resolve) => setTimeout(resolve, sleep));
   }
   return settled;
