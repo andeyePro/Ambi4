@@ -76,6 +76,13 @@ and its Node is `~/shot/node/bin/node` in that account. `measure.sh` tries it fi
 `AMBI4_SHOT_MAC=mbp08l` forces one. The scripts live in `.vibe/`, which is
 gitignored, so a fresh clone has to copy them from a sibling checkout.
 
+Forcing the Air takes THREE overrides, not one, because the two accounts differ
+in key and Node: `AMBI4_SHOT_MAC=air`, `AMBI4_SHOT_KEY=id_ed25519_ambi4shot`
+(the key the bridge was set up with) and `AMBI4_SHOT_NODE=<the test account's
+Node under shot/node/bin>`. Setting only `AMBI4_SHOT_MAC=air` leaves the other
+account's key and Node in force. The account name and home path are not written here; they live in brain2's
+mac-test-account note.
+
 Several agents can share a Mac: `AMBI4_SHOT_SLOT=<n>` gives a run its own port
 (`8731 + n`), site folder (`~/shot/site-<n>`) and tarball, so one run's
 `pkill` no longer stops another's server. Slot 0 is the old single-run layout.
