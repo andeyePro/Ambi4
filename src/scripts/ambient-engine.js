@@ -37,6 +37,7 @@ import { recipeFromParams } from './recipe.js';
 // Jam: the band follows the player's chord. Pure, no imports of its own.
 import { followDegree, harmoniseMelody, lineTexture } from './chord-follow.js';
 import { createTempoFollower } from './jam-tempo.js';
+import { createKeyFollower, KEY_MODES } from './jam-key.js';
 import {
   VARY_ASPECTS as LEGACY_VARY_ASPECTS, MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY,
   PAN_SPREAD as DIAL_PAN_SPREAD, TIMING_SPREAD as DIAL_TIMING_SPREAD,
@@ -5996,6 +5997,16 @@ export function createEngine(initialParams, options = {}) {
   let jamTempoPending = null;
   let jamTempoConfidence = 0;
   let jamTempoSetting = false;
+  // Jam "Follow my key" (setJamKey): opt-in, off by default. Finished notes
+  // (pitch class, beats sounded, strong beat) feed src/scripts/jam-key.js,
+  // read at each barline; a change it proposes is queued and applied at the
+  // next SECTION boundary (the next barline when the structure has none)
+  // through setParams({ root, mode }), the user's own key change, so the old
+  // pad is released through its cancel fade at that barline.
+  let jamFollowKey = false;
+  let jamKeyFollower = null;
+  let jamKeyPending = null;
+  let jamKeySetting = false;
   // 'auto': the texture it last settled on, and the contrary bars in a row.
   let jamHeardAs = null;
   let jamHeardFlip = 0;
@@ -8487,6 +8498,7 @@ export function createEngine(initialParams, options = {}) {
     if (held.jam) {
       held.jam.off = at;
       if (jamOn) jamLastOnset = Math.max(jamLastOnset, at);
+      jamKeyNote(held.jam, at);
     }
     // The capture row closes at the release, so the key's own length is what
     // the quantiser reads a gate from.
@@ -8700,6 +8712,7 @@ export function createEngine(initialParams, options = {}) {
     jamLastBarAt = -Infinity;
     jamLastBarDur = null;
     resetJamTempo();
+    resetJamKey();
     for (const held of heldKeys.values()) held.jam = null;
     if (was) {
       emit('jam', { following: false, degree: null, name: null, listen: 'chords', bar: currentBarNumber, time: ctx ? ctx.currentTime : 0 });
@@ -8747,6 +8760,89 @@ export function createEngine(initialParams, options = {}) {
     jamTempoSetting = true;
     try { setParams({ bpm: target }); } finally { jamTempoSetting = false; }
     emit('jam', { following: jamChord !== null, degree: jamChord, name: jamName, listen: jamListen, bpm: params.bpm, tempoConfidence: jamTempoConfidence, bar: currentBarNumber, time });
+  }
+
+  /** The key follower, forgotten and re-seeded at the engine's own key. */
+  function resetJamKey() {
+    jamKeyPending = null;
+    if (!jamFollowKey) { jamKeyFollower = null; return; }
+    const tonicPc = pitchClass(params.root);
+    const mode = KEY_MODES[params.mode] ? params.mode : 'ionian';
+    if (jamKeyFollower) jamKeyFollower.reset(tonicPc, mode);
+    else jamKeyFollower = createKeyFollower({ tonicPc, mode });
+  }
+
+  /**
+   * Follow my key: boolean, off by default, runtime like Jam itself and
+   * reported by getResolved().jamKey. Any change starts the follower afresh.
+   */
+  function setJamKey(on) {
+    const next = on === true;
+    if (next !== jamFollowKey) {
+      jamFollowKey = next;
+      jamKeyFollower = null;
+      resetJamKey();
+    }
+    return jamFollowKey;
+  }
+
+  function getJamKey() {
+    return jamFollowKey;
+  }
+
+  /**
+   * Feed one finished (or, at a barline, still-held) Jam note to the key
+   * follower, once. Kit hits have no pitch and are not fed. Strong = struck
+   * within a semiquaver of beat 1 or of the bar's middle pulse.
+   */
+  function jamKeyNote(j, until) {
+    if (!j || j.keyFed || j.midi === null || !jamOn || !jamFollowKey || !jamKeyFollower || !bar) return;
+    j.keyFed = true;
+    const spb = bar.secPerBeat || 60 / clamp(params.bpm, 10, 400);
+    const beats = Math.max(0, (until - j.at) / spb);
+    const pos = ((((j.at - currentBarTime) / spb) % bar.beats) + bar.beats) % bar.beats;
+    const near = (x) => Math.abs(pos - x) <= 0.25 || Math.abs(pos - x - bar.beats) <= 0.25;
+    jamKeyFollower.note(((j.midi % 12) + 12) % 12, beats, near(0) || near(bar.beats / 2));
+  }
+
+  /** Does the bar about to begin open a section? True when there are none. */
+  function jamSectionBoundary() {
+    const preset = resolveStructure(params.structure, params.complexity, params.customStructure);
+    const blocks = preset === 'custom' ? params.customStructure : PRESET_BLOCKS[preset];
+    if (Array.isArray(blocks) && blocks.length > 1) {
+      const total = blocks.reduce((sum, block) => sum + block.bars, 0);
+      let pos = total > 0 ? structureBar % total : 0;
+      for (const block of blocks) {
+        if (pos === 0) return true;
+        if (pos < block.bars) return false;
+        pos -= block.bars;
+      }
+      return false;
+    }
+    if (preset === 'build') return sectionAtBar(preset, structureBar).label !== currentSection.label;
+    return true;
+  }
+
+  /**
+   * At a barline (start of beginBar, before the bar snapshots its key): land
+   * a queued key at a section boundary through setParams — the user's own
+   * key change — so the old pad releases through its cancel fade here.
+   */
+  function landJamKey(time) {
+    if (jamKeyPending === null) return;
+    if (!jamOn || !jamFollowKey) {
+      jamKeyPending = null;
+      if (jamKeyFollower) resetJamKey();
+      return;
+    }
+    if (!jamSectionBoundary()) return;
+    const { tonicPc, mode } = jamKeyPending;
+    jamKeyPending = null;
+    jamKeySetting = true;
+    try { setParams({ root: NOTE_NAMES[tonicPc], mode }); } finally { jamKeySetting = false; }
+    // The band declined (the sanitiser refused it): the follower keeps the band's key.
+    if (pitchClass(params.root) !== tonicPc || params.mode !== mode) { resetJamKey(); return; }
+    emit('jam', { following: jamChord !== null, degree: jamChord, name: jamName, listen: jamListen, key: params.root, mode: params.mode, bar: currentBarNumber, time });
   }
 
   function setJamListen(mode) {
@@ -8813,6 +8909,7 @@ export function createEngine(initialParams, options = {}) {
     jamNotes.length = 0;
     jamBreathSamples.length = 0;
     resetJamTempo();
+    resetJamKey();
     jamHeardAs = null;
     jamHeardFlip = 0;
     jamLastOnset = -Infinity;
@@ -8846,6 +8943,13 @@ export function createEngine(initialParams, options = {}) {
       const now = params.bpm;
       const target = Math.round(clamp(t.bpm, now / 1.03, now * 1.03) * 1000) / 1000;
       jamTempoPending = Math.abs(target - now) > 1e-6 ? target : null;
+    }
+    // Follow my key: notes still held at the barline are heard now, with
+    // their length so far (and not again); then one read per barline.
+    if (jamOn && jamFollowKey && jamKeyFollower) {
+      for (const held of heldKeys.values()) jamKeyNote(held.jam, time);
+      const k = jamKeyFollower.update();
+      if (k.changed) jamKeyPending = { tonicPc: k.tonicPc, mode: k.mode };
     }
     // The window is the bar that has just ELAPSED: on the first barline after
     // a tempo change that is the old tempo's bar, not the new one's.
@@ -11229,6 +11333,7 @@ export function createEngine(initialParams, options = {}) {
     currentBarNumber = barIndex;
     currentBarTime = time;
     landJamTempo(time);
+    landJamKey(time);
     if (params.timeSignature !== bankTimeSignature) {
       // Stored percussion patterns carry pulse indexes, and motif cells and
       // bass patterns carry beat positions, from the metre they were made in;
@@ -12671,6 +12776,8 @@ export function createEngine(initialParams, options = {}) {
     params = sanitiseParams(partial, params, tracksBefore);
     // A hand on the Tempo dial re-seeds Follow my tempo at the new bpm.
     if (!jamTempoSetting && jamFollowTempo && partial && partial.bpm !== undefined) resetJamTempo();
+    // ...and a hand on the key or scale re-seeds Follow my key there.
+    if (!jamKeySetting && jamFollowKey && partial && (partial.root !== undefined || partial.mode !== undefined)) resetJamKey();
     // params.userTracks is AUTHORITATIVE: supplying an entry creates the track
     // and omitting one removes it, so the accessors and the graph follow it
     // before anything below reads either.
@@ -12923,6 +13030,7 @@ export function createEngine(initialParams, options = {}) {
       jam: getJam(),
       jamListen,
       jamTempo: jamFollowTempo,
+      jamKey: jamFollowKey,
       tracks,
       patches,
       arp: resolvedArpSettings(),
@@ -13155,6 +13263,8 @@ export function createEngine(initialParams, options = {}) {
     setJamListen,
     setJamTempo,
     getJamTempo,
+    setJamKey,
+    getJamKey,
     getJamListen,
     jamBreath,
     jamBend,
