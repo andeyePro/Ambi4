@@ -8555,8 +8555,13 @@ export function createEngine(initialParams, options = {}) {
     if (jamOn) {
       // An instrument on two MIDI ports sends every note twice: the same
       // pitch again within JAM.DUP_SEC is the same note, heard once.
-      const twin = jamNotes.length ? jamNotes[jamNotes.length - 1] : null;
-      if (twin && twin.midi === (kit ? null : pitch) && when - twin.at <= JAM.DUP_SEC) {
+      // (A chord on two ports arrives C E G C E G, so look back over every
+      // note inside the 15 ms, not just the last.)
+      let twin = null;
+      for (let i = jamNotes.length - 1; i >= 0 && when - jamNotes[i].at <= JAM.DUP_SEC; i--) {
+        if (jamNotes[i].midi === (kit ? null : pitch)) { twin = jamNotes[i]; break; }
+      }
+      if (twin) {
         held.jam = twin;
         twin.off = null;
       } else {

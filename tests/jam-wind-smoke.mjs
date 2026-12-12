@@ -392,6 +392,25 @@ test('two MIDI ports: a note twice within 15 ms counts once, for dynamics and th
   });
   assert.deepEqual(twice.chords.map((c) => +c.jam.lift.toFixed(6)), once.chords.map((c) => +c.jam.lift.toFixed(6)),
     'the doubled notes lifted the band as if played twice as fast');
+  // A chord on two ports arrives C E G C E G: still three notes.
+  const chordTwice = await run(4, (engine, now) => {
+    if (!engine.getJam().on) engine.setJam(true);
+    const beat = Math.round(now / 0.5);
+    if (near(now, beat * 0.5) && now < 3 * BAR) {
+      for (const m of [60, 64, 67]) engine.noteOff('melody', m);
+      for (const m of [60, 64, 67, 60, 64, 67]) engine.noteOn('melody', m, 0.6);
+    }
+  });
+  const chordOnce = await run(4, (engine, now) => {
+    if (!engine.getJam().on) engine.setJam(true);
+    const beat = Math.round(now / 0.5);
+    if (near(now, beat * 0.5) && now < 3 * BAR) {
+      for (const m of [60, 64, 67]) engine.noteOff('melody', m);
+      for (const m of [60, 64, 67]) engine.noteOn('melody', m, 0.6);
+    }
+  });
+  assert.deepEqual(chordTwice.chords.map((c) => +c.jam.lift.toFixed(6)), chordOnce.chords.map((c) => +c.jam.lift.toFixed(6)),
+    'a chord doubled across two ports counted six notes');
 });
 
 test('fixed velocity: with no breath, density alone still moves the lift', async () => {
