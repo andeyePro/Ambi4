@@ -1626,6 +1626,21 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
 - [ ] With a screen reader on, Jam on and a held chord: the line is spoken
       when the chord changes, not every bar. Press Stop: it no longer says
       "Following you".
+- [ ] Jam on: "Follow my tempo" and "Follow my key" appear under Listens for,
+      both off; hidden with Jam off; switched on, they are still on after a
+      refresh. Follow my tempo on, play steadily faster than the piece: the
+      Tempo dial and its readout creep toward your pace a little each bar.
+      Turn the Tempo dial yourself: the band takes your tempo and follows
+      you from there. Cmd/Ctrl-Z undoes a Jam-made tempo change in one step.
+- [ ] Follow my key on, play a line clearly in G major for several bars over
+      a C piece: at the next section the key and scale pickers read G and
+      Major, and the line says once "Jam: moved to G major". Cmd/Ctrl-Z puts
+      the key back.
+- [ ] Automated: page-boot ("Jam follow": hidden with Jam off, off by
+      default, call setJamTempo / setJamKey, kept; a jam event's bpm moves
+      both Tempo readouts and the engine agrees, the page does not send it
+      back, one undo puts it back; a key event moves the pickers and says
+      "Jam: moved to G major").
 
 ## Save as WAV delta — the music as an uncompressed file
 
