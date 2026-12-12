@@ -195,6 +195,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | simple-tempo-drive | Simple's Tempo view moves engine bpm; beat/bar landing |
 | create-drive | the Create door: two doors (Start, Write), blank slate silences (incl. FX), Strip a layer, seeding, Write → Tap a rhythm, silent-under-Play |
 | play-along-drive | musical typing reaches noteOn/noteOff; typing guards; stays armed on close |
+| jam-drive | Jam through a fake Web MIDI input: held D F A -> engine degree 1, band plays Dm, status "Following you: Dm"; back to its own chords two bars after the last onset; wind mode feature-detected; unplug releases every held note |
 | popover-drive | popovers stay on screen at 1280 and 390 |
 | latency-drive | desktop output routes DIRECT (no media-element hop); reports the context's latency floor |
 | tie-merge-drive | ties render as one wide box; mass edit lands at the engine |
