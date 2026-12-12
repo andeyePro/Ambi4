@@ -1443,7 +1443,11 @@ space, so users sculpt real-world impressions themselves:
     (`releaseSoundingPad`), exactly as a key change does. Never a hard stop
     (`tests/jam-smoke.mjs` holds it against the mock's source stops).
   - **`name`** is `nameChord` over the degree's triad, plus its seventh when
-    the seventh was among the notes heard ("Dm7").
+    the seventh was among the notes heard ("Dm7"). While the degree is
+    unchanged a different quality replaces the shown name only after two
+    bars running, so a seventh that comes and goes is not re-announced.
+  - **The window after a tempo change** is the bar that has just elapsed
+    (its own length), not the new tempo's bar.
   - **Dynamics**: over the last `JAM.DYN_BARS` (2), mean velocity and onsets
     per beat give a target lift `(vel - 0.6) * 0.5 + clamp(perBeat - 1, -1, 2)
     * 0.08`, bounded to ±0.25; `jamLift` moves at most 0.08 toward it each
