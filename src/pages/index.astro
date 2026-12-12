@@ -3161,7 +3161,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       // every build that cannot play it.
       const plucked = ['melody', 'arp'].some((id) => isPlainObject(tracks[id]) && (tracks[id].voice === 'string'
         || (isPlainObject(tracks[id].voiceWeights) && Number(tracks[id].voiceWeights.string) > 0)));
-      if (driven || plucked) return SHARE_SCHEMA_DRIVEN;
+      // v0.0.314: a step rule (engine v0.0.231) rode every link unstamped, so
+      // a v0.0.230-or-older build played a pingpong or a walk as a fresh draw
+      // and said nothing. 3 is the first number such a build does not know;
+      // a v0.0.231-253 build, which could have played it, is told the link is
+      // newer: the safe side of the trade.
+      const stepRuled = isPlainObject(params.stepRule) && Object.keys(params.stepRule).length > 0;
+      if (driven || plucked || stepRuled) return SHARE_SCHEMA_DRIVEN;
       return routed || sampled || lfoSet || macroSet || essenceRuled ? SHARE_SCHEMA_ROUTED : SHARE_SCHEMA;
     }
 
