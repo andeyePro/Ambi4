@@ -1,5 +1,5 @@
 /**
- * Jam follow — Follow my tempo, wired into the engine.
+ * Jam follow — Follow my tempo and Follow my key, wired into the engine.
  *
  *   node tests/jam-follow-smoke.mjs
  *
@@ -8,6 +8,11 @@
  * theirs at barlines, through the Tempo dial's own path (setParams), at most
  * 3 % a bar, with the bar grid unbroken. Off, nothing moves. A hand on the
  * Tempo dial re-seeds it; stop forgets what it heard.
+ *
+ * engine.setJamKey(on) / getJamKey(): the same shape for the key. A line
+ * clearly in another key moves the band's key once, at the next section
+ * boundary (the next barline without sections), through setParams({ root,
+ * mode }), so the old pad is released through its cancel fade.
  *
  * Ticked by hand (tests/fixtures/hand-ticker.mjs).
  */
@@ -243,6 +248,130 @@ test('stop forgets what the follower heard: a silent restart moves nothing', asy
   again.engine.stop();
   assert.ok(again.bars.length >= 4, `${again.bars.length} bars after the restart`);
   assert.ok(again.bars.every((b) => b.bpm === bpmAtStop), `a silent restart moved the bpm: ${[...new Set(again.bars.map((b) => b.bpm))]}`);
+});
+
+// --------------------------------------------------------------------------
+// Follow my key
+// --------------------------------------------------------------------------
+
+const KEY_PARAMS = { ...PARAMS, bpm: 120, harmony: { rhythm: 4 } };
+const G_LINE = [67, 69, 71, 72, 74, 76, 78, 79]; // G major up to G, crotchets, F# in every bar
+
+/** A G-major line in crotchets at 120 (0.5 s), Jam on throughout. */
+function gLine(until) {
+  let last = -1;
+  return (engine, now) => {
+    if (!engine.getJam().on) engine.setJam(true);
+    const k = Math.round(now / 0.5);
+    if (now < until && k !== last && Math.abs(now - k * 0.5) < 1e-6) {
+      if (last >= 0) engine.noteOff('melody', G_LINE[last % G_LINE.length]);
+      last = k;
+      engine.noteOn('melody', G_LINE[k % G_LINE.length], 0.8);
+    }
+  };
+}
+
+async function runKey(seconds, at, follow) {
+  liveContexts.length = 0;
+  const engine = engineModule.createEngine(KEY_PARAMS, { rng: seededRng(4242) });
+  if (follow) engine.setJamKey(true);
+  const bars = [];
+  const jams = [];
+  engine.on('bar', (e) => bars.push({ bar: e.bar, time: e.time, root: engine.getParams().root, mode: engine.getParams().mode }));
+  engine.on('jam', (e) => jams.push(e));
+  await engine.start();
+  const ctx = liveContexts[0];
+  for (let i = 0; i < Math.round(seconds / STEP); i++) {
+    at(engine, ctx.currentTime);
+    ctx.currentTime = +(ctx.currentTime + STEP).toFixed(6);
+    await handTicker.tick();
+  }
+  return { engine, bars, jams, ctx };
+}
+
+test('setJamKey is a boolean, off by default, reported by getResolved().jamKey', () => {
+  liveContexts.length = 0;
+  const engine = engineModule.createEngine(PARAMS, { rng: seededRng(1) });
+  assert.equal(typeof engine.setJamKey, 'function', 'engine.setJamKey is missing');
+  assert.equal(engine.getJamKey(), false);
+  assert.equal(engine.getResolved().jamKey, false);
+  assert.equal(engine.setJamKey(true), true);
+  assert.equal(engine.getResolved().jamKey, true);
+  assert.equal(engine.setJamKey(1), false, 'only true turns it on');
+});
+
+test('eight bars clearly a fifth up move the key once, at a barline, the old pad released through its fade', async () => {
+  const reference = await runKey(24, gLine(24), false);
+  reference.engine.stop();
+  assert.ok(reference.bars.every((b) => b.root === 'C'), 'with Follow my key off the key moved');
+  assert.ok(reference.jams.every((e) => e.key === undefined), 'a jam event carried key with follow off');
+  const r = await runKey(24, gLine(24), true);
+  r.engine.stop();
+  const roots = r.bars.map((b) => b.root);
+  const changes = r.bars.filter((b, i) => i > 0 && (b.root !== r.bars[i - 1].root || b.mode !== r.bars[i - 1].mode));
+  assert.equal(changes.length, 1, `the key changed ${changes.length} times: ${roots.join(' ')}`);
+  assert.equal(changes[0].root, 'G', `followed to ${changes[0].root} ${changes[0].mode}`);
+  const told = r.jams.filter((e) => e.key !== undefined);
+  assert.equal(told.length, 1, 'the key change was not announced once on the jam event');
+  assert.equal(told[0].key, 'G');
+  assert.ok(Math.abs(told[0].time - changes[0].time) < 1e-6, 'the key landed off the barline');
+  const cut = changes[0].time;
+  const endedAt = (ctx) => ctx.nodes.filter((n) => (n.kind === 'oscillator' || n.kind === 'buffersource')
+    && typeof n.startedAt === 'number' && n.startedAt < cut - 1e-6
+    && typeof n.stoppedAt === 'number' && n.stoppedAt >= cut - 1e-6 && n.stoppedAt < cut + 0.5);
+  const ended = endedAt(r.ctx);
+  assert.ok(ended.length > endedAt(reference.ctx).length, 'nothing of the old key was released at the change');
+  for (const n of ended) {
+    assert.ok(n.stoppedAt >= cut + 0.01, `a source stopped ${(n.stoppedAt - cut).toFixed(4)} s after the barline: a step`);
+  }
+});
+
+test('with sections, the followed key waits for the next section boundary', async () => {
+  const blocks = [{ label: 'A', bars: 8, intensity: 0.4 }, { label: 'B', bars: 8, intensity: 0.6 }];
+  liveContexts.length = 0;
+  const engine = engineModule.createEngine({ ...KEY_PARAMS, structure: 'custom', customStructure: blocks }, { rng: seededRng(4242) });
+  engine.setJamKey(true);
+  const bars = [];
+  const sections = [];
+  engine.on('bar', (e) => bars.push({ bar: e.bar, time: e.time, root: engine.getParams().root }));
+  engine.on('section', (e) => sections.push(e));
+  await engine.start();
+  const ctx = liveContexts[0];
+  const line = gLine(Infinity);
+  for (let i = 0; i < Math.round(36 / STEP); i++) {
+    line(engine, ctx.currentTime);
+    ctx.currentTime = +(ctx.currentTime + STEP).toFixed(6);
+    await handTicker.tick();
+  }
+  engine.stop();
+  const first = bars.find((b) => b.root !== 'C');
+  assert.ok(first, `the key never moved: ${bars.map((b) => b.root).join(' ')}`);
+  assert.equal(first.bar, 8, `the key landed at bar ${first.bar}, not the section boundary at bar 8`);
+  assert.ok(sections.some((s) => s.bar === first.bar && s.label === 'B'), 'no section began where the key landed');
+});
+
+test('stop forgets what the key follower heard', async () => {
+  // Five bars of G: not yet enough to move. Stop, restart, three more bars:
+  // without the reset the old five plus these three would move it.
+  liveContexts.length = 0;
+  const engine = engineModule.createEngine(KEY_PARAMS, { rng: seededRng(4242) });
+  engine.setJamKey(true);
+  const roots = [];
+  engine.on('bar', () => roots.push(engine.getParams().root));
+  for (const seconds of [10, 10]) {
+    await engine.start();
+    const ctx = liveContexts[liveContexts.length - 1];
+    const line = gLine(Infinity);
+    const t0 = ctx.currentTime;
+    for (let i = 0; i < Math.round(seconds / STEP); i++) {
+      line(engine, ctx.currentTime - t0);
+      ctx.currentTime = +(ctx.currentTime + STEP).toFixed(6);
+      await handTicker.tick();
+    }
+    engine.allNotesOff();
+    engine.stop();
+  }
+  assert.ok(roots.every((x) => x === 'C'), `the key moved across a stop: ${roots.join(' ')}`);
 });
 
 
