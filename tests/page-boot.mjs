@@ -5088,6 +5088,7 @@ try {
           const status = doc.getElementById('jam-status');
           const send = midiMock.input.onmidimessage;
           const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+          const rangeMidOf = (v) => (v && typeof v === 'object' ? (v.min + v.max) / 2 : v);
           const saved = {};
           const calls = { jamBreath: [], jamBend: [], setJamListen: [] };
           for (const m of Object.keys(calls)) {
@@ -5256,6 +5257,87 @@ try {
               if (listen) {
                 listen.value = 'auto';
                 listen.dispatchEvent(new window.Event('change', { bubbles: true }));
+              }
+              // Follow my tempo / Follow my key (2026-12-12): two switches
+              // shown only while Jam is on, off by default, wired to the
+              // engine and kept; a 'jam' event carrying a new bpm or key
+              // moves the dials, readout and pickers to the ENGINE's value
+              // without sending it back, and a key change is announced once.
+              {
+                const tWrap = doc.getElementById('jam-tempo-wrap');
+                const kWrap = doc.getElementById('jam-key-wrap');
+                const tBox = doc.getElementById('jam-tempo');
+                const kBox = doc.getElementById('jam-key');
+                const heardFn = window.__ambi4JamHeard;
+                if (!tWrap || !kWrap || !tBox || !kBox) {
+                  failures.push('Jam follow: no Follow my tempo / Follow my key switches (#jam-tempo, #jam-key) under Jam');
+                } else if (typeof engineRef.getJamTempo !== 'function' || typeof engineRef.getJamKey !== 'function') {
+                  failures.push('Jam follow: the engine has no getJamTempo / getJamKey');
+                } else {
+                  if (tWrap.hidden || kWrap.hidden) failures.push('Jam follow: the switches are hidden while Jam is on');
+                  if (tBox.checked || kBox.checked) failures.push('Jam follow: a follow switch starts on; both are off by default');
+                  if (engineRef.getJamTempo() || engineRef.getJamKey()) failures.push('Jam follow: the engine boots following tempo or key');
+                  if (!/your pace/.test(tWrap.getAttribute('title') || '')) failures.push('Jam follow: Follow my tempo has no plain tooltip');
+                  if (!/next section/.test(kWrap.getAttribute('title') || '')) failures.push('Jam follow: Follow my key has no plain tooltip');
+                  tBox.checked = true;
+                  tBox.dispatchEvent(new window.Event('change', { bubbles: true }));
+                  kBox.checked = true;
+                  kBox.dispatchEvent(new window.Event('change', { bubbles: true }));
+                  if (!engineRef.getJamTempo()) failures.push('Jam follow: switching on Follow my tempo never reached the engine');
+                  if (!engineRef.getJamKey()) failures.push('Jam follow: switching on Follow my key never reached the engine');
+                  if (window.document.cookie.includes('ambi4-consent=granted')) {
+                    let kt = null; let kk = null;
+                    try { kt = JSON.parse(window.localStorage.getItem('ambi4:jamTempo')); } catch {}
+                    try { kk = JSON.parse(window.localStorage.getItem('ambi4:jamKey')); } catch {}
+                    if (kt !== true || kk !== true) failures.push(`Jam follow: the switches were not kept (stored ${JSON.stringify([kt, kk])})`);
+                  }
+                  jam.click();
+                  if (!tWrap.hidden || !kWrap.hidden) failures.push('Jam follow: the switches still show with Jam off');
+                  jam.click();
+                  if (!tBox.checked || !kBox.checked) failures.push('Jam follow: the switches forgot themselves when Jam came back');
+                  if (typeof heardFn === 'function') {
+                    // Tempo: the engine moved itself (as landJamTempo does), then said so.
+                    // The Tempo dial's own readout ("97 bpm"), both views.
+                    const shown = () => [...doc.querySelectorAll('#speed-dial .knob-value, #speed-dial-adv .knob-value')]
+                      .map((el) => parseInt(String(el.textContent).replace(/[^0-9]/g, ''), 10));
+                    const readout = () => shown()[0];
+                    const before = readout();
+                    const target = before === 97 ? 103 : 97;
+                    engineRef.setParams({ bpm: target });
+                    const realSet = engineRef.setParams;
+                    const sent = [];
+                    engineRef.setParams = (patch, ...rest) => { sent.push(patch); return realSet.call(engineRef, patch, ...rest); };
+                    try {
+                      heardFn({ following: false, bpm: target, tempoConfidence: 0.9 });
+                    } finally {
+                      engineRef.setParams = realSet;
+                    }
+                    if (!shown().length || shown().some((n) => n !== target)) failures.push(`Jam follow: a jam event with bpm ${target} left the Tempo readout(s) at ${JSON.stringify(shown())}`);
+                    if (engineRef.getParams().bpm !== target) failures.push(`Jam follow: the engine's tempo is ${JSON.stringify(engineRef.getParams().bpm)}, not ${target}`);
+                    if (sent.some((p) => p && 'bpm' in p)) failures.push('Jam follow: the page sent the engine\'s own tempo back (a hand on the dial re-seeds the follower)');
+                    // One undoable step: cmd-Z puts the tempo back, engine too.
+                    await pause(400);
+                    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true }));
+                    await pause(20);
+                    if (readout() !== before) failures.push(`Jam follow: undo after Jam's tempo shows ${readout()}, not ${before}`);
+                    if (rangeMidOf(engineRef.getParams().bpm) !== before) failures.push(`Jam follow: undo after Jam's tempo left the engine at ${JSON.stringify(engineRef.getParams().bpm)}, not ${before}`);
+                    await pause(20);
+                    // Key: the pickers show it and the status line says it once.
+                    const rootSel = doc.getElementById('root');
+                    const modeSel = doc.getElementById('mode');
+                    const newRoot = rootSel.value === 'G' ? 'D' : 'G';
+                    engineRef.setParams({ root: newRoot, mode: 'ionian' });
+                    heardFn({ following: false, key: newRoot, mode: 'ionian' });
+                    if (rootSel.value !== newRoot || modeSel.value !== 'ionian') failures.push(`Jam follow: a key change to ${newRoot} ionian left the pickers at ${rootSel.value} ${modeSel.value}`);
+                    if ((status?.textContent || '') !== `Jam: moved to ${newRoot} major`) failures.push(`Jam follow: the status line says ${JSON.stringify(status?.textContent)}, not Jam: moved to ${newRoot} major`);
+                    if (engineRef.getParams().root !== newRoot) failures.push('Jam follow: the engine and the key picker disagree');
+                  }
+                  tBox.checked = false;
+                  tBox.dispatchEvent(new window.Event('change', { bubbles: true }));
+                  kBox.checked = false;
+                  kBox.dispatchEvent(new window.Event('change', { bubbles: true }));
+                  if (engineRef.getJamTempo() || engineRef.getJamKey()) failures.push('Jam follow: switching off left the engine following');
+                }
               }
             }
           } finally {

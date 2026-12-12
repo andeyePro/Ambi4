@@ -524,6 +524,16 @@ const VOICES: Record<string, [string, string][]> = {
                 <option value="melody">A melody</option>
               </select>
             </label>
+            <!-- Jam's follow switches, shown only while Jam is on, off by
+                 default and kept between visits. -->
+            <label id="jam-tempo-wrap" class="jam-listen" hidden title="The band moves toward your pace, a little each bar.">
+              <input type="checkbox" id="jam-tempo" role="switch" />
+              <span>Follow my tempo</span>
+            </label>
+            <label id="jam-key-wrap" class="jam-listen" hidden title="If your line sits clearly in another key for several bars, the band changes key at the next section.">
+              <input type="checkbox" id="jam-key" role="switch" />
+              <span>Follow my key</span>
+            </label>
           </div>
           <p id="jam-note" class="visually-hidden">
             Jam: the band follows you. Play, and it moves to your chord at the next
@@ -4884,7 +4894,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        * positions) takes the midpoint, which is where the walk sits on
        * average and where the piece starts.
        */
-      function setTempo(bpm, { skipSpeedThumb = false, skipSimpleThumb = false, landing = null } = {}) {
+      function setTempo(bpm, { skipSpeedThumb = false, skipSimpleThumb = false, landing = null, fromEngine = false } = {}) {
         const clampBpm = (v) => Math.round(clamp(v, 20, 220));
         bpm = mapRangeValue(bpm, clampBpm);
         const mid = rangeMid(bpm);
@@ -4906,7 +4916,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // barline, which is musically tidier and is what every build before
         // v0.0.48 did. Turning the two dials against each other is the A/B he
         // asked for, and it needs no switch to run.
-        engine.setParams({ bpm, speed: 1, ...(landing ? { tempoLanding: landing } : {}) });
+        // fromEngine: the engine moved its own tempo (Jam's Follow my tempo)
+        // and is already there; sending it back would be a hand on the dial,
+        // which re-seeds the follower every bar it lands.
+        if (!fromEngine) engine.setParams({ bpm, speed: 1, ...(landing ? { tempoLanding: landing } : {}) });
         persistSettings();
       }
 
@@ -22805,6 +22818,24 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const kept = prefs.get('jamListen');
         if (JAM_LISTEN_MODES.includes(kept)) jamListen = kept;
       } catch {}
+      // Follow my tempo / Follow my key: off by default, kept between visits,
+      // sent only where the engine has them.
+      const canJamTempo = typeof engine.setJamTempo === 'function';
+      const canJamKey = typeof engine.setJamKey === 'function';
+      const jamTempoWrap = document.getElementById('jam-tempo-wrap');
+      const jamTempoBox = document.getElementById('jam-tempo');
+      const jamKeyWrap = document.getElementById('jam-key-wrap');
+      const jamKeyBox = document.getElementById('jam-key');
+      let jamFollowTempo = false;
+      let jamFollowKey = false;
+      try {
+        jamFollowTempo = prefs.get('jamTempo') === true;
+        jamFollowKey = prefs.get('jamKey') === true;
+      } catch {}
+      function pushJamFollow() {
+        try { if (canJamTempo) engine.setJamTempo(jamFollowTempo); } catch {}
+        try { if (canJamKey) engine.setJamKey(jamFollowKey); } catch {}
+      }
       function pushJamListen() {
         try {
           if (typeof engine.setJamListen === 'function') engine.setJamListen(jamListen);
@@ -22896,6 +22927,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           restJamControls();
         } else if (!jamStatus?.textContent) {
           pushJamListen();
+          pushJamFollow();
           sayJam('Jam: listening. Play, and the band follows you');
         }
       }
@@ -22955,6 +22987,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         }
         if (jamListenWrap) jamListenWrap.hidden = !jamLive();
         if (jamListenSelect && jamListenSelect.value !== jamListen) jamListenSelect.value = jamListen;
+        if (jamTempoWrap) jamTempoWrap.hidden = !(jamLive() && canJamTempo);
+        if (jamKeyWrap) jamKeyWrap.hidden = !(jamLive() && canJamKey);
+        if (jamTempoBox) jamTempoBox.checked = jamFollowTempo;
+        if (jamKeyBox) jamKeyBox.checked = jamFollowKey;
         syncJam();
         followHeldChord();
         const refit = document.getElementById('create-refit');
@@ -23533,8 +23569,28 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // at the barline it lands on): "Following you: Dm7", or back to its
         // own chords after two quiet bars.
         if (canJam && typeof engine.on === 'function') {
-          const onJamHeard = ({ following, name, listen, degree } = {}) => {
+          const onJamHeard = ({ following, name, listen, degree, bpm, key: jamKeyName, mode: jamMode } = {}) => {
             if (!jamLive()) return;
+            // Follow my tempo / key landed: the page shows the ENGINE's new
+            // value (dials, readout, pickers, stored setting) without sending
+            // it back. It goes through persistSettings, so undo records it as
+            // one step like any other edit.
+            if (typeof bpm === 'number' && Number.isFinite(bpm) && bpm !== rangeMid(settings.bpm)) {
+              try { setTempo(bpm, { fromEngine: true }); } catch {}
+            }
+            if (typeof jamKeyName === 'string' && typeof jamMode === 'string'
+              && (jamKeyName !== settings.root || jamMode !== settings.mode)) {
+              settings.root = jamKeyName;
+              settings.mode = jamMode;
+              rootSelect.value = jamKeyName;
+              modeSelect.value = jamMode;
+              try { renderProgression(); } catch {}
+              persistSettings();
+              const label = (modeSelect.selectedOptions?.[0]?.textContent || jamMode)
+                .replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase();
+              sayJam(`Jam: moved to ${jamKeyName} ${label}`);
+              return;
+            }
             const key = following && name ? `on|${degree ?? name}|${listen === 'melody' ? 'melody' : ''}` : 'off';
             if (key === jamHeardKey) return;
             jamHeardKey = key;
@@ -23569,6 +23625,16 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             pushJamListen();
           });
         }
+        jamTempoBox?.addEventListener('change', () => {
+          jamFollowTempo = jamTempoBox.checked;
+          persistKey('jamTempo', jamFollowTempo);
+          pushJamFollow();
+        });
+        jamKeyBox?.addEventListener('change', () => {
+          jamFollowKey = jamKeyBox.checked;
+          persistKey('jamKey', jamFollowKey);
+          pushJamFollow();
+        });
         playAlongTrack.addEventListener('change', () => {
           // A take belongs to the track it was played on: switching tracks
           // ends it where it stands rather than dragging it across.
@@ -23974,7 +24040,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             infoButton(
               jamInfo,
               'Jam',
-              'Jam makes the band play along with you, the way bandmates would. While it is on, it listens to what you play \u2014 on the computer keys, the on-screen keys or a MIDI keyboard \u2014 chords or single notes: the notes you hold and the ones you played in the last bar name a chord of the piece\u2019s key, and pad, bass, arpeggio and melody play that chord from the next bar line, never in the middle of a bar. Notes outside the key count against a chord rather than forcing one. How hard and how much you play moves the band too: loud, busy playing builds it up, soft and sparse playing thins it out, a little each bar and never far; the Energy dial\u2019s live mark shows where it has gone. Stop for two bars and the band goes back to its own chords. The line beside the button says what it heard, such as Following you: Dm7. Once Jam is on, Listens for chooses what it hears: Auto tells chords from a single line by itself; Chords waits for chords; A melody suits a wind or solo instrument, where the band harmonises your line, changes chord only when the line asks, and the line reads Harmonising you: Dm7. A wind controller such as an Aerophone also sends breath (as breath, expression or aftertouch: whichever it sends; a keyboard\u2019s expression pedal counts too): the band follows your breath, swelling as you blow harder, and a bent note is heard as well. It only works while Keys is on; Follow my chords, if it is also on, wins while you hold notes.'
+              'Jam makes the band play along with you, the way bandmates would. While it is on, it listens to what you play \u2014 on the computer keys, the on-screen keys or a MIDI keyboard \u2014 chords or single notes: the notes you hold and the ones you played in the last bar name a chord of the piece\u2019s key, and pad, bass, arpeggio and melody play that chord from the next bar line, never in the middle of a bar. Notes outside the key count against a chord rather than forcing one. How hard and how much you play moves the band too: loud, busy playing builds it up, soft and sparse playing thins it out, a little each bar and never far; the Energy dial\u2019s live mark shows where it has gone. Stop for two bars and the band goes back to its own chords. The line beside the button says what it heard, such as Following you: Dm7. Once Jam is on, Listens for chooses what it hears: Auto tells chords from a single line by itself; Chords waits for chords; A melody suits a wind or solo instrument, where the band harmonises your line, changes chord only when the line asks, and the line reads Harmonising you: Dm7. A wind controller such as an Aerophone also sends breath (as breath, expression or aftertouch: whichever it sends; a keyboard\u2019s expression pedal counts too): the band follows your breath, swelling as you blow harder, and a bent note is heard as well. Two more switches appear under it, both off until you turn them on: Follow my tempo moves the band toward your pace, a little each bar, and the Tempo dial shows where it has got to; Follow my key changes key at the next section when your line sits clearly in another key for several bars, and the line says so once, such as Jam: moved to G major. Turning the Tempo dial or the key yourself still works, and the band follows you from there; Undo takes back a change Jam made. It only works while Keys is on; Follow my chords, if it is also on, wins while you hold notes.'
             );
           }
           const typingInfo = document.getElementById('musical-typing-info');
