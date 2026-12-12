@@ -35,7 +35,7 @@ export { VOWELS as PATCH_VOWELS } from './vowel-formants.js';
 // over it rather than a second copy of what a recipe is.
 import { recipeFromParams } from './recipe.js';
 // Jam: the band follows the player's chord. Pure, no imports of its own.
-import { followDegree } from './chord-follow.js';
+import { followDegree, harmoniseMelody, lineTexture } from './chord-follow.js';
 import {
   VARY_ASPECTS as LEGACY_VARY_ASPECTS, MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY,
   PAN_SPREAD as DIAL_PAN_SPREAD, TIMING_SPREAD as DIAL_TIMING_SPREAD,
@@ -5971,7 +5971,8 @@ export function createEngine(initialParams, options = {}) {
   let chordFollow = null;
   // Jam (the band follows the player): on, the recent onsets { midi, at, vel }
   // (midi null for a kit pad, which counts for dynamics only), the degree the
-  // band is following (null = its own loop), the last onset's time, and the
+  // band is following (null = its own loop), the last moment a note sounded
+  // (struck or let go: jamLastOnset, named before releases counted), and the
   // dynamics lift on the section intensity. See setJam.
   let jamOn = false;
   const jamNotes = [];
@@ -5979,6 +5980,17 @@ export function createEngine(initialParams, options = {}) {
   let jamLastOnset = -Infinity;
   let jamLift = 0;
   let jamName = null;
+  // Jam for a melody instrument (setJamListen, jamBreath, jamBend): how the
+  // band listens ('chords' | 'melody' | 'auto'), the breath samples { at, v }
+  // from the page's breath/expression controller, and the pitch bend now (in
+  // semitones) with the time it was last moved. See setJamListen.
+  let jamListen = 'auto';
+  // 'auto': the texture it last settled on, and the contrary bars in a row.
+  let jamHeardAs = null;
+  let jamHeardFlip = 0;
+  const jamBreathSamples = [];
+  let jamBendSt = 0;
+  let jamBendSince = 0;
   // Chord length in beats (harmony.beats): the bar's chords, one entry per
   // chord in force — { beat, degree, inversion, extension } — or null when the
   // bar has ONE chord, which is every bar unless harmony.beats is set. Read
@@ -8450,6 +8462,14 @@ export function createEngine(initialParams, options = {}) {
       }
     }
     liveNotes.delete(held.entry);
+    // Jam hears how long a note sounded, not just that it was struck.
+    // The return to the band's own loop counts from the last moment a note
+    // was SOUNDING, not struck: a chord held three bars and let go keeps the
+    // band with the player for JAM.RETURN_BARS after the release.
+    if (held.jam) {
+      held.jam.off = at;
+      if (jamOn) jamLastOnset = Math.max(jamLastOnset, at);
+    }
     // The capture row closes at the release, so the key's own length is what
     // the quantiser reads a gate from.
     if (held.row) held.row.end = Math.max(at, held.row.start + 0.02);
@@ -8526,7 +8546,16 @@ export function createEngine(initialParams, options = {}) {
     }
     heldKeys.set(`${name}|${pitch}`, held);
     if (jamOn) {
-      jamNotes.push({ midi: kit ? null : pitch, at: when, vel });
+      // An instrument on two MIDI ports sends every note twice: the same
+      // pitch again within JAM.DUP_SEC is the same note, heard once.
+      const twin = jamNotes.length ? jamNotes[jamNotes.length - 1] : null;
+      if (twin && twin.midi === (kit ? null : pitch) && when - twin.at <= JAM.DUP_SEC) {
+        held.jam = twin;
+        twin.off = null;
+      } else {
+        held.jam = { midi: kit ? null : pitch, at: when, vel, off: null };
+        jamNotes.push(held.jam);
+      }
       if (jamNotes.length > JAM.MAX_NOTES) jamNotes.splice(0, jamNotes.length - JAM.MAX_NOTES);
       jamLastOnset = when;
     }
@@ -8587,8 +8616,11 @@ export function createEngine(initialParams, options = {}) {
    * in the last JAM.WINDOW_BARS (src/scripts/chord-follow.js, the same mapper
    * as Follow my chords) and the band plays it from that barline: a chord
    * span still running is ended there and the old pad released through its
-   * cancel fade, exactly as a key change does. Nothing played for
-   * JAM.RETURN_BARS and nothing held, the band goes back to its own loop.
+   * cancel fade, exactly as a key change does. Nothing SOUNDING for
+   * JAM.RETURN_BARS (counted from the last note-off, so a chord held three
+   * bars keeps the band two bars after the release), the band goes back to
+   * its own loop. stop(), start() and a rebuilt context forget it all
+   * (resetJam). For a melody instrument see setJamListen.
    * The hook keeps its own clock underneath throughout.
    *
    * Dynamics: the mean velocity and the onsets per beat over the last
@@ -8602,18 +8634,118 @@ export function createEngine(initialParams, options = {}) {
   const JAM = Object.freeze({
     WINDOW_BARS: 1, RETURN_BARS: 2, DYN_BARS: 2, MAX_LIFT: 0.25, LIFT_STEP: 0.08,
     VEL_MID: 0.6, VEL_GAIN: 0.5, DENSITY_GAIN: 0.08, MAX_NOTES: 256,
+    BREATH_BARS: 2, BREATH_MID: 0.5, BREATH_GAIN: 0.5, MAX_BREATH: 1024,
+    BEND_HOLD_BEATS: 1, DUP_SEC: 0.015, FLIP_BARS: 2,
   });
+  const JAM_LISTEN = Object.freeze(['chords', 'melody', 'auto']);
+
+  /**
+   * Jam for a melody instrument. How the band listens to the player:
+   * 'chords' names a chord from the notes held and struck (the law above);
+   * 'melody' HARMONISES a single line (chord-follow.js harmoniseMelody: each
+   * pitch class weighted by how long it sounded, strong beats and the note
+   * held at the barline weighted up, passing notes ignored, scored against
+   * the mode's own chords with a hysteresis bonus for the chord sounding and
+   * a small one for the loop's next chord); 'auto' (the default) picks melody
+   * when at most one note sounded at a time over the window, else chords.
+   * Anything else is refused and the mode kept. Runtime, like Jam itself:
+   * reported by getResolved().jamListen for the page to persist beside jam.
+   */
+  /**
+   * Forget everything Jam has heard (the toggles, on and listen, stay): run
+   * by stop(), start() and rebuildContext(), so a new clock never inherits
+   * onsets from the old one (they would pass every window test for minutes)
+   * and a new play never starts lifted or on the last jam's chord. The page
+   * is told the band no longer follows.
+   */
+  function resetJam() {
+    const was = jamChord !== null || jamLift !== 0;
+    jamNotes.length = 0;
+    jamBreathSamples.length = 0;
+    jamLastOnset = -Infinity;
+    jamChord = null;
+    jamName = null;
+    jamLift = 0;
+    jamBendSt = 0;
+    jamBendSince = 0;
+    jamHeardAs = null;
+    jamHeardFlip = 0;
+    for (const held of heldKeys.values()) held.jam = null;
+    if (was) {
+      emit('jam', { following: false, degree: null, name: null, listen: 'chords', bar: currentBarNumber, time: ctx ? ctx.currentTime : 0 });
+    }
+  }
+
+  function setJamListen(mode) {
+    if (JAM_LISTEN.includes(mode)) jamListen = mode;
+    return jamListen;
+  }
+
+  function getJamListen() {
+    return jamListen;
+  }
+
+  /**
+   * Breath / expression from the page (CC2, CC11, CC7 or channel pressure),
+   * 0..1, at `time` (the audio clock; now when omitted). While breath has
+   * arrived within JAM.BREATH_BARS, Jam's dynamics follow the time-weighted
+   * breath level (plus the note density) instead of velocity: a wind
+   * player's loudness is the breath, not the attack. Same bounds and the
+   * same one-step-a-bar easing. Returns the stored level.
+   */
+  function jamBreath(value01, time) {
+    const v = clamp(Number(value01), 0, 1);
+    if (!Number.isFinite(v)) return null;
+    const at = Number.isFinite(time) ? time : (ctx ? ctx.currentTime : 0);
+    jamBreathSamples.push({ at, v });
+    if (jamBreathSamples.length > JAM.MAX_BREATH) jamBreathSamples.splice(0, jamBreathSamples.length - JAM.MAX_BREATH);
+    return v;
+  }
+
+  /**
+   * Pitch bend in semitones. No audio effect: it only keeps the pitch Jam
+   * hears honest in melody listening, where a held note bent for at least
+   * JAM.BEND_HOLD_BEATS counts as the nearest semitone it is bent to.
+   */
+  function jamBend(semitones) {
+    const st = Number(semitones);
+    const next = Number.isFinite(st) ? clamp(st, -24, 24) : 0;
+    if (Math.round(next) !== Math.round(jamBendSt)) jamBendSince = ctx ? ctx.currentTime : 0;
+    jamBendSt = next;
+    return jamBendSt;
+  }
+
+  /** The time-weighted breath level over [from, to], or null with no breath. */
+  function jamBreathLevel(from, to) {
+    const list = jamBreathSamples;
+    if (!list.length || !(list[list.length - 1].at >= to - bar.duration * JAM.BREATH_BARS)) return null;
+    let sum = 0;
+    let span = 0;
+    let prev = null;
+    for (const sample of list) {
+      if (sample.at > to) break;
+      if (sample.at <= from) { prev = sample; continue; }
+      const start = prev ? Math.max(prev.at, from) : sample.at;
+      if (prev) { sum += prev.v * (sample.at - start); span += sample.at - start; }
+      prev = sample;
+    }
+    if (prev) { const start = Math.max(prev.at, from); sum += prev.v * (to - start); span += to - start; }
+    return span > 0 ? sum / span : (prev ? prev.v : null);
+  }
 
   function setJam(on) {
     const next = on === true;
     if (next === jamOn) return getJam();
     jamOn = next;
     jamNotes.length = 0;
+    jamBreathSamples.length = 0;
+    jamHeardAs = null;
+    jamHeardFlip = 0;
     jamLastOnset = -Infinity;
     if (!jamOn && jamChord !== null) {
       jamChord = null;
       jamName = null;
-      emit('jam', { following: false, degree: null, name: null, bar: currentBarNumber, time: ctx ? ctx.currentTime : 0 });
+      emit('jam', { following: false, degree: null, name: null, listen: 'chords', bar: currentBarNumber, time: ctx ? ctx.currentTime : 0 });
     }
     return getJam();
   }
@@ -8637,7 +8769,16 @@ export function createEngine(initialParams, options = {}) {
     let target = 0;
     if (jamOn) {
       const dyn = jamNotes.filter((n) => n.at >= keepFrom && n.at <= time);
-      if (dyn.length) {
+      const breath = jamBreathLevel(keepFrom, time);
+      while (jamBreathSamples.length > 1 && jamBreathSamples[1].at <= keepFrom) jamBreathSamples.shift();
+      if (breath !== null) {
+        // A wind player: the breath is the loudness, the notes the busyness.
+        const perBeat = dyn.length / Math.max(1, bar.beats * JAM.DYN_BARS);
+        target = clamp(
+          (breath - JAM.BREATH_MID) * JAM.BREATH_GAIN + (dyn.length ? clamp(perBeat - 1, -1, 2) * JAM.DENSITY_GAIN : 0),
+          -JAM.MAX_LIFT, JAM.MAX_LIFT,
+        );
+      } else if (dyn.length) {
         const vel = dyn.reduce((sum, n) => sum + n.vel, 0) / dyn.length;
         const perBeat = dyn.length / Math.max(1, bar.beats * JAM.DYN_BARS);
         target = clamp(
@@ -8657,7 +8798,49 @@ export function createEngine(initialParams, options = {}) {
       if (n.midi !== null && n.at >= time - barDur * JAM.WINDOW_BARS) heard.push(n.midi);
     }
     const before = jamChord;
-    if (heard.length) {
+    const from = time - barDur * JAM.WINDOW_BARS;
+    let line = null;
+    if (jamListen !== 'chords') {
+      // The line inside the window, a held note bent long enough heard at
+      // the semitone it is bent to.
+      const beat = barDur / Math.max(1, bar.beats);
+      const bent = Math.abs(jamBendSt) >= 0.5 && time - jamBendSince >= beat * JAM.BEND_HOLD_BEATS
+        ? Math.round(jamBendSt) : 0;
+      const sounding = new Set(jamNotes);
+      for (const held of heldKeys.values()) if (held.jam) sounding.add(held.jam);
+      line = [...sounding].filter((n) => n.midi !== null && (n.off == null ? time : n.off) > from)
+        .map((n) => (n.off == null && bent ? { ...n, midi: n.midi + bent } : n));
+      if (jamListen === 'auto') {
+        // Decided from what sounded, and only changed after JAM.FLIP_BARS
+        // bars in a row of the other texture, so it never flaps bar by bar.
+        const texture = lineTexture(line, { from, now: time });
+        if (texture && jamHeardAs === null) jamHeardAs = texture;
+        else if (texture && texture !== jamHeardAs) {
+          jamHeardFlip += 1;
+          if (jamHeardFlip >= JAM.FLIP_BARS) { jamHeardAs = texture; jamHeardFlip = 0; }
+        } else if (texture) jamHeardFlip = 0;
+        if (jamHeardAs !== 'melody') line = null;
+      }
+    }
+    const listen = line ? 'melody' : 'chords';
+    let linePcs = null;
+    if (line && line.length) {
+      const current = jamChord !== null ? jamChord : chordDegree;
+      let next = null;
+      if (hook && hook.degrees.length) {
+        next = hook.degrees[hookFresh ? hookIndex : (hookIndex + 1) % hook.degrees.length];
+      }
+      const sung = harmoniseMelody(line, {
+        root: bar.rootPc, mode: bar.scale, from, now: time,
+        beatDur: barDur / Math.max(1, bar.beats), current, next,
+      });
+      if (sung) {
+        jamChord = sung.degree;
+        linePcs = sung.pcs;
+      }
+    } else if (line) {
+      if (!(jamLastOnset >= time - barDur * JAM.RETURN_BARS)) jamChord = null;
+    } else if (heard.length) {
       const key = { root: bar.rootPc, mode: bar.scale };
       // Only notes that name a chord on their own may start a follow; after
       // that, ties go to the chord the band is already playing with you.
@@ -8673,14 +8856,14 @@ export function createEngine(initialParams, options = {}) {
       const len = scaleNow.length;
       const step = (k) => scaleNow[(((jamChord + k) % len) + len) % len];
       const rootPc = (bar.rootPc + step(0)) % 12;
-      const pcsHeard = new Set(heard.map((m) => (((m - bar.rootPc) % 12) + 12) % 12));
+      const pcsHeard = linePcs ? new Set(linePcs) : new Set(heard.map((m) => (((m - bar.rootPc) % 12) + 12) % 12));
       const intervals = [0, 2, 4].map((k) => (step(k) - step(0) + 12) % 12);
       if (pcsHeard.has(step(6))) intervals.push((step(6) - step(0) + 12) % 12);
       name = nameChord(rootPc, intervals);
     }
     if (jamChord !== before || (name !== null && name !== jamName)) {
       jamName = name;
-      emit('jam', { following: jamChord !== null, degree: jamChord, name, bar: currentBarNumber, time });
+      emit('jam', { following: jamChord !== null, degree: jamChord, name, listen, bar: currentBarNumber, time });
     }
     jamName = name;
     // A chord span still running ends here when the player has moved on, the
@@ -11972,6 +12155,7 @@ export function createEngine(initialParams, options = {}) {
     }
     liveNotes.clear(); // handles into the dead context; close() ends their audio
     heldKeys.clear();  // and the keys the hands were holding through them
+    resetJam();        // and everything Jam heard, timed on the old clock
     // Chains still ringing out belong to the context about to close, which ends
     // their audio outright; nothing is left to unwire.
     retiring.clear();
@@ -12155,6 +12339,7 @@ export function createEngine(initialParams, options = {}) {
     const Ctor = audioContextCtor();
     if (!Ctor) throw new Error('ambient-engine: Web Audio API is not available in this environment');
     starting = true;
+    resetJam();
     try {
       if (!voices) voices = await loadVoices();
       if (isRunning || !ensureContext()) return;
@@ -12319,6 +12504,7 @@ export function createEngine(initialParams, options = {}) {
     // whatever key they were played in, on the next start().
     cancelLiveNotes();
     wanderedVoice.clear();
+    resetJam();
     if (!isRunning) {
       // Already stopped: the only thing awake may be a context a key woke,
       // and the key that would have let it sleep again (noteOff → keysIdle)
@@ -12626,6 +12812,7 @@ export function createEngine(initialParams, options = {}) {
       globals,
       // Jam: whether the band is following the player, and its dynamics lift.
       jam: getJam(),
+      jamListen,
       tracks,
       patches,
       arp: resolvedArpSettings(),
@@ -12855,6 +13042,10 @@ export function createEngine(initialParams, options = {}) {
     getChordFollow,
     setJam,
     getJam,
+    setJamListen,
+    getJamListen,
+    jamBreath,
+    jamBend,
     armCapture,
     stopCapture,
     undoCapture,

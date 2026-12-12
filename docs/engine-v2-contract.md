@@ -1411,18 +1411,30 @@ space, so users sculpt real-world impressions themselves:
   - `setJam(true)` turns it on; anything else turns it off. Each change empties
     the onset window. `getJam()` is `{ on, following, degree, name, lift }`;
     `getResolved().jam` carries the same. Event `'jam'`
-    `{ following, degree, name, bar, time }` fires at the barline where the
-    band starts following, changes chord, or goes back to its own loop.
+    `{ following, degree, name, listen, bar, time }` fires at the barline
+    where the band starts following, changes chord, or goes back to its own
+    loop (`listen` is `'chords'` or `'melody'`: how it heard that bar), and
+    on `stop()` when it was following or lifted.
+  - **Reset**: `stop()`, `start()` and `rebuildContext()` forget everything
+    Jam has heard (onsets, the followed chord and name, the lift, breath,
+    bend and the 'auto' texture; `on` and `listen` stay), so a rebuilt
+    context's clock, which restarts near zero, never inherits old onsets and
+    a new play never starts lifted.
   - **What it hears**: every `noteOn` while on (any track, so all three
-    keyboards), stored as `{ midi, at, vel }`; a kit pad is stored with no
-    pitch and counts for dynamics only.
+    keyboards), stored as `{ midi, at, vel, off }` (`off` is stamped at the
+    release, null while held); a kit pad is stored with no pitch and counts
+    for dynamics only. The same pitch struck again within `JAM.DUP_SEC`
+    (15 ms) is the same note (an instrument on two MIDI ports sends every
+    note twice) and counts once, for harmony and density.
   - **Harmony, at each barline** (`jamBar`, called once a bar after the
     key-change check, never on a replayed bar of a repeat bracket): the notes
     held now plus those struck in the last `JAM.WINDOW_BARS` (1) go through
     the same mapper as Follow my chords (`followDegree`). Only a set that
     names a chord on its own starts a follow; after that ties go to the chord
-    already followed. No note in the window, nothing held and no onset for
-    `JAM.RETURN_BARS` (2) bars: back to the loop (`degree` null). The degree
+    already followed. No note in the window, nothing held and nothing
+    SOUNDING for `JAM.RETURN_BARS` (2) bars, counted from the last note-off
+    (a chord held three bars keeps the band two bars past its release): back
+    to the loop (`degree` null). The degree
     is applied in `advanceHarmony` under the same law as `setChordFollow`
     (which outranks it), and `nextChordAhead()` answers null while following.
   - **It lands at the next barline even mid-span**: when the followed chord
@@ -1441,8 +1453,45 @@ space, so users sculpt real-world impressions themselves:
     the arp/percussion draws per bar, and track gains already ramp (0.4 s), so
     no level steps. The page shows it as the Energy dial's live mark (energy
     plus lift).
-  - Off (the default), and on with nothing played, the engine is unchanged to
-    the byte: `jamLift` is exactly 0 so the sum is never taken, and no
+  - **Listening for a melody instrument** — `setJamListen(mode)` /
+    `getJamListen()`: `'chords'` (the law above), `'melody'`, or `'auto'` (the
+    default). Anything else is refused and the mode kept. Runtime like `jam`;
+    `getResolved().jamListen` reports it for the page to persist beside jam.
+    - `'melody'` harmonises a single line (`harmoniseMelody` in
+      chord-follow.js) at each barline, over the window: each pitch class is
+      weighted by how long it SOUNDED inside it (note-on to note-off, or to
+      the barline if held), x1.5 for a note starting on beat 1 or 3, x1.5 for
+      the note held at the barline. Notes shorter than 0.3 beat (about a
+      semiquaver) are passing notes and ignored unless nothing else was
+      played; notes off the mode are colour, not evidence. Each degree of
+      the mode scores the weighted share its triad contains (root x1.15, the
+      seventh x0.4), +0.2 HYSTERESIS for the chord sounding now and +0.05 for
+      the chord the loop would play next; the best wins. So a run over a long
+      tonic stays on I, and a line outlining ii then V moves the band to ii
+      then V at the barlines. `name` is the harmonised chord (its seventh
+      named when the seventh was in the evidence).
+    - `'auto'` decides from what sounded over the window (`lineTexture`):
+      melody when the time two or more notes sound together is at most a
+      quarter of the time anything sounds (a 60 ms legato overlap is one
+      line; a pedal, one note sounding through 75% of the window under at
+      least two others, is left out, so a line over a drone is a melody and
+      the drone strong evidence for its chord), else chords. It changes its
+      mind only after `JAM.FLIP_BARS` (2) bars in a row of the other texture,
+      so it never flaps bar by bar.
+    - `jamBend(semitones)`: stored, clamped to ±24, no audio effect. In
+      melody listening a held note bent at least half a semitone for at
+      least `JAM.BEND_HOLD_BEATS` (1) beat is heard at the nearest semitone;
+      a quicker bend changes nothing.
+  - **Breath** — `jamBreath(value01, time?)`: breath/expression 0..1 from the
+    page (CC2, CC11, CC7 or channel pressure), clamped. While breath has
+    arrived within `JAM.BREATH_BARS` (2), the dynamics target is
+    `(breath - 0.5) * 0.5` plus the density term, where `breath` is the
+    time-weighted level over the dynamics window, and velocity is NOT read (a
+    wind controller's velocity may be fixed). Same ±0.25 bound and 0.08 a
+    bar easing. With no breath a fixed velocity still lets density move the
+    lift.
+  - Off (the default), and on with nothing played or listening `'chords'`,
+    the engine is unchanged to the byte: `jamLift` is exactly 0 so the sum is never taken, and no
     randomness is drawn differently. `audio-reference` is unmoved.
   - **The page**: Create → Musical typing → Jam, beside Follow my chords, off by
     default, disabled while Keys is off (Keys off turns it off). Its status line
