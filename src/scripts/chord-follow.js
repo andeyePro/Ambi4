@@ -141,4 +141,128 @@ export function followDegree(held, { root = 'C', mode, current = null } = {}) {
   return top[0].degree;
 }
 
+/**
+ * Jam for a melody instrument (a wind controller, a voice, a single line):
+ * the band harmonises the LINE rather than naming a chord from a stack of
+ * held notes, which a monophonic player never plays.
+ *
+ * `notes` are { midi, at, off } (off null while still sounding; a bent held
+ * note arrives here already rounded to the semitone it is heard at). Over
+ * the window [from, now] (from is a barline) every pitch class is weighted
+ * by how long it sounded inside it, more for a note that starts on a strong
+ * beat (MELODY_WEIGHTS.STRONG: beats 1 and 3) and for the note still held at
+ * the barline (MELODY_WEIGHTS.HELD). Notes shorter than MELODY_WEIGHTS.SHORT
+ * beats (about a semiquaver) are passing notes and are ignored, unless
+ * nothing else was played. Notes off the mode are colour, not evidence.
+ *
+ * Each degree of the mode scores the weighted share of the melody its triad
+ * contains (its seventh counts SEVENTH, its root a little extra), plus
+ * HYSTERESIS for the chord sounding now and NEXT for the chord the band's
+ * own loop would play next, so the band changes only when the line clearly
+ * asks. Returns { degree, pcs } (pcs: the evidence pitch classes relative to
+ * the root, for naming) or null when there is no evidence at all. Pure.
+ */
+export const MELODY_WEIGHTS = Object.freeze({
+  STRONG: 1.5, HELD: 1.5, SHORT: 0.3, SEVENTH: 0.4, ROOT: 0.15, HYSTERESIS: 0.2, NEXT: 0.05,
+});
+
+export function harmoniseMelody(notes, {
+  root = 'C', mode, from, now, beatDur = 0.5, current = null, next = null,
+} = {}) {
+  const scale = scaleFor(mode);
+  if (!scale || !Array.isArray(notes) || !(now > from)) return null;
+  const W = MELODY_WEIGHTS;
+  const rootPc = rootPcOf(root);
+  const inMode = new Set(scale);
+  const strong = (at) => {
+    const rel = (at - from) / beatDur;
+    const beat = Math.round(rel);
+    return Math.abs(rel - beat) < 0.12 && mod(beat, 2) === 0;
+  };
+  const collect = (allowShort) => {
+    const weights = new Map();
+    for (const n of notes) {
+      const midi = Math.round(Number(n && n.midi));
+      if (!n || !Number.isFinite(midi)) continue;
+      const end = n.off == null ? now : Math.min(n.off, now);
+      const start = Math.max(n.at, from);
+      if (!(end > start)) continue;
+      const full = (n.off == null ? now : n.off) - n.at;
+      if (!allowShort && full < W.SHORT * beatDur) continue;
+      const pc = mod(midi - rootPc, 12);
+      if (!inMode.has(pc)) continue;
+      let w = (end - start) / beatDur;
+      if (n.at >= from - 1e-6 && strong(n.at)) w *= W.STRONG;
+      if (n.off == null) w *= W.HELD;
+      weights.set(pc, (weights.get(pc) || 0) + w);
+    }
+    return weights;
+  };
+  let weights = collect(false);
+  if (!weights.size) weights = collect(true);
+  if (!weights.size) return null;
+  let total = 0;
+  for (const w of weights.values()) total += w;
+  const hold = Number.isInteger(current) ? mod(current, scale.length) : null;
+  const ahead = Number.isInteger(next) ? mod(next, scale.length) : null;
+  let best = null;
+  for (let degree = 0; degree < scale.length; degree++) {
+    const tones = degreeTones(scale, degree);
+    let share = 0;
+    for (const [pc, w] of weights) {
+      if (tones.triad.has(pc)) share += w * (pc === tones.root ? 1 + W.ROOT : 1);
+      else if (pc === tones.seventh) share += w * W.SEVENTH;
+    }
+    let score = share / total;
+    if (degree === hold) score += W.HYSTERESIS;
+    if (degree === ahead) score += W.NEXT;
+    if (!best || score > best.score + 1e-9) best = { degree, score };
+  }
+  return { degree: best.degree, pcs: [...weights.keys()] };
+}
+
+/**
+ * What a player's texture over [from, now] is: 'melody' when mostly one
+ * note sounds at a time, 'chords' when real simultaneous notes do, null when
+ * nothing sounded. A legato overlap up to `slack` seconds is still one line,
+ * and a PEDAL (a drone: one note sounding through at least PEDAL of the
+ * window while others move over it) is left out, so a line over a drone is a
+ * melody. 'melody' while the time with two or more notes sounding is at most
+ * MOSTLY of the time anything sounds.
+ */
+export const TEXTURE = Object.freeze({ PEDAL: 0.75, MOSTLY: 0.25 });
+
+export function lineTexture(notes, { from, now, slack = 0.06 } = {}) {
+  const spans = (Array.isArray(notes) ? notes : [])
+    .filter((n) => n && (n.off == null ? now : n.off) > from && n.at <= now)
+    .map((n) => [Math.max(n.at, from), Math.min(n.off == null ? now : n.off, now)])
+    .filter(([a, b]) => b > a);
+  if (!spans.length) return null;
+  const window = now - from;
+  if (spans.length >= 3) {
+    let longest = 0;
+    for (let i = 1; i < spans.length; i++) if (spans[i][1] - spans[i][0] > spans[longest][1] - spans[longest][0]) longest = i;
+    if (spans[longest][1] - spans[longest][0] >= TEXTURE.PEDAL * window) spans.splice(longest, 1);
+  }
+  // Sweep: the time two or more notes sound (each start shifted by the
+  // legato slack), against the time anything sounds.
+  const edges = [];
+  for (const [a, b] of spans) {
+    const start = Math.min(a + slack, b);
+    edges.push([start, 1], [b, -1]);
+  }
+  edges.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  let depth = 0;
+  let last = edges[0][0];
+  let any = 0;
+  let many = 0;
+  for (const [t, d] of edges) {
+    if (depth >= 1) any += t - last;
+    if (depth >= 2) many += t - last;
+    depth += d;
+    last = t;
+  }
+  return many <= TEXTURE.MOSTLY * Math.max(any, 1e-9) ? 'melody' : 'chords';
+}
+
 export default followDegree;
