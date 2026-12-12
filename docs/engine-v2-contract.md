@@ -1494,6 +1494,24 @@ space, so users sculpt real-world impressions themselves:
     wind controller's velocity may be fixed). Same ±0.25 bound and 0.08 a
     bar easing. With no breath a fixed velocity still lets density move the
     lift.
+  - **Follow my tempo** — `setJamTempo(on)` / `getJamTempo()`: boolean, off
+    by default, runtime like `jam`; `getResolved().jamTempo` reports it for
+    the page to persist beside jam. With Jam on and this on, every player
+    onset (kit hits too; a twin from a second MIDI port is one onset) feeds
+    the tempo follower (`src/scripts/jam-tempo.js`, see
+    `docs/jam-follow-notes.md`), which is read once at each barline. A
+    proposal it makes with confidence (>= 0.5) is queued, capped at 3 % of
+    the engine's own bpm, and landed at the NEXT barline through
+    `setParams({ bpm })`, the Tempo dial's own path, so it lands on the grid:
+    the bar count and the barline spacing run on unbroken and the scheduler
+    carries the new tempo from there. The barline it lands on emits `'jam'`
+    with `bpm` and `tempoConfidence` added. A silent player moves nothing.
+    The follower is forgotten and re-seeded at the engine's bpm by `stop()`,
+    `start()`, `rebuildContext()`, `setJam()` either way and any toggle of
+    `setJamTempo`, and a hand on the Tempo dial (any `setParams` carrying
+    `bpm`) re-seeds it at the new value, so the player's own setting is kept
+    until their playing says otherwise. Off, the follower is not fed and the
+    bpm never moves. (Follow my key, `jam-key.js`, is not wired yet.)
   - Off (the default), and on with nothing played or listening `'chords'`,
     the engine is unchanged to the byte: `jamLift` is exactly 0 so the sum is never taken, and no
     randomness is drawn differently. `audio-reference` is unmoved.
