@@ -11,6 +11,8 @@
  *   D2  time to first audible difference, per dial
  *   D3  edit-versus-drift ratio
  *   D4  loudness across the Volume dial's travel
+ *   D5  the Energy ladder at 0 / default / max (owner item 80), and the
+ *       filter axis: every track's lowpass tone ceiling opens at the top
  *
  * These are MEASUREMENTS first and regression guards second. Every test prints
  * the numbers it measured whether it passes or fails, because the consult's
@@ -874,6 +876,148 @@ function outputGain(ctx) {
     `expected exactly one gain feeding the destination (directly or through the limiter), found ${found.length}`);
   return found[0];
 }
+
+// --------------------------------------------------------------------------
+// D5 — the Energy ladder at 0 / default / max, and the filter axis
+//
+// Owner item 80, verbatim: max Energy has "drum fills all over the place
+// [...] Bass would likely follow kick, with incidentals. All instruments
+// would be in, and showing off and LPF's would likely be open [...] with
+// doubling in many for a wall of sound. Less energy brings in less." The
+// rhythm, coupling and doubling axes shipped v0.0.99–v0.0.115; this test
+// REPORTS them at the three points that matter (onsets per bar per track,
+// octave doubles, section intensity) and ASSERTS the last axis, filter
+// openness: every track's lowpass tone ceiling is untouched up to
+// complexity 0.85 (so the default Energy and every shipped preset and genre
+// is bit-identical) and fully open at the top, reached by glide, never step.
+// Red on v0.0.313: no ceiling opened with Energy (the pad's sat at most
+// 5.2 kHz at Energy 1).
+// --------------------------------------------------------------------------
+
+/** The six track chains' lowpass tone stages: the only biquads with Q 0.4. */
+function toneStages(ctx) {
+  return ctx.nodes.filter((n) => n.kind === 'biquad' && n.Q.value === 0.4);
+}
+const lastTarget = (node) => node.frequency.ramps.at(-1)?.to ?? node.frequency.value;
+
+async function ladderAt(energy) {
+  const params = paramsAtEnergy(energy);
+  const engine = createEngine(params, { rng: seededRng(SEED) });
+  const log = record(engine);
+  await engine.start();
+  const got = await advanceUntil(() => log.bars.length >= WINDOW_END + 1, 260, FAST);
+  const ctx = liveContexts.at(-1);
+  const resolved = engine.getResolved();
+  engine.stop();
+  assert.ok(got, `Energy ${energy}: only ${log.bars.length} bars in the budget`);
+  const from = log.bars[WINDOW_START].time;
+  const to = log.bars[WINDOW_END].time;
+  const bars = WINDOW_END - WINDOW_START;
+  const notes = log.notes.filter((n) => n.time >= from - 1e-9 && n.time < to - 1e-9);
+  const perTrack = Object.fromEntries(TRACK_ORDER.map((name) =>
+    [name, notes.filter((n) => n.track === name).length / bars]));
+  const intensities = [];
+  for (let bar = WINDOW_START; bar < WINDOW_END; bar++) intensities.push(log.intensityAtBar(bar));
+  const stages = toneStages(ctx);
+  return {
+    energy,
+    complexity: params.complexity,
+    perTrack,
+    doubles: notes.filter((n) => n.source === 'double').length / bars,
+    intensity: intensities.reduce((a, b) => a + b, 0) / intensities.length,
+    tones: stages.map(lastTarget),
+    toneKinds: [...new Set(stages.flatMap((n) => n.frequency.ramps.map((r) => r.kind)))],
+    resolvedTones: TRACK_ORDER.map((name) => resolved.tracks[name]?.tone),
+  };
+}
+
+test('D5: the Energy ladder at 0 / default / max — and at max every LPF is open',
+  () => hiddenTab(async () => {
+    const { energyToneCeiling, ENERGY_TONE_OPEN_FROM, ENERGY_TONE_OPEN_HZ } = engineModule;
+    assert.equal(typeof energyToneCeiling, 'function',
+      'the engine exports no energyToneCeiling: Energy has no filter axis (owner item 80, "LPFs would likely be open")');
+
+    // Identity up to the threshold, bit for bit, for every ceiling a track
+    // can have: the default Energy and every shipped config is unchanged.
+    for (let c = 0; c <= ENERGY_TONE_OPEN_FROM + 1e-9; c += 0.01) {
+      for (const hz of [300, 2200, 4000, 5200, 6500, 9000, 12000, 15600]) {
+        assert.equal(energyToneCeiling(hz, c), hz, `the ceiling moved below the threshold: ${hz} Hz at complexity ${c.toFixed(2)}`);
+      }
+    }
+    // Monotone above it, and fully open at the top.
+    for (const hz of [2200, 4000, 9000]) {
+      let prev = hz;
+      for (let c = ENERGY_TONE_OPEN_FROM; c <= 1 + 1e-9; c += 0.01) {
+        const now = energyToneCeiling(hz, c);
+        assert.ok(now >= prev - 1e-9, `the ceiling closed as complexity rose: ${hz} Hz at ${c.toFixed(2)}`);
+        prev = now;
+      }
+      assert.ok(Math.abs(energyToneCeiling(hz, 1) - ENERGY_TONE_OPEN_HZ) < 1e-6,
+        `${hz} Hz is not fully open at complexity 1: ${energyToneCeiling(hz, 1)}`);
+    }
+
+    const rows = [];
+    for (const e of [0, ENERGY_DEFAULT, 1]) rows.push(await ladderAt(e));
+
+    report('D5  the Energy ladder (bars 6–13, every track on Auto)');
+    report(`     energy  cplx  intensity  ${TRACK_ORDER.map((n) => n.slice(0, 5).padStart(6)).join('')}  doubles   tone ceilings (Hz, ${TRACK_ORDER.join('/')})`);
+    for (const row of rows) {
+      report(`     ${row.energy.toFixed(2).padStart(6)}  ${row.complexity.toFixed(2)}  ${row.intensity.toFixed(2).padStart(9)}  `
+        + `${TRACK_ORDER.map((n) => row.perTrack[n].toFixed(2).padStart(6)).join('')}  ${row.doubles.toFixed(2).padStart(7)}   `
+        + row.tones.map((t) => Math.round(t)).join('/'));
+    }
+
+    const [low, mid, top] = rows;
+    // "Less energy brings in less": the whole piece's onsets per bar climb
+    // across the three points (each axis's own threshold is pinned elsewhere).
+    const total = (row) => Object.values(row.perTrack).reduce((a, b) => a + b, 0);
+    assert.ok(total(low) <= total(mid) && total(mid) <= total(top),
+      `onsets per bar did not climb 0 → default → max: ${total(low).toFixed(2)} → ${total(mid).toFixed(2)} → ${total(top).toFixed(2)}`);
+    // The wall of sound is a top-of-dial thing only.
+    assert.equal(low.doubles, 0, `octave doubles at Energy 0: ${low.doubles}/bar`);
+    assert.equal(mid.doubles, 0, `octave doubles at the default Energy: ${mid.doubles}/bar`);
+
+    // The filter axis.
+    for (const row of rows) {
+      assert.equal(row.tones.length, TRACK_ORDER.length, `expected ${TRACK_ORDER.length} tone stages, found ${row.tones.length}`);
+      assert.deepEqual(row.toneKinds, ['target'],
+        `Energy ${row.energy}: a tone ceiling was written with ${row.toneKinds} — it must glide (setTargetAtTime), never step`);
+    }
+    for (const [i, hz] of top.tones.entries()) {
+      assert.ok(hz >= ENERGY_TONE_OPEN_HZ - 1,
+        `Energy 1: ${TRACK_ORDER[i]}'s lowpass ceiling is ${Math.round(hz)} Hz — "LPFs would likely be open" asks for ${ENERGY_TONE_OPEN_HZ}`);
+    }
+    for (const [i, hz] of mid.tones.entries()) {
+      assert.ok(hz < ENERGY_TONE_OPEN_HZ - 1,
+        `default Energy: ${TRACK_ORDER[i]}'s ceiling is already open (${Math.round(hz)} Hz) — the default must be untouched`);
+    }
+    // The readout tells the truth: getResolved's tone is what was scheduled.
+    for (const row of rows) {
+      assert.deepEqual(row.resolvedTones, row.tones.map((t) => Math.round(t)),
+        `Energy ${row.energy}: getResolved().tracks[*].tone does not match the scheduled ceilings`);
+    }
+  }));
+
+test('D5b: an Energy move to the top opens the filters by glide, mid-piece',
+  () => hiddenTab(async () => {
+    const engine = createEngine(paramsAtEnergy(ENERGY_DEFAULT), { rng: seededRng(SEED) });
+    const log = record(engine);
+    await engine.start();
+    assert.ok(await advanceUntil(() => log.bars.length >= 8, 260, FAST), `only ${log.bars.length} bars before the move`);
+    const ctx = liveContexts.at(-1);
+    const stages = toneStages(ctx);
+    const before = stages.map(lastTarget);
+    engine.setParams({ complexity: complexityFromEnergy(1) });
+    const moveBar = log.bars.length;
+    assert.ok(await advanceUntil(() => log.bars.length >= moveBar + 2, 260, FAST), 'no bars after the move');
+    engine.stop();
+    const after = stages.map(lastTarget);
+    report(`D5b tone ceilings before the move: ${before.map(Math.round).join('/')}  after: ${after.map(Math.round).join('/')}`);
+    assert.ok(before.every((hz) => hz < 17999), `a ceiling was already open before the move: ${before.map(Math.round)}`);
+    assert.ok(after.every((hz) => hz >= 17999), `not every ceiling opened after the move to Energy 1: ${after.map(Math.round)}`);
+    const kinds = new Set(stages.flatMap((n) => n.frequency.ramps.map((r) => r.kind)));
+    assert.deepEqual([...kinds], ['target'], `a tone ceiling was stepped (${[...kinds]}), not glided`);
+  }));
 
 // --------------------------------------------------------------------------
 // Harness
