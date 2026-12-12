@@ -5988,6 +5988,13 @@ export function createEngine(initialParams, options = {}) {
   // 'auto': the texture it last settled on, and the contrary bars in a row.
   let jamHeardAs = null;
   let jamHeardFlip = 0;
+  // The chord name waiting to replace the shown one, and its bars running.
+  let jamNamePending = null;
+  let jamNameRun = 0;
+  // The last Jam barline and the bar length then (the window after a tempo
+  // change is the elapsed bar's own length).
+  let jamLastBarAt = -Infinity;
+  let jamLastBarDur = null;
   const jamBreathSamples = [];
   let jamBendSt = 0;
   let jamBendSince = 0;
@@ -8670,6 +8677,10 @@ export function createEngine(initialParams, options = {}) {
     jamBendSince = 0;
     jamHeardAs = null;
     jamHeardFlip = 0;
+    jamNamePending = null;
+    jamNameRun = 0;
+    jamLastBarAt = -Infinity;
+    jamLastBarDur = null;
     for (const held of heldKeys.values()) held.jam = null;
     if (was) {
       emit('jam', { following: false, degree: null, name: null, listen: 'chords', bar: currentBarNumber, time: ctx ? ctx.currentTime : 0 });
@@ -8762,7 +8773,15 @@ export function createEngine(initialParams, options = {}) {
   /** One barline of Jam: the chord to follow, and the dynamics lift. */
   function jamBar(time) {
     if (!jamOn && jamLift === 0) return;
-    const barDur = bar.duration;
+    // The window is the bar that has just ELAPSED: on the first barline after
+    // a tempo change that is the old tempo's bar, not the new one's.
+    let barDur = bar.duration;
+    if (jamLastBarDur !== null && jamLastBarDur !== bar.duration
+      && time - jamLastBarAt > 0 && time - jamLastBarAt < 2 * Math.max(jamLastBarDur, bar.duration)) {
+      barDur = time - jamLastBarAt;
+    }
+    jamLastBarAt = time;
+    jamLastBarDur = bar.duration;
     const keepFrom = time - barDur * Math.max(JAM.WINDOW_BARS, JAM.DYN_BARS);
     while (jamNotes.length && jamNotes[0].at < keepFrom) jamNotes.shift();
     // Dynamics, eased: one step a bar toward the target, never a jump.
@@ -8861,7 +8880,20 @@ export function createEngine(initialParams, options = {}) {
       if (pcsHeard.has(step(6))) intervals.push((step(6) - step(0) + 12) % 12);
       name = nameChord(rootPc, intervals);
     }
+    // Same degree, a different quality (Dm one bar, Dm7 the next): the name
+    // the page shows changes only when the new one holds two bars running,
+    // so a seventh that comes and goes is not re-announced every bar.
+    if (jamChord === before && name !== null && jamName !== null && name !== jamName) {
+      jamNameRun = jamNamePending === name ? jamNameRun + 1 : 1;
+      jamNamePending = name;
+      if (jamNameRun < 2) name = jamName;
+    } else {
+      jamNamePending = null;
+      jamNameRun = 0;
+    }
     if (jamChord !== before || (name !== null && name !== jamName)) {
+      jamNamePending = null;
+      jamNameRun = 0;
       jamName = name;
       emit('jam', { following: jamChord !== null, degree: jamChord, name, listen, bar: currentBarNumber, time });
     }

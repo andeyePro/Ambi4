@@ -476,6 +476,42 @@ test('the band returns two bars after the player stops SOUNDING, not two bars af
   assert.equal(byBar(jam.chords, 7).jam.following, false, 'the band did not return after two silent bars');
 });
 
+test('a seventh that comes and goes is not re-announced every bar; one held two bars is', async () => {
+  // Dm, Dm7, Dm, Dm7 bar by bar: one announcement.
+  const dm = [50, 65, 69];
+  const dm7 = [50, 65, 69, 72];
+  const strike = (plan) => {
+    const done = new Set();
+    return (engine, now) => {
+      if (!engine.getJam().on) { engine.setJam(true); listenTo(engine, 'chords'); }
+      plan.forEach(([notes, b], i) => {
+        if (!done.has(`${i}on`) && now >= (b + 0.3) * BAR) { for (const m of notes) engine.noteOn('melody', m, 0.7); done.add(`${i}on`); }
+        if (!done.has(`${i}off`) && now >= (b + 0.8) * BAR) { for (const m of notes) engine.noteOff('melody', m); done.add(`${i}off`); }
+      });
+    };
+  };
+  const flicker = await run(6, strike([[dm, 1], [dm7, 2], [dm, 3], [dm7, 4]]));
+  const named = flicker.jams.filter((e) => e.following).map((e) => e.name);
+  assert.deepEqual(named, ['Dm'], `the name flickered: ${named}`);
+  const held = await run(6, strike([[dm, 1], [dm7, 2], [dm7, 3], [dm7, 4]]));
+  const namedHeld = held.jams.filter((e) => e.following).map((e) => e.name);
+  assert.deepEqual(namedHeld, ['Dm', 'Dm7'], `a seventh held two bars was not announced: ${namedHeld}`);
+});
+
+test('after a tempo change the window is the elapsed bar, not the new bar length', async () => {
+  // V struck in bar 1, ii in bar 2, then the tempo halves: the barline after
+  // it must hear bar 2 alone (ii), not reach back into bar 1 (V).
+  const v = player(triadOf(4), 1.3 * BAR, 1.8 * BAR);
+  const ii = player(triadOf(1), 2.3 * BAR, 2.8 * BAR);
+  let slowed = false;
+  const r = await run(5, (engine, now) => {
+    v(engine, now);
+    ii(engine, now);
+    if (!slowed && now >= 2.85 * BAR) { engine.setParams({ bpm: 60 }); slowed = true; }
+  });
+  assert.equal(byBar(r.chords, 3).degree, 1, `the bar after the tempo change heard degree ${byBar(r.chords, 3).degree}, reaching back past ii`);
+});
+
 let failures = 0;
 for (const [name, fn] of tests) {
   try {
