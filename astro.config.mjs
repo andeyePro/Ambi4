@@ -15,7 +15,11 @@ export default defineConfig({
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.replace(/\\/g, '/').endsWith('/src/scripts/spread-dials.js')) return 'spread-dials';
+            const path = id.replace(/\\/g, '/');
+            if (path.endsWith('/src/scripts/spread-dials.js')) return 'spread-dials';
+            // Jam (v0.0.314) made the engine import chord-follow.js, which the
+            // page also imports statically: the same trap, the same cure.
+            if (path.endsWith('/src/scripts/chord-follow.js')) return 'chord-follow';
             return undefined;
           },
         },
