@@ -5253,8 +5253,10 @@ try {
               // Back on, A melody still chosen, for the Keys-off check.
               jam.click();
               if (listen && listen.value !== 'melody') failures.push('Jam wind: Listens for forgot A melody when Jam came back');
-              listen.value = 'auto';
-              listen.dispatchEvent(new window.Event('change', { bubbles: true }));
+              if (listen) {
+                listen.value = 'auto';
+                listen.dispatchEvent(new window.Event('change', { bubbles: true }));
+              }
             }
           } finally {
             for (const m of Object.keys(calls)) {
