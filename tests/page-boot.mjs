@@ -5074,6 +5074,198 @@ try {
           }
         }
 
+        // Jam with a wind controller (2026-12-12, Roland Aerophone AE-20):
+        // breath (CC2, CC11, CC7 or channel pressure) reaches engine.jamBreath
+        // as 0..1, pitch bend reaches engine.jamBend in semitones, at most one
+        // call per ~30 ms with the LAST value always landing, and nothing goes
+        // with Jam off. "Listens for" is Jam's one nested choice. The engine
+        // half is spied here, so this runs with or without it.
+        {
+          const engineRef = window.__ambi4Engine;
+          const jam = doc.getElementById('play-along-jam');
+          const wrap = doc.getElementById('jam-listen-wrap');
+          const listen = doc.getElementById('jam-listen');
+          const status = doc.getElementById('jam-status');
+          const send = midiMock.input.onmidimessage;
+          const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+          const saved = {};
+          const calls = { jamBreath: [], jamBend: [], setJamListen: [] };
+          for (const m of Object.keys(calls)) {
+            saved[m] = Object.prototype.hasOwnProperty.call(engineRef, m) ? engineRef[m] : undefined;
+            engineRef[m] = (v) => { calls[m].push(v); };
+          }
+          try {
+            if (typeof send !== 'function') {
+              failures.push('Jam wind: no MIDI handler to feed');
+            } else if (!jam || jam.getAttribute('aria-pressed') !== 'true') {
+              failures.push('Jam wind: Jam is not on to begin with');
+            } else {
+              const msg = (...b) => send({ data: new Uint8Array(b) });
+              await pause(40);
+              msg(0xb0, 2, 127);
+              if (calls.jamBreath.at(-1) !== 1) failures.push(`Jam wind: CC2 127 sent jamBreath ${JSON.stringify(calls.jamBreath)}, not 1`);
+              await pause(40);
+              msg(0xb3, 11, 0);
+              if (calls.jamBreath.at(-1) !== 0) failures.push(`Jam wind: CC11 0 (channel 4) sent jamBreath ${JSON.stringify(calls.jamBreath.at(-1))}, not 0`);
+              await pause(40);
+              // CC7 is NOT breath: the AE-20 sends a one-shot CC7 on a scene change.
+              const beforeCc7 = calls.jamBreath.length;
+              msg(0xb0, 7, 127);
+              await pause(40);
+              if (calls.jamBreath.length !== beforeCc7) failures.push('Jam wind: CC7 (a scene change\'s one-shot volume) was taken as breath');
+              msg(0xd0, 0);
+              if (calls.jamBreath.at(-1) !== 0) failures.push('Jam wind: channel pressure did not arrive as breath');
+              const before = calls.jamBreath.length;
+              msg(0xb0, 1, 127); // the mod wheel is not breath
+              await pause(40);
+              if (calls.jamBreath.length !== before) failures.push('Jam wind: CC1 (mod wheel) was taken as breath');
+              // Rate limit: a burst is one call now and the last value later.
+              const burstStart = calls.jamBreath.length;
+              for (const v of [10, 40, 80, 100, 64]) msg(0xb0, 2, v);
+              const inBurst = calls.jamBreath.length - burstStart;
+              if (inBurst > 1) failures.push(`Jam wind: a burst of 5 breath messages made ${inBurst} engine calls at once, not at most 1`);
+              await pause(60);
+              if (Math.abs((calls.jamBreath.at(-1) ?? -1) - 64 / 127) > 1e-9) failures.push(`Jam wind: the rate limit lost the last breath value (got ${calls.jamBreath.at(-1)}, wanted ${64 / 127})`);
+              // Pitch bend: centre 0, top +2, bottom -2.
+              msg(0xe0, 0x00, 0x40);
+              if (calls.jamBend.at(-1) !== 0) failures.push(`Jam wind: bend at centre sent ${calls.jamBend.at(-1)}, not 0`);
+              await pause(40);
+              msg(0xe0, 0x7f, 0x7f);
+              if (calls.jamBend.at(-1) !== 2) failures.push(`Jam wind: bend at the top sent ${calls.jamBend.at(-1)}, not +2`);
+              await pause(40);
+              msg(0xe0, 0x00, 0x00);
+              if (calls.jamBend.at(-1) !== -2) failures.push(`Jam wind: bend at the bottom sent ${calls.jamBend.at(-1)}, not -2`);
+              await pause(40);
+              // RPN 0 sets the bend range, per channel: 12 on channel 1 only.
+              msg(0xb0, 101, 0); msg(0xb0, 100, 0); msg(0xb0, 6, 12); msg(0xb0, 38, 0);
+              msg(0xe0, 0x7f, 0x7f);
+              if (calls.jamBend.at(-1) !== 12) failures.push(`Jam wind: after RPN 0 = 12 semitones, bend at the top sent ${calls.jamBend.at(-1)}, not 12`);
+              await pause(40);
+              msg(0xe1, 0x7f, 0x7f);
+              if (calls.jamBend.at(-1) !== 2) failures.push(`Jam wind: RPN 0 on channel 1 changed channel 2's bend range (${calls.jamBend.at(-1)})`);
+              await pause(40);
+              msg(0xb0, 6, 2); // back to the default for what follows
+              // SysEx (a Roland editor on the same link) changes nothing and throws nothing.
+              {
+                const counts = [calls.jamBreath.length, calls.jamBend.length];
+                const text = status?.textContent;
+                try {
+                  msg(0xf0, 0x41, 0x10, 0x00, 0x00, 0x12, 0x01, 0x02, 0xf7);
+                  msg(0xf8);
+                  msg(0xfe);
+                } catch (error) {
+                  failures.push(`Jam wind: a SysEx message threw: ${error && error.message}`);
+                }
+                await pause(40);
+                if (calls.jamBreath.length !== counts[0] || calls.jamBend.length !== counts[1] || status?.textContent !== text) failures.push('Jam wind: a SysEx or system message changed something');
+              }
+              // Two ports, one instrument (the AE-20's IN1 and IN2): the same
+              // note on both is ONE note; and a note-on of velocity 0 is a note-off.
+              {
+                const second = { name: 'Stub AE-20 IN2', onmidimessage: null };
+                midiMock.access.inputs.set('stub-2', second);
+                midiMock.access.onstatechange?.({ port: { id: 'stub-2', state: 'connected' } });
+                const ons = [];
+                const offs = [];
+                const realOn = engineRef.noteOn;
+                const realOff = engineRef.noteOff;
+                engineRef.noteOn = (...a) => { ons.push(a[1]); return realOn.apply(engineRef, a); };
+                engineRef.noteOff = (...a) => { offs.push(a[1]); return realOff.apply(engineRef, a); };
+                try {
+                  if (typeof second.onmidimessage !== 'function') {
+                    failures.push('Jam wind: a second MIDI port was never listened to');
+                  } else {
+                    const two = (...b) => second.onmidimessage({ data: new Uint8Array(b) });
+                    msg(0x90, 67, 100);
+                    two(0x90, 67, 100);
+                    if (ons.filter((n) => n === 67).length !== 1) failures.push(`Jam wind: one note on two ports (IN1, IN2) sounded ${ons.filter((n) => n === 67).length} times, not once`);
+                    msg(0x80, 67, 0);
+                    two(0x80, 67, 0);
+                    if (offs.filter((n) => n === 67).length !== 1) failures.push(`Jam wind: its note-off on two ports let go ${offs.filter((n) => n === 67).length} times, not once`);
+                    // Harmony notes: several at once, each its own.
+                    const mark = offs.length;
+                    for (const n of [60, 64, 67]) msg(0x90, n, 90);
+                    msg(0x90, 64, 0);
+                    const harmonyOffs = offs.slice(mark);
+                    if (!harmonyOffs.includes(64)) failures.push('Jam wind: a note-on of velocity 0 did not let the note go');
+                    if (harmonyOffs.includes(60) || harmonyOffs.includes(67)) failures.push('Jam wind: letting go of one harmony note let go of another');
+                    for (const n of [60, 67]) msg(0x80, n, 0);
+                  }
+                } finally {
+                  engineRef.noteOn = realOn;
+                  engineRef.noteOff = realOff;
+                  midiMock.access.inputs.delete('stub-2');
+                  midiMock.access.onstatechange?.({ port: { id: 'stub-2', state: 'disconnected' } });
+                }
+                await pause(40);
+              }
+              // A 'jam' event heard as a melody reads "Harmonising you".
+              const heard = window.__ambi4JamHeard;
+              if (typeof heard !== 'function') {
+                failures.push('Jam wind: no window.__ambi4JamHeard seam for the jam event');
+              } else {
+                heard({ following: true, name: 'Dm7', listen: 'melody' });
+                if (!/^Harmonising you: Dm7/.test(status?.textContent || '')) failures.push(`Jam wind: a melody jam event shows ${JSON.stringify(status?.textContent)}, not Harmonising you: Dm7`);
+                heard({ following: true, name: 'G7', listen: 'chords' });
+                if (!/^Following you: G7/.test(status?.textContent || '')) failures.push(`Jam wind: a chords jam event shows ${JSON.stringify(status?.textContent)}`);
+                // The live region speaks when the DEGREE changes, not when only
+                // the quality label flips from bar to bar (Dm7, Dm).
+                heard({ following: true, degree: 1, name: 'Dm7' });
+                heard({ following: true, degree: 1, name: 'Dm' });
+                if (!/^Following you: Dm7/.test(status?.textContent || '')) failures.push(`Jam: the status line re-announced the same degree with a new label (${JSON.stringify(status?.textContent)})`);
+                heard({ following: true, degree: 4, name: 'G' });
+                if (!/^Following you: G/.test(status?.textContent || '')) failures.push(`Jam: a new degree was not announced (${JSON.stringify(status?.textContent)})`);
+                // Stop (or a rebuild) clears "Following you" back to listening.
+                if (typeof heard.idle !== 'function') failures.push('Jam: no idle handler for Stop and rebuild');
+                else heard.idle();
+                if (/Following you|Harmonising you/.test(status?.textContent || '')) failures.push(`Jam: after Stop the status line still says ${JSON.stringify(status?.textContent)}`);
+              }
+              // Listens for: shown while Jam is on, default Auto, wired.
+              if (!wrap || !listen) {
+                failures.push('Jam wind: no "Listens for" choice (#jam-listen) under Jam');
+              } else {
+                if (wrap.hidden) failures.push('Jam wind: Listens for is hidden while Jam is on');
+                if (listen.value !== 'auto') failures.push(`Jam wind: Listens for starts at ${listen.value}, not Auto`);
+                listen.value = 'melody';
+                listen.dispatchEvent(new window.Event('change', { bubbles: true }));
+                if (calls.setJamListen.at(-1) !== 'melody') failures.push(`Jam wind: choosing A melody called setJamListen with ${JSON.stringify(calls.setJamListen.at(-1))}`);
+                let kept = null;
+                try { kept = JSON.parse(window.localStorage.getItem('ambi4:jamListen')); } catch {}
+                if (kept !== 'melody' && window.document.cookie.includes('ambi4-consent=granted')) failures.push(`Jam wind: A melody was not kept (stored ${JSON.stringify(kept)})`);
+              }
+              // Unplugged: breath and bend go back to rest.
+              msg(0xb0, 2, 90);
+              await pause(40);
+              if (typeof midiMock.access.onstatechange === 'function') {
+                midiMock.access.onstatechange({ port: { id: 'stub-1', state: 'disconnected' } });
+                if (calls.jamBreath.at(-1) !== 0 || calls.jamBend.at(-1) !== 0) failures.push(`Jam wind: unplugging left breath ${calls.jamBreath.at(-1)} and bend ${calls.jamBend.at(-1)}, not 0 and 0`);
+              }
+              // Jam off: hidden, and nothing is sent.
+              jam.click();
+              if (wrap && !wrap.hidden) failures.push('Jam wind: Listens for still shows with Jam off');
+              await pause(40);
+              const offB = calls.jamBreath.length;
+              const offE = calls.jamBend.length;
+              msg(0xb0, 2, 100);
+              msg(0xe0, 0x7f, 0x7f);
+              await pause(60);
+              if (calls.jamBreath.length !== offB || calls.jamBend.length !== offE) failures.push('Jam wind: breath or bend reached the engine with Jam off');
+              // Back on, A melody still chosen, for the Keys-off check.
+              jam.click();
+              if (listen && listen.value !== 'melody') failures.push('Jam wind: Listens for forgot A melody when Jam came back');
+              if (listen) {
+                listen.value = 'auto';
+                listen.dispatchEvent(new window.Event('change', { bubbles: true }));
+              }
+            }
+          } finally {
+            for (const m of Object.keys(calls)) {
+              if (saved[m] === undefined) delete engineRef[m];
+              else engineRef[m] = saved[m];
+            }
+          }
+        }
+
         // Capture: arm, play, write — and Undo becomes the way back. The
         // undoable flag comes from the ENGINE, so it going live is proof the
         // take actually reached a step lane.
@@ -7221,6 +7413,8 @@ try {
       // one-beat chord length. A kept preset carries one here.
       if (store && typeof store.setItem === 'function') {
         store.setItem('ambi4:presets', JSON.stringify([{ name: 'Beats true', params: { harmony: { rhythm: 2, beats: true } } }]));
+        // Jam's Listens for, kept from the last visit (2026-12-12).
+        store.setItem('ambi4:jamListen', JSON.stringify('melody'));
       }
     }
     try {
@@ -7233,6 +7427,10 @@ try {
       if (!booted) {
         failures.push('the page did not boot with a stored voice of the person\'s own');
       } else {
+        const keptListen = reloadDoc.getElementById('jam-listen');
+        if (!keptListen || keptListen.value !== 'melody') {
+          failures.push(`Jam's Listens for did not come back from the last visit: ${keptListen ? keptListen.value : 'no #jam-listen'}, not melody`);
+        }
         const select = reloadDoc.getElementById('track-voice-pad');
         const group = select && select.querySelector('optgroup.my-voices');
         const option = group && group.querySelector('option[value="mine:v-reloadtest"]');

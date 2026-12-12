@@ -1598,6 +1598,34 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       played are byte-identical) and page-boot (the toggle, its ⓘ, tooltip
       and status line; it reaches the engine; Keys off ends it).
 
+## Jam with a wind controller delta (Roland Aerophone AE-20)
+
+- [ ] Connect the AE-20 over USB (or Bluetooth MIDI) in Chrome or Edge; it
+      shows as two ports (IN1, IN2) carrying the same notes. Keys on, Jam on:
+      "Listens for" appears under Jam, set to Auto; it is hidden with Jam off.
+- [ ] Choose A melody, refresh, turn Keys and Jam back on: it is still
+      A melody.
+- [ ] Blow: the Energy dial's live mark moves with your breath, and the line
+      says the band is following your breath. Breath arrives as CC2, CC11 or
+      aftertouch, whichever the instrument is set to; CC7 is ignored (the
+      AE-20 sends one on a scene change). Change scene: no breath jump.
+- [ ] Play a line in A melody: the line reads "Harmonising you: Dm7" (or the
+      chord it heard), and the chord changes only when the line asks. Each
+      note sounds once, not twice (IN1 and IN2 are one instrument).
+- [ ] Bend with the bite or thumb sensor: the band hears the bend. Unplug
+      the instrument mid-breath: breath and bend go back to rest.
+- [ ] Automated: page-boot ("Jam wind": CC2 127 is breath 1, CC11 and
+      aftertouch arrive, CC7 and CC1 do not; bend centre 0, top +2, RPN 0
+      sets the range per channel; a burst lands its last value; SysEx changes
+      nothing; one note on two ports sounds once; velocity 0 lets go; nothing
+      goes with Jam off; Listens for calls the engine, is hidden with Jam off
+      and comes back from the last visit; a melody jam event reads
+      Harmonising you; the same degree with a new label (Dm7, Dm) is not
+      announced again; Stop or a rebuild puts the line back to listening).
+- [ ] With a screen reader on, Jam on and a held chord: the line is spoken
+      when the chord changes, not every bar. Press Stop: it no longer says
+      "Following you".
+
 ## Save as WAV delta — the music as an uncompressed file
 
 Hidden before launch, like Record (wav recording is Plus in the pricing
