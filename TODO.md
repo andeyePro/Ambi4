@@ -33,7 +33,7 @@ History audit: brain2 `Ambi4-history-audit-2026-07-27`. UX brief: brain2
 ## Jam, 2026-12-11 (v0.0.314)
 
 - [ ] **[decide] Jam and Follow my chords overlap** (side by side; Follow my chords wins while notes are held). One toggle or two?
-- [ ] Jam: wire tempo follow and key follow (src/scripts/jam-tempo.js, jam-key.js, tested; wiring per docs/jam-follow-notes.md; engine half on feat/jam-follow-wired if it landed) with opt-in controls on the page; the bass moving on the next beat rather than the next bar.
+- [ ] Jam: the bass moving on the next beat rather than the next bar; nudging the band's beat position to the player's; key undo is untested; key follow reads a line in F major resting on C as C mixolydian.
 - [ ] Jam with the AE-20 has never been played with the real instrument: the owner to try it over USB in Chrome (Safari has no Web MIDI) and say how it feels.
 - [ ] Jam decides at scheduling time, up to 2.5 s ahead in a hidden tab, so a note just before the bar line can miss that bar.
 
