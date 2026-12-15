@@ -7,7 +7,7 @@
  * the notes a player strikes through engine.noteOn name a chord (the same
  * mapper as Follow my chords, src/scripts/chord-follow.js) and the pad and
  * bass play it from the NEXT barline, not before; a chord span still running
- * is ended there through the pad's cancel fade, never a hard stop; two bars
+ * is ended there by releasing the old pad (PAD_RELEASE, 3 s), never a hard stop; two bars
  * of silence and the band returns to its own loop; the player's velocity and
  * density lift or thin the section intensity, eased and bounded; and Jam off
  * (or on with nothing played) is the engine exactly as it was.
@@ -270,16 +270,24 @@ test('a chord span still running is ended at the barline through the pad fade, n
   const cut = byBar(jam.chords, 2).time;
   // Every source started before the cut and stopped near it was faded out:
   // its stop falls after the barline, never on it.
-  const endedAt = (ctx) => ctx.nodes.filter((n) => (n.kind === 'oscillator' || n.kind === 'buffersource')
+  // Since 2026-12-15 (fix/finish-outro) the old pad is RELEASED over the
+  // engine's PAD_RELEASE (3 s), not cut through the 50 ms cancel fade: its
+  // sources stop about 3 s after the barline. So: more sources started
+  // before the cut end in that release window than without the change, and
+  // none more than the reference is stopped within 0.2 s of it (a hard stop
+  // stops its sources 0.1 s after the cut).
+  const PAD_RELEASE = 3;
+  const stoppedIn = (ctx, lo, hi) => ctx.nodes.filter((n) => (n.kind === 'oscillator' || n.kind === 'buffersource')
     && typeof n.startedAt === 'number' && n.startedAt < cut - 1e-6
-    && typeof n.stoppedAt === 'number' && n.stoppedAt >= cut - 1e-6 && n.stoppedAt < cut + 0.5);
+    && typeof n.stoppedAt === 'number' && n.stoppedAt >= lo && n.stoppedAt < hi);
+  const endedAt = (ctx) => stoppedIn(ctx, cut + PAD_RELEASE - 0.5, cut + PAD_RELEASE + 0.5);
+  const hardAt = (ctx) => stoppedIn(ctx, cut - 1e-6, cut + 0.2);
   const ended = endedAt(jam.ctx);
   const endedAnyway = endedAt(reference.ctx);
   assert.ok(ended.length > endedAnyway.length,
     `nothing of the old chord was released at the cut (${ended.length} vs ${endedAnyway.length} without Jam)`);
-  for (const n of ended) {
-    assert.ok(n.stoppedAt >= cut + 0.01, `a source stopped ${(n.stoppedAt - cut).toFixed(4)} s after the barline: a step`);
-  }
+  assert.ok(hardAt(jam.ctx).length <= hardAt(reference.ctx).length,
+    `${hardAt(jam.ctx).length - hardAt(reference.ctx).length} source(s) of the old pad were hard-stopped at the barline instead of released`);
 });
 
 test('dynamics: loud, busy playing lifts the intensity, eased and bounded; soft and sparse thins it; off eases it back', async () => {
