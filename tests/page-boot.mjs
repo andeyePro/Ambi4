@@ -4199,8 +4199,13 @@ try {
         failures.push('the favourites editor has no hide-non-favourites toggle');
       }
       if (boxes.length && hideOthers) {
-        boxes[0].checked = true;
-        boxes[0].dispatchEvent(new window.Event('change', { bubbles: true }));
+        // Synthwave by its slug, not the first box: the editor lists by
+        // display name, so the first box moved when Synthwave was renamed
+        // Synthdrive (behind Machine Tools), and later blocks pick Synthwave
+        // from the pruned list.
+        const synthBox = boxes.find((box) => box.value === 'synthwave') || boxes[0];
+        synthBox.checked = true;
+        synthBox.dispatchEvent(new window.Event('change', { bubbles: true }));
         if (!values().some((value) => value.startsWith('mood:'))) {
           failures.push('a favourited genre added no mood group to the genre list');
         }
