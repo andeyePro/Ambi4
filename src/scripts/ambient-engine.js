@@ -4298,6 +4298,29 @@ const BASS_ARTICULATIONS = Object.freeze({
 export const BASS_ARTICULATION_NAMES = Object.freeze(Object.keys(BASS_ARTICULATIONS));
 
 /**
+ * v0.0.316 — the bass's calm floor (owner, 2026-12-15, by ear on v0.0.314:
+ * "0% and 4% bring a LOUD, rapidly changing bass, more energetic than 22%").
+ * Measured: below the dial's lower knot the groove thinned to its accented
+ * anchor alone, so the line's MEAN velocity rose as Energy fell (0.80 at
+ * complexity 0.04 against 0.52 at 0.30 on Synthwave) and a 'mixed' feel
+ * clipped that one note to a stab. Below BASS_CALM_BELOW the line now plays
+ * 'held' (long notes) and quieter, the velocity scaled from BASS_CALM_FLOOR
+ * at complexity 0 up to 1 at the threshold (complexity 0.15 is Energy 9%,
+ * below every stock genre's and preset's own complexity, the lowest being
+ * Techno Tools at 0.175). At and above it nothing changes and no draw moves,
+ * so every stream from Energy 9% up is byte-identical.
+ */
+export const BASS_CALM_BELOW = 0.15;
+const BASS_CALM_FLOOR = 0.6;
+
+/** The calm floor's velocity scale at this complexity: 1 at and above the threshold. */
+export function bassCalmScale(complexity) {
+  const c = clamp(Number.isFinite(Number(complexity)) ? Number(complexity) : 1, 0, 1);
+  if (c >= BASS_CALM_BELOW) return 1;
+  return BASS_CALM_FLOOR + (1 - BASS_CALM_FLOOR) * (c / BASS_CALM_BELOW);
+}
+
+/**
  * What each role of note is played at. The gaps between these are the contour:
  * an accent nobody can hear is not an accent, and a ghost note is a bassist's
  * quietest gesture — felt through the fingers, barely present in the mix.
@@ -4360,6 +4383,19 @@ export const NOTE_SOURCES = Object.freeze({
 /** The turnaround: which bar of a section may carry a fill, and how often. */
 const BASS_FILL_CYCLE = 8;
 const BASS_FILL_CHANCE = 0.7;
+
+/** v0.0.316: how often (groove bars) the line may be re-drawn by Change. */
+const BASS_REDRAW_BARS = 16;
+
+/**
+ * v0.0.316: the chance a groove is re-drawn at a BASS_REDRAW_BARS boundary,
+ * from the bass's randomness: 0 at or below 0.15 (the Change dial's first
+ * step above Never), rising linearly to 0.6 at 0.85 (Change 100%).
+ */
+export function bassRedrawChance(randomness) {
+  const r = clamp(Number(randomness) || 0, 0, 1);
+  return r <= 0.15 ? 0 : clamp(((r - 0.15) / 0.7) * 0.6, 0, 0.6);
+}
 
 /**
  * One groove's pocket: the seconds every note of the line sits behind its grid
@@ -4432,7 +4468,10 @@ export function buildBassGroove({
     density < 0.45 ? ['held', 'mixed'] : density < 0.75 ? ['mixed', 'staccato', 'held'] : ['staccato', 'mixed'],
     rng,
   );
-  const feelName = BASS_FEELS[want.feel] ? want.feel : drawnFeel;
+  // The calm floor (BASS_CALM_BELOW): the draw is still made, so the stream
+  // is unchanged; only the feel it lands on is held.
+  const calm = clamp(complexity, 0, 1) < BASS_CALM_BELOW;
+  const feelName = BASS_FEELS[want.feel] ? want.feel : calm ? 'held' : drawnFeel;
   const gates = BASS_FEELS[feelName];
   const drawnArticulation = pick(
     density < 0.4 ? ['holdOne', 'longShort'] : ['longShort', 'shortLong', 'holdOne', 'even'], rng,
@@ -5944,6 +5983,8 @@ export function createEngine(initialParams, options = {}) {
   // Structure state
   let structureKey = '';
   let structureBar = 0;        // bars since this structure started
+  // v0.0.316: each loop slot's chord length while the piece is held (chordSpanBars).
+  const heldChordSpans = new Map();
   let currentSection = { label: 'A', intensity: 0.35 };
   let sectionAnnounced = false;
 
@@ -6585,6 +6626,24 @@ export function createEngine(initialParams, options = {}) {
     return config ? randomnessIsHold(config.randomness) : false;
   }
 
+  /**
+   * v0.0.316: the WHOLE piece is held — every track's randomness is a hold,
+   * which is what the Simple tab's Change dial writes at Never. The owner, by
+   * ear on v0.0.314: "Never clearly does not hold: instruments drop out and
+   * the music changes a lot". A per-track hold freezes that track's own
+   * material while the harmony moves on underneath it (ruling 5, unchanged);
+   * a piece-wide one also holds what belongs to no single track: the
+   * structure does not move to a new section (so no Auto track joins or
+   * leaves), the chord loop is not mutated or recalled, and an 'auto' chord
+   * length repeats each slot's first length rather than redrawing it. The
+   * loop still PLAYS round — only nothing new is written into it. Anything
+   * the player changes (a new seed, a Now, a structure) still lands.
+   */
+  function pieceHeld() {
+    const order = trackOrder();
+    return order.length > 0 && order.every(isFrozenTrack);
+  }
+
   /** A track's dissonance (v14): how far it may stray from the group chord. */
   function trackDissonance(track) {
     const config = params.tracks[track];
@@ -7087,6 +7146,11 @@ export function createEngine(initialParams, options = {}) {
 
   // -- hold / re-roll --------------------------------------------------------
 
+  /** Bar-level tracks whose plan is often an empty bar (planFor's no-silence rule). */
+  const SPARSE_HELD_TRACKS = new Set(['texture', 'arp', 'percussion']);
+  const isSilentPlan = (plan) => plan === null || plan === undefined
+    || (Array.isArray(plan) ? plan.length === 0
+      : Array.isArray(plan.steps) ? plan.steps.length === 0 : false);
   const planKey = (track, sub) => (sub === undefined ? track : `${track}#${sub}`);
 
   /**
@@ -7105,7 +7169,17 @@ export function createEngine(initialParams, options = {}) {
       let plan = frozenPlans.get(key);
       if (!plan) {
         plan = realise();
-        frozenPlans.set(key, plan);
+        // v0.0.316: a hold keeps what plays; it never freezes a silence. A
+        // sparse track (texture, arp, the kit) draws an EMPTY bar often —
+        // the Far Rain texture more than half the time — and freezing that
+        // one took the instrument out for as long as the hold lasted, which
+        // is the "instruments drop out" the owner heard at Change: Never.
+        // An empty bar is not kept; the next bar draws again until one has
+        // something in it, and that one is held. A written grid is the
+        // player's own material, silence included, so it freezes as drawn.
+        if (!(SPARSE_HELD_TRACKS.has(track) && !isManual(track) && isSilentPlan(plan))) {
+          frozenPlans.set(key, plan);
+        }
       }
       return plan;
     });
@@ -9406,6 +9480,7 @@ export function createEngine(initialParams, options = {}) {
     hookPass = 0;
     hookStable = 0;
     hookBank.clear();
+    heldChordSpans.clear();
     hookSectionPending = false;
     hookRecallAt = nextRecallPass();
     // A rule that moves once per piece gets its one chance here, before the
@@ -9539,6 +9614,14 @@ export function createEngine(initialParams, options = {}) {
     }
     hookPass += 1;
     bankHook(intensity);
+    // v0.0.316: a piece-wide hold (pieceHeld) writes nothing new into the
+    // loop — no section pick, recall, mutation or rule move, and no draw. A
+    // new seed or Now (above) is the player's change and still lands.
+    if (pieceHeld()) {
+      hookSectionPending = false;
+      hookStable += 1;
+      return;
+    }
     const rule = hookRule();
     if (rule) {
       const due = rule.when === 'pass' || (rule.when === 'section' && hookSectionPending);
@@ -9587,6 +9670,16 @@ export function createEngine(initialParams, options = {}) {
     // next one land on the boundary rather than one bar past it.
     if (rhythm === 'section') return Math.max(1, sectionBarsLeft());
     if (rhythm !== 'auto') return rhythm;
+    // v0.0.316: under a piece-wide hold each slot of the loop keeps the
+    // length it was first given, so the loop repeats bar for bar instead of
+    // re-drawing one or two bars a chord every time round.
+    if (pieceHeld()) {
+      if (heldChordSpans.has(hookIndex)) return heldChordSpans.get(hookIndex);
+      const span = rng() < 0.5 + params.repetition * 0.2 ? 2 : 1;
+      heldChordSpans.set(hookIndex, span);
+      return span;
+    }
+    heldChordSpans.clear();
     return rng() < 0.5 + params.repetition * 0.2 ? 2 : 1;
   }
 
@@ -10323,6 +10416,20 @@ export function createEngine(initialParams, options = {}) {
   function planBass() {
     if (isManual('bass')) return planBassManual();
     grooveRuleMoment();
+    // v0.0.316 (owner: "Change 100% ... the bass stayed constant"): the
+    // groove used to be re-drawn only when the section or the energy band
+    // moved, so under a one-section structure Change could not reach it at
+    // all. Every BASS_REDRAW_BARS of the groove's own clock it may now be
+    // re-drawn, with a chance that rises with the track's randomness — none
+    // at or below the Change dial's floor (0.15) and none at a hold, where no
+    // draw is made either. A rule with its own Chance decides for itself
+    // (grooveRuleMoment); an Auto rule (Chance null) is the engine's law.
+    const grooveRule = grooveRuleFor();
+    if ((!grooveRule || grooveRule.chance === null) && bassGrooveBar > 0
+      && bassGrooveBar % BASS_REDRAW_BARS === 0) {
+      const chance = bassRedrawChance(trackRandomness('bass'));
+      if (chance > 0 && rng() < chance) grooveDirty = true;
+    }
     const groove = ensureBassGroove();
     // The groove is stated, then developed — the same relationship the melody
     // has with its motif. randomness 0 states it every bar and draws nothing.
@@ -10348,7 +10455,9 @@ export function createEngine(initialParams, options = {}) {
             : step.accent ? BASS_VELOCITIES.accent
               : step.fill ? BASS_VELOCITIES.fill
                 : step.tone === 'root' ? BASS_VELOCITIES.pulse : BASS_VELOCITIES.offbeat)
-          * velocityJitter('bass'),
+          * velocityJitter('bass')
+          // The calm floor: quieter as Energy falls below its lower knot.
+          * bassCalmScale(params.complexity),
           0.05, 1,
         ),
         // Every note of the line leans back by the same amount: the pocket is
@@ -11656,7 +11765,10 @@ export function createEngine(initialParams, options = {}) {
     // The bar is fully realised: every later pass of a repeat replays it.
     if (loopRecord) loopRecord.captured = true;
     barIndex += 1;
-    structureBar += 1;
+    // v0.0.316: a piece-wide hold (pieceHeld) stands the structure still —
+    // the next bar is the same bar of the same section, so no section change
+    // and no Auto track joining or leaving. Released, it carries on from here.
+    if (!pieceHeld()) structureBar += 1;
   }
 
   /** Schedule the events that fall inside one pulse of the current bar. */
