@@ -216,12 +216,19 @@ if (process.env.TEXTURE_GRID_FREEZE) {
 // moves from that bar on. The re-draw is decided and built on a side stream, not the
 // piece's rng, so the other four still match v0.0.259 to the byte; with the
 // re-draw switched off the two re-taken ones do too (264f14ad..., 3468b486...).
+// Three RE-TAKEN again at v0.0.316 (int316b) on purpose: fix/genre-half-dim
+// steers the chord walk and the hook's mutations off a diminished chord
+// (consonantDegree), and this piece is D DORIAN, whose vi is B diminished. For
+// 0.8:9091, 0.8:31 and 0.45:31 the walk reaches vi inside the window and now
+// plays IV instead. With the steer switched off (consonantDegree returning its
+// target) all six reproduce the digests before it to the byte: c42423e9...,
+// e4fdc994..., 36411c2c... (the b9-drop in voiceHookChord alone moves none).
 const FROZEN = Object.freeze({
-  '0.8:9091': 'c42423e9e0194211b64535c1',
-  '0.8:31': 'e4fdc994dc7c6f67702a7a57',
+  '0.8:9091': '330853ef7c7bbc3a9858cfce',
+  '0.8:31': '16410af5550bce9c35cbf7bf',
   '0.8:4242': '201c5546ef7027ffcad7ddec',
   '0.45:9091': 'd2527479e079c57f0fa11c91',
-  '0.45:31': '36411c2c3af7059ccca25064',
+  '0.45:31': '9fc2a29ffa87fe1dc6466f33',
   '0.45:4242': '482bbc5add3257416c9c2e0f',
 });
 
