@@ -2736,7 +2736,9 @@ try {
     // v0.0.203: the rule chapter "Hold the melody's voice". The button sets the
     // scene (Synthwave, the melody editor open), every step's target resolves to
     // exactly ONE element once the step has run, Next walks the chapter, and
-    // doing what it says (removing Organ stab, then Done) lands at the ENGINE.
+    // doing what it says (removing Call, then Done) lands at the ENGINE.
+    // v0.0.316: it was Organ stab, which is opt-in now and so not in a pool
+    // derived on a fresh page (tests/opt-in-pool-page.mjs).
     {
       const chapters = readRuleChapters();
       const chapter = chapters.find((c) => c.id === 'hold-voice');
@@ -2761,7 +2763,7 @@ try {
             else if (!doc.querySelector(step.target).classList.contains('tutorial-highlight')) failures.push(`rule chapter step ${i + 1}: its target is not highlighted (highlighted: ${[...doc.querySelectorAll('.tutorial-highlight')].map((e) => e.className + '/' + e.id).join(',')})`);
             if (doc.getElementById('tutorial-progress').textContent !== `${i + 1} / ${chapter.steps.length}`) failures.push(`rule chapter step ${i + 1}: progress reads ${doc.getElementById('tutorial-progress').textContent}`);
             if (i === 2) {
-              // Do what the step says: take Organ stab out of the Pool, then Done.
+              // Do what the step says: take Call out of the Pool, then Done.
               doc.querySelector(step.target).click();
             }
             if (i === 3) {
@@ -2769,7 +2771,8 @@ try {
               await waitUntil(() => !doc.getElementById('voice-blend-editor'));
               const rule = engine.getParams().tracks.melody.voiceRule;
               if (!rule || !Array.isArray(rule.pool) || rule.pool.length < 2) failures.push('the chapter\'s Done left no pool at the engine');
-              else if (rule.pool.some((entry) => entry.id === 'stab')) failures.push('removing Organ stab and pressing Done left it in the engine\'s pool');
+              else if (rule.pool.some((entry) => entry.id === 'call')) failures.push('removing Call and pressing Done left it in the engine\'s pool');
+
             }
             if (i < chapter.steps.length - 1) doc.getElementById('tutorial-next').click();
           }

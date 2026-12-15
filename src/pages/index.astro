@@ -8709,6 +8709,18 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         return ids;
       }
 
+      /**
+       * v0.0.316: an OPT-IN voice (`optIn` on its engine VOICES entry — the
+       * plucked strings, Pulse bass, Sync lead, and since v0.0.316 the Organ
+       * stab) is one the engine's wander never draws. The pool a rule is
+       * derived with is the wander made visible, so it leaves them out too —
+       * unless the track is ON one, which a person chose.
+       */
+      function isOptInVoice(track, id) {
+        const bank = voicesTable && voicesTable[voiceSetOf(track)];
+        return Boolean(bank && bank[id] && bank[id].optIn === true);
+      }
+
       /** The rule this track would have: its own, or one made from the legacy blend or the bank. Pure. */
       function deriveVoiceRule(track) {
         const t = settings.tracks[track];
@@ -8716,7 +8728,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const weights = isPlainObject(t.voiceWeights) ? t.voiceWeights : null;
         const pool = weights
           ? Object.entries(weights).filter(([, w]) => w > 0).map(([id, w]) => ({ id, weight: w }))
-          : voiceBankIds(track).map((id) => ({ id, weight: 1 }));
+          : voiceBankIds(track).filter((id) => id === t.voice || !isOptInVoice(track, id))
+            .map((id) => ({ id, weight: 1 }));
         return { chance: weights ? 1 : null, when: weights ? 'section' : 'bar', pool, order: 'weight' };
       }
 
@@ -27256,7 +27269,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           steps: [
             {
               target: '#voice-editor-melody .rule[data-rule="voice"] .rule-now-value',
-              text: 'Synthwave is playing and its Melody editor is open. This is the melody\'s Voice rule, and Now is the voice you hear. Listen for a while: the melody sometimes slips from Keys to Organ stab with nothing in the way. That is a rule, and the next moves are where you take hold of it.',
+              text: 'Synthwave is playing and its Melody editor is open. This is the melody\'s Voice rule, and Now is the voice you hear. Listen for a while: the melody sometimes slips from Keys to another voice, the birdsong of Call among them, with nothing in the way. That is a rule, and the next moves are where you take hold of it.',
             },
             {
               target: '#voice-rule-pool-melody',
@@ -27264,14 +27277,14 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               text: 'Pool is the list of voices a redraw may move the melody to. Press Edit… to open it. If a layer is folded away, the rule\'s more button, or the Rules show choice at the top of the Advanced tab, brings it back.',
             },
             {
-              target: '#voice-blend-editor .blend-row[data-voice="stab"] .blend-remove',
+              target: '#voice-blend-editor .blend-row[data-voice="call"] .blend-remove',
               open: 'pool',
-              text: 'Press the cross on Organ stab to take it out of the Pool. The other voices stay, so the melody may still move, but never to this one. Removing it changes your copy of the rule until you press Done.',
+              text: 'Press the cross on Call to take it out of the Pool. The other voices stay, so the melody may still move, but never to this one. Removing it changes your copy of the rule until you press Done.',
             },
             {
               target: '#voice-blend-editor .blend-actions .secondary-button:last-child',
               open: 'pool',
-              text: 'Press Done. The Pool is now kept without Organ stab. Done also lifts a Chance of Hold back up when two or more voices are left, which is why Hold comes last: the next move sets it.',
+              text: 'Press Done. The Pool is now kept without Call. Done also lifts a Chance of Hold back up when two or more voices are left, which is why Hold comes last: the next move sets it.',
             },
             {
               target: '#voice-editor-melody .rule[data-rule="voice"] .rule-chance-slot',

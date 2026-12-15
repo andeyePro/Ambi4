@@ -1275,9 +1275,11 @@ owed to the bridge key (fromClaude 13).
 - [ ] Press Next: a fresh Synthwave piece, and the melody is STILL Keys, still
       held. Raise Voice chance: the picker reads "Keys · drawn" and the voice
       moves at the rate you set, at the moment you chose.
-- [ ] Pool…: remove Organ stab (×), reorder with ▲▼, add a voice from the
+- [ ] Pool…: remove Call (×), reorder with ▲▼, add a voice from the
       list, choose In turn, Done. The melody now steps through your list in
-      order; Organ stab never sounds. No pool sets Hold.
+      order; Call never sounds. No pool sets Hold. (v0.0.316: the pool opens
+      WITHOUT Organ stab, Plucked string and Sync lead — opt-in voices the
+      wander never draws — unless the melody is on one of them.)
 - [ ] Pool… is the pool's only door (ui-review fix 13): no voice picker lists
       a "Pool of voices…" entry among its voices any more.
 - [ ] Pick any voice in the picker while a rule is drawing: it holds (Chance
