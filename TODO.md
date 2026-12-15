@@ -38,6 +38,7 @@ History audit: brain2 `Ambi4-history-audit-2026-07-27`. UX brief: brain2
 - [ ] Change Never holds only when every track is held; a track the player added keeps its own randomness.
 - [ ] Ticks: if heard again, check Bluetooth and chrome://media-internals glitch counts.
 - [ ] Mono bass hand-over and Play-during-ending still use the 50 ms cancel.
+- [ ] A Change bass re-draw that fires still shifts the piece's random stream from that bar on, because the new groove's notes draw from it; give the bass its own stream (moves fixed-seed fixtures and audio-reference).
 
 ## Jam, 2026-12-11 (v0.0.314)
 
