@@ -3703,6 +3703,43 @@ export function buildChord(degree, complexity = 0.5) {
 }
 
 /**
+ * Whether the chord the engine stacks on `degree` has a DIMINISHED fifth in
+ * `scale` — a dim triad, and with its seventh a half-diminished (m7b5) chord.
+ * Measured in semitones, root to the stack's third scale step, so it holds in
+ * every scale the engine has: ionian's vii, dorian's vi, phrygian's v,
+ * lydian's #iv, mixolydian's iii, aeolian's ii, locrian's tonic.
+ */
+export function diminishedDegree(degree, scale) {
+  if (!Array.isArray(scale) || scale.length < 3) return false;
+  const [root, , fifth] = buildChord(degree, 0)
+    .map((d) => scaleDegreeToMidi(d, scale, 0, 0));
+  return fifth - root === 6;
+}
+
+/**
+ * v0.0.317 (genre half-dim): the degree a WALK may move to. Chord numerals
+ * are mode-relative, so the diatonic walk reached every degree of a seven-note
+ * mode — the diminished one included — and a loop the hook mutated onto it
+ * played an m7b5 the owner heard as "unlistenable" (Lofi Beats, v0.0.314).
+ * A diminished target is redirected, without a draw, to the chord a third
+ * BELOW it, which is the chord it is the upper three notes of (vii° → V,
+ * aeolian ii° → VII, dorian vi° → IV): the same function, consonant. Then the
+ * nearest neighbours. Degree 0 is never redirected away from (a person who
+ * picks locrian picked its tonic), nor is anything in a scale with no
+ * consonant degree left to go to. Without a `scale` the walk is unguarded,
+ * as it always was.
+ */
+function consonantDegree(target, current, scale) {
+  if (!Array.isArray(scale) || target === 0 || !diminishedDegree(target, scale)) return target;
+  const n = scale.length;
+  for (const step of [-2, 1, -1, 2, -3, 3]) {
+    const next = (((target + step) % n) + n) % n;
+    if (next !== current && !diminishedDegree(next, scale)) return next;
+  }
+  return target;
+}
+
+/**
  * Random walk to a related chord. Fourth/fifth-ish moves (±3, ±4 scale steps)
  * dominate; complexity opens up the wider, more surprising jumps.
  */
@@ -3726,6 +3763,11 @@ export function nextChordDegree(current, scaleLength, complexity = 0.5, rng = Ma
   }
   const next = (((current + move) % scaleLength) + scaleLength) % scaleLength;
   return next === current ? (next + 3) % scaleLength : next;
+}
+
+/** The walk's next degree, steered off a diminished chord when `scale` is known. */
+function nextHookDegree(current, scaleLength, complexity, rng, scale) {
+  return consonantDegree(nextChordDegree(current, scaleLength, complexity, rng), current, scale);
 }
 
 /** A four-chord loop, always starting on the tonic. */
@@ -3841,7 +3883,7 @@ const MELODY_BAND = 14;           // semitones either side of the octave-4 root 
  * rather than as a frozen one.
  */
 export function buildHook({
-  scaleLength = 5, complexity = 0.5, repetition = 0.5, seed = null, rng = Math.random,
+  scaleLength = 5, complexity = 0.5, repetition = 0.5, seed = null, rng = Math.random, scale = null,
 } = {}) {
   if (Array.isArray(seed) && seed.length) {
     const slots = seed.slice(0, HOOK_MAX_CHORDS);
@@ -3858,7 +3900,7 @@ export function buildHook({
   );
   const degrees = [0];
   while (degrees.length < length) {
-    degrees.push(nextChordDegree(degrees[degrees.length - 1], scaleLength, complexity, rng));
+    degrees.push(nextHookDegree(degrees[degrees.length - 1], scaleLength, complexity, rng, scale));
   }
   return { degrees, inversions: degrees.map(() => 0), extensions: degrees.map(() => 0) };
 }
@@ -3897,10 +3939,11 @@ export function hookEnergy(variant) {
  * substitution, or an extension change. Slot 0 keeps its degree — the tonic
  * return is what makes a loop recognisable as a loop — but its voicing and
  * colour are fair game. Every mutation is audible: each branch changes the
- * slot it lands on.
+ * slot it lands on. Given the `scale`, a substitution never lands on a
+ * diminished chord (consonantDegree) — the same draws, a different target.
  */
 export function mutateHook(variant, {
-  scaleLength = 5, complexity = 0.5, rng = Math.random,
+  scaleLength = 5, complexity = 0.5, rng = Math.random, scale = null,
 } = {}) {
   const next = cloneHook(variant);
   const slot = Math.floor(rng() * next.degrees.length) % next.degrees.length;
@@ -3908,7 +3951,7 @@ export function mutateHook(variant, {
   if (roll < 0.35 || (slot === 0 && roll < 0.85)) {
     next.inversions[slot] = (next.inversions[slot] + 1) % 3;
   } else if (roll < 0.85) {
-    next.degrees[slot] = nextChordDegree(next.degrees[slot], scaleLength, complexity, rng);
+    next.degrees[slot] = nextHookDegree(next.degrees[slot], scaleLength, complexity, rng, scale);
   } else {
     next.extensions[slot] = next.extensions[slot] >= 1 ? -1 : next.extensions[slot] + 1;
   }
@@ -3920,11 +3963,21 @@ export function mutateHook(variant, {
  * complexity plus the slot's own extension nudge, then rotated into its
  * inversion. Rotating by a whole scale length rather than by semitones is what
  * keeps an inverted voicing inside the mode.
+ *
+ * v0.0.317: given the `scale`, a ninth that would sit a MINOR ninth over the
+ * root is left out — the avoid note no voicing of the chord sounds (phrygian's
+ * tonic, aeolian's v, ionian's iii, dorian's ii). Rotated up an inversion it
+ * would sound against the bass, which plays the root. The chord keeps its
+ * seventh, so the colour still rises with Energy.
  */
 export function voiceHookChord(degree, colourAmount = 0.5, {
-  inversion = 0, extension = 0, scaleLength = 5,
+  inversion = 0, extension = 0, scaleLength = 5, scale = null,
 } = {}) {
-  const stack = buildChord(degree, clamp(colourAmount + extension * 0.3, 0, 1));
+  let stack = buildChord(degree, clamp(colourAmount + extension * 0.3, 0, 1));
+  if (Array.isArray(scale) && stack.length > 4) {
+    const semis = (d) => scaleDegreeToMidi(d, scale, 0, 0);
+    if ((((semis(stack[4]) - semis(stack[0])) % 12) + 12) % 12 === 1) stack = stack.slice(0, 4);
+  }
   const rotation = ((inversion % stack.length) + stack.length) % stack.length;
   return stack
     .map((d, i) => (i < rotation ? d + scaleLength : d))
@@ -9497,6 +9550,7 @@ export function createEngine(initialParams, options = {}) {
       repetition: params.repetition,
       seed: playingSeed(),
       rng,
+      scale: scale(),
     });
     hookSeedKey = seedKey(playingSeed());
     // The Now is part of establishment: no draw, so a piece that sets one
@@ -9559,6 +9613,7 @@ export function createEngine(initialParams, options = {}) {
       scaleLength: scale().length,
       complexity: params.complexity,
       rng,
+      scale: scale(),
     });
     hookStable = 0;
   }
@@ -9678,6 +9733,7 @@ export function createEngine(initialParams, options = {}) {
         scaleLength: scale().length,
         complexity: params.complexity,
         rng,
+        scale: scale(),
       });
       hookStable = 0;
       return;
@@ -10001,6 +10057,7 @@ export function createEngine(initialParams, options = {}) {
       inversion: chordInversion,
       extension: chordExtension,
       scaleLength: scale().length,
+      scale: scale(),
     }).slice(0, maxNotes);
     const midis = [];
     let previous = -Infinity;

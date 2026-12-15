@@ -430,9 +430,15 @@ test('beats as long as the bar is one chord a bar — note for note what rhythm 
 // a LOUD bass". With the floor switched off the old digest (760f6283…)
 // reproduces to the byte, so nothing else in the stream moved. The loose
 // fixture (complexity 0.7) is untouched.
+// v0.0.317 (genre half-dim): the loose fixture re-frozen on purpose. It has
+// no seed, so its loop is the engine's own walk, and the walk and the hook's
+// mutation now steer off a diminished chord (ambient-engine.js
+// consonantDegree). The steer makes no draw and only moves a target that WAS
+// diminished: with it switched off the old digest (4f9ae896…) reproduces to
+// the byte, so the only notes that moved are the m7b5 this fixture played.
 const TODAY = {
   strict: '33239588cad673ddec4300fa97467c9d91cbc74f7d6e83d7abebe69896379211',
-  loose: '4f9ae896738c41b77df1634b0dec21a9c91198a43adf3e029a3200b9c49e39d6',
+  loose: 'cb20ac59bc82ece3cc9a8848460f595b21efdc37e301adebbab1a07515a84b97',
 };
 
 function loose() {

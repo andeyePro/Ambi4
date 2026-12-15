@@ -4327,8 +4327,10 @@ try {
       const metres = doc.querySelectorAll('#genre-rules-metres-ui .rules-row').length;
       const modes = doc.querySelectorAll('#genre-rules-modes-ui .rules-row').length;
       const rates = doc.querySelectorAll('#genre-rules-rhythm-ui .rules-row').length;
-      if (metres !== 1 || modes !== 2 || rates !== 3) {
-        failures.push(`synthwave's essence rows: ${metres} metre(s), ${modes} mode(s), ${rates} rate(s) — expected 1, 2, 3 as its file declares`);
+      // v0.0.317: synthwave draws aeolian only (its dorian played Am7b5,
+      // tests/genre-half-dim-smoke.mjs), so one mode row, not two.
+      if (metres !== 1 || modes !== 1 || rates !== 3) {
+        failures.push(`synthwave's essence rows: ${metres} metre(s), ${modes} mode(s), ${rates} rate(s) — expected 1, 1, 3 as its file declares`);
       }
       const before = engine.getParams().bpm;
       const readout = tempoCell && tempoCell.querySelector('.knob-value');

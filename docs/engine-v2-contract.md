@@ -2099,7 +2099,8 @@ src/data/genres/[slug].json, one file per genre:
     bpm: [lo, hi], swing: [lo, hi], timeSignatures: [...weights],
     modes: [...weights], chordLanguage: { progressionGrammar: [...seed
     progressions as degree strings], substitutionRules: [...], extensionBias,
-    harmonicRhythm: [...] },
+    harmonicRhythm: [...], modeNumerals?: { mode: { numeral: numeral } },
+    hookRule? },
     grooveGrammar: { anchorPatterns: [...], syncopationCells: [...],
     articulation: [...], pocketMs: [lo, hi] },
     instrumentation: { perTrack: { state, voice, level, randomness } },
@@ -2330,6 +2331,38 @@ most people associate with Lofi Beats."
   between two pad notes below C4; b9 clashes per bar, tritones against the
   bass and melody chord-tone share bounded — over twelve seeds, twelve keys and
   Energy 0, as compiled and 100.
+- **No diminished chords, in any genre (v0.0.317, genre half-dim).** The
+  Lofi Beats fault was in eight more genres: a loop written for one mode met
+  the diminished degree of another (Ambient's I IV in lydian, Synthwave's i VI
+  in dorian, Soul Groove's iii7 in mixolydian and VII9 in ionian, and so on),
+  and two engine paths reached it in every genre. Three layers now hold it:
+  - *The loop as written* — `chordLanguage.modeNumerals`, a genre's own map
+    `{ mode: { numeral: numeral } }`, rewrites a numeral in the drawn mode only,
+    after the substitutions, suffix kept, no draw (a mode it does not name
+    compiles to the same bytes). Ambient: lydian IV→II, aeolian ii→VII.
+    Cinematic: lydian iv→II, aeolian II→iv, dorian VI→VII. Deep House: dorian
+    VI→IV, aeolian ii→iv. Downtempo: dorian VI→IV, aeolian ii→iv, phrygian
+    v→vii. Minimalism: mixolydian iii→v, lydian IV→II, aeolian ii→iv, dorian
+    vi→IV. New Age: lydian IV→II. Soul Groove: mixolydian iii→vi, ionian
+    VII→V, dorian vi→IV. Techno Tools: aeolian II→iv, phrygian v→vii.
+    Synthwave instead draws aeolian only (dorian was a quarter of its draws,
+    and its VI is in every loop). `genreChordFaults(genre)` in the compiler
+    lists what a genre can still write diminished; it is a test gate, not a
+    compile-time throw, because a person's Rules-panel mode is theirs to pick
+    and the page reads a throwing compile as "this genre will not play".
+  - *The mutation and the walk* — `mutateHook` and `buildHook`'s walk take the
+    `scale` and steer a diminished TARGET, with no draw, to the chord a third
+    below it (the one it is the upper three notes of: vii°→V, aeolian ii°→VII,
+    dorian vi°→IV), then the neighbours (`consonantDegree`). Degree 0 is never
+    steered away from (a person who picks locrian picked its tonic). A seed a
+    person writes is played as written.
+  - *The ninth* — `voiceHookChord`, given the `scale`, leaves out a ninth a
+    MINOR ninth above the root (phrygian's tonic, aeolian's v, ionian's iii):
+    an inversion rotates it into the pad's four notes over a bass playing the
+    root. The chord keeps its seventh.
+  `tests/genre-half-dim-smoke.mjs` holds all three for every genre x mode x
+  loop x substitution, every mutation, every voicing and colour, and plays
+  each genre at Energy 100 with Change at its most restless.
 - **The organ stab is opt-in** (`optIn: true` on `VOICES.melody.stab`): the
   melody's voice wander never draws it (that is how it reached Synthwave,
   which never names it), Deep House's lead moved to `keys`, and no genre or
