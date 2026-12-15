@@ -83,6 +83,9 @@ function makeNode(kind) {
     stop(t = 0) {
       assert.ok(Number.isFinite(t), `osc.stop time must be finite: ${t}`);
       this.stoppedAt = t;
+      // The clock when stop() was CALLED: a voice schedules its own end as it
+      // starts the note; a cut is decided after the note began.
+      this.stopCalledAt = this.context ? this.context.currentTime : null;
       if (typeof this.startedAt === 'number') {
         assert.ok(t >= this.startedAt, 'osc.stop must not precede osc.start');
       }
@@ -103,6 +106,7 @@ class MockAudioContext {
   }
 
   track(node) {
+    node.context = this;
     this.nodes.push(node);
     return node;
   }
@@ -281,7 +285,12 @@ test('a chord span still running is ended at the barline through the pad fade, n
     && typeof n.startedAt === 'number' && n.startedAt < cut - 1e-6
     && typeof n.stoppedAt === 'number' && n.stoppedAt >= lo && n.stoppedAt < hi);
   const endedAt = (ctx) => stoppedIn(ctx, cut + PAD_RELEASE - 0.5, cut + PAD_RELEASE + 0.5);
-  const hardAt = (ctx) => stoppedIn(ctx, cut - 1e-6, cut + 0.2);
+  // A hard stop is a stop() CALLED after the source began, landing on the
+  // cut. A pad note whose own scheduled end (drawn per note from Math.random
+  // in the voice) happens to fall just after the barline is not one: counting
+  // it made this check red on about one run in four (int316b).
+  const hardAt = (ctx) => stoppedIn(ctx, cut - 1e-6, cut + 0.2)
+    .filter((n) => typeof n.stopCalledAt === 'number' && n.stopCalledAt > n.startedAt + 1e-6);
   const ended = endedAt(jam.ctx);
   const endedAnyway = endedAt(reference.ctx);
   assert.ok(ended.length > endedAnyway.length,
