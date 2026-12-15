@@ -431,33 +431,29 @@ async function check3(ctx) {
 }
 
 /**
- * [4] Pool editor: the melody bank's Organ-stab entry is registry id "stab"
- * (label "Organ stab" — see src/scripts/engine-voices.js's melody bank),
- * not "organstab". ensureVoiceRule seeded the pool from the whole bank when
- * check 1 first touched the rule, so "stab" is in it. Remove it, choose
- * In turn, Done, and check the engine.
+ * [4] Pool editor. v0.0.316 (fix/genre-fidelity): the Organ stab (registry id
+ * "stab") is OPT-IN — the engine's wander never draws it — so the Pool a rule
+ * is derived with leaves it out unless the track is ON it. Melody is on Keys
+ * here, so ensureVoiceRule (check 1) seeded the pool without "stab". Check
+ * that, then remove Call (what the guided tour's Hold chapter now removes),
+ * choose In turn, Done, and check the engine.
  */
 async function check4(ctx) {
   const { win, doc, engine } = ctx;
   clickEl(win, doc.getElementById('voice-rule-pool-melody'));
   const opened = await waitUntil(() => {
     const panel = doc.getElementById('voice-blend-editor');
-    return !!(panel && panel.querySelector('.blend-row[data-voice="stab"]'));
+    return !!(panel && panel.querySelector('.blend-row[data-voice="call"]'));
   }, 3000);
-  if (!opened) {
-    const panel = doc.getElementById('voice-blend-editor');
-    record(
-      '[4] Pool editor opens with an Organ stab (voice id "stab") row',
-      false,
-      panel
-        ? `#voice-blend-editor exists but has no .blend-row[data-voice="stab"]; rows present: ` +
-          `${[...panel.querySelectorAll('.blend-row[data-voice]')].map((r) => r.dataset.voice).join(', ')}`
-        : '#voice-blend-editor was never created after clicking #voice-rule-pool-melody'
-    );
-    return;
-  }
   const panel = doc.getElementById('voice-blend-editor');
-  const row = panel.querySelector('.blend-row[data-voice="stab"]');
+  const rowsNow = panel ? [...panel.querySelectorAll('.blend-row[data-voice]')].map((r) => r.dataset.voice) : [];
+  record(
+    '[4] Pool editor opens with a Call row and no Organ stab row (opt-in, melody on Keys)',
+    opened && !rowsNow.includes('stab'),
+    panel ? `rows present: ${rowsNow.join(', ')}` : '#voice-blend-editor was never created after clicking #voice-rule-pool-melody'
+  );
+  if (!opened) return;
+  const row = panel.querySelector('.blend-row[data-voice="call"]');
   clickEl(win, row.querySelector('.blend-remove'));
   const turnRadio = panel.querySelector('input[name="blend-order-melody"][value="turn"]');
   if (turnRadio) {
@@ -475,11 +471,12 @@ async function check4(ctx) {
   clickEl(win, doneBtn);
   const ok = await waitUntil(() => {
     const rule = engine.getParams().tracks.melody.voiceRule;
-    return rule && Array.isArray(rule.pool) && !rule.pool.some((p) => p.id === 'stab') && rule.order === 'turn';
+    return rule && Array.isArray(rule.pool) && !rule.pool.some((p) => p.id === 'call' || p.id === 'stab')
+      && rule.order === 'turn';
   }, 3000);
   const rule = engine.getParams().tracks.melody.voiceRule;
   record(
-    '[4] removing Organ stab from the Pool and choosing In turn reaches the engine (no "stab", order "turn")',
+    '[4] removing Call from the Pool and choosing In turn reaches the engine (no "call", no "stab", order "turn")',
     ok,
     `voiceRule = ${JSON.stringify(rule)}`
   );
