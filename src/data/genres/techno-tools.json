@@ -16,7 +16,7 @@
     ],
     "chordLanguage": {
       "progressionGrammar": [
-        "i",
+        { "value": "i", "weight": 2 },
         "i i i VII",
         "i II",
         "i v"
@@ -125,9 +125,6 @@
     "densityBias": 1.05
   },
   "fallbackLists": {
-    "progressions": [
-      "i"
-    ],
     "grooves": [
       {
         "low": "x---x---x---x---",

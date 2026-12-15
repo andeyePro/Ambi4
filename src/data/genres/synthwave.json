@@ -14,8 +14,8 @@
     ],
     "chordLanguage": {
       "progressionGrammar": [
-        "i VI III VII",
-        "i VII VI VII",
+        { "value": "i VI III VII", "weight": 2 },
+        { "value": "i VII VI VII", "weight": 2 },
         "i iv VI VII",
         "VI VII i i",
         "i VI VII v"
@@ -130,10 +130,6 @@
     "densityBias": 1
   },
   "fallbackLists": {
-    "progressions": [
-      "i VI III VII",
-      "i VII VI VII"
-    ],
     "grooves": [
       {
         "low": "x-------x-----x-",

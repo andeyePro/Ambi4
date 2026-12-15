@@ -65,7 +65,6 @@
     "densityBias": 1.15
   },
   "fallbackLists": {
-    "progressions": null,
     "grooves": [
       {
         "low": "x-----x---x-----",
