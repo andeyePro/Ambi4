@@ -4872,8 +4872,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // v0.0.56: with nothing hand-set there is no estimate to show, so the
         // stored value passes through UNCHANGED — including a {min,max} span.
         // Collapsing it here was silently undoing a horizontal drag on
-        // Complexity a frame after it landed: the drag's own commit sets
-        // structure and every track back to Auto, which calls this, which put
+        // Complexity a frame after it landed: the drag's own commit used to set
+        // structure and every track back to Auto, which called this, which put
         // a single number back on the face. `clamp` on an object is NaN, so
         // the dial was being handed junk as well as being overwritten.
         if (!parts.length) {
@@ -6737,9 +6737,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       );
 
       /**
-       * Moving Complexity is an explicit "let the engine decide" gesture:
-       * structure, arp mode and every track state return to Auto, then the
-       * new complexity is sent. Shared by the Advanced dial and Energy.
+       * Moving Complexity sends the new complexity and nothing else (v0.0.316:
+       * it used to put structure, arp mode and every track state back to Auto,
+       * which undid a preset's deliberate Off). Shared by the Advanced dial
+       * and Energy.
        * `syncDial` pushes the value into the Complexity dial's face (Energy
        * does this; the dial's own gesture must not — that fights the pointer).
        */
@@ -6772,10 +6773,18 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         custom: 'Now following your structure',
       };
       function dialEffectSnapshot(complexity) {
+        // v0.0.316: Energy no longer puts every track and the structure back
+        // to Auto, so what it can change is the Auto tracks and an Auto
+        // structure only: an On track stays in, an Off one stays out, and a
+        // structure somebody chose stays theirs.
         try {
+          const ladder = engineModule?.autoActiveTracks?.(0.5, complexity) ?? [];
+          const stateOf = (id) => settings.tracks?.[id]?.state ?? 'auto';
           return {
-            tracks: engineModule?.autoActiveTracks?.(0.5, complexity) ?? [],
-            structure: engineModule?.resolveStructure?.('auto', complexity, settings.customStructure) ?? 'auto',
+            tracks: TRACK_IDS.filter((id) => (stateOf(id) === 'auto' ? ladder.includes(id) : stateOf(id) === 'on')),
+            structure: settings.structure === 'auto'
+              ? engineModule?.resolveStructure?.('auto', complexity, settings.customStructure) ?? 'auto'
+              : settings.structure,
           };
         } catch {
           return { tracks: [], structure: 'auto' };
@@ -6939,27 +6948,41 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         );
       }
 
+      /**
+       * v0.0.316: is `a` the value already stored as `b`, to within `eps`?
+       * Numbers by distance, {min,max} spans end by end; anything else differs.
+       */
+      function sameDialValue(a, b, eps) {
+        const near = (x, y) => Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) < eps;
+        if (typeof a === 'number' && typeof b === 'number') return near(a, b);
+        if (isPlainObject(a) && isPlainObject(b)) return near(a.min, b.min) && near(a.max, b.max);
+        return false;
+      }
+      // Half of the Energy readout's 1% step, in complexity: a typed value
+      // that reads the same as the dial already does is the same value.
+      const COMPLEXITY_SAME_EPS = 0.005;
+
       function commitComplexityAuto(value, { syncDial = false } = {}) {
+        // v0.0.316 (owner, v0.0.314 by ear): "ANY Energy commit, even typing
+        // the same 22 and Enter, brings bass and melody back" on Far Rain. Two
+        // faults. A commit of the value already playing now changes nothing
+        // at all (the dial is put back on the stored value). And Energy no
+        // longer resets the structure, the arp and every track's Off/Auto/On
+        // to Auto: it moves Complexity, and Complexity decides how much plays
+        // among the tracks left on Auto. A track a preset or a person turned
+        // Off stays Off; one turned On stays On.
+        if (sameDialValue(value, settings.complexity, COMPLEXITY_SAME_EPS)) {
+          if (!dialDragging(energyDial)) energyDial?.set(mapRangeValue(settings.complexity, energyFromComplexity));
+          if (syncDial) complexityDial?.set(settings.complexity);
+          return;
+        }
         // v0.0.56: `value` may be a {min,max} span. The engine takes it whole
         // and walks it; the "what did that just do" announcement needs a
         // single number to compare two snapshots with, and the midpoint is
         // where the span sits on average.
         const effectBefore = dialEffectSnapshot(rangeMid(settings.complexity));
         settings.complexity = value;
-        settings.structure = 'auto';
-        settings.arp.mode = 'auto';
-        for (const id of TRACK_IDS) settings.tracks[id].state = 'auto';
-        syncStructureUI();
-        syncArpUI();
-        syncTrackStateUI();
-        const trackStates = {};
-        for (const id of TRACK_IDS) trackStates[id] = { state: 'auto' };
-        engine.setParams({
-          complexity: value,
-          structure: 'auto',
-          arp: { mode: 'auto' },
-          tracks: trackStates,
-        });
+        engine.setParams({ complexity: value });
         if (syncDial) complexityDial?.set(value);
         // AUDIT FIX: the Energy dial is the OTHER view of this value — an
         // Advanced Complexity edit left it stale, so the next Energy touch
@@ -7030,7 +7053,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           'Lively',
           'Calm',
           null,
-          'One dial for how much is going on: it moves Complexity (watch it follow on Advanced). Low, the kit arrives gently and the bass thins. Towards the top the kit doubles its floor and fills, the bass follows the kick, tunes double at the octave and every track\'s tone filter opens, fully at the top; at the default the filters are untouched. Tempo is its own dial. Moving it also lets the engine choose the structure and tracks again, so hand-set track switches return to Auto.',
+          'One dial for how much is going on: it moves Complexity (watch it follow on Advanced). Low, the kit arrives gently and the bass thins to long, quiet notes. Towards the top the kit doubles its floor and fills, the bass follows the kick, tunes double at the octave and every track\'s tone filter opens, fully at the top; at the default the filters are untouched. Tempo is its own dial. It decides how much plays among the tracks on Auto: a track switched Off stays off and one switched On stays on, and a structure you chose stays yours.',
           'Vary the energy'
         )
       );
@@ -7123,7 +7146,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       );
       describeDial(
         randomnessDial,
-          dialHint('Often', 'Never', 'Now and then', 'How much the music moves on rather than staying the same. At the very bottom it never changes — the bars loop exactly. On this tab it sets reprise and every track’s variation together; Advanced separates them.', 'Vary how much it changes')
+          dialHint('Often', 'Never', 'Now and then', 'How much the music moves on rather than staying the same. At Never it holds: the same instruments, the same section and the same chord loop, the bars looping exactly, until you change something. Higher, it changes more, the bass groove included. On this tab it sets reprise and every track’s variation together; Advanced separates them.', 'Vary how much it changes')
       );
 
       // ADVANCED tab: Variation owns the tracks' randomness and NOTHING else
@@ -19035,8 +19058,19 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const loaded = Boolean(preset) && card.dataset.preset === preset.slug;
           card.classList.toggle('is-loaded', loaded);
           const mark = card.querySelector('.factory-preset-mark');
-          const text = loaded && edited ? ' · edited' : '';
-          if (mark && mark.textContent !== text) mark.textContent = text;
+          // v0.0.316 (owner, v0.0.314: "could not find a way back to the
+          // original"): the mark that says the preset is edited is also the
+          // way back — the card itself, pressed while it reads "· edited ↺",
+          // puts the preset back as it ships, through the same confirmation
+          // as Back to factory beside the picker.
+          const text = loaded && edited ? ' · edited ↺' : '';
+          if (mark && mark.textContent !== text) {
+            mark.textContent = text;
+            const rationale = card.dataset.rationale || '';
+            describe(card, text
+              ? `${card.dataset.name} is edited. Press it to go back to ${card.dataset.name} exactly as it ships (it asks first when you have changed more than two things). ${rationale}`
+              : rationale, { replace: true });
+          }
         }
       }
 
@@ -26088,8 +26122,21 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const rationale = [preset.rationale, 'Loading a preset clears the genre.']
             .filter(Boolean)
             .join(' ');
+          card.dataset.name = preset.name;
+          card.dataset.rationale = rationale;
           describe(card, rationale);
-          card.addEventListener('click', () => loadFactoryPreset(preset));
+          card.addEventListener('click', () => {
+            // v0.0.316: the loaded preset, edited, goes BACK to factory — the
+            // same path and confirmation as ↺ Back to factory beside the picker.
+            if (currentFactoryPreset()?.slug === preset.slug) {
+              const changes = presetChanges();
+              if (changes.length) {
+                confirmBackToFactory(preset.name, changes, () => loadFactoryPreset(preset, { factory: true }));
+                return;
+              }
+            }
+            loadFactoryPreset(preset);
+          });
           factoryRow.append(card);
         }
         syncSetupEditedMark();
@@ -27062,12 +27109,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'simple',
           target: '#panel-simple .sliders-module',
-          text: 'These dials are the whole instrument for most people. Drag up and down for the value, LEFT AND RIGHT for a range to drift between (not Tempo), or click the number to type one. Double-click restores the default; a thicker pointer is still following your drag. Energy at the top fills the kit, puts the bass on the kick, doubles tunes and opens every filter. Change at zero holds. Spread, a dial shows \'now\'. Right-click (hold on touch, or P) pins a dial here.',
+          text: 'These dials are the whole instrument for most people. Drag up and down for the value, LEFT AND RIGHT for a range to drift between (not Tempo), or click the number to type one. Double-click restores the default; a thicker pointer is still following your drag. Energy at the top fills the kit, puts the bass on the kick, doubles tunes and opens every filter. Change at Never holds. Spread, a dial shows \'now\'. Right-click (hold on touch, or P) pins a dial here.',
         },
         {
           tab: 'simple',
           target: '#factory-presets',
-          text: 'Factory presets sit under the Simple dials: starting points, not presets in the locked sense — load one and change anything. Hover one to read why it is built the way it is. Each has its own web address, so you can link straight to it. Change anything and the genre picker says · edited, with ↺ Back to factory beside it. Save your own under Presets on Advanced.',
+          text: 'Factory presets sit under the Simple dials: starting points, not presets in the locked sense — load one and change anything. Hover one to read why it is built the way it is. Each has its own web address, so you can link straight to it. Change anything and the card says · edited ↺: press it, or ↺ Back to factory by the genre picker, to go back. Save your own under Presets on Advanced.',
         },
         {
           tab: 'simple',

@@ -6168,6 +6168,74 @@ try {
     }
   })();
 
+  // ---- v0.0.316: Energy keeps a preset's tracks; the edited card goes back --
+  // The owner, by ear on v0.0.314 (Far Rain, Energy 22%): "ANY Energy commit,
+  // even typing the same 22 and Enter, brings bass and melody back; the
+  // preset button removes them again". Energy used to put every track, the
+  // structure and the arp back to Auto. Now a commit of the value already
+  // shown changes nothing, and any other commit moves complexity alone: a
+  // track the preset has Off stays Off at the ENGINE. And "I could not find a
+  // way back to the original": the card that says "· edited" is the way back.
+  await (async () => {
+    const engine = window.__ambi4Engine;
+    const presetsJson = JSON.parse(readFileSync(join(repoRoot, 'src/data/factory-presets.json'), 'utf8'));
+    const farRain = presetsJson.find((p) => p.slug === 'far-rain');
+    const card = doc.querySelector('#factory-preset-row .factory-preset[data-preset="far-rain"]');
+    const readout = () => doc.querySelector('#energy-dial .knob-value');
+    const states = () => Object.fromEntries(['bass', 'melody', 'arp', 'percussion', 'pad', 'texture']
+      .map((t) => [t, engine.getParams().tracks[t].state]));
+    const shipped = Object.fromEntries(Object.entries(farRain.params.tracks).map(([t, v]) => [t, v.state]));
+    const typeEnergy = async (pct) => {
+      const host = readout();
+      if (!host) return false;
+      host.click();
+      const box = doc.querySelector('#energy-dial .knob-value-edit');
+      if (!box) return false;
+      box.value = String(pct);
+      box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      // Energy commits through a 120 ms debounce.
+      await new Promise((r) => setTimeout(r, 260));
+      return true;
+    };
+    if (!engine || !farRain || !card || !readout()) {
+      failures.push('energy/preset 316: the engine seam, Far Rain, its card or the Energy readout is missing');
+      return;
+    }
+    card.click();
+    await waitUntil(() => engine.getParams().bpm === farRain.params.bpm && engine.getParams().complexity === farRain.params.complexity);
+    await new Promise((r) => setTimeout(r, 120));
+    const shown = readout().textContent.replace(/[^0-9]/g, '');
+    const complexityBefore = engine.getParams().complexity;
+    const structureBefore = engine.getParams().structure;
+    // The same value, typed: nothing moves, nothing reads as edited.
+    if (!(await typeEnergy(shown))) {
+      failures.push('energy/preset 316: could not type into the Energy readout');
+    } else {
+      if (engine.getParams().complexity !== complexityBefore) failures.push(`energy/preset 316: typing the Energy already shown (${shown}) moved complexity ${complexityBefore} → ${engine.getParams().complexity}`);
+      if (JSON.stringify(states()) !== JSON.stringify(Object.fromEntries(Object.keys(states()).map((t) => [t, shipped[t]])))) failures.push(`energy/preset 316: typing the same Energy changed track states: ${JSON.stringify(states())}`);
+      if (/ · edited/.test(card.textContent)) failures.push('energy/preset 316: typing the same Energy marks Far Rain edited');
+    }
+    // A real move, to the bottom: the Off tracks stay Off, the structure stays.
+    for (const pct of [0, 4, 80]) {
+      await typeEnergy(pct);
+      const now = states();
+      for (const t of Object.keys(shipped)) {
+        if (now[t] !== shipped[t]) failures.push(`energy/preset 316: Energy ${pct}% turned Far Rain's ${t} from ${shipped[t]} to ${now[t]} at the engine`);
+      }
+      if (engine.getParams().structure !== structureBefore) failures.push(`energy/preset 316: Energy ${pct}% changed the structure ${structureBefore} → ${engine.getParams().structure}`);
+    }
+    if (engine.getParams().complexity === complexityBefore) failures.push('energy/preset 316: Energy 80% did not move complexity at the engine');
+    // The edited card is the way back: one change, no confirmation.
+    if (!/ · edited ↺/.test(card.textContent)) failures.push(`energy/preset 316: the edited Far Rain card does not offer the way back ("${card.textContent}")`);
+    card.click();
+    await waitUntil(() => engine.getParams().complexity === farRain.params.complexity);
+    await new Promise((r) => setTimeout(r, 120));
+    doc.querySelector('#factory-confirm .factory-confirm-go')?.click();
+    await new Promise((r) => setTimeout(r, 60));
+    if (engine.getParams().complexity !== farRain.params.complexity) failures.push(`energy/preset 316: pressing the edited card left complexity at ${engine.getParams().complexity} (Far Rain ships ${farRain.params.complexity})`);
+    if (/ · edited/.test(card.textContent)) failures.push('energy/preset 316: "· edited" still shows after the card took Far Rain back');
+  })();
+
   // ---- ui-review 2026-10-03 fix 19: the pro layer's keybindings ----------
   // 1–9 load the ☆ favourite genres, then the factory presets in order; [ and
   // ] step through the genre list (genre in play) or the presets; S / A pick

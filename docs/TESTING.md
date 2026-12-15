@@ -266,8 +266,9 @@ Worst-first within each section: if a step fails, note it and keep going.
 ## 2. Simple sliders (playing)
 
 - [ ] Tempo dial (Slow/Fast) — tempo audibly changes AND Advanced's Tempo dial moves with it (and vice versa). Click the Tempo readout and type a number: the dial follows. (There is no BPM field.)
-- [ ] Energy (Calm/Lively) low → sparse/drone-ish; high → busier, more tracks join; in the top fifth (past 80%) every track gets brighter, and at full the whole mix is open (each track's tone filter at 18 kHz), while the default sounds as before. Moving it also resets structure/arp/track-states to Auto on the Advanced tab — verify.
-- [ ] Change (Never · Now and then · Often) — each end audibly different over ~30 s. (The old Repetition is now Reprise, on Advanced → Sound → more.)
+- [ ] Energy (Calm/Lively) low → sparse/drone-ish; high → busier, more tracks join; in the top fifth (past 80%) every track gets brighter, and at full the whole mix is open (each track's tone filter at 18 kHz), while the default sounds as before. (v0.0.316) Moving it does NOT touch the structure, the arp mode or any track's Off/Auto/On: Energy decides how much plays among the tracks on Auto, and a track a preset or you turned Off stays Off (On stays On) — verify on Far Rain: bass and melody stay out at every Energy, and typing the value already shown (22, Enter) changes nothing and does not mark the preset edited.
+- [ ] (v0.0.316) Low Energy is calm: on Far Rain and on Synthwave, 0% and 4% are quieter, slower and longer-noted than the default — never a loud or choppy bass, never busier than 22%. A bass below about 9% plays long held notes, and quieter the lower it goes.
+- [ ] Change (Never · Now and then · Often) — each end audibly different over ~30 s. (v0.0.316) At Never nothing moves on by itself: over five minutes no instrument drops out or joins, the section does not change and the chord loop stays the same loop (a sparse track such as the rain is held playing, not held silent). From just above Never to 100% it changes more and more, the bass included: at the top it re-draws its groove now and then even when the structure is one long section. (The old Repetition is now Reprise, on Advanced → Sound → more.)
 - [ ] Volume dial (Quiet/Loud) — smooth level change, no zipper noise.
 
 ## 3. Tracks + voices (playing)
@@ -572,7 +573,7 @@ Block editor (sequencer panels) (not in this build: blocks.js is not in the repo
 - [ ] Pick ABAB (or Journey) in Structure: its blocks show bar by bar under it; turn one block's intensity dial and Structure flips to Custom with the same blocks and the music carries on from the same bar. Waves / Drone / Build say they are curves, not blocks.
 - [ ] Structure block labels in the custom builder now read "Section A", "Section B" etc, not a bare letter.
 - [ ] Voice editor Shape 1 / Shape 2 dials show sine/triangle/saw/square waveform icons at the four marks, and the readout shows the icon(s) too (one icon on a canonical shape, two either side of "~" mid-morph).
-- [ ] Simple tab is four dials: Tempo, Energy, Change, Volume. Turning Change sets ALL SIX tracks' randomness at once; if tracks disagree (e.g. you'd tweaked one individually) the dial shows their average and a sideways drag makes a drifting min-max range (per-track randomness supports that; Tempo and Energy don't — the engine only takes a single number for those). Interlinks still work: dragging Tempo moves Advanced's Tempo dial and vice versa; dragging Energy snaps structure/arp/track-states back to Auto.
+- [ ] Simple tab is four dials: Tempo, Energy, Change, Volume. Turning Change sets ALL SIX tracks' randomness at once; if tracks disagree (e.g. you'd tweaked one individually) the dial shows their average and a sideways drag makes a drifting min-max range (per-track randomness supports that; Tempo and Energy don't — the engine only takes a single number for those). Interlinks still work: dragging Tempo moves Advanced's Tempo dial and vice versa; dragging Energy moves Advanced's Complexity and leaves structure/arp/track-states as they are (v0.0.316).
 
 ## v18 delta — design polish: alignment, colour, scope, honesty (2026-07-25)
 *(Superseded in parts by later sections; the items below are corrected to today's app, 2026-11-06.)*
@@ -658,7 +659,8 @@ New… (Factory, edited and your own, step 3)
 
 Factory presets: edited and back (ui-review 2026-10-03 fix 1)
 - [ ] Load any factory preset card on Simple: the genre picker reads "<preset> (preset)", the card has a border, and nothing says "· edited" — no ↺ Factory on any row either (a preset's own voices are its factory).
-- [ ] Turn one track's Level: the picker reads "<preset> (preset) · edited", the card's name says "· edited", and ↺ Back to factory shows beside the picker.
+- [ ] Turn one track's Level: the picker reads "<preset> (preset) · edited", the card's name says "· edited ↺", and ↺ Back to factory shows beside the picker.
+- [ ] (v0.0.316) Press the edited card itself: it is the way back too — the preset as it ships, through the same confirmation (it asks when more than two things changed). Pressing a card that is not edited just loads it.
 - [ ] Change two more things (another Level, the Tempo): ↺ Back to factory asks first, says "This undoes 3 changes", and "Show them" lists each by name ("Pad · Level: 0.72 → 0.4").
 - [ ] Confirm: every dial, track and voice is the preset as shipped, and the marks are gone. Two changes or fewer go back without asking.
 - [ ] Open the preset's own address (/deep-focus), change a Level: the same mark and button.
