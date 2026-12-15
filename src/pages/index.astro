@@ -3981,51 +3981,19 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       function compileGenreParams(genre, seed, opts = {}) {
         if (!genreCompiler || !genre) return null;
         try {
-          return genreCompiler.compileGenre(weightedSeedsForCompiler(genre), { rng: makeRng(seed), ...opts });
+          return genreCompiler.compileGenre(genre, { rng: makeRng(seed), ...opts });
         } catch {
           return null;
         }
       }
 
       /**
-       * Rebuild rule (owner, 2026-12-15): a progression row carries a weight,
-       * written `{ value, weight }` (a plain string weighs 1). A compiler that
-       * predates the shape drops the object rows, so for one of those the
-       * grammar is lowered to the old two-list form — every row drawn at all
-       * as a grammar string, every row weighing 2 or more again in
-       * fallbackLists.progressions, which is the double weight that list has
-       * always meant. Same rng calls either way. A compiler that takes the
-       * shape is handed the genre untouched.
-       */
-      let compilerWeighsSeeds = null;
-      function weightedSeedsForCompiler(genre) {
-        const grammar = genre?.essence?.chordLanguage?.progressionGrammar;
-        if (!Array.isArray(grammar) || !grammar.some(isPlainObject)) return genre;
-        if (compilerWeighsSeeds === null) {
-          try {
-            const probe = genreCompiler.compileGenre({
-              essence: { modes: [{ value: 'ionian', weight: 1 }], chordLanguage: { progressionGrammar: [{ value: 'IV', weight: 1 }] } },
-            }, { rng: () => 0.5 });
-            compilerWeighsSeeds = probe?.harmony?.seed?.[0]?.degree === 3;
-          } catch {
-            compilerWeighsSeeds = false;
-          }
-        }
-        if (compilerWeighsSeeds) return genre;
-        const lowered = structuredClone(genre);
-        const rows = progressionRows(grammar, genre?.fallbackLists?.progressions);
-        lowered.essence.chordLanguage.progressionGrammar = rows.filter((row) => row.weight > 0).map((row) => row.value);
-        lowered.fallbackLists = isPlainObject(lowered.fallbackLists) ? lowered.fallbackLists : {};
-        lowered.fallbackLists.progressions = rows.filter((row) => row.weight >= 1.5).map((row) => row.value);
-        return lowered;
-      }
-
-      /**
-       * A genre's progression rows as the person sees them: `{ value, weight }`
-       * per distinct loop. A string row weighs 1, an object row its weight;
-       * a loop written twice adds up rather than collapsing, and a loop the
-       * genre's fallbackLists.progressions also names gains 1 (the compiler's
-       * own seed pool has always weighed those double).
+       * Rebuild rule (owner, 2026-12-15): a genre's progression rows as the
+       * person sees them, `{ value, weight }` per distinct loop — the
+       * compiler's own seed pool (seedPool, v0.0.317). A string row weighs 1,
+       * an object row its weight; a loop written twice adds up rather than
+       * collapsing. fallbackLists.progressions is the pool only when no row
+       * can be drawn, as the compiler reads it.
        */
       function progressionRows(grammar, fallback) {
         const rows = [];
@@ -4040,8 +4008,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           if (typeof entry === 'string') add(entry, 1);
           else if (isPlainObject(entry)) add(entry.value, entry.weight === undefined ? 1 : Number(entry.weight));
         }
-        for (const entry of Array.isArray(fallback) ? fallback : []) {
-          if (typeof entry === 'string') add(entry, 1);
+        if (!rows.some((row) => row.weight > 0)) {
+          for (const entry of Array.isArray(fallback) ? fallback : []) {
+            if (typeof entry === 'string') add(entry, 1);
+          }
         }
         return rows;
       }
@@ -20784,8 +20754,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             : null;
         };
         return {
-          // Rebuild rule: the rows WITH their weights, the fallback list's
-          // double weight folded in, so what the panel shows is the pool.
+          // Rebuild rule: the rows WITH their weights — what the panel shows
+          // is the pool the compiler draws from.
           progressionGrammar: Array.isArray(rules.progressionGrammar)
             ? progressionRows(rules.progressionGrammar, [])
             : progressionRows(essence.chordLanguage?.progressionGrammar, genre?.fallbackLists?.progressions),
@@ -21996,8 +21966,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             ruledTracks.push(id);
           }
         }
-        // Rebuild rule: compared as the weighted pool, so a genre whose
-        // fallback list doubles a loop is not "changed" by reading it back.
+        // Rebuild rule: compared as the weighted pool, so reading a genre's
+        // rows back (string or { value, weight }) is not a change.
         const asRows = (list, fallback) => JSON.stringify(progressionRows(list, fallback));
         if (asRows(form.progressionGrammar, []) !== asRows(own.chordLanguage?.progressionGrammar, genre.fallbackLists?.progressions)) {
           overrides.progressionGrammar = form.progressionGrammar;

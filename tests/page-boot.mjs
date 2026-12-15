@@ -4595,7 +4595,8 @@ try {
     await pickGenreValue('g:synthwave', () => engine.getParams().genre === 'synthwave');
     await open();
     {
-      // synthwave.json: five loops, the first two also in fallbackLists.progressions.
+      // synthwave.json: five rows, the first two weighing 2 (v0.0.317 folded
+      // its old fallback list's double weight into the rows).
       const shown = weightsShown();
       if (shown.length !== 5 || shown.some((w) => !Number.isFinite(w))) {
         failures.push(`rebuild rule: Synthwave's progression rows show weights ${JSON.stringify(shown)} — expected five rows each with a weight box`);
@@ -4771,6 +4772,23 @@ try {
       if (extraEssence.length) failures.push(`rebuild rule: the genre built from blank has essence keys ${extraEssence.join(', ')}`);
       const fl = carried.fallbackLists || {};
       if (Object.keys(fl).some((k) => !['grooves', 'progressions'].includes(k)) || (fl.progressions || []).length) failures.push(`rebuild rule: the genre built from blank carries fallback lists ${JSON.stringify(Object.keys(fl))}`);
+      // Every field the genre holds is one the panel enters
+      // (src/scripts/genre-fields.js, the compiler side's own list): a path
+      // that is a hidden field, or a sounding known gap, fails.
+      {
+        const { classifyGenrePath } = await import(pathToFileURL(join(repoRoot, 'src/scripts/genre-fields.js')).href);
+        const walk = (value, path) => {
+          if (value && typeof value === 'object' && !Array.isArray(value)) {
+            for (const [k, v] of Object.entries(value)) walk(v, path ? `${path}.${k}` : k);
+            return;
+          }
+          if (['slug', 'name', 'oneLiner'].includes(path)) return;
+          if (Array.isArray(value) && !value.length) return;
+          const kind = classifyGenrePath(path);
+          if (!kind || (kind.kind === 'gap' && kind.gap.sound)) failures.push(`rebuild rule: the genre built from blank holds ${path}, which no panel control enters`);
+        };
+        walk(carried, '');
+      }
       if (JSON.stringify(cl.progressionGrammar) !== JSON.stringify([{ value: 'I IV V I', weight: 0 }, 'vi vi vi vi'])) failures.push(`rebuild rule: the stored loops are ${JSON.stringify(cl.progressionGrammar)}, not the two rows with their weights`);
       if (JSON.stringify(cl.modeNumerals) !== JSON.stringify({ ionian: { vi: 'ii' } })) failures.push(`rebuild rule: the stored stand-ins are ${JSON.stringify(cl.modeNumerals)}`);
       if (JSON.stringify(gg.articulation) !== '["holdOne"]') failures.push(`rebuild rule: the stored articulation is ${JSON.stringify(gg.articulation)}`);
@@ -4798,6 +4816,32 @@ try {
     if (forget && !forget.hidden) forget.click();
     await tick();
     await pickGenreValue('g:synthwave', () => engine.getParams().genre === 'synthwave');
+    // Save genre on Synthwave, untouched, keeps the same music: the saved
+    // genre compiles seed for seed as the stock file does
+    // (tests/fixtures/genre-equivalence.mjs, layer 1) — trimming its patches
+    // to the voices in use and naming each track's voice loses nothing.
+    {
+      await open();
+      nameInput.value = 'Synthwave kept';
+      doc.getElementById('genre-rules-save').click();
+      const kept = () => mineGroup() && [...mineGroup().querySelectorAll('option')].find((o) => o.textContent === 'Synthwave kept');
+      if (!(await waitUntil(() => Boolean(kept())))) {
+        failures.push(`rebuild rule: Save genre on Synthwave listed nothing (${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
+      } else {
+        clipboard.text = '';
+        doc.getElementById('preset-share')?.click();
+        await waitUntil(() => clipboard.text.includes('#p='));
+        const copy = decodeCopiedLink()?.g;
+        const stock = JSON.parse(readFileSync(join(repoRoot, 'src/data/genres/synthwave.json'), 'utf8'));
+        const { compareCompiled } = await import(pathToFileURL(join(repoRoot, 'tests/fixtures/genre-equivalence.mjs')).href);
+        const r = copy ? compareCompiled(stock, copy, { seeds: 100 }) : null;
+        if (!r || !r.compiled.identical) failures.push(`rebuild rule: Synthwave saved untouched is not the same music: ${r ? JSON.stringify(r.compiled.diffs.slice(0, 6)) : 'no genre on the link'}`);
+        await open();
+        const forgetKept = doc.getElementById('genre-rules-forget');
+        if (forgetKept && !forgetKept.hidden) forgetKept.click();
+        await waitUntil(() => engine.getParams().genre === 'synthwave');
+      }
+    }
     close();
     if (hidRest && hideRest) {
       hideRest.checked = true;

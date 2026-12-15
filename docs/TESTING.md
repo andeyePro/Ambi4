@@ -1085,7 +1085,7 @@ A genre of your own (v0.0.180–181)
 
 A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
 - [ ] Pick Synthwave, open Rules: each chord progression row has a weight box
-      (2, 2, 1, 1, 1 — the first two are its anchor loops). Modes' "more"
+      (2, 2, 1, 1, 1 — the first two are its anchor loops, written as weights in its file). Modes' "more"
       shows the stand-ins (none on Synthwave; Techno Tools shows "in aeolian,
       II plays as iv" and "in phrygian, v plays as vii"). Progressions' "more"
       names the loop rule. Syncopation cells' "more" shows the bass
