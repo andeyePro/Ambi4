@@ -16,11 +16,11 @@
     ],
     "chordLanguage": {
       "progressionGrammar": [
-        "i IV",
+        { "value": "i IV", "weight": 2 },
         "i IV i v",
         "i v IV v",
         "i VI",
-        "i VII VI VII",
+        { "value": "i VII VI VII", "weight": 2 },
         "i v VI VII"
       ],
       "substitutionRules": [
@@ -125,10 +125,6 @@
     "densityBias": 1
   },
   "fallbackLists": {
-    "progressions": [
-      "i IV",
-      "i VII VI VII"
-    ],
     "grooves": [
       {
         "low": "x---x---x---x---",

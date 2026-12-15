@@ -73,8 +73,10 @@
  *   defiance                     → whatever each dial names, applied LAST
  *
  * THE PROGRESSION, AND WHAT SURVIVES THE TRIP. `expandProgression` is the real
- * thing: it draws a seed (a fallback-list seed is weighted twice — the director
- * put it there because it is load-bearing for recognisability), applies at most
+ * thing: it draws a seed from the grammar's rows by their stated weight (a row
+ * is a string, weight 1, or `{ value, weight }` like a mode — v0.0.317 folded
+ * the old hidden fallbackLists.progressions double-count into these weights, so
+ * every weight that decides a draw is one a person can read and type), applies at most
  * one substitution rule per token at the rule's own probability, and parses the
  * result into mode-relative scale degrees under the v25 grammar vocabulary
  * rule (ordinal-1 = scale-degree index; case and 7/9/13/maj7/maj9 suffixes are
@@ -275,21 +277,42 @@ function chordColour(suffix) {
 }
 
 /**
- * The seed pool. Grammar seeds weigh 1; a seed the genre ALSO names in
- * `fallbackLists.progressions` weighs 2, because that list exists to say "this
- * one is what keeps the genre recognisable" — and a fallback seed the grammar
- * does not carry joins the pool on its own.
+ * One progressionGrammar row as `{ value, weight }`, or null when it is not a
+ * usable row. A row is a seed string (weight 1) or `{ value, weight }` — the
+ * same shape as a weighted mode — so a genre's "this loop is what keeps it
+ * recognisable" is a number on the row, where the Rules panel can show it and
+ * a person can type it, not a second hidden list.
+ */
+export function progressionRow(entry) {
+  const value = isObject(entry) ? entry.value : entry;
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const weight = numberOr(isObject(entry) ? entry.weight : 1, 1);
+  return { value: value.trim(), weight };
+}
+
+/**
+ * The seed pool: the grammar's rows, each at its own weight (a seed written on
+ * two rows sums, first row's place kept; a weight of 0 or less is not drawn).
+ *
+ * v0.0.317: `fallbackLists.progressions` is read ONLY when the genre has no
+ * usable progressionGrammar row. Until then a seed the genre also named there
+ * silently weighed double — Synthwave's two anchor loops drew at 2/7 each, not
+ * the 1/5 its five visible rows implied — and nothing a person could enter in
+ * the app said so. The three genres that carried the list now write those
+ * weights on their rows; the compiled draws are byte-identical
+ * (tests/genre-rebuild-coverage.mjs).
  */
 function seedPool(grammar, fallback) {
-  const weights = new Map();
-  for (const seed of Array.isArray(grammar) ? grammar : []) {
-    if (typeof seed === 'string' && seed.trim()) weights.set(seed.trim(), 1);
-  }
-  for (const seed of Array.isArray(fallback) ? fallback : []) {
-    if (typeof seed !== 'string' || !seed.trim()) continue;
-    const key = seed.trim();
-    weights.set(key, (weights.get(key) ?? 0) + 1);
-  }
+  const add = (weights, rows) => {
+    for (const entry of Array.isArray(rows) ? rows : []) {
+      const row = progressionRow(entry);
+      if (!row || !(row.weight > 0)) continue;
+      weights.set(row.value, (weights.get(row.value) ?? 0) + row.weight);
+    }
+    return weights;
+  };
+  let weights = add(new Map(), grammar);
+  if (!weights.size) weights = add(new Map(), fallback);
   return [...weights].map(([value, weight]) => ({ value, weight }));
 }
 
@@ -885,9 +908,9 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
   if (Array.isArray(over.progressionGrammar)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     essence.chordLanguage.progressionGrammar = over.progressionGrammar;
-    // The seed pool also draws from fallbackLists.progressions (they weigh
-    // double, deliberately) — a person rewriting the chord rules means THESE
-    // rules, so the fallback pool empties too.
+    // fallbackLists.progressions is only read when the grammar has no row
+    // (v0.0.317) — a person rewriting the chord rules means THESE rules, so
+    // the fallback pool empties too, and an empty list stays "no loop".
     edited.fallbackLists = isObject(edited.fallbackLists) ? edited.fallbackLists : {};
     edited.fallbackLists.progressions = [];
   }
