@@ -135,7 +135,13 @@ when (ctx time), pan -1..1, kind }`:
 - Renders DRY into `destination` (a per-track GainNode); engine owns reverb/delay sends.
 - Percussion notes have `midi: null, freq: null` and `kind: 'low'|'mid'|'high'`; pitched
   tracks have `kind: null`.
-- Optional return `{ cancel() }` for hard-stop.
+- Optional return `{ cancel(at?, fade?) }`: end the note from `at` (ctx time, default now)
+  by fading its own output to silence over `fade` seconds — default 50 ms, a click-free
+  hard stop; a longer fade (up to 30 s) is a release. The engine passes one wherever the
+  note is still part of the music: a pad chord ended early (closing bar, key change, a
+  repeat coming round, a Jam chord change) releases over 3 s, and `stop()` releases every
+  note over its own 0.5 s fade. (2026-12-15: the 50 ms default on a sustained chord is
+  a cut — the owner heard Far Rain's chord "cut out abruptly" at Finish's closing bar.)
 - Pure module: no import-time AudioContext, no other imports.
 
 ## Engine events + analysers (for visualiser)
@@ -206,10 +212,14 @@ off `getComputedStyle(canvas)`; devicePixelRatio-aware; rAF only while `engine.r
 engine.arm();                  // create+resume AudioContext silently (call from a user gesture);
                                // lets start() later succeed outside a gesture. Idempotent.
 await engine.finish(opts?);    // graceful musical ending: complete current bar, one closing
-                               // bar resolving to the tonic, release pads, fade master over
-                               // opts.fadeSeconds (default 8, 1–30); resolves when silent.
+                               // bar resolving to the tonic, the sounding pad chord released
+                               // into it over min(3 s, fade/2), fade master over
+                               // opts.fadeSeconds (default 8, 1–30) FROM THE CLOSING BAR;
+                               // resolves fade + 0.6 s after it (so up to one bar more
+                               // after the call). Nothing is cut: tests/finish-outro-render-drive.mjs.
                                // 'state' event fires {running:false, finished:true} at the end.
-engine.stop();                 // stays: immediate ~0.5 s fade (used for hard stop/page hide)
+engine.stop();                 // stays: immediate ~0.5 s fade of the master AND of every
+                               // sounding note (used for hard stop/page hide)
 ```
 
 ## Tempo model change (interlinking)

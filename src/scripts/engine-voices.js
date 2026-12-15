@@ -51,6 +51,14 @@ const SILENCE = 1e-4;
 
 /** How long cancel() takes to fade a note out. Short, but not a click. */
 const CANCEL_FADE = 0.05;
+/**
+ * The longest fade a caller may ask cancel() for. 2026-12-15: a 50 ms fade
+ * does not click, but on a sustained chord it is still a CUT — the owner heard
+ * the pad's chord "cut out abruptly" at Finish's closing bar, where the engine
+ * released it through cancel() while the closing triad was still in its
+ * attack. A release-length fade is what ends a sounding chord musically.
+ */
+const CANCEL_FADE_MAX = 30;
 
 /**
  * Per-track reference peak at full velocity. These are the numbers that keep
@@ -457,6 +465,8 @@ function createRig(ctx, destination, note) {
   const sources = [];
   let cleaned = false;
   let cancelled = false;
+  // The fade cancel() wrote: { t0, v0, t1 } of its exponential ramp to SILENCE.
+  let cancelRamp = null;
   let pending = 0;
   // v12 legato: what a mono track needs to retune this note instead of
   // striking a new one. Null until the voice declares itself glide-able.
@@ -748,22 +758,60 @@ function createRig(ctx, destination, note) {
     return { ...handle(), legato: true };
   }
 
-  function cancel(at) {
-    if (cleaned || cancelled) return;
-    cancelled = true;
+  /**
+   * End the note from `at` (default now) by fading the rig's own output to
+   * silence over `fade` seconds (default CANCEL_FADE, 50 ms — a hard stop
+   * that does not click). A longer fade is a release: the engine asks for one
+   * wherever the note is still part of the music, so a chord it ends goes the
+   * way a chord releases rather than vanishing (2026-12-15).
+   */
+  function cancel(at, fade) {
+    if (cleaned) return;
     const now = ctx.currentTime;
+    const span = Number.isFinite(fade) ? Math.min(Math.max(fade, CANCEL_FADE), CANCEL_FADE_MAX) : CANCEL_FADE;
     // A mono track releases the note it is replacing AT the new onset, which
     // the lookahead puts in the future; a bare cancel() still means "now".
     const from = Math.max(Number.isFinite(at) ? at : now, now);
+    if (cancelled) {
+      // A second cancel only ever brings the end SOONER: stop() landing on a
+      // pad chord still in its closing-bar release must end it with the rest,
+      // or the suspend freezes it mid-release and the next start() resumes it.
+      // The fade is re-aimed from the level the first one HAS at that instant
+      // (known exactly: it is an exponential ramp this function wrote), so
+      // nothing steps.
+      const r = cancelRamp;
+      if (!r || from + span >= r.t1 - 1e-6) return;
+      const t = Math.max(from, r.t0);
+      const v = t >= r.t1 ? SILENCE : r.v0 * Math.pow(SILENCE / r.v0, (t - r.t0) / (r.t1 - r.t0));
+      if (typeof out.gain.cancelAndHoldAtTime === 'function') {
+        out.gain.cancelAndHoldAtTime(t);
+      } else {
+        out.gain.cancelScheduledValues(t);
+        out.gain.setValueAtTime(v, t);
+      }
+      out.gain.exponentialRampToValueAtTime(SILENCE, t + span);
+      cancelRamp = { t0: t, v0: v, t1: t + span };
+      stopSourcesBy(t + span + 0.01);
+      return;
+    }
+    cancelled = true;
     // `out` is the rig's own output gain: 1 since creation, automated by
     // nothing but this function, which runs once — so its value now is its
     // value at `from`, and holding it there steps nothing.
     const current = Math.max(out.gain.value, SILENCE);
     out.gain.cancelScheduledValues(from);
     out.gain.setValueAtTime(current, from);
-    out.gain.exponentialRampToValueAtTime(SILENCE, from + CANCEL_FADE);
+    out.gain.exponentialRampToValueAtTime(SILENCE, from + span);
+    cancelRamp = { t0: from, v0: current, t1: from + span };
+    stopSourcesBy(from + span + 0.01);
+  }
 
-    const end = from + CANCEL_FADE + 0.01;
+  /**
+   * Stop every source by `end`. A source whose own tail ends sooner keeps its
+   * own stop: a release only ever ends a note earlier than it would have
+   * ended, never later.
+   */
+  function stopSourcesBy(end) {
     for (const source of sources) {
       const at2 = Math.max(end, source.start + 0.005);
       if (source.stopTime !== undefined && source.stopTime <= at2) continue;
