@@ -36,7 +36,7 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `essence.swing` [lo, hi] | swing draw | no |
 | `essence.timeSignatures` (weighted) | metre draw | no |
 | `essence.modes` (weighted) | scale draw | no |
-| `chordLanguage.progressionGrammar[]` | chord loops | **yes** (Rules panel, v0.0.161) |
+| `chordLanguage.progressionGrammar[]` | chord loops; a row is a string (weight 1) or `{ value, weight }` (v0.0.317) | **yes** (Rules panel, v0.0.161) |
 | `chordLanguage.substitutionRules[]` | chord swaps with odds | **yes** (Rules panel) |
 | `chordLanguage.extensionBias` | chord colour → complexity | no |
 | `chordLanguage.harmonicRhythm` (weighted) | bars per chord | no |
@@ -52,7 +52,7 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `densityBias` | density multiplier | no |
 | `process.arpPhase` | the arp's phase copy, % slower (v0.0.217; Minimalism) | as a dial (arp Phase), yes; as part of the genre, no |
 | `process.arpAdditive` | the arp's additive process, `{ every, mode }` (v0.0.228; no stock genre) | as a dial (arp Additive + Shape), yes; as part of the genre, no |
-| `fallbackLists.progressions[]`, `.grooves[]` | the recognisable core | grooves yes; progressions folded into the grammar rows |
+| `fallbackLists.progressions[]`, `.grooves[]` | the recognisable core | grooves yes; progressions folded into the grammar rows' weights (v0.0.317) and read only by a genre with no grammar row |
 | `defiance[]` | the genre's own "defy me" dials | no |
 | name, slug, cluster, one-liner | identity | no |
 
