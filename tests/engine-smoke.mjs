@@ -2162,6 +2162,12 @@ test('finish(): the last chord\'s pad is released at the closing bar, not left r
         // Released AT the closing bar — not merely by stop() at the very end.
         assert.ok(p.cancelled && Math.abs(p.cancelAt - T) < 0.01,
           `a pad note from ${p.note.when.toFixed(2)} s for ${p.note.duration.toFixed(2)} s rang past the closing bar at ${T.toFixed(2)} s (cancelled at ${p.cancelAt})`);
+        // 2026-12-15 (the owner, Far Rain): RELEASED, not cut. The 50 ms
+        // cancel fade is click-free but ends a sustained chord at once, and
+        // that was the chord heard "cut out abruptly" early in the fade. Half
+        // the outro (1.5 s of this 3 s one) is the release it gets.
+        assert.ok(Number.isFinite(p.cancelFade) && Math.abs(p.cancelFade - 1.5) < 1e-9,
+          `the pad note from ${p.note.when.toFixed(2)} s was ended at the closing bar with a ${p.cancelFade ?? 'default 50 ms'} fade, not a 1.5 s release`);
         checked += 1;
       }
     }
@@ -2815,7 +2821,7 @@ test('stop() cancels sounding notes so tails cannot resurrect on restart', async
   const spy = {
     label: 'Cancel spy',
     play(ctx, destination, note) {
-      const handle = { cancelled: false, cancel() { this.cancelled = true; } };
+      const handle = { cancelled: false, cancel(at, fade) { this.cancelled = true; this.fade = fade; } };
       cancels.push(handle);
       return handle;
     },
@@ -2840,6 +2846,10 @@ test('stop() cancels sounding notes so tails cannot resurrect on restart', async
     engine.stop();
     assert.ok(cancels.every((h) => h.cancelled),
       'stop() must call the cancel handle of every sounding note');
+    // 2026-12-15: over the master's own half-second fade, not the 50 ms hard
+    // stop — which made Stop a 50 ms cut of every dry note under it.
+    assert.ok(cancels.every((h) => h.fade === 0.5),
+      `stop() must release every note over its 0.5 s fade (got ${[...new Set(cancels.map((h) => h.fade))].join(', ')})`);
 
     // and the fast-stop path of a cancelled ending does the same
     cancels.length = 0;
@@ -9997,7 +10007,10 @@ function spyOnBank(bank) {
             ...handle,
             cancel: (...args) => {
               entry.cancelled = true;
-              if (entry.cancelAt === undefined) entry.cancelAt = args[0];
+              if (entry.cancelAt === undefined) {
+                entry.cancelAt = args[0];
+                entry.cancelFade = args[1];
+              }
               return handle.cancel(...args);
             },
           };

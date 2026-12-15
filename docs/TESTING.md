@@ -219,6 +219,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | keyboard-only-drive | every flow by keyboard alone, asking after each action where focus is NOW: transport, a typed dial value, editors, the chord-loop box, structure, the grid, Create, Add track, presets, the tour, pins and layouts, Timers, full screen — in Chromium, Firefox and WebKit (Option+Tab, Safari's full keyboard access) |
 | a11y-drive | names, dial valuetext vs engine, contrast in both themes, focus-visible, duplicate ids, live regions, reduced motion, zoom 2 |
 | live-click-drive | the engine's output tapped by an AudioWorklet: largest sample step for every action while sounding; ~100 s |
+| finish-outro-render-drive | Finish pressed mid-chord on Far Rain, Ambient and Lofi Beats, and Stop on Far Rain, with a meter on EVERY note: no sounding note falls more than 30 dB in 100 ms until the piece has ended (the 50 ms cancel is ~130), the closing bar within a bar of the press, finished 8.6 s after it; ~2 min |
 | genre-measure-drive | every stock genre, 48 bars: notes per bar per track, silence, out-of-scale notes, loudness per bar, chord-loop adherence; ~12 min |
 | undo-everywhere-drive | 72 actions, each diffed at the page store and the engine before, after ⌘Z and after ⇧⌘Z; a no-change gesture leaves no entry; ~9 min |
 | share-browser-drive, presets-drive | a minted link re-opened and compared at the engine, every path; presets save/overwrite/load/delete/caps/full storage |
@@ -259,7 +260,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 - [ ] Open `/` — the generator IS the homepage (not the old listing page).
 - [ ] Click Play — audio starts within ~1 s.
 - [ ] Listen 60 s at defaults — pleasant, no clicks/pops/clipping, no runaway volume.
-- [ ] Button now reads "Finish" — click it: current bar completes, resolves to the tonic, fades out over ~8 s, then state returns to stopped.
+- [ ] Button now reads "Finish" — click it: current bar completes, resolves to the tonic, fades out over ~8 s, then state returns to stopped. The ~8 s runs from the closing bar, so from the press it is up to one bar longer (about 12 s on Far Rain at 58 bpm). The chord that was sounding gives way to the tonic over about 3 s; no chord cuts out (2026-12-15 fault; measured by tests/finish-outro-render-drive.mjs).
 - [ ] Play again; while the key reads Finish, press it once more: it now reads Stop, and pressing it while it reads Stop cuts the outro — fast stop, ~0.5 s fade, no click. (There is no separate Stop button.)
 - [ ] Tabs "Simple" and "Advanced" present; arrow keys move between them; visualiser stays visible on both.
 
