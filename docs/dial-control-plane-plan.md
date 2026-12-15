@@ -115,8 +115,9 @@ level shows; the tests pin it.
 The guided tour has a chapter, **Hold the melody's voice**, opened by the
 button in the tour panel. It sets its own scene (Synthwave, the melody editor
 open) and walks the three layers on the one rule the person has already heard
-move: Now (the melody sometimes slips to Organ stab), Pool (Edit…, take Organ
-stab out, Done), Chance (drag Voice chance to Hold). Pool comes before Chance
+move: Now (the melody sometimes slips to another voice — Call, the bird, since
+v0.0.316 made Organ stab opt-in), Pool (Edit…, take Call out, Done), Chance
+(drag Voice chance to Hold). Pool comes before Chance
 because the Pool editor's Done lifts a Chance of Hold back up when two or more
 voices remain, so Hold must be the last thing set. The chapter lives in
 `RULE_CHAPTERS` in `src/pages/index.astro`; `tests/tutorial-smoke.mjs` holds

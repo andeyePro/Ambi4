@@ -5012,6 +5012,13 @@ export const VOICES = {
       engineType: ENGINE_TYPES.melody.stab,
       defaults: DEFAULTS.melody.stab,
       controls: CONTROLS.melody.stab,
+      // Opt-in since v0.0.316. The owner, by ear on v0.0.314: "I HATE YOUR
+      // ORGAN STAB. It's jarring, garish and awful" — heard in Synthwave, which
+      // never names it: the melody's voice wander drew it. No stock genre or
+      // preset names it now (Deep House's lead moved to tines) and the wander
+      // never lands on it. It stays in the picker because it is the only host
+      // the New additive door has, and stored pieces and share links name it.
+      optIn: true,
     },
     string: {
       label: 'Plucked string',
