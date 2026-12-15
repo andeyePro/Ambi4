@@ -5059,7 +5059,15 @@ const CANCEL_TAIL = 12.5;       // max patch release (12 s) + margin; live-note 
 const NOTE_RATE_WINDOW = 20;    // seconds of onset history behind getStats().notesPerMin
 const NODES_PER_TRACK = 6;      // input, tone, dry, reverb send, delay send, analyser
 const NODES_PER_NOTE = 6;       // sources + filter + amp + panner, averaged over the library
-const FADE_OUT = 0.5;        // stop() fade
+const FADE_OUT = 0.5;        // stop() fade — the master's AND every sounding note's
+// 2026-12-15: how long a pad chord the piece ends early takes to release — at
+// the closing bar, a key change, a repeat coming round, a Jam chord change.
+// It used to go through the 50 ms cancel fade: no click, but on a sustained
+// chord a cut all the same, and with a slow-attack pad (Far Rain's: 5 s) the
+// chord replacing it was still near silence, so the owner heard "one chord
+// cuts out abruptly" early in Finish's fade. −80 dB over 3 s is ~2.7 dB per
+// 100 ms: a release, heard as the old chord giving way to the new one.
+const PAD_RELEASE = 3;
 const FADE_IN = 1.2;         // start() fade
 const FINISH_FADE = 8;       // finish() default outro fade
 const FINISH_FADE_RANGE = [1, 30];
@@ -5143,19 +5151,33 @@ function fallbackVoice(config) {
       osc.stop(end + 0.02);
 
       let cancelled = false;
+      let cancelledBy = Infinity;
+      let cancelledFrom = Infinity;
       return {
-        cancel(at) {
+        cancel(at, fade) {
           // Click-free hard stop: a fade from wherever the envelope is, at the
           // instant asked for (a mono hand-off passes the next note's onset)
           // and never before the note was due to start. The envelope on `amp`
           // is left alone — cancelling it dropped the gain back to the last
           // completed event, a step down mid-attack or up mid-release.
-          if (cancelled) return;
-          cancelled = true;
+          // `fade` (seconds) asks for a release instead of a stop, as the
+          // library's rig does (2026-12-15).
+          // A second cancel may only bring the end sooner (stop() during a
+          // release); a target decay starts from whatever level the first one
+          // has reached, so re-aiming it steps nothing.
           const from = Math.max(Number.isFinite(at) ? at : ctx.currentTime, ctx.currentTime, when);
-          out.gain.setValueAtTime(1, from);
-          out.gain.setTargetAtTime(SILENCE, from, 0.015);
-          if (from + 0.1 < end + 0.02) osc.stop(from + 0.1);
+          const span = Number.isFinite(fade) && fade > 0.1 ? Math.min(fade, 30) : 0.1;
+          if (cancelled && !(from + span < cancelledBy - 1e-6)) return;
+          // Sooner than a first cancel still in the future: that one has not
+          // begun, so it is simply withdrawn.
+          if (cancelled && from < cancelledFrom) out.gain.cancelScheduledValues(from);
+          if (!cancelled || from < cancelledFrom) out.gain.setValueAtTime(1, from);
+          cancelled = true;
+          cancelledFrom = Math.min(cancelledFrom, from);
+          cancelledBy = from + span;
+          // A target decay reaches −80 dB in about 9.2 time constants.
+          out.gain.setTargetAtTime(SILENCE, from, span === 0.1 ? 0.015 : span / Math.log(1 / SILENCE));
+          if (from + span < end + 0.02) osc.stop(from + span);
         },
       };
     },
@@ -6043,7 +6065,7 @@ export function createEngine(initialParams, options = {}) {
   // read at each barline; a change it proposes is queued and applied at the
   // next SECTION boundary (the next barline when the structure has none)
   // through setParams({ root, mode }), the user's own key change, so the old
-  // pad is released through its cancel fade at that barline.
+  // pad is released (PAD_RELEASE) at that barline.
   let jamFollowKey = false;
   let jamKeyFollower = null;
   let jamKeyPending = null;
@@ -8040,13 +8062,19 @@ export function createEngine(initialParams, options = {}) {
     return true;
   }
 
-  /** Hard-stop every sounding note. The voices' cancel fades are click-free. */
-  function cancelLiveNotes() {
+  /**
+   * End every sounding note. `fade` (seconds) is how long each takes: omitted,
+   * the voices' 50 ms hard stop, which is for a context about to be suspended
+   * or torn down with its output already silent. stop() passes FADE_OUT, so
+   * the notes leave on the master's own fade instead of ten times faster than
+   * it (2026-12-15: Stop's "half-second fade" was really 50 ms of dry sound).
+   */
+  function cancelLiveNotes(fade) {
     liveOutputOpen = false; // the hands are off: a stopped output is shut again
     for (const entry of liveNotes) {
       if (!entry.handle) continue;
       try {
-        entry.handle.cancel();
+        entry.handle.cancel(undefined, fade);
       } catch {
         // A note that will not cancel is still just one note.
       }
@@ -8164,17 +8192,19 @@ export function createEngine(initialParams, options = {}) {
    * spot would leave a hole where the rest of the previous note should be.
    */
   /**
-   * End every pad note the PIECE has still sounding at `time`, through its own
-   * cancel fade. A key the player is holding on the pad is on the same ledger
-   * and is left alone: it is theirs to let go of (review of v0.0.312 — a held
-   * chord was cancelled under the fingers at a key change, at a repeat's
-   * start and at the closing bar).
+   * End every pad note the PIECE has still sounding at `time` by RELEASING it
+   * over `fade` seconds (PAD_RELEASE unless the caller needs it shorter) —
+   * not through the 50 ms cancel fade, which on a sustained chord is a cut
+   * (2026-12-15, the owner, Far Rain's Finish). A key the player is holding on
+   * the pad is on the same ledger and is left alone: it is theirs to let go of
+   * (review of v0.0.312 — a held chord was cancelled under the fingers at a
+   * key change, at a repeat's start and at the closing bar).
    */
-  function releaseSoundingPad(time) {
+  function releaseSoundingPad(time, fade = PAD_RELEASE) {
     for (const entry of liveNotes) {
       if (entry.fromHands) continue;
       if (entry.track !== 'pad' || !(entry.when < time) || !(entry.until > time)) continue;
-      try { entry.handle && entry.handle.cancel && entry.handle.cancel(time); } catch { /* one note */ }
+      try { entry.handle && entry.handle.cancel && entry.handle.cancel(time, fade); } catch { /* one note */ }
       entry.until = time;
       entry.end = time + CANCEL_TAIL;
     }
@@ -8726,8 +8756,8 @@ export function createEngine(initialParams, options = {}) {
    * barline jamBar() names the chord of the notes held now plus those struck
    * in the last JAM.WINDOW_BARS (src/scripts/chord-follow.js, the same mapper
    * as Follow my chords) and the band plays it from that barline: a chord
-   * span still running is ended there and the old pad released through its
-   * cancel fade, exactly as a key change does. Nothing SOUNDING for
+   * span still running is ended there and the old pad released over
+   * PAD_RELEASE, exactly as a key change does. Nothing SOUNDING for
    * JAM.RETURN_BARS (counted from the last note-off, so a chord held three
    * bars keeps the band two bars after the release), the band goes back to
    * its own loop. stop(), start() and a rebuilt context forget it all
@@ -8900,7 +8930,7 @@ export function createEngine(initialParams, options = {}) {
   /**
    * At a barline (start of beginBar, before the bar snapshots its key): land
    * a queued key at a section boundary through setParams — the user's own
-   * key change — so the old pad releases through its cancel fade here.
+   * key change — so the old pad releases (PAD_RELEASE) here.
    */
   function landJamKey(time) {
     if (jamKeyPending === null) return;
@@ -9151,7 +9181,7 @@ export function createEngine(initialParams, options = {}) {
     }
     jamName = name;
     // A chord span still running ends here when the player has moved on, the
-    // way a key change ends it: released through the pad's cancel fade.
+    // way a key change ends it: released over PAD_RELEASE.
     const n = bar.scale.length;
     if (jamChord !== null && chordFollow === null && chordBarsLeft > 0
       && ((jamChord % n) + n) % n !== chordDegree) {
@@ -11197,9 +11227,12 @@ export function createEngine(initialParams, options = {}) {
     // The last chord's pad, struck for the bars its chord still had to run,
     // used to ring on under the closing tonic — F and A for 2.7 s over C–E–G
     // (2026-11-06 hunt: 516 pad notes over 216 finishes, 188 outside the
-    // tonic). It is released at the closing bar, through each note's own
-    // cancel fade, so nothing steps.
-    releaseSoundingPad(time);
+    // tonic). It is released at the closing bar — over a release, not the
+    // 50 ms cancel: that was the chord the owner heard "cut out abruptly"
+    // early in the fade (2026-12-15, Far Rain, whose closing triad takes 5 s
+    // to arrive). Never longer than half the outro, so a short ending still
+    // resolves before it is silent.
+    releaseSoundingPad(time, Math.min(PAD_RELEASE, (finishRequest ? finishRequest.fadeSeconds : FINISH_FADE) / 2));
 
     if (isActive('pad')) {
       const midis = [0, 2, 4].map((degree) => scaleDegreeToMidi(degree, scale(), rootPc, 3));
@@ -11501,7 +11534,7 @@ export function createEngine(initialParams, options = {}) {
     // sounding the old key's chord for up to seven bars under a bass and
     // melody already in the new one, while the chord readout named the new
     // chord (2026-11-06 hunt). The chord span ends here instead: the old pad
-    // is released through its cancel fade and the harmony steps to a chord of
+    // is released over PAD_RELEASE and the harmony steps to a chord of
     // the new key this bar.
     if (keyBefore && (keyBefore.scale !== bar.scale || keyBefore.rootPc !== bar.rootPc)) {
       chordBarsLeft = 0;
@@ -11698,7 +11731,7 @@ export function createEngine(initialParams, options = {}) {
     // A repeat coming round (2026-11-06 hunt): a chord struck in the loop's
     // last bar for several bars rang on over the re-struck opening — two
     // different chords at once. At the loop's start on every replay the old
-    // pad is released through its cancel fade. (A loop that opens mid-chord
+    // pad is released over PAD_RELEASE. (A loop that opens mid-chord
     // still replays its opening bar without the chord struck before the loop:
     // re-striking it would add an onset the first pass did not have, against
     // the law that every pass replays the first — the owner's call, TODO.)
@@ -12822,11 +12855,13 @@ export function createEngine(initialParams, options = {}) {
     cancelPauseSuspend();
     // A stop during an ending cuts the outro short but still keeps its promise.
     settleFinish();
-    // Cancel every sounding note (each voice's ~50 ms cancel fade is
-    // click-free): the context is about to be suspended, and frozen tails —
-    // pads hold and release for many seconds — would otherwise resurrect, in
-    // whatever key they were played in, on the next start().
-    cancelLiveNotes();
+    // End every sounding note: the context is about to be suspended, and
+    // frozen tails — pads hold and release for many seconds — would otherwise
+    // resurrect, in whatever key they were played in, on the next start().
+    // Over FADE_OUT, the master's own fade, and so done before the suspend
+    // (FADE_OUT + 0.2 s): the 50 ms cancel fade made Stop a 50 ms cut of
+    // every dry note under a half-second master fade (2026-12-15).
+    cancelLiveNotes(FADE_OUT);
     wanderedVoice.clear();
     resetJam();
     if (!isRunning) {
