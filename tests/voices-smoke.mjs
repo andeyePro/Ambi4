@@ -3231,8 +3231,11 @@ test('pluck: only the two plucked strings publish the section, and they are opt-
       const isString = STRINGS.some(([t, i]) => t === track && i === id);
       const isPulse = PULSES.some(([t, i]) => t === track && i === id);
       assert.equal(voice.defaults.pluck !== undefined, isString, `${track}.${id}: pluck section`);
-      // The worklet voices, and only they, are opt-in.
-      assert.equal(voice.optIn === true, isString || isPulse, `${track}.${id}: optIn`);
+      // The worklet voices are opt-in, and so is the organ stab (v0.0.316:
+      // the owner hates it, and the wander kept drawing it into pieces that
+      // never named it). Nothing else is.
+      const isStab = track === 'melody' && id === 'stab';
+      assert.equal(voice.optIn === true, isString || isPulse || isStab, `${track}.${id}: optIn`);
       if (voice.optIn !== undefined) assert.equal(voice.optIn, true, `${track}.${id}: optIn is true or absent`);
     }
   }

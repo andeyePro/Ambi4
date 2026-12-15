@@ -2300,6 +2300,54 @@ and a 0.12 s release respectively, so a staccato line stops between notes
 rather than slurring. `bass.upright` is the first struck bass — sustain 0, no
 legato pathway, which is what a plucked string actually does.
 
+## Genre fidelity (v0.0.316)
+
+The owner, by ear on v0.0.314: Lofi Beats' chords were "horrible ...
+unlistenable", the organ stab "jarring, garish and awful", and Far Rain's rain
+"close and intermittent, not far" with "a bright bass" taking over at high
+Energy. "When they see Lofi Beats they expect something that sounds like what
+most people associate with Lofi Beats."
+
+- **Lofi Beats harmony.** Chord numerals are mode-relative (the mode decides
+  each degree's quality), so a grammar written as major-key loops played
+  half-diminished chords whenever the draw landed on dorian (vi = Am7b5) or
+  aeolian (ii = Dm7b5), and the diatonic ninth stack added minor ninths. The
+  genre now draws ionian only and writes the loops the genre actually uses —
+  I-vi-ii-V, ii-V-I, IV-V-I-vi, vi-ii-V-I, IV-V-vi, Imaj7-IVmaj7 — with ninth
+  colour only on I, ii and IV (all major ninths in ionian). Minor-feel loops are
+  the vi-centred ones (vi7 ii7 V7 Imaj7). iii and vii are not written: vii is
+  half-diminished and iii's ninth is minor, and an inverted voicing can sound
+  it. `chordLanguage.hookRule` (new, passed through by the compiler with no
+  draw) holds the loop's DEGREES: its pool only re-voices (root or first
+  inversion, a wider colour), with Chance null so Repetition (the Change dial)
+  still decides how often; without it the hook's own mutation walked a slot
+  onto vii about once in four hundred bars. The texture is the unpitched
+  `colour` bed patched as vinyl hiss and crackle (`grains` pitched each event
+  on a random scale degree — most of the remaining clashes), the pad is Warm
+  patched as soft keys (fast attack, decaying to 45%, lowpass 900 Hz), and the
+  dissonance range is 0-0.08. `tests/lofi-consonance-smoke.mjs` holds it: only
+  maj/min triads, maj7, m7 and dom7 are ever sounded; no semitone or tritone
+  between two pad notes below C4; b9 clashes per bar, tritones against the
+  bass and melody chord-tone share bounded — over twelve seeds, twelve keys and
+  Energy 0, as compiled and 100.
+- **The organ stab is opt-in** (`optIn: true` on `VOICES.melody.stab`): the
+  melody's voice wander never draws it (that is how it reached Synthwave,
+  which never names it), Deep House's lead moved to `keys`, and no genre or
+  preset names it. It stays in the picker: it is the only host the New
+  additive door has, the synthesis lesson for Additive plays it, and stored
+  pieces name it. `tests/genre-fidelity-smoke.mjs`.
+- **Far Rain** is distant and continuous: the rain bed's band sits at 850 Hz
+  (was 2.6 kHz) under a 1.7 kHz lowpass (was 5.2 kHz), tilted brown, with few
+  soft droplets, shallow gusts and swell, a 6 s attack (stretched by a little swell) and a 12 s release, the dial's top, so one
+  wash runs into the next, 0.95 reverb send, level 0.34-0.42, density 2, and
+  `autoThreshold` 0 so it plays at every Energy even after an Energy commit
+  switches the tracks to auto. Its bass and melody carry `voiceWander` 0 (the
+  melody wandered onto stab, call and bell once Energy brought it in), and the
+  bass's Sub is patched to a 160 Hz lowpass. `tests/genre-fidelity-smoke.mjs`
+  measures the rain's coverage and depth at every Energy. The drift's event
+  rate is still the engine's own law, so at Energy 0 the rain sounds about
+  half the time rather than all of it.
+
 ## Genre voicing (all twelve), and bass restraint
 
 pad / arp / melody / bass / texture / percussion, then bass level:
@@ -2308,9 +2356,9 @@ pad / arp / melody / bass / texture / percussion, then bass level:
 - ambient — warm, softPluck, bell, breath (off), wash, soft — 0.55
 - bossa — warm, softPluck, nylon, upright, sparkle, tick — 0.60
 - cinematic — strings, softPluck, flute, sub, wash, hand — 0.55
-- deep-house — warm, softPluck, stab, round, colour, soft — 0.68
+- deep-house — warm, softPluck, keys, round, colour, soft — 0.68
 - downtempo — warm, softPluck, tines, round, grains, soft — 0.60
-- lofi-beats — warm, softPluck, tape, sub, grains, dust — 0.62
+- lofi-beats — warm, softPluck, tape, sub, colour, dust — 0.62
 - minimalism — glass, marimba, keys, sub, sparkle, tick — 0.58
 - new-age — choir, crystal, flute, round, chimes, hand — 0.55
 - soul-groove — strings, muted, tines, fingered, wash, soft — 0.64
@@ -2836,7 +2884,10 @@ Contract:
   `plucked`, and `optIn: true` — an optional VOICES key meaning "only when
   chosen": no genre, preset or starting patch names them, and the wander's
   candidate list filters them out, so the list (and every shipped stream) is
-  exactly what it was before they existed.
+  exactly what it was before they existed. v0.0.316 adds the Organ stab
+  (`melody.stab`) to the opt-in voices — see "Genre fidelity (v0.0.316)" —
+  and the page's derived voice-rule pool leaves every opt-in voice out too,
+  unless the track is on one.
 - **The kernel** is a Karplus–Strong loop, `y[n] = x[n] + loss · LP(AP(y[n − M]))`,
   sample by sample, no Web Audio. Damping is the fundamental's T60,
   `8 · (0.2/8)^damping` seconds (`pluckT60`); brightness puts the one-pole
@@ -3265,7 +3316,8 @@ Next keeps a held Variant and a fill set to Off). Gated by
 Module ownership: **the engine** (`sanitiseHarmony` → `harmony.voicing` and
 `harmony.hookRule`, both sparse — absent unless set, an explicit null
 clears, an unusable value keeps the stored one — so every stored piece reads
-back byte-equal and `tests/audio-reference.mjs` does not move). NOW is
+back byte-equal and `tests/audio-reference.mjs` does not move); a genre may ship a rule as `chordLanguage.hookRule`, which the compiler
+passes through as `harmony.hookRule` — Lofi Beats does, v0.0.316). NOW is
 `harmony.voicing`: per hook slot `{ inversion: 0–2, extension: -1/0/+1 }`,
 one to eight slots; it is laid onto the loop when the hook is established
 (no draw, so a piece that sets one consumes the same randomness as one that
