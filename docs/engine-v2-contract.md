@@ -412,7 +412,9 @@ Patch = {
 - Slider labels: complexity "Calm – Complex"; repetition gets three labels
   "Random – Evolving – Repetitive" (ends + centre).
 - Interlink rules: speed slider ↔ bpm (one tempo, two views, either updates the other);
-  complexity slider moves → structure/arp/track-states return to Auto + complexity set;
+  complexity slider moves → complexity set (v0.0.316: structure/arp/track-states are left
+  as they are — they used to return to Auto, which brought back tracks a preset had Off;
+  a commit of the value already stored changes nothing);
   hand-setting structure/arp/forced-on tracks → complexity slider shows a derived
   "combined complexity" estimate (structure preset intensity mean, arp manual density,
   fraction of tracks forced on — document the exact formula in the UI code) without
@@ -564,6 +566,19 @@ interlinks, sleep/alarm, hardening) preserved.
   next bar: melody loops its current phrase, arp freezes its mask+pattern, percussion its
   pattern, pad/bass lock the chord progression loop (harmony keeps following the progression).
   Hold wins over repetition/randomness re-rolls; releasing hold resumes normal generation.
+  v0.0.316: a hold never freezes a silence — an EMPTY bar of texture, arp or the kit is not
+  kept (the next bar draws again until one has notes); a written grid freezes as drawn.
+- v0.0.316, the piece-wide hold: when EVERY track's randomness is a hold (the Simple tab's
+  Change at Never), the engine also holds what belongs to no single track — the structure
+  stands on its current bar (no new section, so no Auto track joins or leaves), the chord
+  loop is not mutated or recalled, and an 'auto' chord length repeats each slot's first
+  length. A new seed, Now or structure from the player still lands. tests/energy-change-smoke.mjs.
+- v0.0.316, Change reaches the bass: every 16 groove bars the bass groove may be re-drawn,
+  chance 0 at randomness ≤ 0.15 rising to 0.6 at 0.85 (bassRedrawChance); none under a rule
+  with its own Chance. Before this a one-section structure never re-drew it at any Change.
+- v0.0.316, the bass's calm floor: below complexity 0.15 (Energy 9%) the groove plays 'held'
+  and its velocities scale from 0.6× at 0 to 1× at the threshold (bassCalmScale). No stock
+  genre or preset sits below it, so their sound is unchanged.
 - `engine.randomise(track)` — re-roll that track's material (new phrase/pattern/voicing seed)
   effective next bar; works while held (re-rolls the held material once); no-op when stopped
   is fine but must not throw. Also `engine.randomise()` (no arg) = all tracks.

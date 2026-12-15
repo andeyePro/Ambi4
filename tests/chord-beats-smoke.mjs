@@ -424,8 +424,14 @@ test('beats as long as the bar is one chord a bar — note for note what rhythm 
 // Re-frozen 2026-11-06 when the digest became order-free: taken on the
 // v0.0.309 engine, which still matched the v0.0.238 order-sensitive digests
 // above to the byte, so these are the same notes and chords, sorted.
+// v0.0.316: the strict fixture re-frozen on purpose. It plays at complexity
+// 0 (Energy 0%) with the bass On, and the bass's calm floor (ambient-engine.js
+// BASS_CALM_BELOW) now plays it held and quieter there — the owner's "0% gives
+// a LOUD bass". With the floor switched off the old digest (760f6283…)
+// reproduces to the byte, so nothing else in the stream moved. The loose
+// fixture (complexity 0.7) is untouched.
 const TODAY = {
-  strict: '760f6283d609e241c327645b76123bcfc6bfaed653fdcdcecfa3833923b1ea19',
+  strict: '33239588cad673ddec4300fa97467c9d91cbc74f7d6e83d7abebe69896379211',
   loose: '4f9ae896738c41b77df1634b0dec21a9c91198a43adf3e029a3200b9c49e39d6',
 };
 
