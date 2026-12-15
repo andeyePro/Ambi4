@@ -311,12 +311,22 @@ test('a melody chord change ends a running chord span through the pad fade, neve
   assert.equal(byBar(jam.chords, 1).degree, first, 'a chord landed early');
   assert.equal(byBar(jam.chords, 2).degree, d, 'the line\'s chord did not land at the next barline');
   const cut = byBar(jam.chords, 2).time;
-  const endedAt = (ctx) => ctx.nodes.filter((n) => (n.kind === 'oscillator' || n.kind === 'buffersource')
+  // Since 2026-12-15 (fix/finish-outro) the old pad is RELEASED over the
+  // engine's PAD_RELEASE (3 s), not cut through the 50 ms cancel fade: its
+  // sources stop about 3 s after the barline. So: more sources started
+  // before the cut end in that release window than without the change, and
+  // none more than the reference is stopped within 0.2 s of it (a hard stop
+  // stops its sources 0.1 s after the cut).
+  const PAD_RELEASE = 3;
+  const stoppedIn = (ctx, lo, hi) => ctx.nodes.filter((n) => (n.kind === 'oscillator' || n.kind === 'buffersource')
     && typeof n.startedAt === 'number' && n.startedAt < cut - 1e-6
-    && typeof n.stoppedAt === 'number' && n.stoppedAt >= cut - 1e-6 && n.stoppedAt < cut + 0.5);
+    && typeof n.stoppedAt === 'number' && n.stoppedAt >= lo && n.stoppedAt < hi);
+  const endedAt = (ctx) => stoppedIn(ctx, cut + PAD_RELEASE - 0.5, cut + PAD_RELEASE + 0.5);
+  const hardAt = (ctx) => stoppedIn(ctx, cut - 1e-6, cut + 0.2);
   const ended = endedAt(jam.ctx);
   assert.ok(ended.length > endedAt(reference.ctx).length, 'nothing of the old chord was released at the cut');
-  for (const n of ended) assert.ok(n.stoppedAt >= cut + 0.01, `a source stopped ${(n.stoppedAt - cut).toFixed(4)} s after the barline: a step`);
+  assert.ok(hardAt(jam.ctx).length <= hardAt(reference.ctx).length,
+    `${hardAt(jam.ctx).length - hardAt(reference.ctx).length} source(s) of the old pad were hard-stopped at the barline instead of released`);
 });
 
 test('jamListen: auto by default, refuses nonsense, round-trips through the settings report', async () => {

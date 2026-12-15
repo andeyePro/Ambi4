@@ -586,6 +586,11 @@ interlinks, sleep/alarm, hardening) preserved.
 - v0.0.316, Change reaches the bass: every 16 groove bars the bass groove may be re-drawn,
   chance 0 at randomness ≤ 0.15 rising to 0.6 at 0.85 (bassRedrawChance); none under a rule
   with its own Chance. Before this a one-section structure never re-drew it at any Change.
+  The decision and the new groove come from a side stream (seededWalkDraw keyed on the
+  groove being replaced, the re-draw count and the groove bar), never the piece's rng: a draw there shifted
+  every later draw of the piece, so a bass-only change re-shuffled pad voicings and chords
+  (Lofi Beats' pad semitones per strike 0.026 -> 0.056 on fixed seeds). A check that does
+  not fire now moves nothing; one that fires changes the stream from that bar on.
 - v0.0.316, the bass's calm floor: below complexity 0.15 (Energy 9%) the groove plays 'held'
   and its velocities scale from 0.6× at 0 to 1× at the threshold (bassCalmScale). No stock
   genre or preset sits below it, so their sound is unchanged.
@@ -1464,9 +1469,11 @@ space, so users sculpt real-world impressions themselves:
     (which outranks it), and `nextChordAhead()` answers null while following.
   - **It lands at the next barline even mid-span**: when the followed chord
     differs from the sounding one and the span has bars left, the span ends
-    at this barline and the sounding pad is released through its cancel fade
-    (`releaseSoundingPad`), exactly as a key change does. Never a hard stop
-    (`tests/jam-smoke.mjs` holds it against the mock's source stops).
+    at this barline and the sounding pad is released over PAD_RELEASE (3 s,
+    v0.0.316; it was the 50 ms cancel fade) by `releaseSoundingPad`, exactly
+    as a key change does. Never a hard stop (`tests/jam-smoke.mjs` holds it
+    against the mock's source stops: they end about 3 s after the barline,
+    none within 0.2 s of it).
   - **`name`** is `nameChord` over the degree's triad, plus its seventh when
     the seventh was among the notes heard ("Dm7"). While the degree is
     unchanged a different quality replaces the shown name only after two
@@ -1551,7 +1558,7 @@ space, so users sculpt real-world impressions themselves:
     A/B turn in build; the next barline in drone and waves, which have no
     sections) through `setParams({ root, mode })`, the user's own key change,
     landed at the start of that bar before it snapshots its key, so the old
-    pad is released through its cancel fade there (v0.0.306) and nothing
+    pad is released there (v0.0.306; over PAD_RELEASE, 3 s, since v0.0.316) and nothing
     re-pitches mid-note. That barline emits `'jam'` with `key` (a note name)
     and `mode` added. Jam or the toggle turned off while a change is queued
     drops it and re-seeds the follower at the band's key. Reset like the
