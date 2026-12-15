@@ -34,7 +34,12 @@ tests/genre-half-dim-smoke.mjs` refuses a genre that can play a diminished
 chord: numerals are mode-relative, so a loop written for one mode can land on
 another mode's diminished degree. Drop the mode, rewrite the loop, or name a
 stand-in for that mode in `chordLanguage.modeNumerals` (`{ "lydian": { "IV":
-"II" } }`). Ears check the rest. A new genre
+"II" } }`). Ears check the rest. A genre must be
+rebuildable by hand (the owner's rule, 2026-12-15: open a blank Ambi4, enter
+the rules in the Rules panel, get probabilistically the same music), so a new
+genre field lands with its Rules row and a page-boot check in the same commit.
+Not every older field has its row yet (defiance, the motif list and processes
+do not). A new genre
 ships HIDDEN: the picker lists only the slugs in `PUBLIC_GENRE_SLUGS` in
 `src/pages/index.astro`, and which genres are public is the owner's call. It is
 still reachable through Surprise me and a share link.
