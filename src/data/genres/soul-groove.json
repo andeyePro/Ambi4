@@ -28,6 +28,11 @@
         { "from": "vi7", "to": "VI7", "prob": 0.2 },
         { "from": "IVmaj7", "to": "ii9", "prob": 0.15 }
       ],
+      "modeNumerals": {
+        "mixolydian": { "iii": "vi" },
+        "ionian": { "VII": "V" },
+        "dorian": { "vi": "IV" }
+      },
       "extensionBias": 0.75,
       "harmonicRhythm": [
         { "value": 2, "weight": 0.45 },

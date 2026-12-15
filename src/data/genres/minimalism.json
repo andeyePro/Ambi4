@@ -35,6 +35,12 @@
         { "from": "IV", "to": "ii", "prob": 0.2 },
         { "from": "V7", "to": "V", "prob": 1 }
       ],
+      "modeNumerals": {
+        "mixolydian": { "iii": "v" },
+        "lydian": { "IV": "II" },
+        "aeolian": { "ii": "iv" },
+        "dorian": { "vi": "IV" }
+      },
       "extensionBias": 0.2,
       "harmonicRhythm": [
         { "value": 8, "weight": 0.5 },

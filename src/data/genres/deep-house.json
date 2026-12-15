@@ -28,6 +28,10 @@
         { "from": "VI", "to": "IV", "prob": 0.2 },
         { "from": "v", "to": "VII", "prob": 0.15 }
       ],
+      "modeNumerals": {
+        "dorian": { "VI": "IV" },
+        "aeolian": { "ii": "iv" }
+      },
       "extensionBias": 0.85,
       "harmonicRhythm": [
         { "value": 2, "weight": 0.5 },

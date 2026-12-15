@@ -10,8 +10,7 @@
       { "value": "4/4", "weight": 1 }
     ],
     "modes": [
-      { "value": "aeolian", "weight": 0.75 },
-      { "value": "dorian", "weight": 0.25 }
+      { "value": "aeolian", "weight": 1 }
     ],
     "chordLanguage": {
       "progressionGrammar": [
