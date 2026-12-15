@@ -30,6 +30,15 @@ History audit: brain2 `Ambi4-history-audit-2026-07-27`. UX brief: brain2
 
 ---
 
+
+## Owner's listening test, 2026-12-15 (v0.0.316)
+- [ ] Half-diminished chords in eight more genres (Ambient, Cinematic, Deep House, Downtempo, Minimalism, New Age, Soul Groove, Synthwave; Techno Tools minor): the same mode-relative numeral fault Lofi Beats had. Audit script: scratchpad gf-audit.mjs.
+- [ ] Which genres stay in the picker: fromClaude 60.
+- [ ] Far Rain's rain is still patchy at Energy 0-0.04 (42-62 % coverage): texture density is an engine rule scaled by Energy.
+- [ ] Change Never holds only when every track is held; a track the player added keeps its own randomness.
+- [ ] Ticks: if heard again, check Bluetooth and chrome://media-internals glitch counts.
+- [ ] Mono bass hand-over and Play-during-ending still use the 50 ms cancel.
+
 ## Jam, 2026-12-11 (v0.0.314)
 
 - [ ] **[decide] Jam and Follow my chords overlap** (side by side; Follow my chords wins while notes are held). One toggle or two?
