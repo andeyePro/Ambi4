@@ -33,6 +33,9 @@
         { "from": "vii", "to": "IV", "prob": 1 },
         { "from": "V7", "to": "V", "prob": 0.9 }
       ],
+      "modeNumerals": {
+        "lydian": { "IV": "II" }
+      },
       "extensionBias": 0.6,
       "harmonicRhythm": [
         { "value": 4, "weight": 0.4 },
