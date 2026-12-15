@@ -36,6 +36,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 import { readFileSync } from 'node:fs';
 
 function makeParam(value) {
@@ -147,6 +148,12 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
+// The scheduler is ticked BY HAND, once per clock step (hand-ticker.mjs). On
+// real timers a 2 ms setTimeout raced the engine's own interval, so how many
+// bars played, and with them the stream every statistic below is counted on,
+// moved with the machine's load: the same commit measured 0.038 to 0.062
+// minor seconds per pad strike against a 0.05 limit (2026-12-15).
+const handTicker = installHandTicker();
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { compileGenre, parseChordToken } = await import('../src/scripts/genre-compiler.js');
 globalThis.document = { hidden: true, addEventListener() {} };
@@ -192,10 +199,11 @@ async function play(seed, complexity) {
   engine.on('note', (n) => { if (pitched(n.track) && Number.isFinite(n.midi)) notes.push(n); });
   engine.on('chord', (c) => chords.push(c));
   await engine.start();
+  assert.ok(handTicker.size >= 1, 'the engine is not on the hand ticker: the run is on real timers again');
   const seconds = (60 / (params.bpm * params.speed)) * 4 * BARS;
   for (let t = 0; t < seconds; t += 0.5) {
     for (const ctx of liveContexts) ctx.currentTime += 0.5;
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await handTicker.tick();
   }
   engine.stop();
   liveContexts.length = 0;

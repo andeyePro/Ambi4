@@ -6130,6 +6130,11 @@ export function createEngine(initialParams, options = {}) {
   let grooveOpening = null;
   let grooveNowPending = true;
   let grooveDirty = false;
+  // v0.0.316 (int316): the rng a Change re-draw of the groove is decided and
+  // built with — a side stream, never the piece's rng (planBass). Null when
+  // the next build is not a re-draw.
+  let grooveRedrawRng = null;
+  let grooveRedraws = 0;
   let grooveSectionMoment = false;
   let groovePiecePending = true;
   // The line's lay-back: ONE constant every bass note of the section shares
@@ -10330,9 +10335,10 @@ export function createEngine(initialParams, options = {}) {
       lowLane: percussionLowBeats(),
       densityScale: trackDensity('bass'),
       timingVary: spreadAmount('bass', 'timing'),
-      rng,
+      rng: grooveRedrawRng || rng,
       choice: grooveChoiceForBuild(),
     });
+    grooveRedrawRng = null;
     grooveDirty = false;
     grooveChoice = copyGrooveChoice(bassGroove.choice);
     if (!grooveOpening) grooveOpening = copyGrooveChoice(bassGroove.choice);
@@ -10458,7 +10464,26 @@ export function createEngine(initialParams, options = {}) {
     if ((!grooveRule || grooveRule.chance === null) && bassGrooveBar > 0
       && bassGrooveBar % BASS_REDRAW_BARS === 0) {
       const chance = bassRedrawChance(trackRandomness('bass'));
-      if (chance > 0 && rng() < chance) grooveDirty = true;
+      // The decision and the new groove come from a SIDE stream, a pure
+      // function of the groove being replaced, how many re-draws came before
+      // and the groove bar (seededWalkDraw, as a seeded walk draws). On the piece's rng
+      // this one draw every 16 bars shifted every later draw of the piece —
+      // pad voicings, chords, melody — so a bass-only change re-shuffled the
+      // harmony: Lofi Beats' pad semitones per strike went 0.026 -> 0.056 on
+      // fixed seeds (lofi-consonance-smoke). Now a check that does not fire
+      // moves nothing, and one that fires changes the stream from there on.
+      if (chance > 0) {
+        const sideSeed = hashWalkKey(`${bassGrooveKey}|${JSON.stringify(grooveChoice)}|${grooveRedraws}|${bassGrooveBar}`);
+        let position = seededWalkDraw(sideSeed, 'bass-redraw');
+        if (position < chance) {
+          grooveDirty = true;
+          grooveRedraws += 1;
+          grooveRedrawRng = () => {
+            position = seededWalkDraw(sideSeed, 'bass-redraw', position);
+            return position;
+          };
+        }
+      }
     }
     const groove = ensureBassGroove();
     // The groove is stated, then developed — the same relationship the melody
@@ -12772,6 +12797,8 @@ export function createEngine(initialParams, options = {}) {
       grooveOpening = null;
       grooveNowPending = true;
       grooveDirty = false;
+      grooveRedrawRng = null;
+      grooveRedraws = 0;
       grooveSectionMoment = false;
       groovePiecePending = true;
       monoNotes.clear();
