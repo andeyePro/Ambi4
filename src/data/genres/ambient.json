@@ -33,6 +33,10 @@
         { "from": "I", "to": "vi", "prob": 0.2 },
         { "from": "IV", "to": "ii", "prob": 0.25 }
       ],
+      "modeNumerals": {
+        "lydian": { "IV": "II" },
+        "aeolian": { "ii": "VII" }
+      },
       "extensionBias": 0.7,
       "harmonicRhythm": [
         { "value": 8, "weight": 0.5 },

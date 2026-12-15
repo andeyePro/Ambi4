@@ -284,16 +284,25 @@ function sketchbookMigrated() {
  * soul-groove and synthwave ONLY because the organ stab became opt-in, so
  * the melody's voice wander draws from a list one voice shorter. Checked by
  * removing that one optIn line: exactly the three data-changed configs move.
+ *
+ * Re-taken v0.0.317 (genre half-dim), three shipped configs and the hand
+ * piece, all on purpose: genre:new-age by its own data (lydian's IV is now
+ * played as II, modeNumerals), and preset:open-plan, preset:night-shift and
+ * the hand piece because the engine's walk and the hook's mutation now steer
+ * off a diminished chord (ambient-engine.js consonantDegree) — each of them
+ * walked onto one inside the twelve bars. Checked both ways: with the steer
+ * switched off and new-age's data reverted, every digest here reproduces;
+ * the b9 voicing guard (the same change) moves none of them.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'b749a807083936cbfe4886e762848e3445c2cc325b423512cab88554e71ebe7c',
-  'preset:open-plan': '6a62dfa96a282afc1f59c969f28d8f0691d225ae37734b62877c0c9744e3eb8e',
+  'preset:open-plan': '277ecdf33e9e6f85a5a8d6d99e34723923f65d12b0504511bbe41cbf6688c698',
   'preset:glass-office': 'b32284e253a13bc7f258a494e1d0ce40774d6817e8d3b86fa26fc6eb5dcb6753',
   'preset:long-read': 'e944770f69c9dca67e69af8494d556316bd716af8956d9075975ed9b92ced67b',
   'preset:first-light': 'fe066688e29768000c86e95f01b93265a1c59973874045584f0080f8330c639a',
   'preset:push': 'a586969143b7054ef92bc82965c71ab218fd55ec595cbb77832c0cb228ac0d2e',
   'preset:sketchbook': '88c397fd130feb8721ffd5a6e0dee27277ae2c529a6bebb0282f2ddcda8bb258',
-  'preset:night-shift': 'ef4f0e8ece3cdf43418b2ef99b3b1e73021d089008e4c11f1a10b69ca9ce9377',
+  'preset:night-shift': '0051b4ad6b2e0064deebf58ba0267b1b4552c433b1d63b9620b89f023b27aad4',
   'preset:wind-down': '3e24fdc1ebb6e367b2997cc7040e485f636755e4dc98fd86586e0ebbf8e13c79',
   'preset:breathe': '45f02b9253095834a481cb990ec389ef21d968a81d231cedcc54413116c6d866',
   'preset:far-rain': 'fda29d0e08b8ff7d77b60a8bf11fab26593cd8d8c6b7c723945995a083399a0a',
@@ -306,7 +315,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'genre:downtempo': 'd202f54cb2fcf51992ad924268562655a5b044548ca47ce9d01c58ad6d34e430',
   'genre:lofi-beats': '6065341b21a71680a5273b2baa0fde0d6c2b76a43fd50f06de2e53f0e6ccbc5e',
   'genre:minimalism': '366c543a3af2daec94170427833f944918a3985bb580261f3ab2588ec728bed5',
-  'genre:new-age': 'a96cafb9edf95fbf7b254c2aff5e4c56618e33664ca700ef125e864b93d8fb49',
+  'genre:new-age': 'e59e81c985a269c058b75bed69a0370f9a4c214dcbc32c380eab973fee70eec4',
   'genre:soul-groove': '32d614834aa0e6550ebfedfa266d433dedefe9409c6b3abd9d30bc9ed4581f58',
   'genre:synthwave': 'ebb38f017ae8ff4619b50efe0ecd4a25314dd073c1d2f2f1c81cae1161ada7bf',
   'genre:techno-tools': '840814e82a4e43f804fd228e0c5649d52f1695bb0ac4b3db228d8b1caf652545',
@@ -314,7 +323,8 @@ const FROZEN_SHIPPED = Object.freeze({
 
 const FROZEN = {
   sketchbook: '88c397fd130feb8721ffd5a6e0dee27277ae2c529a6bebb0282f2ddcda8bb258',
-  hand: '3776e8ae8fa344e0c98e38f77bdf7f3a7b6f052208089871555aa86d33436fd3',
+  // v0.0.317: re-taken; its walk met a diminished chord (see FROZEN_SHIPPED).
+  hand: '04e526508fcaa1d0c01d84c9e135d82031d866efd282baf7eb46e1fdaf5bea7b',
 };
 
 // ---------------------------------------------------------------------------

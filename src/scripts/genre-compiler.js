@@ -47,6 +47,8 @@
  *                                  params.complexity (chord COLOUR) — see below
  *   chordLanguage.extensionBias  → params.complexity, blended with the colour
  *                                  the expanded progression actually asks for
+ *   chordLanguage.modeNumerals   → the seed's numerals rewritten in the drawn
+ *                                  mode only (v0.0.317; no draw — modeNumeral)
  *   chordLanguage.hookRule       → params.harmony.hookRule (v0.0.316; pass-
  *                                  through, no draw — the engine sanitises it)
  *   grooveGrammar                → the kit grid and the bass's params — below
@@ -149,6 +151,7 @@ import {
   TRACK_ORDER,
   TRACK_STATES,
   TUNED_TRACKS,
+  diminishedDegree,
   sanitiseParams,
   sequencerStepsPerBar,
 } from './ambient-engine.js';
@@ -316,12 +319,87 @@ function substituteToken(token, rules, rng) {
 }
 
 /**
+ * v0.0.317 (genre half-dim): `chordLanguage.modeNumerals`, the genre's own
+ * answer to "this numeral, in THAT mode": `{ lydian: { IV: "II" } }`. Chord
+ * numerals are mode-relative, so a loop written for one mode can land on the
+ * diminished degree of another — I IV in lydian is C F#dim, i VI in dorian is
+ * Cm Am7b5 — and the owner heard the result in Lofi Beats as "unlistenable".
+ * The map rewrites the NUMERAL only, after the substitutions and only in the
+ * drawn mode, so the suffix (the colour) and every draw stay as they were;
+ * a mode the map does not name compiles to the same bytes as before.
+ * Numerals match case-insensitively, like substitution rules.
+ */
+function modeNumeral(token, map) {
+  const chord = parseChordToken(token);
+  if (!chord || !isObject(map)) return token;
+  const key = Object.keys(map).find((from) => from.toLowerCase() === ORDINAL_NUMERALS[chord.degree]);
+  const to = key === undefined ? null : parseChordToken(String(map[key]));
+  return to ? `${to.token}${chord.suffix}` : token;
+}
+
+/**
+ * Every chord a genre can WRITE that the engine would stack as diminished:
+ * each mode it lists, each seed (grammar and fallback list), each token as
+ * every substitution rule that can fire on it may leave it, after the mode's
+ * numeral map. `[{ mode, seed, token, chord }]`, empty for a clean genre.
+ * tests/genre-half-dim-smoke.mjs holds every shipped genre to empty, which is
+ * the gate a new genre cannot ship past. Not thrown at compile: a person's
+ * Rules-panel override (a mode, a loop) is theirs to make, and the page reads
+ * a compile that throws as "this genre will not play".
+ */
+export function genreChordFaults(genreJson) {
+  const genre = isObject(genreJson) ? genreJson : {};
+  const essence = isObject(genre.essence) ? genre.essence : {};
+  const language = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
+  const fallback = isObject(genre.fallbackLists) ? genre.fallbackLists.progressions : null;
+  const rules = (Array.isArray(language.substitutionRules) ? language.substitutionRules : [])
+    .filter((rule) => isObject(rule) && typeof rule.from === 'string' && typeof rule.to === 'string');
+  /** What one token can come out of substituteToken as. */
+  const outcomes = (token) => {
+    const out = [];
+    for (const rule of rules) {
+      if (rule.from.toLowerCase() !== token.toLowerCase()) continue;
+      const prob = numberOr(rule.prob, 0);
+      if (prob > 0) out.push(rule.to);
+      if (prob >= 1) return out;
+    }
+    return [...out, token];
+  };
+  const faults = [];
+  const modes = new Set();
+  for (const entry of Array.isArray(essence.modes) ? essence.modes : []) {
+    const weight = numberOr(isObject(entry) ? entry.weight : 1, 1);
+    if (weight > 0) modes.add(isObject(entry) ? entry.value : entry);
+  }
+  for (const mode of modes) {
+    const scale = SCALES[mode];
+    if (!scale) continue;
+    const map = isObject(language.modeNumerals) ? language.modeNumerals[mode] : null;
+    for (const { value: seed } of seedPool(language.progressionGrammar, fallback)) {
+      for (const token of String(seed).split(/\s+/).filter(Boolean)) {
+        for (const written of outcomes(token)) {
+          const played = modeNumeral(written, map);
+          const chord = parseChordToken(played);
+          if (!chord) continue;
+          const degree = chord.degree % scale.length;
+          if (degree !== 0 && diminishedDegree(degree, scale)) {
+            faults.push({ mode, seed, token: written, chord: played });
+          }
+        }
+      }
+    }
+  }
+  return faults;
+}
+
+/**
  * A genre's chord language, expanded once: a seed drawn from the pool, its
  * substitutions rolled, and the result parsed into degrees. Pure and
  * deterministic under `rng`; `compileGenre` calls it as draw 7, and hands the
- * parsed symbols on to the engine as `harmony.seed`.
+ * parsed symbols on to the engine as `harmony.seed`. Given the drawn `mode`,
+ * the genre's modeNumerals for it are applied (no draw).
  */
-export function expandProgression(genreJson, rng = Math.random) {
+export function expandProgression(genreJson, rng = Math.random, mode = null) {
   const genre = isObject(genreJson) ? genreJson : {};
   const essence = isObject(genre.essence) ? genre.essence : {};
   const language = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
@@ -329,8 +407,10 @@ export function expandProgression(genreJson, rng = Math.random) {
   const seed = weightedPick(seedPool(language.progressionGrammar, fallback), rng) ?? 'I';
   const rules = (Array.isArray(language.substitutionRules) ? language.substitutionRules : [])
     .filter(isObject);
+  const numerals = isObject(language.modeNumerals) && typeof mode === 'string'
+    ? language.modeNumerals[mode] : null;
   const tokens = String(seed).split(/\s+/).filter(Boolean)
-    .map((token) => substituteToken(token, rules, rng));
+    .map((token) => modeNumeral(substituteToken(token, rules, rng), numerals));
   const chords = tokens.map(parseChordToken).filter(Boolean);
   const colour = chords.length
     ? chords.reduce((sum, chord) => sum + chordColour(chord.suffix), 0) / chords.length
@@ -922,7 +1002,7 @@ export function compileGenre(genreJson, { rng = Math.random, defiance = {}, kitC
   const swing = betweenRange(essence.swing, rng);
   const rhythm = weightedPick(language.harmonicRhythm, rng, HARMONY_RHYTHMS);
   const structure = weightedPick(essence.energyArc, rng, STRUCTURES);
-  const progression = expandProgression(genre, rng);
+  const progression = expandProgression(genre, rng, mode);
   // Draw 8 (v0.0.222): the melody's opening cell, from the genre's own list.
   // No list, no draw — the stream every other genre compiles from is untouched.
   const motifList = Array.isArray(fallbacks.motifs) ? fallbacks.motifs.filter(isObject) : [];

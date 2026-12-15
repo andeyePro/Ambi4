@@ -701,7 +701,7 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-tempo-ui" class="rules-dials" role="group" aria-labelledby="genre-rules-tempo-label"></div>
           <span class="genre-rules-label" id="genre-rules-metres-label">Time signatures — the metres this genre draws from, and how often</span>
           <div id="genre-rules-metres-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-metres-label"></div>
-          <span class="genre-rules-label" id="genre-rules-modes-label">Modes — the scales it draws from, and how often</span>
+          <span class="genre-rules-label" id="genre-rules-modes-label">Modes — the scales it draws from, and how often. Where a mode would turn a written chord diminished, the genre plays its own stand-in</span>
           <div id="genre-rules-modes-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-modes-label"></div>
           <span class="genre-rules-label" id="genre-rules-rhythm-label">Chord changes — bars per chord, and how often each rate is drawn</span>
           <div id="genre-rules-rhythm-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-rhythm-label"></div>
@@ -7514,6 +7514,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         'Chords are written as numbers of the scale, in roman numerals — the same way the built-in styles are written. I is the home chord, IV and V are the two it leans on most.',
         '',
         'Every chord is the scale\u2019s own: whether it sounds major or minor comes from the scale, not from how you write it, so i and I are the same chord. A plain numeral is a step narrower than Complexity plays it, a 7 is as played, and a 9 a step wider.',
+        '',
+        'Each scale has one tense, unstable chord, the diminished one (vii in a major key). A chord you write is played as written, that one included; when the app writes or changes the loop itself, it steps round it. And a ninth that would sit a semitone above the chord\u2019s root is left out, so a wide chord never grinds against the bass.',
         '',
         'So "i VI III VII" is a common minor loop, and "I IV V IV" is about as ordinary as music gets.',
         '',

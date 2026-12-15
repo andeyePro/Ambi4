@@ -25,6 +25,10 @@
         { "from": "VII", "to": "v", "prob": 0.2 },
         { "from": "II", "to": "i", "prob": 0.25 }
       ],
+      "modeNumerals": {
+        "aeolian": { "II": "iv" },
+        "phrygian": { "v": "vii" }
+      },
       "extensionBias": 0.15,
       "harmonicRhythm": [
         { "value": 8, "weight": 0.5 },

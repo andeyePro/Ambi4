@@ -633,7 +633,7 @@ test('every genre emits the loop it expanded, or none at all', () => {
       // the progression this compile used.
       const replay = seededRng(seed);
       for (let i = 0; i < 6; i++) replay();
-      const { degrees } = expandProgression(genre, replay);
+      const { degrees } = expandProgression(genre, replay, params.mode);
       const playable = degrees.length && degrees.length <= HOOK_MAX_CHORDS;
       if (!playable) {
         assert.equal(params.harmony.seed, null,

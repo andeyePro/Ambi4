@@ -29,7 +29,12 @@ genre has to clear is the one the existing twelve are held to: **someone who
 knows the genre should be able to name it blind, from one bar, without being
 told.** A genre that sounds like the others with a different tempo is not a
 genre yet. `node tests/genre-smoke.mjs` checks the data (move its `GENRE_COUNT`
-in the same commit, or it fails on the count); ears check the rest. A new genre
+in the same commit, or it fails on the count), and `node
+tests/genre-half-dim-smoke.mjs` refuses a genre that can play a diminished
+chord: numerals are mode-relative, so a loop written for one mode can land on
+another mode's diminished degree. Drop the mode, rewrite the loop, or name a
+stand-in for that mode in `chordLanguage.modeNumerals` (`{ "lydian": { "IV":
+"II" } }`). Ears check the rest. A new genre
 ships HIDDEN: the picker lists only the slugs in `PUBLIC_GENRE_SLUGS` in
 `src/pages/index.astro`, and which genres are public is the owner's call. It is
 still reachable through Surprise me and a share link.
