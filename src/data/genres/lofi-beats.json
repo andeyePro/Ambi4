@@ -2,7 +2,7 @@
   "slug": "lofi-beats",
   "name": "Lofi Beats",
   "cluster": 2,
-  "oneLiner": "Dusty ninth-chord loops behind a dragging boom-bap: everything slightly late, slightly worn, endlessly repeatable.",
+  "oneLiner": "Warm seventh-chord loops on soft keys behind a dragging boom-bap and a bed of vinyl hiss: consonant, slightly late, slightly worn, endlessly repeatable.",
   "essence": {
     "bpm": [58, 88],
     "swing": [0.3, 0.6],
@@ -11,25 +11,35 @@
       { "value": "6/8", "weight": 0.1 }
     ],
     "modes": [
-      { "value": "aeolian", "weight": 0.35 },
-      { "value": "dorian", "weight": 0.35 },
-      { "value": "ionian", "weight": 0.3 }
+      { "value": "ionian", "weight": 1 }
     ],
     "chordLanguage": {
       "progressionGrammar": [
-        "Imaj9 vi9 ii9 V13",
-        "i7 iv9 VII7 IIImaj7",
-        "ii7 V7 Imaj7 vi7",
-        "i9 VImaj7 VII9 i9"
+        "Imaj7 vi7 ii7 V7",
+        "ii7 V7 Imaj7 Imaj7",
+        "IVmaj7 V7 Imaj7 vi7",
+        "vi7 ii7 V7 Imaj7",
+        "IVmaj7 V7 vi7 vi7",
+        "Imaj7 IVmaj7",
+        "ii7 V7 Imaj7 IVmaj7"
       ],
       "substitutionRules": [
-        { "from": "Imaj7", "to": "Imaj9", "prob": 0.6 },
-        { "from": "i7", "to": "i9", "prob": 0.6 },
-        { "from": "ii7", "to": "ii9", "prob": 0.5 },
-        { "from": "vi7", "to": "vi9", "prob": 0.5 },
-        { "from": "V7", "to": "V13", "prob": 0.3 }
+        { "from": "Imaj7", "to": "Imaj9", "prob": 0.35 },
+        { "from": "IVmaj7", "to": "IVmaj9", "prob": 0.35 },
+        { "from": "ii7", "to": "ii9", "prob": 0.3 }
       ],
       "extensionBias": 0.85,
+      "hookRule": {
+        "chance": null,
+        "when": "pass",
+        "order": "weight",
+        "pool": [
+          { "weight": 3, "voicing": [{ "inversion": 0, "extension": 0 }, { "inversion": 0, "extension": 0 }, { "inversion": 0, "extension": 0 }, { "inversion": 0, "extension": 0 }] },
+          { "weight": 2, "voicing": [{ "inversion": 1, "extension": 0 }, { "inversion": 0, "extension": 0 }, { "inversion": 1, "extension": 0 }, { "inversion": 0, "extension": 0 }] },
+          { "weight": 2, "voicing": [{ "inversion": 0, "extension": 0 }, { "inversion": 1, "extension": 0 }, { "inversion": 0, "extension": 0 }, { "inversion": 1, "extension": 0 }] },
+          { "weight": 1, "voicing": [{ "inversion": 0, "extension": 1 }, { "inversion": 0, "extension": 0 }, { "inversion": 0, "extension": 1 }, { "inversion": 0, "extension": 0 }] }
+        ]
+      },
       "harmonicRhythm": [
         { "value": 2, "weight": 0.55 },
         { "value": 1, "weight": 0.25 },
@@ -56,17 +66,38 @@
         "arp": { "state": "off", "voice": "softPluck", "level": 0.4, "randomness": 0.3 },
         "melody": {"state": "auto", "voice": "tape", "level": 0.55, "randomness": {"min": 0.2, "max": 0.45}, "densityScale": 0.3, "motifRule": {"chance": 0, "when": "section", "order": "weight", "pool": [{"id": "repeat", "weight": 2.5}, {"id": "transpose", "weight": 1}, {"id": "displace", "weight": 0.6}]}},
         "bass": { "state": "on", "voice": "sub", "level": 0.62, "randomness": { "min": 0.12, "max": 0.26 } },
-        "texture": { "state": "on", "voice": "grains", "level": { "min": 0.28, "max": 0.45 }, "randomness": 0.3 },
+        "texture": { "state": "on", "voice": "colour", "level": { "min": 0.18, "max": 0.26 }, "randomness": 0.2 },
         "percussion": { "state": "on", "voice": "dust", "level": 0.55, "randomness": { "min": 0.2, "max": 0.45 } }
       },
-      "reverbTail": 1.2
+      "reverbTail": 1.2,
+      "patches": {
+        "pad": {
+          "warm": {
+            "source": { "mix": 0.75, "detune": 4 },
+            "filter": { "type": "lowpass", "cutoff": 900, "q": 0.6, "envAmount": 0.5 },
+            "adsr": { "attack": 0.02, "decay": 2.2, "sustain": 0.45, "release": 1.4 },
+            "sends": { "reverb": 0.35, "delay": 0.12 }
+          }
+        },
+        "texture": {
+          "colour": {
+            "source": {
+              "tilt": 0.1, "bandCentre": 4200, "bandWidth": 4, "sweepRate": 0.02, "sweepDepth": 0.05,
+              "gust": 0.08, "gustRate": 0.05, "burst": { "min": 0.25, "max": 0.45 }, "burstSharp": 0.9, "swell": 0
+            },
+            "filter": { "type": "lowpass", "cutoff": 7000, "q": 0.5 },
+            "adsr": { "attack": 1.5, "decay": 0.01, "sustain": 1, "release": 3 },
+            "sends": { "reverb": 0.15, "delay": 0 }
+          }
+        }
+      }
     },
     "energyArc": [
       { "value": "waves", "weight": 0.45 },
       { "value": "drone", "weight": 0.35 },
       { "value": "abab", "weight": 0.2 }
     ],
-    "dissonanceRange": [0.05, 0.25],
+    "dissonanceRange": [0, 0.08],
     "densityBias": 0.8
   },
   "fallbackLists": {
@@ -98,7 +129,7 @@
     ]
   },
   "defiance": [
-    { "param": "tracks.texture.level", "label": "Clean to dusty", "range": [0, 0.8] },
+    { "param": "tracks.texture.level", "label": "Clean to dusty", "range": [0, 0.5] },
     { "param": "swing", "label": "Tight to drunk", "range": [0, 1] },
     { "param": "tracks.percussion.density", "label": "Head-nod to breakbeat", "range": [0.4, 1.8] }
   ]

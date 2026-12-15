@@ -275,6 +275,15 @@ function sketchbookMigrated() {
  * configs moved as at v0.0.274, with NO note moving (audio-reference, which
  * hashes the note stream, is unchanged in the same gate). The swap was that
  * build's only engine change; tests/reverb-swap-render.mjs measures it.
+ *
+ * Re-taken 2026-12-15 (v0.0.316, genre fidelity), ten configs, all on
+ * purpose: preset:far-rain (its texture made distant and continuous, its bass
+ * and melody held to one voice), genre:lofi-beats (new harmony, hiss texture,
+ * keys-like pad) and genre:deep-house (lead moved off the organ stab) by
+ * their own data; acid-jazz, ambient, cinematic, downtempo, new-age,
+ * soul-groove and synthwave ONLY because the organ stab became opt-in, so
+ * the melody's voice wander draws from a list one voice shorter. Checked by
+ * removing that one optIn line: exactly the three data-changed configs move.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'b749a807083936cbfe4886e762848e3445c2cc325b423512cab88554e71ebe7c',
@@ -287,19 +296,19 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:night-shift': 'ef4f0e8ece3cdf43418b2ef99b3b1e73021d089008e4c11f1a10b69ca9ce9377',
   'preset:wind-down': '3e24fdc1ebb6e367b2997cc7040e485f636755e4dc98fd86586e0ebbf8e13c79',
   'preset:breathe': '45f02b9253095834a481cb990ec389ef21d968a81d231cedcc54413116c6d866',
-  'preset:far-rain': '3760508861b1897ebedf4abbc8bade25011fe52d746fa215c25791a87e44b4e7',
+  'preset:far-rain': 'fda29d0e08b8ff7d77b60a8bf11fab26593cd8d8c6b7c723945995a083399a0a',
   'preset:dawn-song': '97470ec851945941648aab1bf16808a05d2e9a74c073e38c78837d2867d2825f',
-  'genre:acid-jazz': '54db831c34545bc9b5b08847533008cf36524c1e7ab506cf64f942c7ce4c1d57',
-  'genre:ambient': 'db4e5640514661d71fb35f2f68e29243457357b29912d38eaafd962a735f2e9d',
+  'genre:acid-jazz': '30b6321b488d96a18ffedf7db2234b41cfae96279df41df187038e07781259b1',
+  'genre:ambient': 'b370b3e81a6182d5424dba0821474b3460d87bb7a98e8932661306327ad82674',
   'genre:bossa': 'a5422350d7ebb626c5198907190fb14709d4a4da06eda6796c6842ab05c40fb9',
-  'genre:cinematic': 'df8acea3fffc4187abd59e17f30ec5a97bd53ab097899de027addba36a29aab8',
-  'genre:deep-house': '41e9e7064fd903154195c1cca6e827725c4185ecab4eab54c3173aedbe9ddd3c',
-  'genre:downtempo': 'f5ca826f0c675f935b6c751dc0f8af5074b4ff6544452c77cf02347d33256cdd',
-  'genre:lofi-beats': 'b5a83c9854b65852614b54a9f921236a05f96423f22dfe70f6ba3f5d6928c9eb',
+  'genre:cinematic': 'cbb8d47bcbcbff0fa2076e01fccebaa056e7e793b6b70a60b5a640b14d643a2e',
+  'genre:deep-house': '317028e26ff07f39ca57e00eab22352bb0d18cf82049acdad2ba9a8ef5fe3654',
+  'genre:downtempo': 'd202f54cb2fcf51992ad924268562655a5b044548ca47ce9d01c58ad6d34e430',
+  'genre:lofi-beats': '6065341b21a71680a5273b2baa0fde0d6c2b76a43fd50f06de2e53f0e6ccbc5e',
   'genre:minimalism': '366c543a3af2daec94170427833f944918a3985bb580261f3ab2588ec728bed5',
-  'genre:new-age': 'ee2665622cd7de7cfd4708cb2ef5e09d01089add01f1fb198d346a75959659f2',
-  'genre:soul-groove': '1076041093df7632c796c978174a6efbb2f974a7719f07aaf4cc3a52719e2546',
-  'genre:synthwave': 'fd007a8a86fb67ba27997bc4d0f1323cda84b84d53f643c4edf54667b84b8124',
+  'genre:new-age': 'a96cafb9edf95fbf7b254c2aff5e4c56618e33664ca700ef125e864b93d8fb49',
+  'genre:soul-groove': '32d614834aa0e6550ebfedfa266d433dedefe9409c6b3abd9d30bc9ed4581f58',
+  'genre:synthwave': 'ebb38f017ae8ff4619b50efe0ecd4a25314dd073c1d2f2f1c81cae1161ada7bf',
   'genre:techno-tools': '840814e82a4e43f804fd228e0c5649d52f1695bb0ac4b3db228d8b1caf652545',
 });
 

@@ -47,6 +47,8 @@
  *                                  params.complexity (chord COLOUR) — see below
  *   chordLanguage.extensionBias  → params.complexity, blended with the colour
  *                                  the expanded progression actually asks for
+ *   chordLanguage.hookRule       → params.harmony.hookRule (v0.0.316; pass-
+ *                                  through, no draw — the engine sanitises it)
  *   grooveGrammar                → the kit grid and the bass's params — below
  *   instrumentation.perTrack     → params.tracks[*].state/voice/level/randomness
  *   instrumentation.reverbTail   → params.reverbTail
@@ -945,6 +947,15 @@ export function compileGenre(genreJson, { rng = Math.random, defiance = {}, kitC
     rhythm: rhythm ?? 'auto',
     seed: progression.chords.map((chord) => foldChordToken(chord, scaleLength)),
   };
+  // v0.0.316: a genre may say how its loop MOVES. Without a rule the hook's
+  // own mutation can walk any slot onto any degree, which is how Lofi Beats'
+  // I-vi-ii-V turned up a Bm7b5 one bar in a few hundred: lofi's loop is the
+  // loop, and only its voicing breathes. Chance null keeps the Change dial
+  // (Repetition) in charge of how often it moves. No draw, so every genre
+  // without the field compiles to the same bytes.
+  if (isObject(language.hookRule)) {
+    partial.harmony.hookRule = JSON.parse(JSON.stringify(language.hookRule));
+  }
 
   // The hook's loop length, inverted out of buildHook's own law, and the colour
   // the expanded grammar is asking the chord stack for.

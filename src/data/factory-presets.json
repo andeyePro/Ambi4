@@ -3184,8 +3184,8 @@
   {
     "slug": "far-rain",
     "name": "Far Rain",
-    "oneLiner": "Rain heard from indoors, weather rolling past rather than falling on you.",
-    "rationale": "Built on the noise-sculpting voice rather than a sample, so the weather can be dialled rather than looped: tilt leans just to the brown side of neutral — real rain close-up is a bright hiss, but distance takes the top off it, the way air itself absorbs high frequencies over a room's width and more. burst supplies the discrete patter of drops, deliberately blurred (burstSharp low) rather than crisp, so it reads as a wash of many small events rather than individual clicks; gust and the sweep together give it the slow ebb of a shower easing and returning, and swell lets the whole bed rise and fall like weather arriving and passing rather than sitting at one level. Broadband, gently varying noise is well evidenced as a calming, sleep-friendly stimulus — it's the same family as rain and surf recordings people already choose for that reason — but a synthesised bed can be shaped to a room instead of a recording's own space. A long reverbTail is the one deliberate luxury here: it's what turns 'noise in the room' into 'the sound is happening outside it', which is the entire idea of the preset. A single quiet pad drone underneath gives it something to sit on without ever asking to be listened to on its own.",
+    "oneLiner": "Steady rain heard from indoors, far off and continuous, over one low held chord.",
+    "rationale": "Built on the noise-sculpting voice rather than a sample, so the weather can be dialled rather than looped. Distance is what the preset is about, and distance does three measurable things to rain: it takes the top off (air absorbs high frequencies over distance), it blurs the drops into a bed (no single drop is near enough to be heard as an event), and it evens the level out (a shower a street away does not come and go). So the band sits low and dark under a low lowpass, the droplets are few and soft, the gusts and swell are shallow, the bed's attack and release are long enough that one wash runs into the next, the texture is denser than any other preset's and joins at every Energy, and nearly all of it goes to a long reverb: that is what turns noise in the room into weather outside it. Broadband, gently varying noise is well evidenced as a calming, sleep-friendly stimulus, the same family as the rain recordings people already choose for that reason. A single quiet pad drone underneath gives it something to sit on; the bass, if Energy brings it in, is held to the dark sub and never wanders onto a brighter voice, and neither does the melody.",
     "params": {
       "bpm": 58,
       "root": "D",
@@ -3230,21 +3230,35 @@
           "voice": "flute",
           "level": 0.4,
           "randomness": 0.2,
-          "dissonance": 0
+          "dissonance": 0,
+          "voiceWander": 0,
+          "macroPatch": [
+            "dynamics",
+            "timing",
+            "pan",
+            "octaveWander"
+          ]
         },
         "bass": {
           "state": "off",
           "voice": "sub",
           "level": 0.5,
           "randomness": 0.15,
-          "dissonance": 0
+          "dissonance": 0,
+          "voiceWander": 0,
+          "macroPatch": [
+            "dynamics",
+            "timing",
+            "pan",
+            "octaveWander"
+          ]
         },
         "texture": {
           "state": "on",
           "voice": "colour",
           "level": {
-            "min": 0.42,
-            "max": 0.64
+            "min": 0.34,
+            "max": 0.42
           },
           "randomness": 0.3,
           "dissonance": 0,
@@ -3258,7 +3272,9 @@
             "dynamics",
             "timing",
             "octaveWander"
-          ]
+          ],
+          "density": 2,
+          "autoThreshold": 0
         },
         "percussion": {
           "state": "off",
@@ -3294,37 +3310,56 @@
         "texture": {
           "colour": {
             "source": {
-              "tilt": -0.15,
-              "bandCentre": 2600,
-              "bandWidth": 3,
-              "sweepRate": 0.06,
-              "sweepDepth": 0.35,
+              "tilt": -0.55,
+              "bandCentre": 850,
+              "bandWidth": 3.5,
+              "sweepRate": 0.03,
+              "sweepDepth": 0.15,
               "gust": {
-                "min": 0.35,
-                "max": 0.7
+                "min": 0.1,
+                "max": 0.22
               },
-              "gustRate": 0.12,
+              "gustRate": 0.05,
               "burst": {
-                "min": 0.15,
-                "max": 0.4
+                "min": 0.04,
+                "max": 0.1
               },
-              "burstSharp": 0.35,
-              "swell": 0.4
+              "burstSharp": 0.12,
+              "swell": 0.2
             },
             "filter": {
               "type": "lowpass",
-              "cutoff": 5200,
-              "q": 0.6
+              "cutoff": 1700,
+              "q": 0.5
             },
             "adsr": {
-              "attack": 2,
+              "attack": 6,
               "decay": 0.01,
               "sustain": 1,
-              "release": 4
+              "release": 12
             },
             "sends": {
-              "reverb": 0.85,
-              "delay": 0.15
+              "reverb": 0.95,
+              "delay": 0.05
+            }
+          }
+        },
+        "bass": {
+          "sub": {
+            "filter": {
+              "type": "lowpass",
+              "cutoff": 160,
+              "q": 0.5
+            },
+            "adsr": {
+              "attack": 0.4,
+              "decay": 0.01,
+              "sustain": 1,
+              "release": 1.5
+            },
+            "sends": {
+              "reverb": 0.3,
+              "delay": 0
             }
           }
         }
