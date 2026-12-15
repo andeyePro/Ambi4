@@ -4532,6 +4532,322 @@ try {
       if (panel && !panel.hidden) toggle.click();
     }
   })();
+  // Rebuild rule (owner, 2026-12-15): "open Synthwave, easily see how you made
+  // it. Open a blank version of Ambi4 … enter the chord sequences, synth
+  // settings, drum sequences, etc. and end up with probabilistically identical
+  // music." Four things the Rules panel could not say, held here:
+  //   - a stock genre SHOWS its progression weights (the fallback list's
+  //     double weight folded in), its mode stand-ins, its bass articulation
+  //     and pocket;
+  //   - Rules opens with NO genre, on a blank genre that inherits nothing;
+  //   - weights, stand-ins, articulation and pocket entered there reach the
+  //     ENGINE (its stored params, not the DOM) on Apply, after Save genre,
+  //     and on a fresh draw (Next) from the saved genre;
+  //   - the saved genre is exactly what the panel held (the stored object,
+  //     read off the link that carries it as data).
+  await (async () => {
+    const genreSelect = doc.getElementById('genre-select');
+    const toggle = doc.getElementById('genre-rules-toggle');
+    const panel = doc.getElementById('genre-rules');
+    const engine = window.__ambi4Engine;
+    if (!genreSelect || !toggle || !panel || !engine) {
+      failures.push('rebuild rule: the rules panel needs #genre-select, #genre-rules-toggle, #genre-rules and the engine seam');
+      return;
+    }
+    const tick = () => new Promise((r) => setTimeout(r, 60));
+    const open = async () => {
+      if (panel.hidden) toggle.click();
+      await waitUntil(() => !panel.hidden);
+    };
+    const close = () => { if (!panel.hidden) toggle.click(); };
+    const pickGenreValue = async (value, until) => {
+      close();
+      genreSelect.value = value;
+      genreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+      // An edited voice from an earlier block asks before a genre replaces
+      // it; Move on keeps it under Edited, as a person would.
+      doc.querySelector('#leave-guard .leave-guard-move')?.click();
+      if (!(await waitUntil(until))) failures.push(`rebuild rule: picking ${JSON.stringify(value)} never landed (engine genre ${JSON.stringify(engine.getParams().genre)})`);
+    };
+    const progRows = () => [...doc.querySelectorAll('#genre-rules-progressions-ui > .rules-row')]
+      .filter((row) => row.querySelector('.rules-weight') || row.querySelector('select.rule-chip'));
+    const weightsShown = () => progRows().map((row) => Number(row.querySelector('.rules-weight')?.value));
+    const chordsOf = (row) => [...row.querySelectorAll('select.rule-chip')].map((s) => s.value);
+    const degrees = () => (engine.getParams().harmony?.seed || []).map((c) => (c && typeof c === 'object' ? c.degree : c));
+    const fold = (key) => doc.querySelector(`#genre-rules [data-fold="${key}"]`);
+    const openFold = (key) => {
+      const button = fold(key);
+      if (button && button.getAttribute('aria-expanded') !== 'true') button.click();
+      return button ? doc.getElementById(`genre-rules-fold-${key}`) : null;
+    };
+    const typeDial = (cell, text) => {
+      const readout = cell && cell.querySelector('.knob-value');
+      if (!readout) return false;
+      readout.click();
+      const edit = cell.querySelector('.knob-value-edit');
+      if (!edit) return false;
+      edit.value = text;
+      edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      return true;
+    };
+
+    // -- a stock genre shows how it was made --------------------------------
+    await pickGenreValue('g:synthwave', () => engine.getParams().genre === 'synthwave');
+    await open();
+    {
+      // synthwave.json: five rows, the first two weighing 2 (v0.0.317 folded
+      // its old fallback list's double weight into the rows).
+      const shown = weightsShown();
+      if (shown.length !== 5 || shown.some((w) => !Number.isFinite(w))) {
+        failures.push(`rebuild rule: Synthwave's progression rows show weights ${JSON.stringify(shown)} — expected five rows each with a weight box`);
+      } else if (JSON.stringify(shown) !== JSON.stringify([2, 2, 1, 1, 1])) {
+        failures.push(`rebuild rule: Synthwave's progression weights read ${JSON.stringify(shown)}, not the pool the compiler draws from ([2,2,1,1,1])`);
+      }
+      const feel = openFold('bassfeel');
+      if (!feel) {
+        failures.push('rebuild rule: Synthwave\'s Rules have no bass articulation and pocket beside the syncopation cells');
+      } else {
+        const art = [...feel.querySelectorAll('.rules-articulation-row select')].map((s) => s.value);
+        if (JSON.stringify(art) !== '["even"]') failures.push(`rebuild rule: Synthwave's bass articulation shows ${JSON.stringify(art)}, not its file's ["even"]`);
+        if (!feel.querySelector('.rules-dial[data-field="essence.pocketMs"]')) failures.push('rebuild rule: Synthwave\'s Rules have no Pocket dial');
+        const summary = fold('bassfeel').parentElement.textContent;
+        if (!/0–6 ms/.test(summary)) failures.push(`rebuild rule: the bass feel summary does not name Synthwave's 0–6 ms pocket (${JSON.stringify(summary)})`);
+      }
+      if (!fold('standins')) failures.push('rebuild rule: the Modes section has no stand-ins fold');
+      if (!fold('hook')) failures.push('rebuild rule: the progressions section does not show the loop rule');
+    }
+    // An earlier block leaves "hide the rest" on with Synthwave the only
+    // favourite; list everything again for the pick, as a person would.
+    const hideRest = doc.getElementById('genre-hide-others');
+    const hidRest = Boolean(hideRest && hideRest.checked);
+    if (hidRest) {
+      hideRest.checked = false;
+      hideRest.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+    await pickGenreValue('g:techno-tools', () => engine.getParams().genre === 'techno-tools');
+    await open();
+    {
+      const box = openFold('standins');
+      const rows = box ? [...box.querySelectorAll('.rules-standin-row')].map((row) => [...row.querySelectorAll('select')].map((s) => s.value)) : [];
+      const want = [['aeolian', 'II', 'iv'], ['phrygian', 'v', 'vii']];
+      if (JSON.stringify(rows) !== JSON.stringify(want)) {
+        failures.push(`rebuild rule: Techno Tools' stand-ins show ${JSON.stringify(rows)}, not its file's ${JSON.stringify(want)}`);
+      }
+    }
+
+    // -- no genre: Rules opens on a blank genre ------------------------------
+    await pickGenreValue('', () => engine.getParams().genre === null || engine.getParams().genre === undefined);
+    await tick();
+    if (toggle.hidden) {
+      failures.push('rebuild rule: the Rules button is hidden with no genre — a genre cannot be started from blank');
+      return;
+    }
+    close();
+    const newOption = [...genreSelect.options].find((o) => o.value === 'new');
+    if (!newOption) {
+      failures.push('rebuild rule: the genre list has no "New genre, from blank" entry');
+      await open();
+    } else {
+      genreSelect.value = 'new';
+      genreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+      if (!(await waitUntil(() => !panel.hidden))) failures.push('rebuild rule: New genre, from blank did not open the Rules panel');
+    }
+    if (!/from blank/.test(doc.getElementById('genre-rules-title')?.textContent || '')) {
+      failures.push(`rebuild rule: the panel with no genre does not say it holds a blank genre (${JSON.stringify(doc.getElementById('genre-rules-title')?.textContent)})`);
+    }
+    {
+      const rows = progRows().map(chordsOf);
+      if (JSON.stringify(rows) !== JSON.stringify([['I', 'IV', 'V', 'I']])) failures.push(`rebuild rule: the blank genre's progressions read ${JSON.stringify(rows)}, not one neutral I IV V I`);
+      if (!doc.querySelector('#genre-rules-anchors-ui .rules-block .rule-step')) failures.push('rebuild rule: the blank genre has no kit tap grid');
+      if (!fold('standins') || !fold('bassfeel')) failures.push('rebuild rule: the blank genre hides its stand-ins or bass feel');
+    }
+
+    // -- enter the rules --------------------------------------------------
+    // Two loops: I IV V I at weight 0, vi vi vi vi at weight 1; in ionian, vi
+    // plays as ii; the bass holds one; a 10 ms pocket.
+    const clickButton = (label) => {
+      const b = [...doc.querySelectorAll('#genre-rules button')].find((x) => x.getAttribute('aria-label') === label);
+      if (b) b.click();
+      return Boolean(b);
+    };
+    if (!clickButton('Add a progression')) failures.push('rebuild rule: no + progression');
+    for (let c = 0; c < 4; c++) {
+      const chip = progRows()[1] && progRows()[1].querySelectorAll('select.rule-chip')[c];
+      if (!chip) break;
+      chip.value = 'vi';
+      chip.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+    const setWeight = (i, w) => {
+      const box = progRows()[i] && progRows()[i].querySelector('.rules-weight');
+      if (!box) return false;
+      box.value = String(w);
+      box.dispatchEvent(new window.Event('change', { bubbles: true }));
+      return true;
+    };
+    if (!setWeight(0, 0) || !setWeight(1, 1)) failures.push('rebuild rule: the progression rows have no weight box to set');
+    {
+      const box = openFold('standins');
+      if (!box || !clickButton('Add a mode stand-in')) {
+        failures.push('rebuild rule: no + stand-in');
+      } else {
+        const row = doc.querySelector('#genre-rules-fold-standins .rules-standin-row');
+        const [mode, from, to] = row ? [...row.querySelectorAll('select')] : [];
+        if (mode && from && to) {
+          mode.value = 'ionian';
+          mode.dispatchEvent(new window.Event('change', { bubbles: true }));
+          from.value = 'vi';
+          from.dispatchEvent(new window.Event('change', { bubbles: true }));
+          to.value = 'ii';
+          to.dispatchEvent(new window.Event('change', { bubbles: true }));
+        } else failures.push('rebuild rule: a new stand-in row has no mode / from / to');
+      }
+    }
+    {
+      openFold('bassfeel');
+      const art = doc.querySelector('#genre-rules-fold-bassfeel .rules-articulation-row select');
+      if (art) {
+        art.value = 'holdOne';
+        art.dispatchEvent(new window.Event('change', { bubbles: true }));
+      } else failures.push('rebuild rule: the blank genre has no bass articulation row');
+      if (!typeDial(doc.querySelector('#genre-rules-fold-bassfeel .rules-dial[data-field="essence.pocketMs"]'), '10-10')) {
+        failures.push('rebuild rule: the Pocket dial takes no typed value');
+      }
+    }
+    // What the engine must hold, each derived from the compiler's own laws:
+    // vi vi vi vi with vi → ii in ionian seeds degree 1 every chord; a
+    // holdOne-only set is the sparse drive (0.8) and one cell adds 10%; a
+    // 10 ms pocket is 10/22 of the bass's Timing spread.
+    const POCKET = Math.round((10 / 1000 / (engineModule.BASS_POCKET || 0.022)) * 1000) / 1000;
+    const engineHolds = (where) => {
+      const p = engine.getParams();
+      const bass = (p.tracks && p.tracks.bass) || {};
+      const deg = degrees();
+      if (p.mode !== 'ionian') failures.push(`rebuild rule (${where}): the engine's mode is ${p.mode}, not the blank genre's ionian`);
+      if (!deg.length || deg.some((d) => d !== 1)) failures.push(`rebuild rule (${where}): the engine's loop is degrees ${JSON.stringify(deg)} — expected the weighted-in vi vi vi vi, played as ii (degree 1) by the stand-in`);
+      if (Math.abs((bass.density ?? -1) - 0.88) > 1e-6) failures.push(`rebuild rule (${where}): the bass density is ${bass.density}, not the hold-one drive 0.88`);
+      const t = bass.timing;
+      if (!t || typeof t !== 'object' || Math.abs(t.max - POCKET) > 1e-6 || Math.abs(t.min + POCKET) > 1e-6) failures.push(`rebuild rule (${where}): the bass timing is ${JSON.stringify(t)}, not the 10 ms pocket ±${POCKET}`);
+    };
+    doc.getElementById('genre-rules-apply').click();
+    const applied = await waitUntil(() => typeof engine.getParams().genre === 'string' && engine.getParams().genre.startsWith('u-'));
+    if (!applied) {
+      failures.push(`rebuild rule: Apply on the blank genre did not make a New genre of your own (error: ${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
+      return;
+    }
+    await tick();
+    engineHolds('Apply');
+    if (engine.getParams().tracks?.pad?.state !== 'on' || engine.getParams().tracks?.texture?.state !== 'off') {
+      failures.push(`rebuild rule: the blank genre's line-up did not land (pad ${engine.getParams().tracks?.pad?.state}, texture ${engine.getParams().tracks?.texture?.state})`);
+    }
+    // The panel now reads the draft back: the same weights, not collapsed.
+    if (JSON.stringify(weightsShown()) !== '[0,1]') failures.push(`rebuild rule: after Apply the progression weights read ${JSON.stringify(weightsShown())}, not [0,1]`);
+
+    // -- Save genre, and what it stored ------------------------------------
+    const nameInput = doc.getElementById('genre-rules-name');
+    nameInput.value = 'Built blank';
+    doc.getElementById('genre-rules-save').click();
+    const mineGroup = () => [...doc.querySelectorAll('#genre-select optgroup')].find((g) => g.label === 'User');
+    const savedOption = () => mineGroup() && [...mineGroup().querySelectorAll('option')].find((o) => o.textContent === 'Built blank');
+    if (!(await waitUntil(() => Boolean(savedOption())))) {
+      failures.push(`rebuild rule: Save genre on the New genre did not list it (error: ${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
+      return;
+    }
+    const slug = savedOption().value.slice(2);
+    if ([...mineGroup().querySelectorAll('option')].some((o) => o.textContent === 'New genre')) failures.push('rebuild rule: the draft New genre is still listed beside the saved one');
+    clipboard.text = '';
+    doc.getElementById('preset-share')?.click();
+    await waitUntil(() => clipboard.text.includes('#p='));
+    const carried = decodeCopiedLink()?.g;
+    if (!carried || carried.slug !== slug) {
+      failures.push('rebuild rule: the link does not carry the saved genre as data');
+    } else {
+      const e = carried.essence || {};
+      const cl = e.chordLanguage || {};
+      const gg = e.grooveGrammar || {};
+      // Nothing inherited: no stock genre named, no defiance, no motif list,
+      // no fallback loops, no key the blank genre and the panel do not hold.
+      const extraTop = Object.keys(carried).filter((k) => !['slug', 'name', 'oneLiner', 'essence', 'fallbackLists'].includes(k));
+      if (extraTop.length) failures.push(`rebuild rule: the genre built from blank stores ${extraTop.join(', ')} — keys it never entered`);
+      const extraEssence = Object.keys(e).filter((k) => !['bpm', 'swing', 'timeSignatures', 'modes', 'chordLanguage', 'grooveGrammar', 'instrumentation', 'energyArc', 'dissonanceRange', 'densityBias'].includes(k));
+      if (extraEssence.length) failures.push(`rebuild rule: the genre built from blank has essence keys ${extraEssence.join(', ')}`);
+      const fl = carried.fallbackLists || {};
+      if (Object.keys(fl).some((k) => !['grooves', 'progressions'].includes(k)) || (fl.progressions || []).length) failures.push(`rebuild rule: the genre built from blank carries fallback lists ${JSON.stringify(Object.keys(fl))}`);
+      // Every field the genre holds is one the panel enters
+      // (src/scripts/genre-fields.js, the compiler side's own list): a path
+      // that is a hidden field, or a sounding known gap, fails.
+      {
+        const { classifyGenrePath } = await import(pathToFileURL(join(repoRoot, 'src/scripts/genre-fields.js')).href);
+        const walk = (value, path) => {
+          if (value && typeof value === 'object' && !Array.isArray(value)) {
+            for (const [k, v] of Object.entries(value)) walk(v, path ? `${path}.${k}` : k);
+            return;
+          }
+          if (['slug', 'name', 'oneLiner'].includes(path)) return;
+          if (Array.isArray(value) && !value.length) return;
+          const kind = classifyGenrePath(path);
+          if (!kind || (kind.kind === 'gap' && kind.gap.sound)) failures.push(`rebuild rule: the genre built from blank holds ${path}, which no panel control enters`);
+        };
+        walk(carried, '');
+      }
+      if (JSON.stringify(cl.progressionGrammar) !== JSON.stringify([{ value: 'I IV V I', weight: 0 }, 'vi vi vi vi'])) failures.push(`rebuild rule: the stored loops are ${JSON.stringify(cl.progressionGrammar)}, not the two rows with their weights`);
+      if (JSON.stringify(cl.modeNumerals) !== JSON.stringify({ ionian: { vi: 'ii' } })) failures.push(`rebuild rule: the stored stand-ins are ${JSON.stringify(cl.modeNumerals)}`);
+      if (JSON.stringify(gg.articulation) !== '["holdOne"]') failures.push(`rebuild rule: the stored articulation is ${JSON.stringify(gg.articulation)}`);
+      if (JSON.stringify(gg.pocketMs) !== '[10,10]') failures.push(`rebuild rule: the stored pocket is ${JSON.stringify(gg.pocketMs)}`);
+      // The sound: only voices a track plays (or its voice rule can reach).
+      const patches = (e.instrumentation && e.instrumentation.patches) || {};
+      const playing = engine.getParams().tracks || {};
+      for (const [id, bank] of Object.entries(patches)) {
+        const reach = new Set([playing[id]?.voice, ...((playing[id]?.voiceRule?.pool) || []).map((p) => p.id)]);
+        const stray = Object.keys(bank).filter((v) => !reach.has(v));
+        if (stray.length) failures.push(`rebuild rule: the saved genre keeps ${id} patches for ${stray.join(', ')}, voices no track plays`);
+      }
+      for (const id of ['pad', 'bass']) {
+        if (e.instrumentation?.perTrack?.[id]?.voice !== playing[id]?.voice) failures.push(`rebuild rule: the saved genre's ${id} voice is ${JSON.stringify(e.instrumentation?.perTrack?.[id]?.voice)}, not the ${playing[id]?.voice} playing`);
+      }
+    }
+    // Next: a fresh draw from the saved genre obeys every one of them.
+    doc.getElementById('fast-forward')?.click();
+    await tick();
+    await waitUntil(() => engine.getParams().genre === slug, 8000);
+    engineHolds('Next on the saved genre');
+    // Clean up: forget it, and leave Synthwave playing for what follows.
+    await open();
+    const forget = doc.getElementById('genre-rules-forget');
+    if (forget && !forget.hidden) forget.click();
+    await tick();
+    await pickGenreValue('g:synthwave', () => engine.getParams().genre === 'synthwave');
+    // Save genre on Synthwave, untouched, keeps the same music: the saved
+    // genre compiles seed for seed as the stock file does
+    // (tests/fixtures/genre-equivalence.mjs, layer 1) — trimming its patches
+    // to the voices in use and naming each track's voice loses nothing.
+    {
+      await open();
+      nameInput.value = 'Synthwave kept';
+      doc.getElementById('genre-rules-save').click();
+      const kept = () => mineGroup() && [...mineGroup().querySelectorAll('option')].find((o) => o.textContent === 'Synthwave kept');
+      if (!(await waitUntil(() => Boolean(kept())))) {
+        failures.push(`rebuild rule: Save genre on Synthwave listed nothing (${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
+      } else {
+        clipboard.text = '';
+        doc.getElementById('preset-share')?.click();
+        await waitUntil(() => clipboard.text.includes('#p='));
+        const copy = decodeCopiedLink()?.g;
+        const stock = JSON.parse(readFileSync(join(repoRoot, 'src/data/genres/synthwave.json'), 'utf8'));
+        const { compareCompiled } = await import(pathToFileURL(join(repoRoot, 'tests/fixtures/genre-equivalence.mjs')).href);
+        const r = copy ? compareCompiled(stock, copy, { seeds: 100 }) : null;
+        if (!r || !r.compiled.identical) failures.push(`rebuild rule: Synthwave saved untouched is not the same music: ${r ? JSON.stringify(r.compiled.diffs.slice(0, 6)) : 'no genre on the link'}`);
+        await open();
+        const forgetKept = doc.getElementById('genre-rules-forget');
+        if (forgetKept && !forgetKept.hidden) forgetKept.click();
+        await waitUntil(() => engine.getParams().genre === 'synthwave');
+      }
+    }
+    close();
+    if (hidRest && hideRest) {
+      hideRest.checked = true;
+      hideRest.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+  })();
 
   // ---- v23 fallback table is still the built-in six -------------------------
   // FALLBACK_TRACKS is the branch an engine bundle WITHOUT getTracks() boots

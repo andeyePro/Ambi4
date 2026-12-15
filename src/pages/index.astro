@@ -703,6 +703,8 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-metres-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-metres-label"></div>
           <span class="genre-rules-label" id="genre-rules-modes-label">Modes — the scales it draws from, and how often. Where a mode would turn a written chord diminished, the genre plays its own stand-in</span>
           <div id="genre-rules-modes-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-modes-label"></div>
+          <!-- Rebuild rule (2026-12-15): each section's finer rules, behind its own "more". -->
+          <div id="genre-rules-modes-more" class="rules-more-slot"></div>
           <span class="genre-rules-label" id="genre-rules-rhythm-label">Chord changes — bars per chord, and how often each rate is drawn</span>
           <div id="genre-rules-rhythm-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-rhythm-label"></div>
           <!-- v0.0.179 (unit 11): the rest of the essence — the shape of a
@@ -715,14 +717,16 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-colour-ui" class="rules-dials" role="group" aria-labelledby="genre-rules-colour-label"></div>
           <span class="genre-rules-label" id="genre-rules-lineup-label">Line-up — each track's part: whether it plays, which voice, how loud, how much it varies</span>
           <div id="genre-rules-lineup-ui" class="rules-rows rules-lineup" role="group" aria-labelledby="genre-rules-lineup-label"></div>
-          <span class="genre-rules-label" id="genre-rules-progressions-label">Chord progressions — the loop seeds from one row; click a chord to change it</span>
+          <span class="genre-rules-label" id="genre-rules-progressions-label">Chord progressions — each piece's loop is one row, drawn by its weight; click a chord to change it</span>
           <div id="genre-rules-progressions-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-progressions-label"></div>
+          <div id="genre-rules-progressions-more" class="rules-more-slot"></div>
           <span class="genre-rules-label" id="genre-rules-subs-label">Substitutions — sometimes swap one chord for another, at the odds you set</span>
           <div id="genre-rules-subs-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-subs-label"></div>
           <span class="genre-rules-label" id="genre-rules-anchors-label">Kit patterns</span>
           <div id="genre-rules-anchors-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-anchors-label"></div>
-          <span class="genre-rules-label" id="genre-rules-cells-label">Syncopation cells — short figures the bass leans on</span>
+          <span class="genre-rules-label" id="genre-rules-cells-label">Syncopation cells — short figures the bass leans on; "more" holds its articulation and pocket</span>
           <div id="genre-rules-cells-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-cells-label"></div>
+          <div id="genre-rules-cells-more" class="rules-more-slot"></div>
           <!-- v0.0.180 (unit 12): keep these rules, and the sound built with
                them, as a genre of your own — one that draws new pieces. -->
           <div class="genre-fav-actions rules-save-row">
@@ -3137,7 +3141,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       // change rates) is a genreRules key a pre-178 build reads past — the
       // link would play with only the chord rules — so it carries the stamp.
       const essenceRuled = isPlainObject(params.genreRules)
-        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack'].some((k) => params.genreRules[k] !== undefined);
+        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'articulation', 'pocketMs'].some((k) => params.genreRules[k] !== undefined);
       const driven = (typeof params.drive === 'number' && params.drive > 0)
         || (isPlainObject(params.tracks) && Object.values(params.tracks)
           .some((t) => isPlainObject(t) && typeof t.drive === 'number' && t.drive > 0));
@@ -3981,6 +3985,35 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         } catch {
           return null;
         }
+      }
+
+      /**
+       * Rebuild rule (owner, 2026-12-15): a genre's progression rows as the
+       * person sees them, `{ value, weight }` per distinct loop — the
+       * compiler's own seed pool (seedPool, v0.0.317). A string row weighs 1,
+       * an object row its weight; a loop written twice adds up rather than
+       * collapsing. fallbackLists.progressions is the pool only when no row
+       * can be drawn, as the compiler reads it.
+       */
+      function progressionRows(grammar, fallback) {
+        const rows = [];
+        const add = (value, weight) => {
+          const key = String(value ?? '').trim().split(/\s+/).filter(Boolean).join(' ');
+          if (!key || !Number.isFinite(weight)) return;
+          const row = rows.find((r) => r.value === key);
+          if (row) row.weight = Math.round((row.weight + weight) * 1000) / 1000;
+          else rows.push({ value: key, weight });
+        };
+        for (const entry of Array.isArray(grammar) ? grammar : []) {
+          if (typeof entry === 'string') add(entry, 1);
+          else if (isPlainObject(entry)) add(entry.value, entry.weight === undefined ? 1 : Number(entry.weight));
+        }
+        if (!rows.some((row) => row.weight > 0)) {
+          for (const entry of Array.isArray(fallback) ? fallback : []) {
+            if (typeof entry === 'string') add(entry, 1);
+          }
+        }
+        return rows;
       }
 
       /**
@@ -19728,11 +19761,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       }
       {
         const slot = document.getElementById('genre-rules-info');
-        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove a section\u2019s every rule and it stops ruling.');
+        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove a section\u2019s every rule and it stops ruling. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv), the loop\u2019s own rule, and the bass\u2019s articulation and pocket beside the syncopation cells. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, Apply makes it a New genre of your own, and Save genre keeps it.');
       }
       {
         const slot = document.getElementById('genre-rules-save-info');
-        if (slot) infoButton(slot, 'Save genre', 'Save genre keeps every rule above, plus the voices and dials you have set, as a genre of your own: it appears in the picker under User, and Next draws fresh pieces from it. It stays on this device.');
+        if (slot) infoButton(slot, 'Save genre', 'Save genre keeps every rule above, plus the voices and dials you have set, as a genre of your own: it appears in the picker under User, and Next draws fresh pieces from it. It keeps the voice each track plays now and the sound of every voice a track can reach, and nothing else \u2014 so a genre built from blank holds only what you entered. It stays on this device.');
       }
       {
         const slot = document.getElementById('submit-terms-info');
@@ -20520,6 +20553,60 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       }
 
       /**
+       * Rebuild rule (owner, 2026-12-15): "open a blank version of Ambi4 …
+       * enter the chord sequences, synth settings, drum sequences, etc. and
+       * end up with probabilistically identical music." So a genre can start
+       * from NOTHING: with no genre in play the Rules panel holds this one,
+       * and every value in it is one the panel shows — a neutral start, not
+       * a stock genre's hidden leftovers. Apply turns it into a draft of your
+       * own (New genre, under User) and Save genre keeps it.
+       */
+      const BLANK_GENRE = Object.freeze({
+        slug: '',
+        name: 'New genre',
+        essence: {
+          bpm: [90, 110],
+          swing: [0, 0],
+          timeSignatures: [{ value: '4/4', weight: 1 }],
+          modes: [{ value: 'ionian', weight: 1 }],
+          chordLanguage: {
+            progressionGrammar: ['I IV V I'],
+            substitutionRules: [],
+            harmonicRhythm: [{ value: 2, weight: 1 }],
+            extensionBias: 0.5,
+            modeNumerals: {},
+          },
+          grooveGrammar: {
+            anchorPatterns: [],
+            syncopationCells: ['x-x-'],
+            articulation: ['even'],
+            pocketMs: [0, 0],
+          },
+          instrumentation: {
+            reverbTail: 2,
+            perTrack: {
+              pad: { state: 'on', level: 0.6, randomness: 0.2 },
+              arp: { state: 'auto', level: 0.4, randomness: 0.2 },
+              melody: { state: 'auto', level: 0.4, randomness: 0.2 },
+              bass: { state: 'on', level: 0.6, randomness: 0.1 },
+              texture: { state: 'off', level: 0.2, randomness: 0.2 },
+              percussion: { state: 'auto', level: 0.5, randomness: 0.1 },
+            },
+          },
+          energyArc: [{ value: 'waves', weight: 1 }],
+          dissonanceRange: [0, 0.2],
+          densityBias: 1,
+        },
+        fallbackLists: {
+          grooves: [{ low: 'x---x---x---x---', mid: '----x-------x---', high: '--x---x---x---x-' }],
+        },
+      });
+      /** The genre the Rules panel shows: the one in play, else the blank one. */
+      function rulesGenre() {
+        return currentGenre() || BLANK_GENRE;
+      }
+
+      /**
        * Compile `genre` at `seed` and load it as the live settings — the same
        * path a preset takes, so the dials, the editors and the persistence all
        * behave exactly as they do for any other load. setParams is bar-
@@ -20648,7 +20735,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       }
 
       function effectiveGenreRules(genre) {
-        const rules = isPlainObject(settings.genreRules) ? settings.genreRules : {};
+        // Stored overrides are written against the genre in play; the blank
+        // genre is never in play, so none of them are its.
+        const rules = genre !== BLANK_GENRE && isPlainObject(settings.genreRules) ? settings.genreRules : {};
         const essence = genre?.essence || {};
         // Array.isArray, not truthiness: an EMPTY override is a real ruling —
         // "this section stops ruling" (his 130's zero) — and must not fall
@@ -20665,7 +20754,15 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             : null;
         };
         return {
-          progressionGrammar: pick(rules.progressionGrammar, essence.chordLanguage?.progressionGrammar),
+          // Rebuild rule: the rows WITH their weights — what the panel shows
+          // is the pool the compiler draws from.
+          progressionGrammar: Array.isArray(rules.progressionGrammar)
+            ? progressionRows(rules.progressionGrammar, [])
+            : progressionRows(essence.chordLanguage?.progressionGrammar, genre?.fallbackLists?.progressions),
+          modeNumerals: isPlainObject(rules.modeNumerals) ? rules.modeNumerals
+            : (isPlainObject(essence.chordLanguage?.modeNumerals) ? essence.chordLanguage.modeNumerals : {}),
+          articulation: pick(rules.articulation, essence.grooveGrammar?.articulation),
+          pocketMs: range(rules.pocketMs, essence.grooveGrammar?.pocketMs),
           substitutionRules: pick(rules.substitutionRules, essence.chordLanguage?.substitutionRules),
           grooves: pick(rules.grooves, genre?.fallbackLists?.grooves),
           anchorPatterns: pick(rules.anchorPatterns, essence.grooveGrammar?.anchorPatterns),
@@ -20754,10 +20851,17 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       function buildRulesModel(genre) {
         const rules = effectiveGenreRules(genre);
         rulesModel = {
-          kitPath: genreKitPath(genre),
+          blank: genre === BLANK_GENRE,
           progressionGrammar: rules.progressionGrammar
-            .map((line) => String(line).split(/\s+/).filter(Boolean))
-            .filter((line) => line.length),
+            .map((row) => ({ chords: row.value.split(/\s+/).filter(Boolean), weight: clamp(row.weight, 0, 10) }))
+            .filter((row) => row.chords.length),
+          // Rebuild rule: the mode stand-ins as rows, "in <mode>, <numeral>
+          // plays as <numeral>".
+          modeNumerals: Object.entries(rules.modeNumerals).flatMap(([mode, map]) => (isPlainObject(map)
+            ? Object.entries(map).map(([from, to]) => ({ mode, from: String(from), to: String(to) }))
+            : [])),
+          articulation: rules.articulation.filter((name) => typeof name === 'string'),
+          pocketMs: rules.pocketMs ? [rules.pocketMs[0], rules.pocketMs[1]] : null,
           substitutionRules: rules.substitutionRules.filter(isPlainObject).map((r) => ({
             from: String(r.from ?? 'V'),
             to: String(r.to ?? 'IV'),
@@ -20931,6 +21035,158 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         parent.append(row);
       }
 
+      /**
+       * Rebuild rule (owner, 2026-12-15): a section's advanced rules sit
+       * behind ONE "more", the rule primitive's own fold (rule-control.js
+       * bindMore) — a summary of what is inside, then the button, then the
+       * rows. Closed by default and open at "+ pool", like every other fold;
+       * what the person presses survives the panel's re-renders.
+       */
+      const rulesFoldOpen = new Map();
+      function rulesFold(parent, key, summary, fill) {
+        const head = document.createElement('div');
+        head.className = 'rules-fold-head';
+        const words = document.createElement('span');
+        words.className = 'rules-fold-summary';
+        words.textContent = summary;
+        head.append(words);
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'rule-more';
+        toggle.dataset.fold = key;
+        head.append(toggle);
+        const box = document.createElement('div');
+        box.className = 'rules-rows rules-fold';
+        box.id = `genre-rules-fold-${key}`;
+        parent.append(head, box);
+        fill(box);
+        if (!ruleApi || typeof ruleApi.bindMore !== 'function') {
+          toggle.hidden = true;
+          box.hidden = false;
+          return;
+        }
+        ruleApi.bindMore(toggle, box, {
+          label: (open) => `${summary}: ${open ? 'fold away' : 'show'}`,
+          open: rulesFoldOpen.has(key) ? rulesFoldOpen.get(key) : ruleLevel() === 'expert',
+          onToggle: (open) => rulesFoldOpen.set(key, open),
+        });
+      }
+
+      const NUMERAL_CHOICES = CHORD_NUMERALS.flatMap((n) => [n, n.toLowerCase()]);
+      /** A bare numeral as a select: a stand-in swaps the degree, never the colour. */
+      function numeralChip(value, title, onChange) {
+        const select = document.createElement('select');
+        select.className = 'rule-chip';
+        describe(select, title);
+        select.setAttribute('aria-label', title);
+        for (const n of NUMERAL_CHOICES.includes(value) ? NUMERAL_CHOICES : [value, ...NUMERAL_CHOICES]) {
+          const opt = document.createElement('option');
+          opt.value = n;
+          opt.textContent = n;
+          select.append(opt);
+        }
+        select.value = value;
+        select.addEventListener('change', () => {
+          rulesModelDirty = true;
+          onChange(select.value);
+        });
+        return select;
+      }
+
+      /** The mode stand-ins, one row per (mode, numeral): "in aeolian, II plays as iv". */
+      function renderStandIns(box) {
+        const m = rulesModel;
+        m.modeNumerals.forEach((entry, i) => {
+          const row = document.createElement('div');
+          row.className = 'rules-row rules-standin-row';
+          const lead = document.createElement('span');
+          lead.className = 'rules-arrow';
+          lead.textContent = 'in';
+          row.append(lead);
+          const mode = document.createElement('select');
+          mode.className = 'rule-chip';
+          const modeTitle = `Stand-in ${i + 1}: the mode it applies in`;
+          describe(mode, modeTitle);
+          mode.setAttribute('aria-label', modeTitle);
+          const modes = essenceChoices('modes');
+          for (const v of modes.includes(entry.mode) ? modes : [entry.mode, ...modes]) {
+            const opt = document.createElement('option');
+            opt.value = v;
+            opt.textContent = v;
+            mode.append(opt);
+          }
+          mode.value = entry.mode;
+          mode.addEventListener('change', () => { rulesModelDirty = true; entry.mode = mode.value; });
+          row.append(mode);
+          row.append(numeralChip(entry.from, `Stand-in ${i + 1}: the chord as written`, (v) => { entry.from = v; }));
+          const as = document.createElement('span');
+          as.className = 'rules-arrow';
+          as.textContent = 'plays as';
+          row.append(as);
+          row.append(numeralChip(entry.to, `Stand-in ${i + 1}: what it plays as in that mode`, (v) => { entry.to = v; }));
+          row.append(rulesButton('×', `Remove stand-in ${i + 1}`, () => {
+            m.modeNumerals.splice(i, 1);
+          }, 'rules-mini-button rules-remove'));
+          box.append(row);
+        });
+        box.append(rulesButton('+ stand-in', 'Add a mode stand-in', () => {
+          m.modeNumerals.push({ mode: m.modes[0]?.value || 'aeolian', from: 'II', to: 'iv' });
+        }, 'secondary-button rules-add'));
+      }
+
+      const ARTICULATION_WORDS = { even: 'even', longShort: 'long-short', shortLong: 'short-long', holdOne: 'hold one' };
+      /** The bass's articulations, from the engine's own table; a literal floor without one. */
+      function articulationChoices() {
+        const names = engineModule && engineModule.BASS_ARTICULATION_NAMES;
+        return Array.isArray(names) && names.length ? [...names] : ['even', 'longShort', 'shortLong', 'holdOne'];
+      }
+
+      /** The bass's articulation set and its pocket. */
+      function renderBassFeel(box) {
+        const m = rulesModel;
+        const choices = articulationChoices();
+        m.articulation.forEach((name, i) => {
+          const row = document.createElement('div');
+          row.className = 'rules-row rules-articulation-row';
+          const select = document.createElement('select');
+          select.className = 'rule-chip';
+          const title = `Bass articulation ${i + 1}`;
+          describe(select, 'One of the note-length patterns the bass may play: even, long-short, short-long, or hold one (the first note held, the rest clipped). A set of only hold one and long-short makes the bass sparser.');
+          select.setAttribute('aria-label', title);
+          for (const v of choices.includes(name) ? choices : [name, ...choices]) {
+            const opt = document.createElement('option');
+            opt.value = v;
+            opt.textContent = ARTICULATION_WORDS[v] || v;
+            select.append(opt);
+          }
+          select.value = name;
+          select.addEventListener('change', () => { rulesModelDirty = true; m.articulation[i] = select.value; });
+          row.append(select);
+          row.append(rulesButton('×', `Remove bass articulation ${i + 1}`, () => {
+            m.articulation.splice(i, 1);
+          }, 'rules-mini-button rules-remove'));
+          box.append(row);
+        });
+        box.append(rulesButton('+ articulation', 'Add a bass articulation', () => {
+          m.articulation.push(choices.find((c) => !m.articulation.includes(c)) || 'even');
+        }, 'secondary-button rules-add'));
+        const dials = document.createElement('div');
+        dials.className = 'rules-dials';
+        box.append(dials);
+        rulesSpanDial(dials, 'essence.pocketMs', m.pocketMs, (pair) => { m.pocketMs = pair; }, {
+          label: 'Pocket', min: 0, max: 40, step: 1, format: (v) => `${Math.round(v)} ms`,
+          hint: 'How far the bass may sit behind the beat, in milliseconds: 0 is machine-tight, more lays it back. The middle of the span sets the bass\u2019s Timing spread.',
+        });
+      }
+
+      /** "Chord loop as voiced", in words: what the Rules panel shows of it. */
+      function hookRuleWords(rule) {
+        if (!isPlainObject(rule)) return 'Loop rule: none \u2014 the loop moves as the Change dial says. Set one in the Chord editor; Save genre keeps it.';
+        const n = Array.isArray(rule.pool) ? rule.pool.length : 0;
+        const how = rule.chance === 0 ? 'held as voiced' : `${n} voicing${n === 1 ? '' : 's'} drawn by ${rule.order === 'order' ? 'order' : 'weight'}, at each ${rule.when || 'pass'}`;
+        return `Loop rule: ${how}. Edit it in the Chord editor; Save genre keeps it.`;
+      }
+
       /** v0.0.178: the essence sections of the panel. */
       function renderEssenceRules() {
         const m = rulesModel;
@@ -20961,6 +21217,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             const unused = spec.choices.find((c) => !m[key].some((r) => r.value === c));
             m[key].push({ value: unused || spec.fresh, weight: 1 });
           }, 'secondary-button rules-add'));
+          // Rebuild rule: the mode stand-ins live with the modes they mend.
+          const slot = key === 'modes' ? document.getElementById('genre-rules-modes-more') : null;
+          if (slot) {
+            slot.innerHTML = '';
+            const n = m.modeNumerals.length;
+            rulesFold(slot, 'standins', `Stand-ins: ${n ? `${n} chord${n === 1 ? '' : 's'} played differently in a mode` : 'none'}`, renderStandIns);
+          }
         }
         // v0.0.179: colour, dissonance, density, hall — four dials.
         const colour = document.getElementById('genre-rules-colour-ui');
@@ -21174,7 +21437,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const prog = document.getElementById('genre-rules-progressions-ui');
         if (prog) {
           prog.innerHTML = '';
-          m.progressionGrammar.forEach((line, li) => {
+          m.progressionGrammar.forEach((entry, li) => {
+            const line = entry.chords;
             const row = document.createElement('div');
             row.className = 'rules-row';
             line.forEach((token, ti) => {
@@ -21187,14 +21451,41 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             row.append(rulesButton('+', `Add a chord to progression ${li + 1}`, () => {
               line.push(line[line.length - 1] || 'I');
             }));
+            // Rebuild rule: the row's weight, the Modes rows' own box.
+            const weight = document.createElement('input');
+            weight.type = 'number';
+            weight.className = 'rules-weight';
+            weight.min = '0';
+            weight.max = '10';
+            weight.step = '0.05';
+            weight.value = String(entry.weight);
+            weight.setAttribute('aria-label', `Progression ${li + 1} weight`);
+            weight.addEventListener('change', () => {
+              rulesModelDirty = true;
+              entry.weight = clamp(Number(weight.value) || 0, 0, 10);
+              weight.value = String(entry.weight);
+            });
+            describe(weight, 'How often this loop is drawn against the others: 0 never, 1 as often as another 1, 2 twice as often. The same loop written twice adds its weights up.');
+            row.append(weight);
             row.append(rulesButton('×', `Remove progression ${li + 1}`, () => {
               m.progressionGrammar.splice(li, 1);
             }, 'rules-mini-button rules-remove'));
             prog.append(row);
           });
           prog.append(rulesButton('+ progression', 'Add a progression', () => {
-            m.progressionGrammar.push(['I', 'IV', 'V', 'I']);
+            m.progressionGrammar.push({ chords: ['I', 'IV', 'V', 'I'], weight: 1 });
           }, 'secondary-button rules-add'));
+          // Rebuild rule: the loop's own rule ("Chord loop as voiced"), shown
+          // where the loops are; it is edited in the Chord editor.
+          const hook = isPlainObject(settings.harmony?.hookRule) ? settings.harmony.hookRule : null;
+          const slot = document.getElementById('genre-rules-progressions-more');
+          if (slot) slot.innerHTML = '';
+          if (slot) rulesFold(slot, 'hook', hook ? 'Loop rule: set' : 'Loop rule: none', (box) => {
+            const words = document.createElement('p');
+            words.className = 'hint rules-hook-words';
+            words.textContent = hookRuleWords(hook);
+            box.append(words);
+          });
         }
 
         const subs = document.getElementById('genre-rules-subs-ui');
@@ -21247,7 +21538,17 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const kit = document.getElementById('genre-rules-anchors-ui');
         if (kit) {
           kit.innerHTML = '';
-          if (m.kitPath) {
+          // Rebuild rule: the kit's tap grid is there whatever the genre was
+          // built on. With kit patterns the kit is written from them; with
+          // none it is the auto kit, which leans on the anchor patterns — so
+          // those show only then (a box the kit never reads is not shown).
+          const kitLabel = document.getElementById('genre-rules-anchors-label');
+          if (kitLabel) {
+            kitLabel.textContent = m.grooves.length
+              ? 'Kit patterns — what the kit is written from; press a step (highest lane on top)'
+              : 'Kit patterns — none, so the auto kit plays, leaning on the anchor patterns below; + pattern writes the kit yourself';
+          }
+          {
             m.grooves.forEach((groove, gi) => {
               const block = document.createElement('div');
               block.className = 'rules-block';
@@ -21293,7 +21594,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             kit.append(rulesButton('+ pattern', 'Add a kit pattern', () => {
               m.grooves.push({ low: 'x---x---x---x---', mid: '----x-------x---', high: '--x---x---x---x-' });
             }, 'secondary-button rules-add'));
-          } else {
+          }
+          if (!m.grooves.length) {
             m.anchorPatterns.forEach((mask, ai) => {
               const row = document.createElement('div');
               row.className = 'rules-row';
@@ -21308,7 +21610,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               }, 'rules-mini-button rules-remove'));
               kit.append(row);
             });
-            kit.append(rulesButton('+ pattern', 'Add an anchor pattern', () => {
+            kit.append(rulesButton('+ anchor', 'Add an anchor pattern', () => {
               m.anchorPatterns.push('x---x---x---x---');
             }, 'secondary-button rules-add'));
           }
@@ -21334,28 +21636,30 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           cells.append(rulesButton('+ cell', 'Add a syncopation cell', () => {
             m.syncopationCells.push('x-x-');
           }, 'secondary-button rules-add'));
+          // Rebuild rule: the rest of the groove grammar, beside its cells.
+          const pocket = m.pocketMs ? (m.pocketMs[0] === m.pocketMs[1] ? `${m.pocketMs[0]} ms` : `${m.pocketMs[0]}\u2013${m.pocketMs[1]} ms`) : 'none';
+          const said = m.articulation.length ? m.articulation.map((v) => ARTICULATION_WORDS[v] || v).join(', ') : 'as the app decides';
+          const slot = document.getElementById('genre-rules-cells-more');
+          if (slot) slot.innerHTML = '';
+          if (slot) rulesFold(slot, 'bassfeel', `Bass articulation: ${said}; pocket ${pocket}`, renderBassFeel);
         }
       }
 
       function syncGenreRulesUI() {
         const toggle = document.getElementById('genre-rules-toggle');
         if (!toggle) return;
-        const genre = currentGenre();
-        toggle.hidden = !genre || !genreCompiler || genreRow.hidden;
+        // Rebuild rule: with no genre in play the panel holds the blank one.
+        const genre = rulesGenre();
+        toggle.hidden = !genreCompiler || genreRow.hidden;
         const edited = genreRulesEdited();
         toggle.textContent = edited ? 'Rules · edited' : 'Rules';
         const reset = document.getElementById('genre-rules-reset');
         if (reset) reset.hidden = !edited;
         // v0.0.180: Forget shows only on a genre of the person's own.
         const forget = document.getElementById('genre-rules-forget');
-        if (forget) forget.hidden = !genre || !isUserGenreSlug(genre.slug);
-        if (!genre) return;
-        const kitLabel = document.getElementById('genre-rules-anchors-label');
-        if (kitLabel) {
-          kitLabel.textContent = genreKitPath(genre)
-            ? 'Kit patterns — what the kit is written from; press a step (highest lane on top)'
-            : 'Kit anchor patterns — density guidance the auto kit leans on';
-        }
+        if (forget) forget.hidden = !isUserGenreSlug(genre.slug) || genre.draft === true;
+        const title = document.getElementById('genre-rules-title');
+        if (title) title.textContent = genre === BLANK_GENRE ? 'Genre rules \u2014 a new genre, from blank' : 'Genre rules';
         // Rebuild the working model only while nobody is mid-edit: the panel
         // closed, or open and untouched. An Apply/Reset clears the dirty flag
         // first, so their sync lands the fresh truth.
@@ -21366,11 +21670,22 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         }
       }
 
-      function readGenreRulesForm(kitPath) {
+      function readGenreRulesForm() {
         const m = rulesModel || {
           progressionGrammar: [], substitutionRules: [], grooves: [], anchorPatterns: [], syncopationCells: [],
+          modeNumerals: [], articulation: [], pocketMs: null,
         };
+        // Rebuild rule: a stand-in map, mode → { numeral: numeral }.
+        const standIns = {};
+        for (const entry of m.modeNumerals || []) {
+          if (!isPlainObject(standIns[entry.mode])) standIns[entry.mode] = {};
+          standIns[entry.mode][entry.from] = entry.to;
+        }
         return {
+          modeNumerals: standIns,
+          standInRows: (m.modeNumerals || []).map((entry) => ({ ...entry })),
+          articulation: [...(m.articulation || [])],
+          pocketMs: m.pocketMs ? [m.pocketMs[0], m.pocketMs[1]] : null,
           // v0.0.178: the essence, as the compiler's override shape.
           bpm: m.bpm ? [m.bpm[0], m.bpm[1]] : null,
           swing: m.swing ? [m.swing[0], m.swing[1]] : null,
@@ -21396,25 +21711,27 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             if (Number.isFinite(spec.autoThreshold)) out.autoThreshold = spec.autoThreshold;
             return [id, out];
           })),
-          progressionGrammar: m.progressionGrammar
-            .filter((line) => line.length)
-            .map((line) => line.join(' ')),
+          // Rebuild rule: a loop weighing 1 stays a plain string (the files'
+          // own spelling); any other weight is `{ value, weight }`. The same
+          // loop on two rows adds up — never two rows silently becoming one.
+          progressionGrammar: progressionRows(m.progressionGrammar
+            .filter((row) => row.chords.length)
+            .map((row) => ({ value: row.chords.join(' '), weight: row.weight })), [])
+            .map((row) => (row.weight === 1 ? row.value : { value: row.value, weight: row.weight })),
           substitutionRules: m.substitutionRules.map((rule) => ({
             from: rule.from, to: rule.to, prob: rule.prob,
           })),
           syncopationCells: [...m.syncopationCells],
-          anchorPatterns: kitPath ? [] : [...m.anchorPatterns],
-          grooves: kitPath
-            ? m.grooves
-              .map((groove) => {
-                const clean = {};
-                for (const lane of ['low', 'mid', 'high']) {
-                  if (typeof groove[lane] === 'string') clean[lane] = groove[lane];
-                }
-                return clean;
-              })
-              .filter((groove) => Object.keys(groove).length)
-            : [],
+          anchorPatterns: [...m.anchorPatterns],
+          grooves: m.grooves
+            .map((groove) => {
+              const clean = {};
+              for (const lane of ['low', 'mid', 'high']) {
+                if (typeof groove[lane] === 'string') clean[lane] = groove[lane];
+              }
+              return clean;
+            })
+            .filter((groove) => Object.keys(groove).length),
         };
       }
 
@@ -21455,12 +21772,33 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             return `At least one ${what} needs a weight above 0 (or remove them all to stop ruling it).`;
           }
         }
-        for (const line of form.progressionGrammar) {
+        for (const entry of form.progressionGrammar) {
+          const line = isPlainObject(entry) ? entry.value : entry;
           for (const token of line.split(/\s+/)) {
             if (!genreCompiler.parseChordToken(token)) {
               return `Chord line not understood — "${token}" in "${line}" is not a roman-numeral chord.`;
             }
           }
+          if (isPlainObject(entry) && (!Number.isFinite(entry.weight) || entry.weight < 0)) return 'A progression needs a weight of 0 or more.';
+        }
+        if (form.progressionGrammar.length && !form.progressionGrammar.some((entry) => !isPlainObject(entry) || entry.weight > 0)) {
+          return 'At least one progression needs a weight above 0 (or remove them all to stop ruling it).';
+        }
+        // Rebuild rule: stand-ins, articulation, pocket.
+        const standInSeen = new Set();
+        for (const entry of form.standInRows || []) {
+          if (!genreCompiler.parseChordToken(entry.from) || !genreCompiler.parseChordToken(entry.to)) {
+            return `Stand-in not understood — "${entry.from} plays as ${entry.to}" must both be roman numerals.`;
+          }
+          const key = `${entry.mode}:${entry.from.toLowerCase()}`;
+          if (standInSeen.has(key)) return `Two stand-ins for ${entry.from} in ${entry.mode} — keep one.`;
+          standInSeen.add(key);
+        }
+        for (const name of form.articulation || []) {
+          if (!articulationChoices().includes(name)) return `"${name}" is not a bass articulation the engine knows.`;
+        }
+        if (form.pocketMs && !form.pocketMs.every((v) => Number.isFinite(v) && v >= 0 && v <= 40)) {
+          return 'The pocket is 0 to 40 ms.';
         }
         for (const groove of form.grooves) {
           if (groove.INVALID) {
@@ -21500,11 +21838,28 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        * over. A compiler without it — none ships — leaves the genre as is.
        */
       function genreWithOverrides(genre, overrides) {
+        let edited;
         if (genreCompiler && typeof genreCompiler.applyGenreOverrides === 'function') {
-          return genreCompiler.applyGenreOverrides(genre, overrides);
+          edited = genreCompiler.applyGenreOverrides(genre, overrides);
+        } else {
+          console.warn('[rules] this compiler cannot lay overrides on a genre; using the genre as written');
+          edited = structuredClone(genre);
         }
-        console.warn('[rules] this compiler cannot lay overrides on a genre; using the genre as written');
-        return structuredClone(genre);
+        // Rebuild rule (2026-12-15): the stand-ins, the bass articulation and
+        // the pocket, laid on here as the compiler lays the rest — the same
+        // values whichever of the two gets there first.
+        const over = isPlainObject(overrides) ? overrides : {};
+        edited.essence = isPlainObject(edited.essence) ? edited.essence : {};
+        if (isPlainObject(over.modeNumerals)) {
+          edited.essence.chordLanguage = isPlainObject(edited.essence.chordLanguage) ? edited.essence.chordLanguage : {};
+          edited.essence.chordLanguage.modeNumerals = structuredClone(over.modeNumerals);
+        }
+        if (Array.isArray(over.articulation) || Array.isArray(over.pocketMs)) {
+          edited.essence.grooveGrammar = isPlainObject(edited.essence.grooveGrammar) ? edited.essence.grooveGrammar : {};
+          if (Array.isArray(over.articulation)) edited.essence.grooveGrammar.articulation = [...over.articulation];
+          if (Array.isArray(over.pocketMs) && over.pocketMs.length >= 2) edited.essence.grooveGrammar.pocketMs = [over.pocketMs[0], over.pocketMs[1]];
+        }
+        return edited;
       }
 
       /**
@@ -21579,7 +21934,6 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        * was ruled. Shared by Apply and by Save as my genre.
        */
       function diffRuleOverrides(genre, form) {
-        const kitPath = genreKitPath(genre);
         const own = genre.essence || {};
         // No length guard (v0.0.161): deleting a section's every rule IS a
         // difference — the stored empty list is what "zeroed" means.
@@ -21612,16 +21966,26 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             ruledTracks.push(id);
           }
         }
-        if (differs(form.progressionGrammar, own.chordLanguage?.progressionGrammar)) {
+        // Rebuild rule: compared as the weighted pool, so reading a genre's
+        // rows back (string or { value, weight }) is not a change.
+        const asRows = (list, fallback) => JSON.stringify(progressionRows(list, fallback));
+        if (asRows(form.progressionGrammar, []) !== asRows(own.chordLanguage?.progressionGrammar, genre.fallbackLists?.progressions)) {
           overrides.progressionGrammar = form.progressionGrammar;
         }
+        if (canonicalJson(form.modeNumerals) !== canonicalJson(isPlainObject(own.chordLanguage?.modeNumerals) ? own.chordLanguage.modeNumerals : {})) {
+          overrides.modeNumerals = form.modeNumerals;
+        }
+        if (differs(form.articulation, own.grooveGrammar?.articulation)) overrides.articulation = form.articulation;
+        if (form.pocketMs && !sameRange(form.pocketMs, ownRange(own.grooveGrammar?.pocketMs))) overrides.pocketMs = form.pocketMs;
         if (differs(form.substitutionRules, own.chordLanguage?.substitutionRules)) {
           overrides.substitutionRules = form.substitutionRules;
         }
-        if (kitPath && differs(form.grooves, genre.fallbackLists?.grooves)) {
+        // Rebuild rule: the kit patterns whatever the genre's path — a
+        // grammar-path genre given a pattern becomes a kit-path one.
+        if (differs(form.grooves, genre.fallbackLists?.grooves)) {
           overrides.grooves = form.grooves;
         }
-        if (!kitPath && differs(form.anchorPatterns, own.grooveGrammar?.anchorPatterns)) {
+        if (differs(form.anchorPatterns, own.grooveGrammar?.anchorPatterns)) {
           overrides.anchorPatterns = form.anchorPatterns;
         }
         if (differs(form.syncopationCells, own.grooveGrammar?.syncopationCells)) {
@@ -21630,6 +21994,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         return { overrides, ruledTracks };
       }
 
+      let landWholeLineUp = false;
       function applyGenreRules() {
         const genre = currentGenre();
         const errorEl = document.getElementById('genre-rules-error');
@@ -21638,12 +22003,38 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           errorEl.textContent = text || '';
           errorEl.hidden = !text;
         };
-        if (!genre || !genreCompiler) return;
-        const kitPath = genreKitPath(genre);
-        const form = readGenreRulesForm(kitPath);
+        if (!genreCompiler) return;
+        const form = readGenreRulesForm();
         const error = validateGenreRules(form);
         if (error) {
           say(error);
+          return;
+        }
+        // Rebuild rule: Apply on the blank genre makes it a genre of your own
+        // in draft — New genre, under User, kept this visit until Save genre
+        // names it. Built from the blank genre and the panel, nothing else.
+        if (!genre) {
+          if (USER_GENRES.filter((g) => !g.draft).length >= USER_GENRE_CAP) {
+            say(`This device holds ${USER_GENRE_CAP} genres of your own already — forget one to make room.`);
+            return;
+          }
+          const draft = genreWithOverrides(BLANK_GENRE, diffRuleOverrides(BLANK_GENRE, form).overrides);
+          draft.slug = `${USER_GENRE_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+          draft.name = 'New genre';
+          draft.oneLiner = 'Your own, built from a blank genre.';
+          draft.transient = true;
+          draft.draft = true;
+          USER_GENRES = USER_GENRES.filter((g) => !g.draft);
+          USER_GENRES.push(draft);
+          registerGenreTable();
+          settings.genre = draft.slug;
+          delete settings.genreRules;
+          rulesModelDirty = false;
+          // Its whole line-up lands: a new genre's states and levels are the
+          // rule (after Blank slate every track is Off, and would stay so).
+          landWholeLineUp = true;
+          try { applyGenreRules(); } finally { landWholeLineUp = false; }
+          syncGenreUI();
           return;
         }
         const { overrides, ruledTracks } = diffRuleOverrides(genre, form);
@@ -21683,16 +22074,18 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         for (const [id, track] of Object.entries(next.tracks || {})) {
           const mine = settings.tracks?.[id];
           if (!isPlainObject(mine)) continue;
-          const row = ruledTracks.includes(id) && overrides.perTrack ? overrides.perTrack[id] : null;
-          const fresh = row && canonicalJson(row) !== canonicalJson(lastRuled[id]);
+          const own = isPlainObject(genre.essence?.instrumentation?.perTrack?.[id]) ? genre.essence.instrumentation.perTrack[id] : null;
+          const row = landWholeLineUp ? own
+            : (ruledTracks.includes(id) && overrides.perTrack ? overrides.perTrack[id] : null);
+          const fresh = landWholeLineUp ? Boolean(row) : row && canonicalJson(row) !== canonicalJson(lastRuled[id]);
           // FIELD by field (2026-11-06 hunt): every stock row defines state,
           // voice, level and randomness, so "the row defines it" landed all
           // four when only Variation was edited, and the voice you had chosen
           // went back to the genre's. A field lands when it differs from what
           // it was before this edit — the rules last applied, or the genre's
           // own row when none were.
-          const before = isPlainObject(lastRuled[id]) ? lastRuled[id]
-            : (isPlainObject(genre.essence?.instrumentation?.perTrack?.[id]) ? genre.essence.instrumentation.perTrack[id] : {});
+          const before = landWholeLineUp ? {} : isPlainObject(lastRuled[id]) ? lastRuled[id]
+            : (own || {});
           const sets = (key) => fresh && row[key] !== undefined && canonicalJson(row[key]) !== canonicalJson(before[key]);
           if (!sets('voice') && typeof mine.voice === 'string') {
             track.voice = mine.voice;
@@ -21743,7 +22136,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           errorEl.textContent = text || '';
           errorEl.hidden = !text;
         };
-        if (!genre || !genreCompiler) return;
+        if (!genreCompiler) return;
         const nameInput = document.getElementById('genre-rules-name');
         const name = nameInput ? nameInput.value.trim().replace(/\s+/g, ' ') : '';
         if (!name) {
@@ -21751,7 +22144,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           nameInput?.focus();
           return;
         }
-        if (USER_GENRES.length >= USER_GENRE_CAP) {
+        if (USER_GENRES.filter((g) => !g.draft).length >= USER_GENRE_CAP) {
           say(`This device holds ${USER_GENRE_CAP} genres of your own already — forget one to make room.`);
           return;
         }
@@ -21768,26 +22161,37 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // v0.0.190: what you keep must be what is playing. An edit not yet
         // applied would save a genre whose draw at this seed is not the piece
         // you hear, so Apply first.
-        if (rulesModelDirty) {
+        // Rebuild rule: the blank genre plays nothing until it is applied.
+        if (rulesModelDirty || !genre) {
           say('Apply your changes first, so the genre you keep is the one you are hearing.');
           return;
         }
-        const form = readGenreRulesForm(genreKitPath(genre));
+        const form = readGenreRulesForm();
         const error = validateGenreRules(form);
         if (error) {
           say(error);
           return;
         }
         const { overrides } = diffRuleOverrides(genre, form);
-        const base = isUserGenreSlug(genre.slug) && typeof genre.madeFrom === 'string' && GENRE_BY_SLUG.has(genre.madeFrom)
-          ? genre.madeFrom
+        // A genre of your own made from a stock one records it; one built
+        // from blank (or from one of yours that was) has nothing to record.
+        const base = isUserGenreSlug(genre.slug)
+          ? (typeof genre.madeFrom === 'string' && GENRE_BY_SLUG.has(genre.madeFrom) ? genre.madeFrom : null)
           : genre.slug;
         const mine = genreWithOverrides(genre, overrides);
         mine.slug = `${USER_GENRE_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
         mine.name = name;
-        mine.madeFrom = base;
-        mine.cluster = genre.cluster;
-        mine.oneLiner = `Your own, made from ${genreBySlug(base)?.name || base}.`;
+        delete mine.draft;
+        if (base) {
+          mine.madeFrom = base;
+          mine.cluster = genre.cluster;
+          mine.oneLiner = `Your own, made from ${genreBySlug(base)?.name || base}.`;
+        } else {
+          delete mine.madeFrom;
+          if (genre.cluster) mine.cluster = genre.cluster;
+          else delete mine.cluster;
+          mine.oneLiner = 'Your own, built from a blank genre.';
+        }
         // v0.0.195: each track's voice rule is the genre's now, held or not.
         for (const id of TRACK_IDS) {
           const rule = settings.tracks?.[id]?.voiceRule;
@@ -21828,13 +22232,43 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             mine.essence.instrumentation.perTrack = per;
           }
         }
-        // The sound: the patches set on this device are the genre's now.
-        if (isPlainObject(settings.patches) && Object.keys(settings.patches).length) {
-          mine.essence.instrumentation = isPlainObject(mine.essence.instrumentation) ? mine.essence.instrumentation : {};
-          mine.essence.instrumentation.patches = deepMerge(
-            structuredClone(mine.essence.instrumentation.patches || {}),
-            structuredClone(settings.patches)
-          );
+        // "Chord loop as voiced": the loop's rule playing now is the genre's
+        // (Rebuild rule, 2026-12-15) — none playing, none kept.
+        mine.essence.chordLanguage = isPlainObject(mine.essence.chordLanguage) ? mine.essence.chordLanguage : {};
+        if (isPlainObject(settings.harmony?.hookRule)) mine.essence.chordLanguage.hookRule = structuredClone(settings.harmony.hookRule);
+        else delete mine.essence.chordLanguage.hookRule;
+        // Rebuild rule (2026-12-15): the voices actually in use and their
+        // sound — each built-in track's voice as it plays now, and the patch
+        // of every voice a track can reach (that voice, and its voice rule's
+        // pool). Nothing else: a base genre's patches for voices no track
+        // plays are not kept, so the genre holds only what you can see.
+        mine.essence.instrumentation = isPlainObject(mine.essence.instrumentation) ? mine.essence.instrumentation : {};
+        {
+          const per = isPlainObject(mine.essence.instrumentation.perTrack) ? mine.essence.instrumentation.perTrack : {};
+          const patches = {};
+          for (const id of TRACK_IDS) {
+            const track = settings.tracks?.[id];
+            if (!isPlainObject(track)) continue;
+            if (TRACK_IDS_BUILTIN.includes(id) && typeof track.voice === 'string') {
+              per[id] = { ...(isPlainObject(per[id]) ? per[id] : {}), voice: track.voice };
+            }
+            const reach = new Set();
+            if (typeof track.voice === 'string') reach.add(track.voice);
+            if (typeof per[id]?.voice === 'string') reach.add(per[id].voice);
+            for (const entry of Array.isArray(track.voiceRule?.pool) ? track.voiceRule.pool : []) {
+              const vid = isPlainObject(entry) ? entry.id : entry;
+              if (typeof vid === 'string') reach.add(vid);
+            }
+            for (const vid of reach) {
+              const patch = settings.patches?.[id]?.[vid];
+              if (!isPlainObject(patch)) continue;
+              if (!isPlainObject(patches[id])) patches[id] = {};
+              patches[id][vid] = structuredClone(patch);
+            }
+          }
+          mine.essence.instrumentation.perTrack = per;
+          if (Object.keys(patches).length) mine.essence.instrumentation.patches = patches;
+          else delete mine.essence.instrumentation.patches;
         }
         // v0.0.190: saving a genre a link brought replaces it — one entry, now kept.
         if (genre.transient) USER_GENRES = USER_GENRES.filter((entry) => entry.slug !== genre.slug);
@@ -21899,7 +22333,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
       function resetGenreRules() {
         const genre = currentGenre();
-        if (!genre) return;
+        if (!genre) {
+          rulesModelDirty = false;
+          syncGenreRulesUI();
+          return;
+        }
         rulesModelDirty = false;
         const seed = Number.isFinite(settings.origin?.seed) ? settings.origin.seed : randomSeed();
         applyGenre(genre, seed);
@@ -21913,6 +22351,25 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         engine.setParams({ genre: null });
         persistSettings();
         syncGenreUI();
+      }
+
+      /**
+       * Rebuild rule (owner, 2026-12-15): New genre, from blank. Nothing that
+       * plays changes — the setup only stops being tagged with a genre, as
+       * No genre does — and the Rules panel opens on the blank genre, every
+       * rule in it on show. An earlier draft nobody saved goes with it.
+       */
+      function startNewGenre() {
+        rulesModelDirty = false;
+        if (USER_GENRES.some((g) => g.draft)) {
+          USER_GENRES = USER_GENRES.filter((g) => !g.draft);
+          registerGenreTable();
+        }
+        clearGenreTag();
+        const panel = document.getElementById('genre-rules');
+        const toggle = document.getElementById('genre-rules-toggle');
+        if (panel && panel.hidden && toggle && !toggle.hidden) toggle.click();
+        else syncGenreRulesUI();
       }
 
       /** The genres the list offers: favourites only where the listener asked. */
@@ -22008,6 +22465,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const extras = document.createElement('optgroup');
         extras.label = 'More';
         extras.append(genreOption('surprise', 'Surprise me'));
+        // Rebuild rule (2026-12-15): a genre started from nothing.
+        extras.append(genreOption('new', 'New genre, from blank'));
         // Step 3: the way back to anything hidden — last, and only when there is some.
         const hidden = hiddenItems({ kind: 'genre' });
         if (hidden.length) extras.append(genreOption('hidden', hiddenEntryLabel(hidden)));
@@ -22060,6 +22519,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (value === 'hidden') {
           syncGenreUI();
           openHiddenView({ kind: 'genre' });
+          return;
+        }
+        if (value === 'new') {
+          startNewGenre();
           return;
         }
         // Step 2: a genre replaces every voice, so leaving edited ones asks
@@ -22126,11 +22589,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       document.getElementById('genre-rules-toggle')?.addEventListener('click', () => {
         const panel = document.getElementById('genre-rules');
         if (panel && !panel.hidden) {
-          const genre = currentGenre();
-          if (genre) {
-            buildRulesModel(genre);
-            renderRulesUI();
-          }
+          buildRulesModel(rulesGenre());
+          renderRulesUI();
         }
       });
       document.getElementById('genre-rules-apply')?.addEventListener('click', applyGenreRules);
@@ -22145,7 +22605,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       document.getElementById('genre-rules-reset')?.addEventListener('click', resetGenreRules);
       describe(
         document.getElementById('genre-rules-toggle'),
-        'See and edit the rules this genre draws from — its chord grammar, kit anchors and syncopation cells. Applying re-draws the piece from your rules with the same dice.'
+        'See and edit the rules this genre draws from — its chord grammar, kit patterns and syncopation cells. Applying re-draws the piece from your rules with the same dice. With no genre in play it holds a blank genre to build your own from.'
       );
       syncGenreRulesUI();
       const favouritesList = document.getElementById('genre-favourites-list');
@@ -28281,6 +28741,22 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
     .rules-weight {
       width: 64px;
+    }
+
+    /* Rebuild rule (2026-12-15): a section's advanced rules behind one "more". */
+    .rules-fold-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .rules-fold-summary {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .rules-fold {
+      padding-left: 12px;
     }
 
     /* v0.0.185: the finder row of a voice editor. */

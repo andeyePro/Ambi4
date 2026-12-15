@@ -2105,7 +2105,8 @@ src/data/genres/[slug].json, one file per genre:
   essence: {  // generative RULES, the preferred path
     bpm: [lo, hi], swing: [lo, hi], timeSignatures: [...weights],
     modes: [...weights], chordLanguage: { progressionGrammar: [...seed
-    progressions as degree strings], substitutionRules: [...], extensionBias,
+    progressions: a degree string (weight 1) or { value, weight }],
+    substitutionRules: [...], extensionBias,
     harmonicRhythm: [...], modeNumerals?: { mode: { numeral: numeral } },
     hookRule? },
     grooveGrammar: { anchorPatterns: [...], syncopationCells: [...],
@@ -2113,6 +2114,7 @@ src/data/genres/[slug].json, one file per genre:
     instrumentation: { perTrack: { state, voice, level, randomness } },
     energyArc: structure preset bias, dissonanceRange, densityBias },
   fallbackLists: { progressions: [...], grooves: [...], motifs: [...] } | null,
+    // progressions is read only when progressionGrammar has no row (v0.0.317)
     // only when essence alone cannot stay recognisable
   defiance: [ { param, label, range } ]  // the genre-defying dials
 }
@@ -2197,9 +2199,14 @@ beat 4½ of a 7/8 bar).
 
 - Weighted enums → `timeSignature`, `mode`, `structure` (energyArc),
   `harmony.rhythm`; ranges → `bpm`, `swing`, uniformly drawn.
-- Chord grammar: a seed is drawn from `progressionGrammar` (a seed ALSO named
-  in `fallbackLists.progressions` weighs twice — that list marks the seeds that
-  keep the genre recognisable), each token takes at most one substitution at
+- Chord grammar: a seed is drawn from `progressionGrammar` by each row's own
+  weight — a row is a string (weight 1) or `{ value, weight }`, the shape of a
+  weighted mode. Until v0.0.317 a seed ALSO named in `fallbackLists.progressions`
+  silently weighed twice; that double-count is now written on the rows
+  (Synthwave 2/2/1/1/1, Techno Tools' `i` at 2, Deep House's `i IV` and
+  `i VII VI VII` at 2 — compiled draws byte-identical), and the fallback list is
+  read only by a genre with no grammar row, so every weight that decides a draw
+  is one a person can see and type. Each token takes at most one substitution at
   its rule's own probability, and the result parses under the v25 vocabulary
   rule (ordinal-1 = scale-degree index; suffixes are colour). The expansion
   sets `repetition` — `buildHook`'s loop-length law inverted, so the hook is as
