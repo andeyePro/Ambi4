@@ -34,6 +34,8 @@ History audit: brain2 `Ambi4-history-audit-2026-07-27`. UX brief: brain2
 ## Owner's listening test, 2026-12-15 (v0.0.316)
 - [ ] A mode the player adds in a genre's Rules panel can still yield a diminished chord (the compiler does not refuse it, so the genre keeps playing); decide whether to steer it too.
 - [ ] Which genres stay in the picker: fromClaude 60.
+- [ ] Hand-rebuild: script a full from-blank rebuild of Synthdrive and Machine Tools through the UI (voice editor included) and assert compareGenres equivalence; known gaps (densityScale, motif cells, process, defiance) still block hidden genres.
+- [ ] Synthdrive: owner to decide whether its dorian draw stays removed (it played a diminished VI) and whether to fix its kit-filter hi-hat loss (~20 dB).
 - [ ] Far Rain's rain is still patchy at Energy 0-0.04 (42-62 % coverage): texture density is an engine rule scaled by Energy.
 - [ ] Change Never holds only when every track is held; a track the player added keeps its own randomness.
 - [ ] Ticks: if heard again, check Bluetooth and chrome://media-internals glitch counts.
