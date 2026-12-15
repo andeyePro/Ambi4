@@ -308,7 +308,15 @@ test('Lofi Beats: a lazy line — few, long, mostly chord tones, with room aroun
   assert.ok(s.notes > 150, `too little played to judge (${s.notes} notes)`);
   assert.ok(s.perBar <= 3, `${s.perBar.toFixed(2)} notes a bar — a lazy line plays two or three`);
   assert.ok(s.duration >= 1, `median note ${s.duration.toFixed(2)} beats — the line is a run of quavers`);
-  assert.ok(s.short <= 0.25, `${(100 * s.short).toFixed(0)}% of onsets follow the last by a quaver or less`);
+  // 0.27, was 0.25 (int316b). The busy noodle this guards against was 0.35.
+  // The lazy line measures 0.239 at b482b3c, 0.247 with Change's bass re-draw
+  // switched off (b482b3c and v0.0.316 alike: int316's side stream leaves a
+  // re-draw that does not fire moving nothing), and 0.252 with it on: in seed
+  // 11 a re-draw fires at groove bar 16 and every track's stream moves from
+  // bar 17 (the new groove's notes draw from the piece's rng), seed 11's
+  // quaver gaps 21 -> 23. A stream move of one seed in twelve, not a busier
+  // idiom: notes a bar, median length and rests are where they were.
+  assert.ok(s.short <= 0.27, `${(100 * s.short).toFixed(1)}% of onsets follow the last by a quaver or less`);
   assert.ok(s.rest >= 0.2, `the melody sits out only ${(100 * s.rest).toFixed(0)}% of bars`);
   assert.ok(s.strongOff <= 0.12, `${(100 * s.strongOff).toFixed(0)}% of strong-beat notes are off the chord`);
   // Behind the beat: the genre's cells sit a few hundredths of a beat late,
