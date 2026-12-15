@@ -1083,6 +1083,25 @@ A genre of your own (v0.0.180–181)
       the piece rebuilds, the genre is under User for that visit, and Save
       genre keeps it there.
 
+A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
+- [ ] Pick Synthwave, open Rules: each chord progression row has a weight box
+      (2, 2, 1, 1, 1 — the first two are its anchor loops). Modes' "more"
+      shows the stand-ins (none on Synthwave; Techno Tools shows "in aeolian,
+      II plays as iv" and "in phrygian, v plays as vii"). Progressions' "more"
+      names the loop rule. Syncopation cells' "more" shows the bass
+      articulation (even) and the Pocket dial (0–6 ms).
+- [ ] Pick "New genre, from blank" (under More in the genre list): nothing
+      that plays changes, the panel opens titled "a new genre, from blank",
+      holding one I IV V I loop, ionian, 4/4, one kit pattern, the bass even
+      with no pocket. With No genre picked the Rules button is there too.
+- [ ] Enter two loops (one at weight 0), a stand-in, a bass articulation and
+      a pocket; Apply: "New genre" appears under User and plays only the
+      weighted loop, with the stand-in's chord. Save genre with a name:
+      the draft becomes the named genre, Next keeps every rule.
+- [ ] Share it and decode the link's genre (page-boot does): no madeFrom,
+      no defiance, no motif list — only what the panel held, and patches
+      only for the voices playing.
+
 A voice of your own (v0.0.182–183)
 - [ ] Edit a track, move a dial, press "more" under the dials, type a name in
       the save row under the words line and Save voice: it appears in that track's picker under
