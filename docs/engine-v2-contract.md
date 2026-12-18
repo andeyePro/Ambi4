@@ -968,6 +968,13 @@ Params: tracks[t].mono bool, tracks[t].glide 0-1 (maps ~0.02-0.12 s). Mono = max
 sounding note per track (previous note released at new onset, over MONO_HANDOVER_FADE —
 0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut). Legato: overlapping/
 abutting mono notes retarget pitch (setTargetAtTime) without envelope retrigger.
+The slurred note holds ITS OWN velocity's level (fromClaude 49, 2026-12-18):
+glide() scales the held level by (v_new / v_held)^2, the level() law, and
+re-holds each declared parallel layer at its own `at(v)`, reaching it by a ramp
+of at least 20 ms from the level the envelope has (cancelAndHoldAtTime) — never
+a step. Before, the whole chain kept the level of the note that began it, so a
+0.25 approach note slurred over a 0.92 downbeat held every following note
+22.6 dB down (New Age seed 1001: 19 dB apart on two runs).
 Defaults: melody mono:true glide:0.3; bass mono:true glide:0.15; all others mono:false.
 No UI exposure this iteration. Node counts must not rise materially.
 
@@ -3378,6 +3385,22 @@ through buildRulesModel → readGenreRulesForm → diffRuleOverrides → Apply;
 "joins at N %" in a track's live row while on Auto) and **the recipe**
 (`tracks.<t>.autoThreshold`, so the secret-layers table names the ladder).
 Gated by `tests/auto-ladder-smoke.mjs` and page-boot.
+
+**A genre's Auto track gets in (fromClaude 50, 2026-12-18).** The ladder's
+energy (`ladderEnergy`: 0.55 x section intensity + 0.45 x complexity) reads a
+genre's complexity, which is its chord colour, so a genre of plain triads sat
+low whatever it asked for: Minimalism's Auto percussion never entered in 96
+bars, and under a Drone (one flat section) Bossa's and Deep House's Auto arp
+never played. `compileGenre` now checks every track the genre puts on Auto
+WITHOUT a rung of its own: where the drawn arc never climbs to the registry
+rung, it writes `tracks[t].autoThreshold` at the top quarter of that piece's
+own energy swing (a drone: its one level, so the track joins at its staged
+entry), never at or below what the arc reaches with Energy at zero, so the
+calm end stays calm. A rung the genre writes (perTrack.autoThreshold, the
+"Joins at" dial) is its word and is left alone: Machine Tools pins its texture
+at the floor 0.36, which keeps its sound exactly as it was (its texture waits
+for a build a drone never makes) until the owner rules. No draw, so the rng
+stream every genre compiles from is untouched.
 
 ## The bass groove as a rule (v0.0.203)
 

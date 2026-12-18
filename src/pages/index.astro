@@ -9847,7 +9847,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       const MONO_HINT =
         'Poly plays as many notes at once as the part asks for. Mono plays one at a time — each new note ends the one before it, the way a voice or a wind instrument does, which is what turns a generative line into something singable.';
       const GLIDE_HINT =
-        'How far each note slides into the next one. Off is a clean step; higher slurs between pitches. Mono only.';
+        'How far each note slides into the next one. Off is a clean step; higher slurs between pitches, and a slurred note still swells or softens to its own loudness. Mono only.';
 
       // ---- 2026-12-18: the texture's Drifts | Continuous --------------------
       // Energy decides how often the generated texture strikes, so a drifting
@@ -21467,11 +21467,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             });
             // v0.0.198: the auto ladder (owner ruling 2026-09-25 — every such
             // decision is a visible, editable rule). No override shows the
-            // registry's own floor value, so the dial always reads the
-            // EFFECTIVE threshold; editing it writes the perTrack override.
+            // registry's own floor value; editing it writes the perTrack
+            // override. fromClaude 50: unset, the compiler may lower it for a
+            // piece whose arc never climbs that high (the hint says so, and
+            // the lamp shows the live value).
             rulesSpanDial(row, `essence.perTrack.${id}.autoThreshold`, spanOf(spec.autoThreshold ?? autoThresholdFloor(id)), (pair) => { spec.autoThreshold = pair[0]; }, {
               label: 'Joins at', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
-              hint: 'The energy at which this track joins when it is on Auto: 0 is always, 1 is only at full energy.',
+              hint: 'The energy at which this track joins when it is on Auto: 0 is always, 1 is only at full energy. Left at its default, a piece that never builds this far brings the track in at its own peak instead (the lamp says where); set it, and it waits for exactly this.',
             });
             // Rebuild gaps (v0.0.317): the track's share of the Density dial
             // above — only where the compiler reads one, so no dial here
