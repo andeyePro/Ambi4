@@ -149,8 +149,17 @@ when (ctx time), pan -1..1, kind }`:
   a cut — the owner heard Far Rain's chord "cut out abruptly" at Finish's closing bar.)
   2026-12-18: a mono track's re-struck note leaves over MONO_HANDOVER_FADE (0.5 s, 16 dB
   per 100 ms: a crossfade under the new note's attack), and Play pressed during an ending
-  ends the outro's sounding notes over Stop's 0.5 s fade. The 50 ms default is left to a
-  context about to be suspended, the power budget's steal and a released live key.
+  ends the outro's sounding notes over Stop's 0.5 s fade. Later the same day a note the
+  power budget steals while it sounds leaves over STEAL_FADE (0.75 s; a note it steals
+  before it has begun is silenced at once and never starts), and a key the player lets go
+  of (noteOff, All notes off) over KEY_RELEASE_FADE (0.75 s). The steal's trade was
+  measured: a stolen note renders on for the fade while it is off the budget's books, but
+  sounding steals run at 0.01-0.31 a second at Energy 100 % under the eco and low caps, so
+  0.5 s exceeds the cap by 0.15 notes on average (0.02 at 50 ms, ~0.23 at 0.75 s) and the
+  worst instant is the same at every fade. The length is set by the law instead:
+  tests/onset-render.mjs renders both fades on every voice, and no sounding note may fall
+  more than 30 dB in 100 ms; 0.5 s failed it on texture/call (a whistle falling 15.9 dB per
+  100 ms on its own, 32 dB with the fade), 0.75 s passes. The 50 ms default is left to a context about to be suspended.
 - Pure module: no import-time AudioContext, no other imports.
 
 ## Engine events + analysers (for visualiser)
@@ -623,7 +632,9 @@ interlinks, sleep/alarm, hardening) preserved.
   taking more or fewer draws than the old one leaves the pad, chords, melody, texture, arp
   and kit note for note. Every fixed-seed stream with a generated bass moved once with
   this (audio-reference 15 of 24, re-frozen in that commit); one without draws nothing
-  extra. A manual bass grid still draws from the piece's rng.
+  extra. 2026-12-18: a manual bass grid draws from the same stream (each step's Chance,
+  the fifth, the velocity and the pocket), seeded on its first bar whether or not a step
+  is on, so turning a step on or off, or moving its Chance, changes only the bass.
 - 2026-12-18, Energy's top for the instruments (owner item 80: "all instruments would be in,
   and showing off ... doubling in many for a wall of sound"). On `energyTopOpen(complexity)`,
   0 at and below 0.85 and a smoothstep to 1 at full: the melody's phrase-breathing rest and
@@ -915,7 +926,7 @@ play(); RangeValue walk: w∈[0,1], ±0.15/bar, effective = min+(max-min)·w.
   deviceMemory (absent in Firefox and Safari: then the cores alone pick the starting
   tier — v0.0.301; read as 4 GB it started every visit there at Low), battery
   discharging. Governor outputs a budget the engine + visuals
-  honour: max simultaneous notes (voice-steal oldest/quietest), reverb IR length
+  honour: max simultaneous notes (voice-steal oldest/quietest; a sounding victim fades over STEAL_FADE, 0.75 s), reverb IR length
   (full 6 s, the Reverb tail dial's whole range; med 4 s; low 2 s; eco 1 s), texture+arp density scale, visual fps cap, scope on/off.
 - Engine: engine.setPowerBudget(budget) + per-track live stats API
   engine.getStats() → {perTrack: {activeNotes, nodesEstimate, notesPerMin}, total,

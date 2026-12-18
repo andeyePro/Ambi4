@@ -313,14 +313,21 @@ function sketchbookMigrated() {
  * mode, so its groove-fifth now plays the octave instead of an off-mode D
  * (ambient-engine.js scheduleBass, fifthAbove). With fifthAbove returning
  * root + 7 both reproduce the digests before it.
+ *
+ * Re-taken 2026-12-18 (sweep/cancels), preset:deep-focus and preset:push, on
+ * purpose: both play a MANUAL bass grid, whose draws (each step's Chance, the
+ * fifth, the velocity, the pocket) now come from the bass's own stream
+ * (planBassManual, bassStream) so editing the grid moves only the bass. With
+ * planBassManual drawing from the piece's rng again both reproduce the
+ * digests before it.
  */
 const FROZEN_SHIPPED = Object.freeze({
-  'preset:deep-focus': 'b749a807083936cbfe4886e762848e3445c2cc325b423512cab88554e71ebe7c',
+  'preset:deep-focus': 'fd159f58c2a7a9df8868eda13722614f2634a345525d06ab8fa483dc6ee965b9',
   'preset:open-plan': '277ecdf33e9e6f85a5a8d6d99e34723923f65d12b0504511bbe41cbf6688c698',
   'preset:glass-office': 'b32284e253a13bc7f258a494e1d0ce40774d6817e8d3b86fa26fc6eb5dcb6753',
   'preset:long-read': 'e944770f69c9dca67e69af8494d556316bd716af8956d9075975ed9b92ced67b',
   'preset:first-light': '3929ff22dd216639e0e9149f33a36a737da9e41c36c06af4f995f98ddfafa9ee',
-  'preset:push': 'a586969143b7054ef92bc82965c71ab218fd55ec595cbb77832c0cb228ac0d2e',
+  'preset:push': '86e33f23c7fa06c193b44266850b8e99ec4acf623ce0398f270d20e34ae25764',
   'preset:sketchbook': '8458a82f936ee4a8fcc06d467f09d3267300b5696505f8c258f81d3a2950f20b',
   'preset:night-shift': '7bf47b7dee7a849a068604b7d58c8b70b73d65f02436d85a855c71519630bcfe',
   'preset:wind-down': 'aafc9ad50733f54d4109cbb3ef45706d9ea8673b19ff4753f3fbb74da3a2122e',
