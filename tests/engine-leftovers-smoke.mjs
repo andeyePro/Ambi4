@@ -215,7 +215,7 @@ for (const [track, family] of Object.entries(voicesModule.VOICES)) {
       if (handle && typeof handle.cancel === 'function') {
         const cancel0 = handle.cancel;
         handle.cancel = (at, fade) => {
-          cancels.push({ track, id, at, fade, now: ctx.currentTime, when: note.when });
+          cancels.push({ track, id, at, fade, now: ctx.currentTime, when: note.when, midi: note.midi });
           return cancel0(at, fade);
         };
       }
@@ -414,6 +414,110 @@ for (const slug of ['first-light', 'wind-down']) {
     assert.equal(out.length, 0, `${out.length} bass groove notes off the mode: ${out.slice(0, 4).join(', ')}`);
   });
 }
+
+// ---------------------------------------------------------------------------
+// 6 — a stolen voice and a released key fade; they are not cut in 50 ms
+// ---------------------------------------------------------------------------
+
+test('6: a note the power budget steals while it sounds fades over STEAL_FADE; a queued one never starts', async () => {
+  const { STEAL_FADE } = engineModule;
+  assert.equal(typeof STEAL_FADE, 'number', 'STEAL_FADE is exported');
+  // The same law as the hand-over (finish-outro drive: 30 dB per 100 ms).
+  assert.ok(STEAL_FADE >= 0.5, `STEAL_FADE ${STEAL_FADE} is faster than the 30 dB per 100 ms law allows`);
+  const onsetRender = readFileSync(new URL('./onset-render.mjs', import.meta.url), 'utf8');
+  for (const [name, value] of [['STEAL_FADE', STEAL_FADE], ['KEY_RELEASE_FADE', engineModule.KEY_RELEASE_FADE]]) {
+    assert.match(onsetRender, new RegExp(`const ${name} = ${value};`), `onset-render renders the engine's own ${name}`);
+  }
+  let sounding = 0;
+  let queued = 0;
+  const cut = [];
+  const ghost = [];
+  for (const [slug, cap] of [['lofi-beats', 8], ['soul-groove', 14]]) {
+    cancels.length = 0;
+    const params = genreParams(slug);
+    params.complexity = 1;
+    await play(params, { seed: 7, seconds: 60, stop: false, onEngine: (e) => e.setPowerBudget({ maxNotes: cap }) });
+    for (const c of cancels) {
+      const from = Math.max(Number.isFinite(c.at) ? c.at : c.now, c.now);
+      if (c.when <= c.now + 1e-9) {
+        // Sounding at the instant it is ended.
+        if (c.fade === undefined || c.fade < 0.3) cut.push({ slug, ...c });
+        if (c.fade === STEAL_FADE) sounding += 1;
+      } else {
+        queued += 1;
+        // A queued note ended with a fade that outlasts its onset would start
+        // inside the fade: a ghost note.
+        if (Number.isFinite(c.fade) && from < c.when && from + c.fade > c.when) ghost.push({ slug, ...c });
+      }
+    }
+    release();
+  }
+  assert.equal(cut.length, 0, `${cut.length} sounding notes cut in 50 ms under the budget: ${JSON.stringify(cut.slice(0, 3))}`);
+  assert.ok(sounding > 5, `only ${sounding} sounding notes were stolen: nothing measured`);
+  assert.ok(queued > 5, `only ${queued} queued notes were stolen: nothing measured`);
+  assert.equal(ghost.length, 0, `${ghost.length} queued notes would start inside a fade: ${JSON.stringify(ghost.slice(0, 3))}`);
+});
+
+test('6: a key let go releases over KEY_RELEASE_FADE (noteOff and All notes off)', async () => {
+  const { KEY_RELEASE_FADE } = engineModule;
+  assert.equal(typeof KEY_RELEASE_FADE, 'number', 'KEY_RELEASE_FADE is exported');
+  assert.ok(KEY_RELEASE_FADE >= 0.5, `KEY_RELEASE_FADE ${KEY_RELEASE_FADE} is faster than the hand-over law allows`);
+  const params = genreParams('ambient');
+  let engine = null;
+  await play(params, { seed: 5, seconds: 4, stop: false, onEngine: (e) => { engine = e; } });
+  const tick = async () => { for (const ctx of liveContexts) ctx.currentTime += 0.5; await handTicker.tick(); };
+  const struck = liveContexts[0].currentTime;
+  // The keys' own notes: struck now, at these pitches (the piece's pad notes
+  // are on the same voice).
+  const keys = (from) => cancels.slice(from).filter((c) => c.track === 'pad' && c.when === struck && [60, 64].includes(c.midi));
+  assert.ok(engine.noteOn('pad', 60, 0.8), 'noteOn refused');
+  assert.ok(engine.noteOn('pad', 64, 0.8), 'noteOn refused');
+  await tick();
+  const mark = cancels.length;
+  assert.ok(engine.noteOff('pad', 60), 'noteOff refused');
+  const offs = keys(mark);
+  assert.equal(offs.length, 1, `noteOff ended ${offs.length} key notes`);
+  assert.equal(offs[0].fade, KEY_RELEASE_FADE, `noteOff cut the key: fade ${offs[0].fade}`);
+  const mark2 = cancels.length;
+  assert.equal(engine.allNotesOff(), 1, 'All notes off released the wrong number of keys');
+  const panic = keys(mark2);
+  assert.equal(panic.length, 1, `All notes off ended ${panic.length} key notes`);
+  assert.equal(panic[0].fade, KEY_RELEASE_FADE, `All notes off cut the key: fade ${panic[0].fade}`);
+  release();
+});
+
+// ---------------------------------------------------------------------------
+// 7 — editing the manual bass step grid changes only the bass
+// ---------------------------------------------------------------------------
+
+test('7: a different manual bass grid leaves every other track note for note', async () => {
+  const lane = (on) => Array.from({ length: 20 }, (_, i) => (on[i] ? { on: true, ...on[i] } : { on: false }));
+  const gridA = lane({ 0: {}, 4: { prob: 0.7 }, 8: {}, 12: { prob: 0.5 } });
+  const gridB = lane({ 0: {}, 2: { prob: 0.6 }, 3: {}, 6: { prob: 0.4 }, 8: {}, 10: {}, 11: { prob: 0.8 }, 14: {} });
+  const run = async (steps, seed) => {
+    const params = genreParams('lofi-beats');
+    params.tracks.bass.state = 'on';
+    params.tracks.bass.sequencers = [{ ...params.tracks.bass.sequencers?.[0], mode: 'manual', steps }];
+    params.tracks.bass.sequencer = params.tracks.bass.sequencers[0];
+    const notes = { bass: [], rest: [] };
+    await play(params, {
+      seed,
+      seconds: 90,
+      onNote: (n) => (n.track === 'bass' ? notes.bass : notes.rest).push(`${n.track}:${n.midi ?? n.kind}@${n.time.toFixed(4)}:${n.velocity.toFixed(4)}:${n.duration.toFixed(4)}`),
+    });
+    release();
+    return notes;
+  };
+  for (const seed of [11, 13]) {
+    const a = await run(gridA, seed);
+    const b = await run(gridB, seed);
+    assert.ok(a.bass.length > 10 && b.bass.length > 10, `the manual bass hardly played (${a.bass.length}, ${b.bass.length})`);
+    assert.notDeepEqual(a.bass, b.bass, 'the two grids played the same bass: nothing was edited');
+    const firstDiff = a.rest.findIndex((x, i) => x !== b.rest[i]);
+    assert.ok(a.rest.length === b.rest.length && firstDiff === -1,
+      `seed ${seed}: editing the bass grid moved the OTHER tracks (${a.rest.length} vs ${b.rest.length} notes; first difference ${a.rest[firstDiff]} vs ${b.rest[firstDiff]})`);
+  }
+});
 
 let failures = 0;
 for (const [name, fn] of tests) {
