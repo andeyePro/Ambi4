@@ -10690,7 +10690,8 @@ export function createEngine(initialParams, options = {}) {
       return;
     }
     const octave = track === 'texture' ? 6 : track === 'bass' ? 2 : 4;
-    const midi = scaleDegreeToMidi(chordDegree, scale(), rootPc, octave);
+    const midi = track === 'bass' ? bassRoot(chordDegree, rootPc)
+      : scaleDegreeToMidi(chordDegree, scale(), rootPc, octave);
     const length = bar.duration * (track === 'texture' ? 1.5 : 0.9);
     playNote(track, {
       midi,
@@ -11077,6 +11078,16 @@ export function createEngine(initialParams, options = {}) {
     return ((hook.degrees[at] % n) + n) % n;
   }
 
+  /**
+   * A chord degree's bass root: octave 2, FOLDED into BASS_RANGE (fromClaude
+   * 54). Unfolded, a high degree in a high key — B's V, F#3 — put the root and
+   * its fifth past G3: 501 of 7,819 bass notes across the stock genres × 12
+   * roots, tests/bass-range-smoke.mjs.
+   */
+  function bassRoot(degree, rootPc) {
+    return foldIntoRange(scaleDegreeToMidi(degree, scale(), rootPc, 2), BASS_RANGE.low, BASS_RANGE.high);
+  }
+
   function scheduleBass(time, barDuration, plan) {
     const rootPc = pitchClass(params.root);
     // A perfect fifth above the root, NOT the scale's fifth degree: in a
@@ -11112,13 +11123,17 @@ export function createEngine(initialParams, options = {}) {
       }
       return octave;
     };
+    // fromClaude 54: the root is folded into BASS_RANGE (bassRoot), and a
+    // fifth that would pass the top of the range is taken an octave down —
+    // the same pitch class, below the root. A pinned grid pitch is never moved.
     const tonesAt = (beat) => {
-      const root = scaleDegreeToMidi(chordAtBeat(beat).degree, scale(), rootPc, 2);
+      const root = bassRoot(chordAtBeat(beat).degree, rootPc);
       const octave = root + 12 <= BASS_RANGE.high ? root + 12
         : root - 12 >= BASS_RANGE.low ? root - 12 : root;
+      const fifth = fifthAbove(beat, root, octave);
       return {
         root,
-        fifth: fifthAbove(beat, root, octave),
+        fifth: fifth > BASS_RANGE.high ? fifth - 12 : fifth,
         octave,
       };
     };
@@ -11156,7 +11171,7 @@ export function createEngine(initialParams, options = {}) {
     // keeps its rhythm, and it only ever takes an off-beat, so every felt pulse
     // still voices the root.
     const nearestTo = (event, degree) => {
-      const to = scaleDegreeToMidi(degree, scale(), rootPc, 2);
+      const to = bassRoot(degree, rootPc);
       const tones = tonesAt(event.beat);
       const options = [tones.root, tones.fifth, tones.octave];
       return options.reduce(
@@ -11850,7 +11865,7 @@ export function createEngine(initialParams, options = {}) {
     }
     if (isActive('bass')) {
       playNote('bass', {
-        midi: scaleDegreeToMidi(0, scale(), rootPc, 2),
+        midi: bassRoot(0, rootPc),
         when: time,
         duration: hold,
         velocity: 0.75,
