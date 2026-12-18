@@ -5182,6 +5182,34 @@ const PAD_RELEASE = 3;
  * finish-outro drive, over its 30 dB law. At 0.5 s the same notes pass.
  */
 export const MONO_HANDOVER_FADE = 0.5;
+/**
+ * 2026-12-18: the fade a note STOLEN by the power budget (stealForBudget)
+ * leaves over, when it is sounding by the time the new note needs its room.
+ * It used the voices' 50 ms cancel, a cut. A steal frees power, so a longer
+ * fade costs polyphony: a stolen note keeps rendering for the fade while it is
+ * already off the budget's books. Measured (120 s at Energy 100 %, the eco
+ * 8-note and low 14-note caps, six genres): most steals take a note that is
+ * still QUEUED, which never sounded and is silenced at once whatever this is;
+ * sounding steals run at 0.01-0.31 a second, so at 0.5 s the cap is exceeded
+ * by 0.15 notes on average (0.02 at 50 ms; it grows in proportion, ~0.23 at
+ * 0.75 s), and the worst instant over the cap is the same at every fade (+1
+ * to +5: a burst of steals at one onset). So the fade is set by the law, not
+ * by power: no sounding note may fall more than 30 dB in 100 ms
+ * (tests/onset-render.mjs renders it on every voice). The mono hand-over's
+ * 0.5 s (16 dB per 100 ms) failed it on texture/call, a whistle that falls
+ * 15.9 dB per 100 ms on its own where it was stolen: 32 dB. 0.75 s is 10.7 dB
+ * per 100 ms, 26.6 there.
+ */
+export const STEAL_FADE = 0.75;
+/**
+ * 2026-12-18: the fade a key the player lets go of leaves over (noteOff). It
+ * used the voices' 50 ms cancel, so a held chord vanished at the key-up; a
+ * release is what ends a note the player is sounding. The steal's 0.75 s, for
+ * the same measured reason (10.7 dB per 100 ms leaves room under the 30 dB
+ * law for a voice's own fall), and short enough that a line played legato on
+ * the keys does not smear.
+ */
+export const KEY_RELEASE_FADE = 0.75;
 const FADE_IN = 1.2;         // start() fade
 const FINISH_FADE = 8;       // finish() default outro fade
 const FINISH_FADE_RANGE = [1, 30];
@@ -8338,7 +8366,11 @@ export function createEngine(initialParams, options = {}) {
       }
       if (allocated < maxNotes || !victim) return;
       try {
-        victim.handle.cancel();
+        // Sounding now: released at `at` over STEAL_FADE, not cut. Not yet
+        // begun: silenced now, so it never starts (a fade would let a queued
+        // note begin inside it, and sound where it was taken back).
+        if (ctx && victim.when <= ctx.currentTime) victim.handle.cancel(at, STEAL_FADE);
+        else victim.handle.cancel();
       } catch {
         // Unstealable, but it is off the books either way.
       }
@@ -8774,7 +8806,8 @@ export function createEngine(initialParams, options = {}) {
   function releaseKey(held, at) {
     if (held.handle) {
       try {
-        held.handle.cancel(at);
+        // A release, not the 50 ms cut (KEY_RELEASE_FADE).
+        held.handle.cancel(at, KEY_RELEASE_FADE);
       } catch {
         // A note that will not cancel still rings out on its own envelope.
       }
@@ -10823,6 +10856,13 @@ export function createEngine(initialParams, options = {}) {
    * the fifth — every strong beat voices the root of the current chord.
    */
   function planBassManual() {
+    // 2026-12-18: every draw the grid makes (each step's Chance, the fifth,
+    // the velocity, the pocket) comes from the bass's own stream, as the
+    // groove's do. Drawn from the piece's rng, a step turned on or off changed
+    // how many draws the bar took, so editing the bass grid re-shuffled the
+    // pad, chords and melody from that bar on. The stream is seeded here
+    // unconditionally, so even a grid with nothing on spends its one draw.
+    const draw = bassStream();
     const lane = sequencerFor('bass').steps;
     const slots = trackSlots('bass');
     const stepBeats = trackStepBeats('bass');
@@ -10832,7 +10872,7 @@ export function createEngine(initialParams, options = {}) {
       const step = lane[i];
       if (!step.on) continue;
       const prob = groupedProb(sounded, step, effectiveProb('bass', `step.${i}`, step.prob));
-      const fires = rng() < prob;
+      const fires = draw() < prob;
       if (step.group !== undefined) sounded.set(step.group, fires);
       if (!fires) continue;
       const beat = i * stepBeats;
@@ -10840,12 +10880,12 @@ export function createEngine(initialParams, options = {}) {
         index: i,
         beat,
         pinned: Number.isFinite(step.midi) ? step.midi : null,
-        fifth: !isStrongBeat(beat) && rng() < 0.35,
+        fifth: !isStrongBeat(beat) && draw() < 0.35,
         // v21: undefined here means "ring until the next step", the length
         // every manual bass grid before it had.
         gate: step.gate,
-        velocity: between(step.vmin, step.vmax, rng) * velocityJitter('bass'),
-        nudge: bassPocketFor(),
+        velocity: between(step.vmin, step.vmax, draw) * velocityJitter('bass', draw),
+        nudge: bassPocketFor(draw),
       });
     }
     steps = mergeTies(steps, lane, slots);
@@ -10860,10 +10900,10 @@ export function createEngine(initialParams, options = {}) {
    * deep. An auto line takes the groove's own pocket; a manual grid, which has
    * no groove, draws its own on the same terms.
    */
-  function bassPocketFor() {
+  function bassPocketFor(from = rng) {
     const amount = spreadAmount('bass', 'timing');
     if (bassPocket === null) {
-      bassPocket = bassPocketSeconds(amount, rng);
+      bassPocket = bassPocketSeconds(amount, from);
       bassPocketAmount = amount;
     } else if (amount !== bassPocketAmount && !macroPatched('bass', 'timing')) {
       // v0.0.292: the Timing dial's spread is the pocket's DEPTH, and the
@@ -10875,7 +10915,7 @@ export function createEngine(initialParams, options = {}) {
       // every bar, and a pocket that followed it would be jitter.
       bassPocket = bassPocketAmount > 0
         ? clamp(bassPocket * (amount / bassPocketAmount), 0, BASS_POCKET)
-        : bassPocketSeconds(amount, rng);
+        : bassPocketSeconds(amount, from);
       bassPocketAmount = amount;
     }
     // v0.0.275: the Timing dial's centre moves the whole line; its spread is
