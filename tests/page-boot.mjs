@@ -1080,6 +1080,27 @@ try {
         if (hint.length < 20) failures.push(`D8 a11y: ${track} ${name} has no reachable hint (aria-describedby ${descId}, title ${knob.getAttribute('title')})`);
       }
     }
+    // fc-38: an editor dial that opens as a span whose ends agree (Cutoff,
+    // Reverb, Delay, Randomness) shows the one value, as the row above it
+    // does — never "900 Hz – 900 Hz". Every collapsed dial in the three
+    // editors is checked, and Cutoff must be among them or this proves nothing.
+    {
+      let collapsed = 0;
+      let cutoffSeen = false;
+      for (const track of ['melody', 'bass', 'pad']) {
+        const editor = doc.getElementById(`voice-editor-${track}`);
+        if (!editor) continue;
+        for (const knob of editor.querySelectorAll('.knob')) {
+          if (!/\(range collapsed\)$/.test(knob.getAttribute('aria-valuetext') || '')) continue;
+          collapsed++;
+          const shown = (knob.querySelector('.knob-value')?.textContent || '').trim();
+          const field = knob.closest('.knob-cell')?.getAttribute('data-field') || knob.getAttribute('aria-label');
+          if (field === 'filter.cutoff') cutoffSeen = true;
+          if (shown.includes('–')) failures.push(`fc-38: ${track} ${field} has both ends at one value but reads "${shown}"`);
+        }
+      }
+      if (!collapsed || !cutoffSeen) failures.push(`fc-38: no collapsed-span editor dial found to check (${collapsed} collapsed, Cutoff ${cutoffSeen ? 'seen' : 'not seen'})`);
+    }
     // The Auto patch, both ways, on the melody's Dynamics and Pan.
     if (!(await openEditor('melody'))) return;
     const key = (knob, k, shiftKey = false) => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }));
@@ -1120,6 +1141,73 @@ try {
       if (!engine.getParams().tracks.melody.macroPatch.includes('pan')) failures.push('D8 a11y: a reset did not patch Pan back');
       check(pan, 'Pan reset from a spread of its own', true);
     }
+  })();
+
+  // fromClaude 39 — a reset goes back to where the setup came from. On
+  // v0.0.312 Backspace on Simple's Tempo sent the engine to the app's 60 bpm
+  // where the genre drew (say) 89, and Reverb tail to the shipped value where
+  // the genre drew 2.8 s, and nothing was said. Genre pinned (a fresh visit
+  // draws a random one) and the Processor pinned to Full (it caps the tail
+  // the engine is sent); the ENGINE's stored value is what is asserted.
+  await (async () => {
+    const engine = window.__ambi4Engine;
+    const gov = window.__ambi4Governor;
+    const priorTier = gov && typeof gov.getTier === 'function' ? gov.getTier() : null;
+    if (priorTier) gov.setTier('full');
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const press = (el, key) => el.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+    const genreSelect = doc.getElementById('genre-select');
+    if (!genreSelect || ![...genreSelect.options].some((o) => o.value === 'g:synthwave')) {
+      failures.push('fc39 origin reset: cannot pin the genre to Synthwave');
+      return;
+    }
+    genreSelect.value = 'g:synthwave';
+    genreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await waitUntil(() => engine.getParams().genre === 'synthwave');
+    await sleep(50);
+    const drawn = engine.getParams();
+    const tempo = doc.querySelector('#speed-dial .knob');
+    const tail = doc.querySelector('#reverb-tail-dial .knob');
+    const line = doc.getElementById('dial-confirm');
+    if (!tempo || !tail || !line) {
+      failures.push(`fc39 origin reset: missing ${!tempo ? 'Simple Tempo dial' : !tail ? 'Reverb tail dial' : 'the line under the dials'}`);
+      return;
+    }
+    if (!Number.isFinite(drawn.bpm) || drawn.bpm === 60) {
+      failures.push(`fc39 origin reset: Synthwave drew ${drawn.bpm} bpm, which cannot tell the genre's value from the app default`);
+    } else {
+      for (let i = 0; i < 40; i += 1) press(tempo, 'ArrowUp');
+      const moved = await waitUntil(() => engine.getParams().bpm !== drawn.bpm);
+      if (!moved) failures.push('fc39 origin reset: ArrowUp did not move the engine\'s tempo');
+      press(tempo, 'Backspace');
+      const back = await waitUntil(() => engine.getParams().bpm === drawn.bpm);
+      if (!back) {
+        failures.push(`fc39 origin reset: Backspace on Simple Tempo set the engine to ${JSON.stringify(engine.getParams().bpm)} bpm, not the genre's ${drawn.bpm}`);
+      }
+      const said = `Tempo back to the genre\u2019s ${drawn.bpm} bpm`;
+      if (!line.textContent.includes(said)) failures.push(`fc39 origin reset: the line under the dials read ${JSON.stringify(line.textContent)}, not "${said}"`);
+      // Double-click is the same reset.
+      for (let i = 0; i < 40; i += 1) press(tempo, 'ArrowDown');
+      await waitUntil(() => engine.getParams().bpm !== drawn.bpm);
+      tempo.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+      if (!(await waitUntil(() => engine.getParams().bpm === drawn.bpm))) {
+        failures.push(`fc39 origin reset: a double-click on Simple Tempo set the engine to ${JSON.stringify(engine.getParams().bpm)} bpm, not the genre's ${drawn.bpm}`);
+      }
+    }
+    if (typeof drawn.reverbTail === 'number') {
+      for (let i = 0; i < 15; i += 1) press(tail, 'PageUp');
+      await waitUntil(() => engine.getParams().reverbTail !== drawn.reverbTail);
+      press(tail, 'Backspace');
+      if (!(await waitUntil(() => Math.abs(engine.getParams().reverbTail - drawn.reverbTail) < 1e-6))) {
+        failures.push(`fc39 origin reset: Backspace on Reverb tail set the engine to ${JSON.stringify(engine.getParams().reverbTail)} s, not the genre's ${drawn.reverbTail}`);
+      }
+      if (!/^Reverb tail back to the genre\u2019s [\d.]+ s/.test(line.textContent)) {
+        failures.push(`fc39 origin reset: Reverb tail's reset said ${JSON.stringify(line.textContent)}`);
+      }
+    } else {
+      failures.push('fc39 origin reset: the engine reports no reverbTail to compare against');
+    }
+    if (priorTier) gov.setTier(priorTier);
   })();
 
   // 2026-10-23 — every dial that DRAWS a range hands the engine a range.
@@ -1187,7 +1275,9 @@ try {
     // 4 s; jsdom's Auto sits at Low). A 2.8 s tail spread to 2-3.6 s reached
     // the engine as {min:2, max:2} — the governor's documented clip, not a
     // dial dropping its range. So the sweep pins the Processor to Full and
-    // starts every dial from its own default (Backspace), not from the draw.
+    // starts every dial from its own default (Backspace). Since fromClaude 39
+    // Tempo, Swing and Reverb tail's default IS the genre's draw; under Full
+    // even Cinematic's 5 s spreads to a span the engine receives.
     const gov = window.__ambi4Governor;
     const priorTier = gov && typeof gov.getTier === 'function' ? gov.getTier() : null;
     if (priorTier) gov.setTier('full');
@@ -2568,6 +2658,40 @@ try {
       await pick(was || back);
     }
 
+    // fc-40: Cutoff opens as a span whose ends agree. Typing 220 into it is a
+    // cutoff of 220 at the ENGINE, both ends, not a 220-to-old sweep.
+    {
+      const engine = window.__ambi4Engine;
+      const editor = await openEditor('pad');
+      const cell = editor && editor.querySelector('.patch-controls .knob-cell[data-field="filter.cutoff"]');
+      const knob = cell && cell.querySelector('.knob');
+      const readout = cell && cell.querySelector('.knob-value');
+      if (!engine || !knob || !readout) {
+        failures.push('fc-40: the pad editor has no Cutoff dial to type into');
+      } else if (!/\(range collapsed\)$/.test(knob.getAttribute('aria-valuetext') || '')) {
+        failures.push(`fc-40: Cutoff did not open as a collapsed span (${knob.getAttribute('aria-valuetext')}), so this proves nothing`);
+      } else {
+        readout.click();
+        const edit = cell.querySelector('.knob-value-edit');
+        if (!edit) {
+          failures.push('fc-40: clicking the Cutoff readout opened no typing box');
+        } else {
+          edit.value = '220';
+          edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          const cutoff = () => {
+            const params = engine.getParams();
+            const voice = params.tracks.pad.voice;
+            return params.patches && params.patches.pad && params.patches.pad[voice] && params.patches.pad[voice].filter
+              ? params.patches.pad[voice].filter.cutoff
+              : undefined;
+          };
+          const is220 = (v) => (v && typeof v === 'object' ? v.min === 220 && v.max === 220 : v === 220);
+          if (!(await waitUntil(() => is220(cutoff())))) {
+            failures.push(`fc-40: typing 220 into a collapsed Cutoff left the engine at ${JSON.stringify(cutoff())}, not 220 at both ends`);
+          }
+        }
+      }
+    }
     // v0.0.182 — unit 8: My voices. Pin the pad on Warm, move Cutoff through
     // the real typed readout, save it under a name; the picker gains a My
     // voices entry that is selected; picking Glass then picking the saved
@@ -4306,6 +4430,47 @@ try {
     }
   })();
 
+  // fc-42: one arrow press or wheel notch on either Tempo dial (Advanced and
+  // Simple) is one bpm AT THE ENGINE. 0.001 of its log scale (about 0.2 bpm) used to round
+  // away, so neither the readout nor the engine moved for four or five presses.
+  for (const dialId of ['speed-dial-adv', 'speed-dial']) await (async () => {
+    const engine = window.__ambi4Engine;
+    const knob = doc.querySelector(`#${dialId} .knob`);
+    const readout = knob && knob.querySelector('.knob-value');
+    if (!engine || !knob || !readout) {
+      failures.push(`fc-42: no #${dialId} Tempo dial or engine seam`);
+      return;
+    }
+    // Pin the tempo through the dial's own typed readout first.
+    readout.click();
+    const edit = knob.querySelector('.knob-value-edit');
+    if (!edit) {
+      failures.push(`fc-42: the #${dialId} readout opened no typing box`);
+      return;
+    }
+    edit.value = '94';
+    edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    if (!(await waitUntil(() => engine.getParams().bpm === 94))) {
+      failures.push(`fc-42: typing 94 into #${dialId} left the engine at ${engine.getParams().bpm} bpm`);
+      return;
+    }
+    const press = (key) => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+    const steps = [
+      ['one ArrowUp', () => press('ArrowUp'), 95],
+      ['one ArrowDown', () => press('ArrowDown'), 94],
+      ['one wheel notch up', () => knob.dispatchEvent(new window.WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })), 95],
+      ['Page Down', () => press('PageDown'), 85],
+    ];
+    for (const [what, act, want] of steps) {
+      act();
+      if (!(await waitUntil(() => engine.getParams().bpm === want))) {
+        failures.push(`fc-42: ${what} on #${dialId} left the engine at ${engine.getParams().bpm} bpm, not ${want} (readout ${readout.textContent})`);
+        return;
+      }
+      if (readout.textContent.trim() !== `${want} bpm`) failures.push(`fc-42: after ${what} #${dialId} reads "${readout.textContent}", not ${want} bpm`);
+    }
+  })();
+
   // v0.0.178 — unit 10: the Rules panel shows the genre's essence, and an
   // edit reaches the ENGINE. Pin the genre first (a fresh visit draws a
   // random one). The Tempo dial's typed readout takes "lo-hi" — the same
@@ -5155,7 +5320,9 @@ try {
       typeInto(swing, '2-7');
       if (offered(swing) !== '2-7') failures.push(`rebuild gaps: "2-7" typed into Swing reads back ${JSON.stringify(offered(swing))}`);
       typeInto(level, '1-1');
-      if (offered(level) !== '1-1') failures.push(`rebuild gaps: "1-1" typed into the bass Level (a % dial) reads back ${JSON.stringify(offered(level))}, not 1%`);
+      // fc-40: a span whose ends agree offers its one value ("1", i.e. 1%;
+      // a "1" misread as 100% would offer "100").
+      if (offered(level) !== '1') failures.push(`rebuild gaps: "1-1" typed into the bass Level (a % dial) reads back ${JSON.stringify(offered(level))}, not 1%`);
       doc.getElementById('genre-rules-apply').click();
       const landed = await waitUntil(() => {
         const p = engine.getParams();
