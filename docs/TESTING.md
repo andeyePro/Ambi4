@@ -545,6 +545,16 @@ Min-max dials
       already reads the new value, not Auto. No editor has a separate row of
       randomness knobs. An old share link from before v0.0.275 still arrives
       with its settings on these dials.
+- [ ] Spread a track's Level (v0.0.319, D4): a tiny dial appears at its
+      lower left, dim on the bar icon (inherited). Drag it up: Every chord,
+      then Every section, drawn bright, and the walk now moves only on a new
+      chord (or section). Drag it down past bar: Every note refuses and the
+      line under the dials says why. A tap on it goes back to dim. Collapse
+      the spread and reopen it: the setting is still there. Set the track's
+      "between" shape to Step (hold): a second tiny dial appears at the lower
+      right (Anywhere, Random walk, Walk up, Walk down, Ping-pong, Cycle); on
+      any other shape it hides. A double-click on either tiny dial never
+      resets the big one. Load a factory preset: both go back to inherit.
 - [ ] A dial that cannot take a range (Simple's Tempo, Drive, a block's
       intensity, a few chance dials) refuses a sideways drag and says why in
       the line under the dials; every other dial — Advanced's Tempo,

@@ -1271,7 +1271,7 @@ const VOICES: Record<string, [string, string][]> = {
     // v0.0.275 (D8): the dissolved Randomise row — its field map and the
     // decode-side shim every stored piece and old share link goes through.
     // Pure data and arithmetic, needed the instant a shared link lands.
-    import { MACRO_DIALS, DIAL_DOMAIN, foldLegacyVary, foldPartialDissolved, cleanMacroPatch, spreadDialsFor } from '../scripts/spread-dials.js';
+    import { MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY, foldLegacyVary, foldPartialDissolved, cleanMacroPatch, spreadDialsFor } from '../scripts/spread-dials.js';
     // Rebuild gaps (v0.0.317): a stored genre in this build's shape — the
     // retired legacy loop list folded into rows (the same draw), defiance gone.
     import { foldLegacyGenre } from '../scripts/genre-fields.js';
@@ -4727,6 +4727,18 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // link made before genres existed) has to say so out loud or the old
         // tag rides along under a piece that is no longer that genre.
         p.genre = typeof p.genre === 'string' ? p.genre : null;
+        // v0.0.319 (the D4 bays): sampling and the step rule replace on
+        // supply and are KEPT when absent, so a load says its maps out loud —
+        // {} when it has none — or the last piece's chord-sampled walk rode
+        // along under this one. A key naming no track goes (the engine drops
+        // a removed track's keys; a later track reusing the id inherits none).
+        for (const name of ['sampling', 'stepRule']) {
+          const map = isPlainObject(p[name]) ? p[name] : {};
+          p[name] = Object.fromEntries(Object.entries(map).filter(([key]) => {
+            const owner = key.slice(0, key.indexOf(':'));
+            return owner === '@global' || (isPlainObject(p.tracks) && owner in p.tracks);
+          }));
+        }
         // v0.0.217: the arp's phase copy is stated on every push for the same
         // reason — it is sparse, the sanitiser keeps a stored one when the key
         // is missing, and only null clears it. Without this, Minimalism's copy
@@ -6597,6 +6609,95 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        */
       const SIMPLE_DIAL_SLOTS = new Set(['speed-dial', 'energy-dial', 'randomness-dial', 'volume-dial']);
 
+      // ---- v0.0.319: the D4 bays — the sampling dial and the step rule ----
+      // docs/dial-control-plane-plan.md D4 and the fourth-bay item. A spread
+      // dial grows two tiny dials in its lower corners (knob.js `bays`): the
+      // left says WHEN the walk moves (params.sampling, engine v0.0.167), the
+      // right WHAT value a Step (hold) track takes when it fires
+      // (params.stepRule, engine v0.0.231). Both are sparse maps keyed by the
+      // engine's walk key, `track:param` or `@global:param`; the inherited
+      // token (bar, absolute) is never stored, so turning to it IS inheriting.
+      const SAMPLING_POSITIONS = [
+        { token: 'note', label: 'Every note', icon: '<ellipse cx="8.8" cy="12" rx="1.5" ry="1.1" fill="currentColor" stroke="none"/><path d="M10.2 12V7.2l2 1.2"/>' },
+        { token: 'bar', label: 'Every bar', icon: '<path d="M7.6 7.2v5.6M12.4 7.2v5.6M7.6 10h4.8"/>' },
+        { token: 'chord', label: 'Every chord', icon: '<g fill="currentColor" stroke="none"><circle cx="10" cy="7.6" r="1.1"/><circle cx="10" cy="10" r="1.1"/><circle cx="10" cy="12.4" r="1.1"/></g>' },
+        { token: 'section', label: 'Every section', icon: '<path d="M8.6 7H7.4v6h1.2M11.4 7h1.2v6h-1.2"/>' },
+      ];
+      const STEP_RULE_POSITIONS = [
+        { token: 'absolute', label: 'Anywhere in the span', icon: '<g fill="currentColor" stroke="none"><circle cx="7.8" cy="8" r=".8"/><circle cx="12.2" cy="7.6" r=".8"/><circle cx="9.8" cy="10.6" r=".8"/><circle cx="12.4" cy="12.4" r=".8"/><circle cx="7.6" cy="12.6" r=".8"/></g>' },
+        { token: 'walk', label: 'Random walk', icon: '<path d="M7 11l1.5-2 1.5 2.5 1.5-3.5 1.5 1.5"/>' },
+        { token: 'up', label: 'Walk up', icon: '<path d="M7 13h2v-2h2V9h2V7"/>' },
+        { token: 'down', label: 'Walk down', icon: '<path d="M7 7h2v2h2v2h2v2"/>' },
+        { token: 'pingpong', label: 'Ping-pong', icon: '<path d="M7 12.5l3-5 3 5"/>' },
+        { token: 'cycle', label: 'Cycle', icon: '<path d="M7 12.5l3-5v5l3-5"/>' },
+      ];
+      const SAMPLING_HINT =
+        'When this spread moves to a new value. Every bar is what every spread has always done, and what it inherits; every chord waits for the chord to change; every section holds one value for the whole section. ' +
+        'Drag the tiny dial up or down to turn it; tap it to hand it back to inherit, drawn dim. Every note is not built yet.';
+      const SAMPLING_NOTE_REFUSED =
+        'Every note is not built yet: a spread moves at most once a bar today, so the tiny dial stays where it was rather than claim a speed it cannot play.';
+      const STEP_RULE_HINT =
+        'What value this spread takes each time a Step (hold) track fires. Anywhere is a fresh value anywhere in the span, the default; Random walk steps either way from the last; Walk up and Walk down move a step a time and stop at the end; Ping-pong goes up and back; Cycle goes up and starts again at the bottom. ' +
+        'The step is the track\u2019s Drift rate: 1\u00d7 is 15% of the span. Shown only while the track\u2019s spread shape is Step; tap it to hand it back to inherit.';
+      const walkBayMap = (name) => (isPlainObject(settings[name]) ? settings[name] : {});
+      function setWalkBay(name, key, token, inherit) {
+        const map = { ...walkBayMap(name) };
+        if (token && token !== inherit) map[key] = token;
+        else delete map[key];
+        // Sparse in settings as in the engine: an emptied map goes, so a
+        // set-then-cleared dial leaves the share link's diff as it found it.
+        if (Object.keys(map).length) settings[name] = map;
+        else delete settings[name];
+        engine.setParams({ [name]: { ...map } });
+        persistSettings();
+        refreshWalkBays();
+      }
+      /**
+       * Redraw every mounted bay (another copy of a dial, a load, a shape
+       * change). Found through the DOM, not a list: a list would keep every
+       * rebuilt editor's dials alive (page-boot ran out of heap on exactly
+       * that), while a dial that has left the page needs no redraw.
+       */
+      function refreshWalkBays() {
+        for (const el of document.querySelectorAll('[data-walk-bays]')) {
+          try {
+            el.__ambi4BayRefresh?.();
+          } catch {}
+        }
+      }
+      /** knob.js `bays` for the spread walked under `track:param`. */
+      function walkBays(track, param) {
+        if (!engineModule || !Array.isArray(engineModule.STEP_RULES)) return undefined;
+        const key = `${track}:${param}`;
+        return {
+          left: {
+            name: 'sampling',
+            positions: SAMPLING_POSITIONS,
+            inherit: 'bar',
+            get: () => walkBayMap('sampling')[key] ?? null,
+            set: (token) => setWalkBay('sampling', key, token, 'bar'),
+            refused: { note: SAMPLING_NOTE_REFUSED },
+            onRefused: (words) => sayUnderDials(words, undefined, { hold: true }),
+            describe: (el) => describe(el, SAMPLING_HINT),
+          },
+          // A global dial walks under no track, so it has no spread shape and
+          // nothing that steps: no fourth bay.
+          right: track === '@global' ? undefined : {
+            name: 'step rule',
+            positions: STEP_RULE_POSITIONS,
+            inherit: 'absolute',
+            get: () => walkBayMap('stepRule')[key] ?? null,
+            set: (token) => setWalkBay('stepRule', key, token, 'absolute'),
+            shown: () => settings.tracks?.[track]?.driftShape === 'step',
+            describe: (el) => describe(el, STEP_RULE_HINT),
+          },
+          attach: ({ refresh, el }) => {
+            el.dataset.walkBays = '1';
+            el.__ambi4BayRefresh = refresh;
+          },
+        };
+      }
+
       function buildSimpleDial(dialId, opts, commit) {
         const box = document.getElementById(dialId);
         if (!box) return { set() {} };
@@ -6737,6 +6838,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       speedDial = buildSimpleDial(
         'speed-dial-adv',
         {
+          bays: walkBays('@global', 'bpm'),
           id: 'speed-adv',
           label: 'Tempo',
           min: 0,
@@ -7060,6 +7162,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       complexityDial = buildSimpleDial(
         'complexity-dial-adv',
         {
+          bays: walkBays('@global', 'complexity'),
           id: 'complexity-adv',
           label: 'Complexity',
           min: 0,
@@ -7081,6 +7184,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       energyDial = buildSimpleDial(
         'energy-dial',
         {
+          bays: walkBays('@global', 'complexity'),
           id: 'energy',
           label: 'Energy',
           min: 0,
@@ -7121,6 +7225,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       repetitionDial = buildSimpleDial(
         'repetition-dial',
         {
+          bays: walkBays('@global', 'repetition'),
           id: 'repetition',
           label: 'Reprise',
           min: 0,
@@ -7342,7 +7447,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         let volumeAdv = null;
         volumeSimple = buildSimpleDial(
           'volume-dial',
-          { ...volumeOpts, id: 'volume', label: 'Volume', format: pctFormat, parse: pctParse },
+          { ...volumeOpts, id: 'volume', label: 'Volume', format: pctFormat, parse: pctParse, bays: walkBays('@global', 'volume') },
           (t) => {
             commitVolume(t);
             volumeAdv?.set(t);
@@ -7352,6 +7457,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           'volume-dial-adv',
           {
             ...volumeOpts,
+            bays: walkBays('@global', 'volume'),
             id: 'volume-adv',
             label: 'Volume',
             // dB relative to full output; the dial position is tapered, so
@@ -7422,6 +7528,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         swingDial = buildSimpleDial(
           'swing-dial',
           {
+            bays: walkBays('@global', 'swing'),
             id: 'swing',
             label: 'Swing',
             min: 0,
@@ -7462,6 +7569,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         reverbTailDial = buildSimpleDial(
           'reverb-tail-dial',
           {
+            bays: walkBays('@global', 'reverbTail'),
             id: 'reverbTail',
             label: 'Reverb tail',
             min: 0.5,
@@ -8703,6 +8811,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
                 rangeDefault: true,
                 defaultValue: DEFAULTS.tracks[track].randomness,
                 onInput: onValue,
+                bays: walkBays(track, 'randomness'),
               });
               describe(handle.el, RANDOMNESS_HINT);
               // The live mark is fed through the instance (applyResolvedTracks
@@ -9796,6 +9905,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               defaultValue: 0,
               onInput: onValue,
               onReset,
+              // Pan and Timing scatter per note and walk nothing: no bays.
+              bays: spec.spread ? undefined : walkBays(track, DIAL_WALK_KEY[dial]),
             });
             describe(handle.el, hint);
             if (knobs) knobs.push(handle);
@@ -9960,6 +10071,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               format: glideFormat,
               defaultValue: MONO_DEFAULTS[track].glide,
               onInput: commitGlide,
+              bays: walkBays(track, 'glide'),
             });
             describe(handle.el, GLIDE_HINT);
             if (knobs) knobs.push(handle);
@@ -10057,6 +10169,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           settings.tracks[track].driftShape = select.value;
           engine.setParams({ tracks: { [track]: { driftShape: select.value } } });
           persistSettings();
+          refreshWalkBays(); // the step-rule bay shows only on a Step track
         });
         wrap.append(name, select);
         container.append(wrap);
@@ -10209,6 +10322,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               format: rawFormat,
               defaultValue: 0,
               onInput: commitFeel,
+              bays: walkBays(track, key),
             });
             describe(handle.el, hint);
             // v0.0.272: the live mark on a spread Swing/Density. The engine
@@ -10476,6 +10590,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               allowRange: true,
               defaultValue: 0,
               onInput: commitDissonance,
+              bays: walkBays(track, 'dissonance'),
             });
             describe(handle.el, DISSONANCE_HINT);
             if (knobs) knobs.push(handle);
@@ -14707,7 +14822,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        * `field` on a knob's options is the dotted patch path it edits
        * ('filter.cutoff'); it is consumed here, never passed to createKnob.
        */
-      function buildKnobEditor(container, patch, commit, knobs, controls, defaults, ghost = null, track = null, detuneMode = null) {
+      function buildKnobEditor(container, patch, commit, knobs, controls, defaults, ghost = null, track = null, detuneMode = null, walkPrefix = null) {
         // Phase 2c: every registry-backed dial is its registryDial() — field,
         // ends and whether it may spread come from the row (through
         // DIAL_DEPARTURES, where the shipped dial and its row disagree), and
@@ -14760,9 +14875,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               : ghostMap
                 ? ghostMap(common)
                 : common;
+          // v0.0.319: a spread patch dial walks under track:patch.<voice>.<field>.
+          const bays = walkPrefix && track && field && knobOptions.allowRange !== false
+            ? walkBays(track, `${walkPrefix}.${field}`) : undefined;
+          const withBays = bays ? { ...knobOptions, bays } : knobOptions;
           const handle = knobApi.createKnob(
             cell,
-            ghostValue === null ? knobOptions : { ...knobOptions, ghostValue }
+            ghostValue === null ? withBays : { ...withBays, ghostValue }
           );
           knobs.push(handle);
           // v0.0.172: every dial says what you will hear, from its registry
@@ -16723,7 +16842,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           if (knobApi && !forceSliders) {
             try {
               buildKnobEditor(patchBox, editView, commit, patchKnobs, controls, tabBase, ghost, track,
-                voiceEntry && voiceEntry.detuneMode ? voiceEntry.detuneMode : null);
+                voiceEntry && voiceEntry.detuneMode ? voiceEntry.detuneMode : null,
+                // A kit sound's own tab edits an override the engine walks as
+                // kindAdsr; its bays wait on that (one key per sound).
+                kitKind ? null : `patch.${voiceId}`);
               knobsBuilt = true;
             } catch {
               for (const knob of patchKnobs) {
@@ -16909,6 +17031,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               allowRange: true,
               defaultValue: DEFAULTS.tracks[track].level,
               onInput: commitLevel,
+              bays: walkBays(track, 'level'),
             });
             return {
               set: (v) => {
@@ -27986,7 +28109,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'advanced',
           target: '#voice-edit-toggle-percussion',
-          text: 'Edit opens a track\'s panel: its head\'s button goes back to factory, the step sequencer sits on top, then the sound\'s dials. Pan and Timing take a sideways spread, each note landing inside it; a dial at Auto follows the track\'s Randomness. \u00d72 / \u00f72 set what a cell is worth; Triplets fits three in two. Drag across cells to tie them. An outlined cell is the app\'s step, not yours; on a tuned track a line in it shows the pitch. Hover a cell for note names.',
+          text: 'Edit opens a track\'s panel: the step sequencer on top, then the sound\'s dials; one at Auto follows the track\'s Randomness. A spread dial grows two tiny dials at its foot: left, when it moves (each bar, chord or section); right, on a Step track, where it steps. Drag one; tap it to inherit. \u00d72 / \u00f72 set a cell\'s worth; Triplets fits three in two. Drag across cells to tie them. An outlined cell is the app\'s step, not yours. Hover a cell for note names.',
         },
         {
           tab: 'advanced',
@@ -28438,6 +28561,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        * it did: a sideways drag on Energy landed as a value change.
        */
       function syncUIFromSettings() {
+        refreshWalkBays();
         if (bpmInput) bpmInput.value = String(rangeMid(settings.bpm));
         bpmTypable?.refresh();
         speedDial?.set(mapRangeValue(settings.bpm, speedTFromBpm));

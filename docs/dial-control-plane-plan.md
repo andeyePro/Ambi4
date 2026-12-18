@@ -314,9 +314,29 @@ a strong validation of the design.
 
 *Status: the sampling half (the When of a number: bar, chord, section) is
 shipped at the engine (v0.0.167, `params.sampling`); `note` is refused until
-per-note resolution exists; the tiny-dial UI and the patch half are not built.
+per-note resolution exists. **The tiny dial shipped v0.0.319** (`knob.js`
+`bays`, the page's `walkBays()`), on the existing gesture model rather than
+waiting for the phase-3 rebuild: it is the bottom-left bay of every spread
+dial the page can name a walk key for (the globals that walk under
+`@global`, and each track's Level, Randomness, Swing, Density, Dissonance,
+Glide, Dynamics, Octave wander, voice wander, Passing notes and its voice
+editor's spreadable sound dials). The patch half is not built.
 For a choice, the When is the rule primitive's own select (bar, section,
 piece), shipped v0.0.196.*
+
+*As built (v0.0.319):* drag it up or down to turn it a position at a time
+(14 px each), arrows on the keyboard; a tap — or Backspace/Delete — returns it
+to inherit. Inherited is drawn dim at the inherited position. Two departures
+from the text below, both forced by the engine: **Every bar is what every dial
+inherits today and is never stored**, so turning to bar IS inheriting and draws
+dim; and **Every note is drawn hollow and refused** — turning onto it stays put
+and says why under the dials (D9's teach-don't-hide), since the engine cannot
+resolve a walk per note. A bay never passes a gesture to the big dial: a
+double-tap on it does not reset the dial. Not on Pan and Timing (they scatter
+per note and walk nothing), on the Simple tab's Change or Advanced's Variation
+(each fans out to every track's Randomness, so it has no one walk key), or on a
+kit sound's own tab (its override walks as `kindAdsr`). Held by
+`tests/knob-bays-smoke.mjs` and `tests/sampling-bay-drive.mjs`.
 
 There is exactly **one modulation slot per dial**. Its default occupant is the
 internal randomiser, whose rate the tiny dial sets; patching a source in
@@ -380,7 +400,9 @@ scales, which is why they sit in one layer.
 ### D3 — Modulation depth does not exist. Spread is depth
 
 *Status: decided 2026-07-27. Spreads are shipped on every rangeable dial
-(v0.0.56/74); sockets and the tiny dial on a spread dial are not.*
+(v0.0.56/74); the tiny dial (bottom-left) and the step rule (bottom-right)
+shipped v0.0.319, shown only while the dial is spread and remembered across a
+collapse; sockets are not built.*
 
 The draft proposed a depth control in the spare bay. **Dropped — the owner is
 right.** Modulation spans exactly the min-max range, so a narrow span *is*
@@ -392,7 +414,15 @@ Two consequences follow directly:
 - A single-value dial has nothing for a patch to modulate, so **sockets and the
   tiny dial do not exist on a single-value dial**. They appear when spread goes
   above zero and their settings are remembered when it returns to zero.
-- The bottom-right bay stays **reserved with no assigned function**.
+- The bottom-right bay stays **reserved with no assigned function** — as a
+  depth control. It later took the step rule (the fourth-bay item, v0.0.319):
+  WHAT value a Step (hold) source takes when it fires — Anywhere in the span
+  (inherited, never stored), Random walk, Walk up, Walk down, Ping-pong,
+  Cycle — a tiny dial like the sampling one, shown only on a dial that is
+  spread AND whose track's spread shape is Step, since a continuous shape has
+  nothing to step (`params.stepRule`, engine v0.0.231; the step is the track's
+  Drift rate × 15% of the span). A global dial has no track and so no shape:
+  no fourth bay.
 
 ### 4.1 The voice Pool, as shipped
 
@@ -637,8 +667,12 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    drift's phase counter; `'@global'` spans gate through the same map.
    `note` is refused at the sanitiser until per-note resolution exists (the
    bar-cadenced caches make it structurally later), so no stored token can
-   lie. The tiny-dial UI waits on the phase-3 gesture ruling (fromClaude 10)
-   because its bottom-left bay belongs to the new face layout.
+   lie. **UI SHIPPED v0.0.319** on the existing gesture model (the chair's
+   call: the open phase-3 ruling, fromClaude 3, is about the BIG dial's reset,
+   and the tiny dial's own tap-to-inherit is D4's either way). When phase 3
+   raises the mobile `--knob-size`, the bays grow with it (they are 20% of the
+   face). A load (preset, link, Back, undo) now states both maps to the
+   engine, `{}` when it has none — before, the engine kept the last piece's.
 5. **Modulation graph (D3-D6, D10).** A serialisable list of
    `{source, destination}` edges — no depth field, since spread is depth.
    Sources are envelopes (per voice), LFOs and macros (global), and any
