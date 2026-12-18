@@ -30,7 +30,7 @@ export const SOURCE_WORDS = Object.freeze({
   figure: 'a step of the arpeggio figure',
   phase: 'the phased copy of the figure',
   cell: 'a slot of the additive cell',
-  double: 'an octave double beside a lead note',
+  double: 'an octave double at high Energy, beside a note it copies',
   // texture
   drift: 'a drifting texture note',
   // hand-sequenced / hand-played

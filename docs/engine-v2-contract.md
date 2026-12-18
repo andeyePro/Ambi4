@@ -94,17 +94,22 @@ filter axis). Every track chain runs input → lowpass `tone` (Q 0.4) → dry an
 sends; `applyTracks` glides its frequency (setTargetAtTime, never a step) to
 `toneCeiling(name)` = `clamp(energyToneCeiling(mix.tone × (0.55 + 0.75 ×
 intensity), complexity), 300, 18000)`. `energyToneCeiling` (exported, pure) is
-the identity at complexity ≤ 0.85 (Energy 0.8) — bit for bit, so the default
-Energy and every shipped preset and genre (the highest compiles to 0.825,
-lofi-beats) is untouched — and above it opens the ceiling towards 18 kHz evenly
-in octaves on a smoothstep, fully open at complexity 1 whatever the section
-says ("LPFs would likely be open" at max Energy). 0.85 is where the
+the identity from complexity 0.15 to 0.85 (Energy 9 % to 80 %) — bit for bit,
+so the default Energy and every shipped preset and genre (the lowest compiles
+to 0.175, techno-tools; the highest to 0.825, lofi-beats) is untouched — and
+above it opens the ceiling towards 18 kHz evenly in octaves on a smoothstep
+(`energyTopOpen`), fully open at complexity 1 whatever the section says ("LPFs
+would likely be open" at max Energy). Below 0.15 (`ENERGY_TONE_CLOSE_BELOW`,
+the bass's calm floor) it closes on the same smoothstep, by up to one octave
+(`ENERGY_TONE_CLOSE_OCTAVES`) at complexity 0 — "less energy brings in less,
+of any or all of these" (2026-12-18). 0.85 is where the
 wall-of-sound octave double starts, the same sentence of his brief; the rhythm
 axes (doubled floor, fill tab, bass-follows-kick) start at 0.75. It is the track's shared
 tone stage, never a voice's Cutoff dial: a patch filter keeps exactly the
 value its dial shows, and opening those waits on the patch sockets
 (parameters as sources). The ceiling is read back as `tone` (Hz) in
-`getResolved().tracks`. Pinned by `tests/energy-measure.mjs` D5/D5b.
+`getResolved().tracks`. Pinned by `tests/energy-measure.mjs` D5/D5b and
+`tests/energy-clauses-smoke.mjs` A.
 `audio-reference` hashes scheduled notes, not filters, so it cannot see this
 axis; the threshold is what keeps the shipped configs' sound unchanged.
 - `drone`: single section, intensity 0.35, no changes
@@ -327,6 +332,7 @@ Patch = {
   it was chosen — the mechanism that decided its pitch and onset. Every pitched
   'note' event carries one, from `NOTE_SOURCES` (exported) for its track. Pad:
   `voicing` (the chord struck on its span), `breath` (the half-bar re-attack),
+  `double` (the energy octave double above its top voice, from complexity 0.85),
   `cover`, `closing`. Bass: `groove-root` / `groove-fifth` / `groove-octave` (a
   groove step, by the tone it asked for — the fifth is a perfect fifth, interval
   7, wherever the mode has one; where it does not, as on a pentatonic chord
@@ -618,6 +624,15 @@ interlinks, sleep/alarm, hardening) preserved.
   and kit note for note. Every fixed-seed stream with a generated bass moved once with
   this (audio-reference 15 of 24, re-frozen in that commit); one without draws nothing
   extra. A manual bass grid still draws from the piece's rng.
+- 2026-12-18, Energy's top for the instruments (owner item 80: "all instruments would be in,
+  and showing off ... doubling in many for a wall of sound"). On `energyTopOpen(complexity)`,
+  0 at and below 0.85 and a smoothstep to 1 at full: the melody's phrase-breathing rest and
+  the pad's rest chance are multiplied by (1 − open), so at full Energy neither sits a bar
+  out (the draws are still made, so nothing moves at or below 0.85); and every pad attack
+  adds its top voice's octave above (source `double`), at 0.6 × open of that voice's
+  velocity, mirrored across the field — the arp was the only instrument that doubled, so a
+  piece without one had no doubling at any Energy. Deterministic, no draw; a mono pad has
+  none. Held by tests/energy-clauses-smoke.mjs B and C.
 - v0.0.316, the bass's calm floor: below complexity 0.15 (Energy 9%) the groove plays 'held'
   and its velocities scale from 0.6× at 0 to 1× at the threshold (bassCalmScale). No stock
   genre or preset sits below it, so their sound is unchanged.

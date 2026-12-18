@@ -889,7 +889,8 @@ function outputGain(ctx) {
 // octave doubles, section intensity) and ASSERTS the last axis, filter
 // openness: every track's lowpass tone ceiling is untouched up to
 // complexity 0.85 (so the default Energy and every shipped preset and genre
-// is bit-identical) and fully open at the top, reached by glide, never step.
+// is bit-identical) and fully open at the top, reached by glide, never step;
+// below complexity 0.15 (Energy 9 %) it closes (2026-12-18).
 // Red on v0.0.313: no ceiling opened with Energy (the pad's sat at most
 // 5.2 kHz at Energy 1).
 // --------------------------------------------------------------------------
@@ -934,13 +935,23 @@ async function ladderAt(energy) {
 test('D5: the Energy ladder at 0 / default / max — and at max every LPF is open',
   () => hiddenTab(async () => {
     const { energyToneCeiling, ENERGY_TONE_OPEN_FROM, ENERGY_TONE_OPEN_HZ } = engineModule;
+    // 2026-12-18: below the calm floor the ceiling CLOSES ("less energy brings
+    // in less", tests/energy-clauses-smoke.mjs A); the identity window is the
+    // stretch every shipped config sits in.
+    const closeBelow = engineModule.ENERGY_TONE_CLOSE_BELOW ?? 0;
     assert.equal(typeof energyToneCeiling, 'function',
       'the engine exports no energyToneCeiling: Energy has no filter axis (owner item 80, "LPFs would likely be open")');
 
     // Identity up to the threshold, bit for bit, for every ceiling a track
     // can have: the default Energy and every shipped config is unchanged.
-    for (let c = 0; c <= ENERGY_TONE_OPEN_FROM + 1e-9; c += 0.01) {
+    for (let k = 0; k <= 100; k++) {
+      const c = k / 100;
+      if (c > ENERGY_TONE_OPEN_FROM + 1e-9) break;
       for (const hz of [300, 2200, 4000, 5200, 6500, 9000, 12000, 15600]) {
+        if (c < closeBelow) {
+          assert.ok(energyToneCeiling(hz, c) < hz, `the ceiling did not close below the calm floor: ${hz} Hz at complexity ${c.toFixed(2)}`);
+          continue;
+        }
         assert.equal(energyToneCeiling(hz, c), hz, `the ceiling moved below the threshold: ${hz} Hz at complexity ${c.toFixed(2)}`);
       }
     }
