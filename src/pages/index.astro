@@ -1286,8 +1286,8 @@ const VOICES: Record<string, [string, string][]> = {
     const app = document.getElementById('generator-app');
     const unavailable = document.getElementById('generator-unavailable');
 
-    // ONE place for the preset-submission target (the domain may not exist
-    // yet — the copy-JSON path is the reliable one).
+    // ONE place for the preset-submission target, andeye's contact form. The
+    // copy-JSON path works without it.
     const CONTACT_URL = 'https://contact.andeye.com/';
 
     const LEGACY_STORAGE_KEY = 'ambi4-generator-settings-v2';

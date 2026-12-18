@@ -5,7 +5,14 @@ import ServiceEmbed from '../components/ServiceEmbed.astro';
 import PresetCover from '../components/PresetCover.astro';
 import { SERVICE_ORDER, SERVICES, type ServiceId } from '../components/services';
 
-const entries = await getCollection('playlists');
+// Parked (2026-12-18 launch tidy): only an entry with at least one live
+// streaming link is shown. Placeholders and entries whose only link was the
+// lapsed Apple Music account stay in src/content/playlists/ as the work to
+// come back to, but the page renders none of them, carries noindex, and is
+// linked from nowhere on the site.
+const entries = (await getCollection('playlists')).filter((e) =>
+  Object.values(e.data.services).some(Boolean),
+);
 const genres = [...new Set(entries.map((e) => e.id.split('/')[0]))].sort();
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -25,12 +32,11 @@ const groups = await Promise.all(
   })),
 );
 ---
-<Base title="Playlists" description="Work-optimised music playlists from Ambi4, on your streaming service of choice.">
+<Base title="Playlists" description="Work-optimised music playlists from Ambi4, on your streaming service of choice." noindex>
   <h1>Playlists</h1>
-  <p class="parked-note">This section is parked while we rebuild it with properly credited artwork, a wider range of instrumental artists, and — soon — playlists made with the <a href="/">Ambi4 generator</a> itself.</p>
-  <p>A growing list of work-optimised music playlists.</p>
+  <p class="parked-note">Playlists are being rebuilt{entries.length === 0 ? ' and there are none to show yet' : ''}. Meanwhile the <a href="/">Ambi4 generator</a> makes endless music for work.</p>
 
-  <div class="service-picker">
+  {entries.length > 0 && <div class="service-picker">
     <div class="service-pills" role="radiogroup" aria-label="Streaming service" data-service-group data-default={defaultService}>
       {SERVICE_ORDER.map((id) => (
         <button
@@ -44,15 +50,11 @@ const groups = await Promise.all(
       ))}
     </div>
     <p class="service-note">
-      Apple Music playlists need an active subscription (ours lapsed — currently unavailable);
-      the other services are being rebuilt, so most playlists show “not on … yet” for now.
-    </p>
-    <p class="service-note">
       Embedded players are loaded only when you click them; the streaming service may set its
       own cookies once you do.
     </p>
     <div data-consent-slot></div>
-  </div>
+  </div>}
 
   {groups.map(({ genre, items }) => (
     <section>
