@@ -239,7 +239,7 @@ gestures; its header says how the page is put on an offline clock and what
 that cannot see — an audio-thread underrun on a busy Mac, or a context
 glitch, exists only on a real device; the nearest measure from here is a
 real-time worklet tap like `live-click-drive`'s plus the engine's
-`getStats().late`), `onset-render` (onset steps, slur chains, cancels, the mono hand-over crossfade, sums),
+`getStats().late`), `onset-render` (onset steps, slur chains, cancels, the mono hand-over crossfade, the steal and key-release fades held to 30 dB per 100 ms, sums),
 `wash-sweep-render` (the wash holds its band), `call-breath-render` (the call
 is a rising whistle, alone). `wash-saw-render` is the Node one — it renders the
 shipped wash and coloured-noise voices through its own small offline graph
