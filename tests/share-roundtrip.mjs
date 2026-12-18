@@ -25,12 +25,23 @@
  * should pick, the compact spread stamp included (it reads the DIFF, not the
  * settings: an untouched genre whose base has a spread is still a 1).
  *
+ * And the pins (v0.0.319, the owner's rule: the same inputs must give the
+ * same music). A compact link is rebuilt by the RECEIVER's compiler, so a
+ * later build whose genre files moved on drew different chords from the same
+ * seed. The compact links are opened again on a DELIBERATELY ALTERED build —
+ * the bundle with Synthwave's progression weights, metre, mode and tempo
+ * range rewritten — and must still arrive whole; a pin-less copy of the same
+ * link must not (the control that proves the alteration bites). The pin
+ * list itself is measured: every compiled path that moves with the seed in
+ * any stock genre over 300 seeds must be pinned, or (the kit) be a function
+ * of a pinned one.
+ *
  * The boot machinery is page-boot's second boot: stubbed AudioContext, canvas
  * and clipboard, a cache-busting import query per boot, a fresh JSDOM per
  * page, and the bundle's globals adopted after each one (CLAUDE.md "Traps").
  */
 
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { JSDOM } from 'jsdom';
@@ -38,6 +49,8 @@ import {
   PARAM_REGISTRY,
   sanitiseParams,
 } from '../src/scripts/ambient-engine.js';
+import { compileGenre } from '../src/scripts/genre-compiler.js';
+import { mulberry } from './fixtures/genre-equivalence.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -191,7 +204,7 @@ let bootCount = 0;
  * code to run against ITS document), globals adopted. Resolves to the window
  * once #generator-app unhides.
  */
-async function boot(url, label) {
+async function boot(url, label, bundle = bundlePath) {
   const dom = new JSDOM(html, { url, pretendToBeVisual: true, runScripts: 'outside-only' });
   const win = dom.window;
   answerLeaveGuardWithMoveOn(win);
@@ -208,7 +221,7 @@ async function boot(url, label) {
   installClipboard(win);
   adoptGlobals(win);
   bootCount += 1;
-  await import(`${pathToFileURL(bundlePath).href}?share-roundtrip-${bootCount}-${label}`);
+  await import(`${pathToFileURL(bundle).href}?share-roundtrip-${bootCount}-${label}`);
   const booted = await waitUntil(() => {
     const el = win.document.getElementById('generator-app');
     return Boolean(el) && !el.hidden && Boolean(win.__ambi4Engine);
@@ -332,10 +345,10 @@ function load(name, params) {
 }
 
 /** Open `link` on a fresh device; resolve to its engine's params. */
-async function receive(link, label) {
+async function receive(link, label, bundle = bundlePath) {
   forgetDevice();
   const at = link.indexOf('#p=');
-  const win = await boot(`https://ambi4.work/${link.slice(at)}`, label);
+  const win = await boot(`https://ambi4.work/${link.slice(at)}`, label, bundle);
   const params = structuredClone(win.__ambi4Engine.getParams());
   const note = win.document.getElementById('share-note');
   const said = note && !note.hidden ? note.textContent.trim() : '';
@@ -581,6 +594,110 @@ for (const [label, link, sent] of [
   if (/newer|missing|could not/i.test(said)) failures.push(`${label}: the receiver warned "${said}"`);
 }
 
+// ==========================================================================
+// Case 5 — the pins (v0.0.319): the same links on a later, different build
+// ==========================================================================
+const encodeLink = (payload) => `https://ambi4.work/#p=${Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+const pageSource = readFileSync(join(repoRoot, 'src/pages/index.astro'), 'utf8');
+const PIN_PATHS = JSON.parse((/const SHARE_PIN_PATHS = Object\.freeze\((\[[^\]]*\])\)/.exec(pageSource)?.[1] ?? '[]').replace(/'/g, '"').replace(/,\s*\]/, ']'));
+if (!PIN_PATHS.length) failures.push('pins: SHARE_PIN_PATHS not found in index.astro');
+
+// --- 5a: the pin list, measured. Every compiled path that moves with the
+// seed is pinned, or is the kit, which must then be a function of the metre.
+{
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const moved = (a, b, path, into) => {
+    if (JSON.stringify(a) === JSON.stringify(b)) return;
+    if (isObj(a) && isObj(b)) { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) moved(a[k], b[k], path ? `${path}.${k}` : k, into); return; }
+    into.add(path);
+  };
+  const KIT = /^tracks\.percussion\.(sequencers?|density)(\.|$)/;
+  const unpinned = new Set();
+  const kitNotMetre = new Set();
+  const dir = join(repoRoot, 'src/data/genres');
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+    const genre = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+    const first = compileGenre(genre, { rng: mulberry(1) });
+    const kitByMetre = new Map();
+    for (let seed = 1; seed <= 300; seed++) {
+      const compiled = compileGenre(genre, { rng: mulberry(seed) });
+      const paths = new Set();
+      moved(first, compiled, '', paths);
+      for (const path of paths) {
+        if (KIT.test(path)) continue;
+        if (!PIN_PATHS.some((pin) => path === pin || path.startsWith(`${pin}.`))) unpinned.add(`${path} (${genre.slug})`);
+      }
+      const kit = JSON.stringify(compiled.tracks?.percussion ?? null);
+      const metre = compiled.timeSignature ?? '4/4';
+      if (kitByMetre.has(metre) && kitByMetre.get(metre) !== kit) kitNotMetre.add(genre.slug);
+      kitByMetre.set(metre, kit);
+    }
+  }
+  if (unpinned.size) failures.push(`pins: compiled paths that move with the seed but are not pinned: ${[...unpinned].slice(0, 12).join(', ')}`);
+  if (kitNotMetre.size) failures.push(`pins: the kit moves with the seed at a fixed metre (so a pinned metre cannot rebuild it): ${[...kitNotMetre].join(', ')}`);
+}
+
+// --- 5b: a deliberately altered build. Synthwave's progression weights,
+// metre, mode and tempo range rewritten in a copy of the bundle — what a
+// later build whose genre file moved on would draw from the same seed.
+const bundleText = readFileSync(bundlePath, 'utf8');
+const swAt = bundleText.indexOf('slug:`synthwave`');
+const swEnd = swAt < 0 ? -1 : bundleText.indexOf('substitutionRules:', swAt);
+let alteredPath = null;
+if (swAt < 0 || swEnd < 0) failures.push('pins: Synthwave\'s genre literal was not found in the bundle — the alteration needs a new anchor');
+else {
+  let region = bundleText.slice(swAt, swEnd);
+  const edits = [
+    [/bpm:\[[^\]]*\]/, 'bpm:[150,170]'],
+    [/timeSignatures:\[[^\]]*\]/, 'timeSignatures:[{value:`3/4`,weight:1}]'],
+    [/modes:\[[^\]]*\]/, 'modes:[{value:`dorian`,weight:1}]'],
+    [/progressionGrammar:\[[^\]]*\]/, 'progressionGrammar:[{value:`i VI III VII`,weight:.01},{value:`i VII VI VII`,weight:.01},{value:`ii V I IV`,weight:9}]'],
+  ];
+  for (const [find, put] of edits) {
+    if (!find.test(region)) failures.push(`pins: the alteration found no ${find} in Synthwave's literal`);
+    region = region.replace(find, put);
+  }
+  alteredPath = join(dirname(bundlePath), `share-pin-altered-${process.pid}.js`);
+  writeFileSync(alteredPath, bundleText.slice(0, swAt) + region + bundleText.slice(swEnd));
+}
+
+if (alteredPath) {
+  try {
+    const DRAWN = ['timeSignature', 'mode', 'bpm', 'harmony.seed'];
+    const at = (p, path) => JSON.stringify(path.split('.').reduce((o, k) => o?.[k], p));
+    // The control: the same link stripped of its pins (what every link minted
+    // before v0.0.319 is) arrives DIFFERENT on the altered build — or the
+    // alteration proves nothing.
+    const bare = structuredClone(untouchedPayload);
+    delete bare.k;
+    delete bare.c;
+    const control = await receive(encodeLink(bare), 'pin-control', alteredPath);
+    const bit = DRAWN.filter((path) => at(control.params, path) !== at(untouchedSent, path));
+    if (bit.length < DRAWN.length) {
+      failures.push(`pins: the altered build drew the same ${DRAWN.filter((p) => !bit.includes(p)).join(', ')} as the sender for this seed — the control proves nothing there`);
+    }
+    // …and unaltered, the pin-less link still arrives whole (old links keep working).
+    const old = await receive(encodeLink(bare), 'pin-old-link');
+    compare('pin-less link on this build', untouchedSent, old.params);
+    if (verbose) console.log(`  pin control on the altered build: ${bit.join(', ')} drew differently`);
+    if (!untouchedPayload?.k) failures.push('pins: an untouched compact link carries no k');
+    if (typeof untouchedPayload?.c !== 'string') failures.push(`pins: an untouched compact link carries no compiler stamp c (got ${JSON.stringify(untouchedPayload?.c)})`);
+    // The pinned links, opened on the altered build, arrive as they were sent.
+    for (const [label, link, sent] of [
+      ['untouched compact, altered build', untouchedLink, untouchedSent],
+      ['edited compact, altered build', editedLink, editedSent],
+      ['step rule, altered build', stepRuleLink, stepRuleSent],
+    ]) {
+      const { params } = await receive(link, label.replace(/\W+/g, '-'), alteredPath);
+      if (verbose) console.log(`  ${label}: ${diffPaths(sent, params).length} difference(s)`);
+      excluded += compare(label, sent, params);
+    }
+  } finally {
+    try { unlinkSync(alteredPath); } catch {}
+  }
+}
+
 const setPaths = new Set(edited.set.map(({ path }) => path));
 const registryPaths = Object.keys(PARAM_REGISTRY);
 const uncovered = registryPaths.filter((p) => !setPaths.has(p));
@@ -596,5 +713,5 @@ if (failures.length) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log(`share-roundtrip ok — 5 links opened end to end (untouched, edited, whole tree, own genre, step rule), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
+console.log(`share-roundtrip ok — 5 links opened end to end (untouched, edited, whole tree, own genre, step rule), 3 of them again on an altered build (pins), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
 process.exit(0);
