@@ -6159,8 +6159,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
       const pctFormat = (v) => `${Math.round(v * 100)}%`;
       // Typed entry on a percent dial arrives as the number the readout
-      // shows ("62" for 62%); a bare fraction still works for the pedants.
-      const pctParse = (n) => (n > 1 ? n / 100 : n);
+      // shows ("62" for 62%); a bare fraction below 1 still works for the pedants.
+      // Rebuild rule (2026-12-18): from 1 up it is the shown number, so the
+      // "1" a 1% readout offers types back as 1%, not 100%; below 1 it is
+      // still a fraction ("0.9" is 90%).
+      const pctParse = (n) => (n >= 1 ? n / 100 : n);
 
       // ---- v13 tooltips + ⓘ info boxes -----------------------------------
       // Native `title` is unreachable by touch and unreliable by keyboard, so
@@ -13813,6 +13816,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
       const hzFormat = (v) => `${Math.round(v)} Hz`;
       const secFormat = (v) => (v < 0.1 ? `${Math.round(v * 1000)} ms` : `${Math.round(v * 100) / 100} s`);
+      // The typing box's text for a seconds dial: the readout's unit, three
+      // significant figures (see addLogKnob).
+      const secEditFormat = (v) => (v < 0.1 ? `${+(v * 1000).toPrecision(3)} ms` : `${+v.toPrecision(3)} s`);
       const plainFormat = (v) => String(Math.round(v * 100) / 100);
       // v0.0.175: a multiplier — the FM ratio (× the note) and depth (× as shipped).
       const timesFormat = (v) => `${Math.round(v * 100) / 100}×`;
@@ -14786,8 +14792,20 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             format: (t) => format(fromLog(t)),
             // Typed entry arrives in the dial's DISPLAY unit (Hz, ms, %…) —
             // the same unit format prints — and maps back through the log.
-            parse: (n) => toLog(n),
-            onInput: (t) => onValue(mapRV(t, fromLog)),
+            // Rebuild rule (2026-12-18): a seconds dial reads "10 ms" below a
+            // tenth of a second, and its typing box offered the bare number,
+            // which was read as seconds: 10 ms typed back became 8 s. The box
+            // now offers the number WITH its unit, to three significant
+            // figures the readout rounds away ("1.5 ms" under a "2 ms").
+            ...(format === secFormat ? {
+              editFormat: (t) => secEditFormat(fromLog(t)),
+              // "0.4 s" and "400 ms" say their unit; a bare number is in the
+              // unit the box showed.
+              parse: (n, ctx) => toLog((ctx?.unit ? /^ms$/i.test(ctx.unit) : /\bms\b/.test(ctx?.shown || '')) ? n / 1000 : n),
+            } : { parse: (n) => toLog(n) }),
+            // Ten significant figures: the log map's float noise (0.18 typed,
+            // 0.18000000000000002 stored) is not a value anyone chose.
+            onInput: (t) => onValue(mapRV(t, (x) => +fromLog(x).toPrecision(10))),
             // The ghost readout is handed the COMMON patch value in this
             // param's own units, so it needs the same linear→log mapping the
             // live value got before the (log-domain) format runs on it.
@@ -15642,6 +15660,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         }
 
         function storePatch() {
+          collapseSpans(patch);
           if (!settings.patches[track]) settings.patches[track] = {};
           settings.patches[track][voiceId] = patch;
           sendPatch(track, voiceId, patch);
@@ -15652,7 +15671,24 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           renderWords();
         }
 
+        /**
+         * Rebuild rule (2026-12-18): a span whose two ends meet is a number.
+         * Typing "900-900" into a spread dial (every spread dial's readout
+         * offers its value that way) stored { min: 900, max: 900 }, and the
+         * engine opens a walk for any span — one draw from the piece's dice —
+         * so a patch typed in to match a genre played different notes from
+         * the genre itself. The dial still shows its two equal ends.
+         */
+        function collapseSpans(node) {
+          if (!isPlainObject(node)) return;
+          for (const [key, v] of Object.entries(node)) {
+            if (isPlainObject(v) && Object.keys(v).length === 2 && Number.isFinite(v.min) && v.min === v.max) node[key] = v.min;
+            else collapseSpans(v);
+          }
+        }
+
         function commit() {
+          collapseSpans(editView);
           if (kitKind) {
             const over = sparseOverride(kindBaseline(kitKind), editView);
             if (!isPlainObject(patch.perKind)) patch.perKind = {};
@@ -20989,7 +21025,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        * essence ranges, and each line-up row's level and randomness. `span`
        * false makes it a single-value dial (extension bias, density, hall).
        */
-      function rulesSpanDial(parent, field, current, store, { label, min, max, format, hint, step, span = true, refused }) {
+      function rulesSpanDial(parent, field, current, store, { label, min, max, format, parse = null, hint, step, span = true, refused }) {
         const cell = document.createElement('div');
         cell.className = 'knob-cell rules-dial';
         cell.dataset.field = field;
@@ -21014,7 +21050,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               ...(step ? { step } : {}),
               value,
               format,
-              parse: (n) => Number(n),
+              // Rebuild rule: typed entry arrives in the readout's own unit —
+              // "5" on a dial reading 5% is 5%, not 500% clamped to the top.
+              // A percent dial says so with `parse: pctParse`; the rest
+              // (bpm, ×, s, ms) read as they are written.
+              parse: parse || ((n) => Number(n)),
               allowRange: span,
               rangeDefault: span,
               // A single-valued rule says why a spread does nothing, never in silence.
@@ -21256,7 +21296,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             hint: 'The tempos this genre draws between. Drag sideways to widen the span; each new piece lands somewhere inside it.',
           });
           rulesRangeDial(tempo, 'swing', {
-            label: 'Swing', min: 0, max: 1, step: 0.01, format: (v) => `${Math.round(v * 100)}%`,
+            label: 'Swing', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
             hint: 'How much the off-beats lean, drawn from inside the span: none is straight, a little is a lilt, a lot is a shuffle.',
           });
         }
@@ -21288,11 +21328,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (colour) {
           colour.innerHTML = '';
           rulesSpanDial(colour, 'essence.extensionBias', spanOf(m.extensionBias), (pair) => { m.extensionBias = pair[0]; }, {
-            label: 'Colour', min: 0, max: 1, step: 0.01, span: false, format: (v) => `${Math.round(v * 100)}%`,
+            label: 'Colour', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
             hint: 'How coloured the chords lean: plain triads at the left, sevenths and extensions at the right. It feeds the Complexity dial.',
           });
           rulesSpanDial(colour, 'essence.dissonanceRange', m.dissonanceRange, (pair) => { m.dissonanceRange = pair; }, {
-            label: 'Dissonance', min: 0, max: 1, step: 0.01, format: (v) => `${Math.round(v * 100)}%`,
+            label: 'Dissonance', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
             hint: 'How far the tuned tracks may wander from consonance, drawn from inside the span: none stays sweet, more lets rubs in.',
           });
           rulesSpanDial(colour, 'essence.densityBias', spanOf(m.densityBias), (pair) => { m.densityBias = pair[0]; }, {
@@ -21357,11 +21397,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             describe(voice, 'The voice this track plays in pieces drawn from these rules.');
             row.append(voice);
             rulesSpanDial(row, `essence.perTrack.${id}.level`, spec.level, (pair) => { spec.level = pair; }, {
-              label: 'Level', min: 0, max: 1, step: 0.01, format: (v) => `${Math.round(v * 100)}%`,
+              label: 'Level', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
               hint: 'How loud this track sits in the mix, drawn from inside the span.',
             });
             rulesSpanDial(row, `essence.perTrack.${id}.randomness`, spec.randomness, (pair) => { spec.randomness = pair; }, {
-              label: 'Variation', min: 0, max: 1, step: 0.01, format: (v) => `${Math.round(v * 100)}%`,
+              label: 'Variation', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
               hint: 'How much this track re-rolls its own material, drawn from inside the span.',
             });
             // v0.0.198: the auto ladder (owner ruling 2026-09-25 — every such
@@ -21369,7 +21409,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             // registry's own floor value, so the dial always reads the
             // EFFECTIVE threshold; editing it writes the perTrack override.
             rulesSpanDial(row, `essence.perTrack.${id}.autoThreshold`, spanOf(spec.autoThreshold ?? autoThresholdFloor(id)), (pair) => { spec.autoThreshold = pair[0]; }, {
-              label: 'Joins at', min: 0, max: 1, step: 0.01, span: false, format: (v) => `${Math.round(v * 100)}%`,
+              label: 'Joins at', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
               hint: 'The energy at which this track joins when it is on Auto: 0 is always, 1 is only at full energy.',
             });
             // Rebuild gaps (v0.0.317): the track's share of the Density dial
@@ -22310,6 +22350,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const lastRuled = isPlainObject(settings.genreRules) && isPlainObject(settings.genreRules.perTrack)
           ? settings.genreRules.perTrack
           : {};
+        // Rebuild rule (2026-12-18): the tracks a new genre's line-up gives a
+        // voice start at that voice's factory sound — see the patches below.
+        const lineUpVoiced = new Set();
         for (const [id, track] of Object.entries(next.tracks || {})) {
           const mine = settings.tracks?.[id];
           if (!isPlainObject(mine)) continue;
@@ -22326,6 +22369,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const before = landWholeLineUp ? {} : isPlainObject(lastRuled[id]) ? lastRuled[id]
             : (own || {});
           const sets = (key) => fresh && row[key] !== undefined && canonicalJson(row[key]) !== canonicalJson(before[key]);
+          if (sets('voice')) lineUpVoiced.add(id);
           if (!sets('voice') && typeof mine.voice === 'string') {
             track.voice = mine.voice;
             if (isPlainObject(mine.userVoice)) track.userVoice = structuredClone(mine.userVoice);
@@ -22340,8 +22384,23 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         }
         // Patches are the sound outright: carried over whole, and a patch for a
         // voice the recompile happens to name too is still the user's.
+        // Rebuild rule (2026-12-18): except on the voices a NEW genre's
+        // line-up names. Apply on the blank genre carried over whatever the
+        // setup played before it — the patch a random first visit drew — and
+        // Save genre kept that patch's fields no dial shows, so a genre built
+        // from blank held values nobody could see or enter. Those voices now
+        // start at their factory sound, as a genre's always do; an edit made
+        // to one before is parked under Edited, one pick away (parkEditedVoices).
         if (isPlainObject(settings.patches) && Object.keys(settings.patches).length) {
-          next.patches = deepMerge(structuredClone(next.patches || {}), structuredClone(settings.patches));
+          const carried = structuredClone(settings.patches);
+          if (landWholeLineUp) {
+            parkEditedVoices();
+            for (const id of lineUpVoiced) {
+              const voice = next.tracks?.[id]?.voice;
+              if (isPlainObject(carried[id]) && typeof voice === 'string') delete carried[id][voice];
+            }
+          }
+          next.patches = deepMerge(structuredClone(next.patches || {}), carried);
         }
         next.origin = { kind: 'genre', id: genre.slug, seed };
         if (Object.keys(overrides).length) next.genreRules = overrides;

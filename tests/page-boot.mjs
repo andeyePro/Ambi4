@@ -5092,6 +5092,110 @@ try {
       hideRest.dispatchEvent(new window.Event('change', { bubbles: true }));
     }
   })();
+  // ---- the rebuild drive's gaps (2026-12-18): a typed value is the value ----
+  // tests/rebuild-drive.mjs rebuilds Synthdrive and Machine Tools by hand in a
+  // real browser, reading every value off one page and typing it into
+  // another. What it found could not be typed back is held here, one booted
+  // page, engine-side wherever the value reaches the engine:
+  //   - the Rules panel's percent dials read a typed "5" as 500% (clamped to
+  //     100%): Colour, Swing, Dissonance, Level, Variation, Joins at;
+  //   - a seconds dial reading "8 ms" offered "8", which typed back as 8 s;
+  //   - "700-700" typed into a spread dial stored { min: 700, max: 700 },
+  //     which the engine walks with a draw from the piece's dice;
+  //   - "5-20" typed into a single dial did nothing (only a dial already
+  //     spread took a span);
+  //   - "1" typed into a percent dial reading 1% gave 100%.
+  await (async () => {
+    const engine = window.__ambi4Engine;
+    const genreSelect = doc.getElementById('genre-select');
+    const toggle = doc.getElementById('genre-rules-toggle');
+    const panel = doc.getElementById('genre-rules');
+    if (!engine || !genreSelect || !toggle || !panel) {
+      failures.push('rebuild gaps: the page needs the engine seam, #genre-select and the Rules panel');
+      return;
+    }
+    const box = (cell) => {
+      const readout = cell && cell.querySelector('.knob-value');
+      if (!readout) return null;
+      readout.click();
+      return cell.querySelector('.knob-value-edit');
+    };
+    const typeInto = (cell, text) => {
+      const edit = box(cell);
+      if (!edit) return false;
+      edit.value = text;
+      edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      return true;
+    };
+    const offered = (cell) => {
+      const edit = box(cell);
+      const text = edit ? edit.value : null;
+      if (edit) edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return text;
+    };
+    if (engine.getParams().genre !== 'synthwave') {
+      genreSelect.value = 'g:synthwave';
+      genreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+      doc.querySelector('#leave-guard .leave-guard-move')?.click();
+      await waitUntil(() => engine.getParams().genre === 'synthwave');
+    }
+
+    // The Rules panel's percent dials.
+    if (panel.hidden) toggle.click();
+    await waitUntil(() => !panel.hidden);
+    const colour = doc.querySelector('#genre-rules-colour-ui .rules-dial[data-field="essence.extensionBias"]');
+    const swing = doc.querySelector('#genre-rules-tempo-ui .rules-dial[data-field="essence.swing"]');
+    const level = doc.querySelector('#genre-rules-lineup-ui .rules-dial[data-field="essence.perTrack.bass.level"]');
+    if (!colour || !swing || !level) {
+      failures.push('rebuild gaps: the Rules panel has no Colour, Swing or bass Level dial');
+    } else {
+      typeInto(colour, '40');
+      const knob = colour.querySelector('.knob');
+      if (knob?.getAttribute('aria-valuenow') !== '0.4') failures.push(`rebuild gaps: "40" typed into Colour (a % dial) made it ${knob?.getAttribute('aria-valuenow')}, not 0.4`);
+      typeInto(swing, '2-7');
+      if (offered(swing) !== '2-7') failures.push(`rebuild gaps: "2-7" typed into Swing reads back ${JSON.stringify(offered(swing))}`);
+      typeInto(level, '1-1');
+      if (offered(level) !== '1-1') failures.push(`rebuild gaps: "1-1" typed into the bass Level (a % dial) reads back ${JSON.stringify(offered(level))}, not 1%`);
+      doc.getElementById('genre-rules-apply').click();
+      const landed = await waitUntil(() => {
+        const p = engine.getParams();
+        return Math.abs((p.tracks?.bass?.level ?? -1) - 0.01) < 1e-9 && p.swing >= 0.02 - 1e-9 && p.swing <= 0.07 + 1e-9;
+      });
+      if (!landed) failures.push(`rebuild gaps: Apply with bass Level 1% and Swing 2-7% left the engine at level ${JSON.stringify(engine.getParams().tracks?.bass?.level)}, swing ${engine.getParams().swing}`);
+      // Back to the genre's own rules, so the editor below opens on Synthdrive as shipped.
+      doc.getElementById('genre-rules-reset')?.click();
+      await waitUntil(() => Math.abs((engine.getParams().tracks?.bass?.level ?? -1) - 0.68) < 1e-9);
+    }
+    if (!panel.hidden) toggle.click();
+
+    // The voice editor: Saw bass, as Synthdrive ships it.
+    const editor = await openEditor('bass');
+    await waitUntil(() => editor.querySelector('.patch-controls .knob-cell[data-field="adsr.attack"]'));
+    const cell = (field) => editor.querySelector(`.patch-controls .knob-cell[data-field="${field}"]`);
+    const patch = () => engine.getParams().patches?.bass?.sawbass || {};
+    const attack = cell('adsr.attack');
+    const cutoff = cell('filter.cutoff');
+    const fold = cell('source.fold');
+    if (!attack || !cutoff || !fold) {
+      failures.push('rebuild gaps: the Saw bass editor has no Attack, Cutoff or Fold dial');
+      return;
+    }
+    if (offered(attack) !== '8 ms') failures.push(`rebuild gaps: Synthdrive's 8 ms bass Attack offers ${JSON.stringify(offered(attack))} to type, not "8 ms"`);
+    typeInto(attack, '10');
+    if (!(await waitUntil(() => patch().adsr?.attack === 0.01))) failures.push(`rebuild gaps: "10" typed into an Attack showing ms stored ${JSON.stringify(patch().adsr?.attack)}, not 0.01 s`);
+    typeInto(cell('adsr.attack'), '0.2 s');
+    if (!(await waitUntil(() => patch().adsr?.attack === 0.2))) failures.push(`rebuild gaps: "0.2 s" typed into Attack stored ${JSON.stringify(patch().adsr?.attack)}, not 0.2`);
+    typeInto(cell('filter.cutoff'), '700-700');
+    if (!(await waitUntil(() => patch().filter?.cutoff === 700))) failures.push(`rebuild gaps: "700-700" typed into Cutoff stored ${JSON.stringify(patch().filter?.cutoff)}, not the number 700`);
+    typeInto(cell('source.fold'), '1');
+    if (!(await waitUntil(() => patch().source?.fold === 0.01))) failures.push(`rebuild gaps: "1" typed into Fold (reading %) stored ${JSON.stringify(patch().source?.fold)}, not 0.01`);
+    typeInto(cell('source.fold'), '5-20');
+    if (!(await waitUntil(() => patch().source?.fold?.min === 0.05 && patch().source?.fold?.max === 0.2))) failures.push(`rebuild gaps: "5-20" typed into a single Fold stored ${JSON.stringify(patch().source?.fold)}, not the span 5-20%`);
+    // Back to factory, as a person would, so later blocks find it as shipped.
+    editor.querySelector('.ve-reset')?.click();
+    doc.querySelector('#factory-confirm .factory-confirm-go')?.click();
+    if (!(await waitUntil(() => Math.abs(Number(patch().adsr?.attack) - 0.008) < 1e-9))) failures.push(`rebuild gaps: Back to factory did not restore the bass (${JSON.stringify(patch().adsr)})`);
+  })();
 
   // ---- v23 fallback table is still the built-in six -------------------------
   // FALLBACK_TRACKS is the branch an engine bundle WITHOUT getTracks() boots
