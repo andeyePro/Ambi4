@@ -18464,12 +18464,17 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         return items;
       }
 
-      /** "Hidden: 3 presets, 1 of yours…" — his wording for the list's last entry. */
-      function hiddenEntryLabel(items) {
+      /**
+       * "Hidden: 3 presets, 1 of yours…" — his wording for the list's last
+       * entry. `noun` names the stock kind: a voice picker's stock voices are
+       * presets, the genre list's are genres ("Hidden: 2 genres…") — the
+       * genre list used to call hidden stock genres presets.
+       */
+      function hiddenEntryLabel(items, noun = 'preset') {
         const stock = items.filter((item) => !item.own).length;
         const own = items.length - stock;
         const parts = [];
-        if (stock) parts.push(`${stock} preset${stock === 1 ? '' : 's'}`);
+        if (stock) parts.push(`${stock} ${noun}${stock === 1 ? '' : 's'}`);
         if (own) parts.push(`${own} of yours`);
         return `Hidden: ${parts.join(', ')}…`;
       }
@@ -18553,7 +18558,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           del.disabled = !ownOnly;
           del.title = ownOnly
             ? 'Deletes the ticked ones for good. They are yours, so nothing else is lost.'
-            : 'Delete is for your own — tick only those. A stock preset can be hidden, never deleted.';
+            : `Delete is for your own — tick only those. A stock ${scope.kind === 'genre' ? 'genre' : 'preset'} can be hidden, never deleted.`;
         };
         const render = () => {
           const items = hiddenItems(scope);
@@ -22469,7 +22474,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         extras.append(genreOption('new', 'New genre, from blank'));
         // Step 3: the way back to anything hidden — last, and only when there is some.
         const hidden = hiddenItems({ kind: 'genre' });
-        if (hidden.length) extras.append(genreOption('hidden', hiddenEntryLabel(hidden)));
+        if (hidden.length) extras.append(genreOption('hidden', hiddenEntryLabel(hidden, 'genre')));
         genreSelect.append(extras);
         syncGenreHideButton();
         // ui-review fix 13: the ☆ beside the picker fills once any genre is a favourite.

@@ -90,7 +90,8 @@ It also asserts the placement rules, which are markup `astro build` cannot see:
   person's own, Unhide puts Glass back, and Delete removes the own voice and
   closes the empty view. Genres: the ☆ panel's "Hide <genre>" hides the one in
   play (still listed while it plays), it leaves the list once another plays,
-  `]` does not step onto it, and the genre list's "Hidden…" view unhides it.
+  `]` does not step onto it, and the genre list's entry reads "Hidden: 1 genre…"
+  (a hidden stock genre is a genre, not a preset) and its view unhides it.
 - Fresh install — this harness boots with empty storage and no consent, which is
   every first-time visitor: nothing is persisted before consent is granted, every
   track row builds a randomness control, and no dial read-out comes up NaN
@@ -1532,7 +1533,7 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       playing. It keeps playing; once another genre plays it is gone from the
       list, `]` / `[` skip it, a starred one loses its number key, and a fresh
       visit's opening draw never lands on it (hide Synthwave, clear the saved
-      setup but keep the prefs, reload a few times: always Techno Tools). "Hidden…" at the foot of the genre list brings it back; a
+      setup but keep the prefs, reload a few times: always Techno Tools). "Hidden: 1 genre…" at the foot of the genre list brings it back; a
       genre of your own can be deleted there too.
 - [ ] Reload (consent granted): everything hidden stays hidden.
 - [ ] Automated: `node tests/page-boot.mjs` (the hide block).
