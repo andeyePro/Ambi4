@@ -55,12 +55,18 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await page.waitForTimeout(300);
-  // A fresh visit draws a RANDOM genre: pin the first listed one.
+  // A fresh visit draws a RANDOM genre: pin one BY SLUG. (It used to pin
+  // the first listed option, which was Synthwave until v0.0.316 renamed
+  // Techno Tools to Machine Tools and moved it first: that genre draws a
+  // minor pentatonic scale 45% of the time, which has no VI or VII, so the
+  // app rightly refused the typed loop below and the drive went red on the
+  // draw.) Synthwave plays aeolian only, and i VI III VII is its own loop.
   await page.evaluate(() => {
     const s = document.getElementById('genre-select');
-    if (s && s.options.length > 1) { s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (s) { s.value = 'g:synthwave'; s.dispatchEvent(new Event('change', { bubbles: true })); }
   });
   await page.waitForTimeout(600);
+  check('the pinned genre plays a seven-note scale (the typed loop below needs VI and VII)', await page.evaluate(() => ({ genre: document.getElementById('genre-select').value, mode: window.__ambi4Engine.getParams().mode })), { genre: 'g:synthwave', mode: 'aeolian' });
 
   const focusId = () => page.evaluate(() => (document.activeElement && document.activeElement !== document.body ? (document.activeElement.id || document.activeElement.className || document.activeElement.tagName) : 'BODY'));
   const focusEl = (sel) => page.evaluate((s) => { const el = document.querySelector(s); if (!el) return false; el.scrollIntoView({ block: 'center' }); el.focus(); return document.activeElement === el; }, sel);
