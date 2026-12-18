@@ -347,6 +347,29 @@ test('a legato line whose note changes just after the barline is still heard as 
   assert.ok(heardAs.every((l) => l === 'melody'), `the line was heard as ${JSON.stringify(heardAs)}`);
 });
 
+for (const listen of ['melody', 'auto']) {
+  test(`listening for a melody (${listen}): a line landing 30 ms after each barline for 8 bars never re-strikes a sounding pad`, async () => {
+    const { L } = await pick({});
+    const start = L - 3 * BAR;
+    const line = [60, 64, 67, 65, 62, 69, 71, 72, 67, 64, 60, 62];
+    let k = 0;
+    const jam = await run(12, (engine, now) => {
+      if (!engine.getJam().on) engine.setJam(true);
+      const t = start + 0.03 + k * BEAT;
+      if (now >= t - 1e-9 && k < 8 * 4) {
+        engine.noteOn('melody', line[k % line.length], 0.8);
+        if (k > 0) engine.noteOff('melody', line[(k - 1) % line.length]);
+        k += 1;
+      }
+    }, { listen: listen === 'auto' ? null : listen });
+    const lines = jam.bars.map((b) => b.time);
+    const onBarline = (t) => lines.some((b) => Math.abs(t - b) < 0.06);
+    const restruck = jam.notes.filter((n) => n.track === 'pad' && n.source === 'jam' && heard(n) && !onBarline(n.time));
+    assert.equal(restruck.length, 0, `the pad was re-struck mid-bar ${restruck.length} time(s): ${restruck.map((n) => n.time.toFixed(2))}`);
+    assert.ok(jam.jams.some((e) => e.following), 'the band never followed the line');
+  });
+}
+
 /** Crotchets on middle C, `lag` seconds behind the band's opening grid (bar 0 at `start`). */
 function behind(lag, start) {
   let k = 0;

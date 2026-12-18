@@ -1496,6 +1496,11 @@ space, so users sculpt real-world impressions themselves:
       enough ahead (in a hidden tab, anything up to about 0.1 s before it),
       else the next beat. A bar already sounding changes this way once at
       most; one not yet begun may be re-planned as often as notes arrive.
+      Heard as a melody (`'melody'`, or `'auto'` resolving to it), a bar
+      already under way keeps its pad (never re-struck): only its queued
+      bass notes move, the bass note sounding finishes, and otherwise the
+      decision stands until the next barline. Only a bar not yet begun is
+      re-planned whole. Chords mode as above.
     - *A new chord mid-bar*, while listening for chords (`'chords'`, or
       `'auto'` not hearing a melody): a chord STRUCK (at least two pitch
       classes within `JAM.CHORD_SPREAD`, 80 ms, of each other) after the

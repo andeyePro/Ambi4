@@ -9170,7 +9170,7 @@ export function createEngine(initialParams, options = {}) {
    * is silenced before it begins (it never sounded, so nothing stops). The
    * notes they were, from the log, come back: { sounding, queued }.
    */
-  function jamClear(track, from, to, fade) {
+  function jamClear(track, from, to, fade, queuedOnly = false) {
     const now = ctx.currentTime;
     const cancel = (handle, ...args) => {
       try { handle && handle.cancel && handle.cancel(...args); } catch { /* one note */ }
@@ -9178,14 +9178,19 @@ export function createEngine(initialParams, options = {}) {
     const sounding = [];
     const queued = [];
     const known = new Set();
+    // queuedOnly: a queued note sharing a rig with one still sounding (a mono
+    // voice's slur) is left alone — taking it back would end the sounding one.
+    const ringing = new Set(jamLog.filter((n) => n.track === track && n.entry
+      && n.at < from - JAM.NUDGE_SLACK && n.at + n.dur > from + 1e-6).map((n) => n.entry));
     for (let i = jamLog.length - 1; i >= 0; i--) {
       const n = jamLog[i];
       if (n.track !== track) continue;
       if (n.entry) known.add(n.entry);
+      if (queuedOnly && n.entry && ringing.has(n.entry) && n.at >= from - JAM.NUDGE_SLACK) continue;
       if (n.at >= from - JAM.NUDGE_SLACK && n.at < to - 1e-6) {
         queued.unshift(n);
         jamLog.splice(i, 1);
-      } else if (n.at < from && n.at + n.dur > from + 1e-6) {
+      } else if (!queuedOnly && n.at < from && n.at + n.dur > from + 1e-6) {
         sounding.unshift({ ...n });
         n.dur = from - n.at;
       }
@@ -9214,7 +9219,7 @@ export function createEngine(initialParams, options = {}) {
       if (entry.when >= from - JAM.NUDGE_SLACK && entry.when < to - 1e-6) {
         cancel(entry.handle, now);
         liveNotes.delete(entry);
-      } else if (entry.when < from && entry.until > from + 1e-6) {
+      } else if (!queuedOnly && entry.when < from && entry.until > from + 1e-6) {
         cancel(entry.handle, from, fade);
         entry.until = from;
         entry.end = from + CANCEL_TAIL;
@@ -9240,13 +9245,13 @@ export function createEngine(initialParams, options = {}) {
    * levels, moved by the interval between the two roots (so a fifth stays a
    * fifth), inside the bass's own range.
    */
-  function jamMoveBass(r, from, degree) {
+  function jamMoveBass(r, from, degree, queuedOnly = false) {
     const len = r.bar.scale.length;
     const old = jamBassDegree(r);
     const rootOf = (d) => (r.bar.rootPc + r.bar.scale[((d % len) + len) % len]) % 12;
     let shift = (((rootOf(degree) - rootOf(old)) % 12) + 12) % 12;
     if (shift > 6) shift -= 12;
-    const { sounding, queued } = jamClear('bass', from, jamRecEnd(r), JAM.BASS_RELEASE);
+    const { sounding, queued } = jamClear('bass', from, jamRecEnd(r), JAM.BASS_RELEASE, queuedOnly);
     const fit = (midi) => {
       let m = midi + shift;
       while (m > BASS_RANGE.high && m - 12 >= BASS_RANGE.low) m -= 12;
@@ -9255,6 +9260,7 @@ export function createEngine(initialParams, options = {}) {
     };
     jamInBar(r, () => {
       for (const n of sounding) {
+        if (queuedOnly) break;
         const left = n.at + n.dur - from;
         if (left >= JAM.BASS_RELEASE) {
           playNote('bass', { midi: fit(n.midi), when: from, duration: left, velocity: n.vel, source: 'jam' });
@@ -9405,6 +9411,15 @@ export function createEngine(initialParams, options = {}) {
     const deg = ((jamChord % len) + len) % len;
     for (const r of missed) {
       const from = Math.max(at, r.time);
+      // Heard as a melody (the chair's call, 2026-12-18): a line landing a
+      // hair after the barline re-plans only what has not sounded yet. A bar
+      // already under way keeps its pad; only its queued bass notes move, and
+      // the bass note sounding is left to finish. Otherwise the decision
+      // stands until the next barline.
+      if (listen === 'melody' && from > r.time + 1e-6) {
+        if (jamBassDegree(r) !== deg && isActive('bass')) jamMoveBass(r, from, deg, true);
+        continue;
+      }
       // A bar already sounding changes chord once at most: a line of notes
       // around the barline must not re-strike the pad beat after beat. Before
       // its barline (nothing of it sounding yet) it may be re-planned freely.
@@ -9461,7 +9476,11 @@ export function createEngine(initialParams, options = {}) {
       if (jamListen === 'auto') {
         // Decided from what sounded, and only changed after JAM.FLIP_BARS
         // bars in a row of the other texture, so it never flaps bar by bar.
-        const texture = lineTexture(line, { from, now: time });
+        // A re-hearing reads the texture up to what has been heard since
+        // (at most the grace): a chord struck 50 ms before the barline has
+        // sounded together for longer than the barline could know.
+        const texNow = Number.isFinite(upTo) && ctx ? Math.max(time, Math.min(ctx.currentTime, upTo)) : time;
+        const texture = lineTexture(line, { from, now: texNow });
         if (texture && jamHeardAs === null) jamHeardAs = texture;
         else if (texture && texture !== jamHeardAs) {
           jamHeardFlip += 1;
