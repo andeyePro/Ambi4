@@ -61,7 +61,14 @@
  * keyboard equivalent of the horizontal drag, without which a keyboard user
  * could not create a span at all) and Backspace/Delete to reset, which is the
  * keyboard's double-click. `step` is optional — without it the knob is
- * continuous and keys move by (max-min)/200. The value readout below the knob
+ * continuous and keys move by (max-min)/200. `nudge(v, steps)` (optional,
+ * fromClaude 42 a) replaces that fixed step for the arrows, PgUp/PgDn and the
+ * wheel: given the end being moved and a signed count of steps (±1, ±10 for a
+ * page), it returns the new internal value. A log-mapped dial needs it — Tempo
+ * is t in 0–1 with step 0.001, about 0.2 bpm, so one press rounded away and
+ * the readout and the engine moved on the fourth or fifth; its nudge moves the
+ * DISPLAYED bpm by one. A nudge that throws or returns a non-number falls back
+ * to the fixed step. The value readout below the knob
  * is a second, independent focusable control — click or Enter/Space to type an
  * exact value (see "v14 click-to-type" below).
  *
@@ -259,6 +266,17 @@ export function createKnob(container, options) {
   const keyStep = step || range / 200;
   const wheelStep = step || range / 100;
   const onInput = typeof opts.onInput === 'function' ? opts.onInput : null;
+  const nudgeFn = typeof opts.nudge === 'function' ? opts.nudge : null;
+  /** `cur` moved by `steps` steps of `size`, or by the caller's nudge. */
+  function stepped(cur, steps, size) {
+    if (nudgeFn) {
+      try {
+        const next = Number(nudgeFn(cur, steps));
+        if (Number.isFinite(next)) return next;
+      } catch {}
+    }
+    return cur + steps * size;
+  }
   // v0.0.275: told on EVERY reset (double-click, Backspace/Delete), after the
   // onInput a reset that moved the value emits — and even when it moved
   // nothing. A dial whose default is a STATE rather than a number (Pan
@@ -1507,12 +1525,14 @@ export function createKnob(container, options) {
     if (mode === 'range') {
       const target = e && e.shiftKey ? 'max' : 'min';
       activeThumb = target;
-      if (target === 'max') commitMax(valueMax + dir * wheelStep, true);
-      else commit(value + dir * wheelStep, true);
+      if (target === 'max') commitMax(stepped(valueMax, dir, wheelStep), true);
+      else commit(stepped(value, dir, wheelStep), true);
       return;
     }
+    // Shift is the fine wheel; a nudge's one step is already the finest the
+    // readout can show, so it is used as it is.
     const fine = e && e.shiftKey ? 0.1 : 1;
-    commit(value + dir * wheelStep * fine, true);
+    commit(nudgeFn ? stepped(value, dir, wheelStep) : value + dir * wheelStep * fine, true);
   }
 
   function onKeyDown(e) {
@@ -1590,17 +1610,17 @@ export function createKnob(container, options) {
     switch (key) {
       case 'ArrowUp':
       case 'ArrowRight':
-        next = cur + keyStep;
+        next = stepped(cur, 1, keyStep);
         break;
       case 'ArrowDown':
       case 'ArrowLeft':
-        next = cur - keyStep;
+        next = stepped(cur, -1, keyStep);
         break;
       case 'PageUp':
-        next = cur + keyStep * 10;
+        next = stepped(cur, 10, keyStep);
         break;
       case 'PageDown':
-        next = cur - keyStep * 10;
+        next = stepped(cur, -10, keyStep);
         break;
       case 'Home':
         next = min;

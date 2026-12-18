@@ -529,8 +529,13 @@ square→3) and defaults now publish numeric shapes. mix/detune/octave unchanged
 
 ```js
 export function createKnob(container, { label, min, max, value, step?, marks?,
-  format?, onInput }) => { el, set(value), destroy() }
+  format?, parse?, nudge?, onInput }) => { el, set(value), destroy() }
 ```
+`nudge(value, steps)` (optional) replaces the fixed step for arrows, PgUp/PgDn
+(±10 steps) and the wheel: it returns the new internal value. A log-mapped dial
+uses it so one press moves one unit of what the readout shows — the Tempo dials
+are t in 0–1 at step 0.001 (~0.2 bpm, rounded away), and their nudge moves the
+displayed bpm by one (fromClaude 42).
 270° sweep (-135°..+135°), pointer vertical-drag + wheel + full keyboard (role="slider",
 arrows/PgUp/Home/End), double-click resets to initial value, tick ring + engraved pointer,
 all colours from the theme tokens below. No imports; import-safe in bare node.

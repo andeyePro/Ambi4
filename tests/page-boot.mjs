@@ -6850,7 +6850,8 @@ try {
           await waitUntil(() => engine.getParams().genre === keep);
           if (listed().includes(gone)) failures.push(`hide: hidden ${gone} is still in the genre list once another genre plays`);
           const genreEntry = genreSelect.querySelector('option[value="hidden"]');
-          if (!genreEntry || genreEntry.textContent !== 'Hidden: 1 preset…') failures.push(`hide: the genre list has no "Hidden: 1 preset…" entry (${JSON.stringify(genreEntry?.textContent)})`);
+          // A hidden stock GENRE is a genre, not a preset (TODO, 2026-12-18).
+          if (!genreEntry || genreEntry.textContent !== 'Hidden: 1 genre…') failures.push(`hide: the genre list has no "Hidden: 1 genre…" entry (${JSON.stringify(genreEntry?.textContent)})`);
           doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: ']', bubbles: true, cancelable: true }));
           await settle(250);
           if (engine.getParams().genre === gone) failures.push(`hide: "]" from ${keep} stepped onto hidden ${gone}`);
@@ -7703,6 +7704,41 @@ try {
     }
   })();
 
+  // ---- fromClaude 42 (a): one press, one bpm -------------------------------
+  // The Tempo dials are t in 0–1 on a log scale with step 0.001 — about 0.2
+  // bpm, which setTempo rounds away, so a wheel notch or an arrow press moved
+  // neither the readout nor the engine until the fourth or fifth. Each press
+  // and each notch must move both by exactly one bpm, on both Tempo views.
+  await (async () => {
+    const engine = window.__ambi4Engine;
+    const engineBpm = () => {
+      const b = engine.getParams().bpm;
+      return typeof b === 'number' ? b : NaN;
+    };
+    for (const id of ['speed-dial-adv', 'speed-dial']) {
+      const knob = doc.querySelector(`#${id} .knob`);
+      if (!knob) { failures.push(`tempo step: #${id} has no knob`); continue; }
+      const shown = () => parseInt(String(knob.querySelector('.knob-value')?.textContent || '').replace(/[^0-9]/g, ''), 10);
+      const gestures = [
+        ['ArrowUp', 1, () => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))],
+        ['ArrowDown', -1, () => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))],
+        ['a wheel notch up', 1, () => knob.dispatchEvent(new window.WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }))],
+        ['a wheel notch down', -1, () => knob.dispatchEvent(new window.WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }))],
+        ['PageUp', 10, () => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'PageUp', bubbles: true, cancelable: true }))],
+        ['PageDown', -10, () => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'PageDown', bubbles: true, cancelable: true }))],
+      ];
+      for (const [what, by, act] of gestures) {
+        const before = { shown: shown(), engine: engineBpm() };
+        act();
+        await new Promise((r) => setTimeout(r, 0));
+        const after = { shown: shown(), engine: engineBpm() };
+        if (after.shown !== before.shown + by || after.engine !== before.engine + by) {
+          failures.push(`tempo step: ${what} on #${id} moved the readout ${before.shown} → ${after.shown} and the engine ${before.engine} → ${after.engine}, want ${by > 0 ? '+' : ''}${by} bpm on both`);
+        }
+      }
+    }
+  })();
+
   // ---- v27 blank slate (fromMartin 25) --------------------------------------
   // Clicking Blank slate must leave every track OFF — the "all you" state.
   // Runs LAST: it rewrites the whole params object, so it must follow every
@@ -7835,6 +7871,102 @@ try {
       }
     } catch (err) {
       failures.push(`booting on a #p= share link threw: ${err && err.stack ? err.stack : err}`);
+    }
+  })();
+
+  // fromClaude 37 (a): an arrived link is a visit, not a takeover, until a
+  // control is touched. v0.0.285 stopped the boot write; a tab switch still
+  // persisted the whole LINK over the person's stored setup with nothing
+  // touched. A screen-only choice (here the tab) now lands in the STORED
+  // setup, and the first real commit (Chord length re-chosen) claims the link.
+  await (async () => {
+    const payload = Buffer.from(JSON.stringify({ bpm: 71, reverb: 0.42, v: 1 }), 'utf8').toString('base64url');
+    const ownDom = new JSDOM(html, {
+      url: `https://ambi4.work/#p=${payload}`,
+      pretendToBeVisual: true,
+      runScripts: 'outside-only',
+    });
+    const ownWindow = ownDom.window;
+    answerLeaveGuardWithMoveOn(ownWindow);
+    const ownContexts = new WeakMap();
+    ownWindow.HTMLCanvasElement.prototype.getContext = function getContext() {
+      let ctx = ownContexts.get(this);
+      if (!ctx) {
+        ctx = stubCanvasContext();
+        ctx.canvas = this;
+        ownContexts.set(this, ctx);
+      }
+      return ctx;
+    };
+    ownWindow.HTMLCanvasElement.prototype.toDataURL = () => 'data:,';
+    ownWindow.AudioContext = StubAudioContext;
+    ownWindow.OfflineAudioContext = undefined;
+    ownWindow.devicePixelRatio = 1;
+    installClipboard(ownWindow);
+    for (const key of passthrough) {
+      if (ownWindow[key] !== undefined) globalThis[key] = ownWindow[key];
+    }
+    globalThis.self = ownWindow;
+    const stores = [...new Set([ownWindow.localStorage, globalThis.localStorage])].filter((st) => st && typeof st.setItem === 'function');
+    for (const doc of new Set([ownWindow.document, globalThis.document])) {
+      if (doc) doc.cookie = 'ambi4-consent=granted';
+    }
+    const mine = { bpm: 99, reverb: 0.11, ui: { activeTab: 'simple' } };
+    for (const store of stores) store.setItem('ambi4:generator', JSON.stringify(mine));
+    // The bundle's prefs module is shared across these boots and its memory
+    // layer (read BEFORE storage) still holds the first boot's pre-consent
+    // setup — the same shadow the Processor reload below clears the same way.
+    // A real visit never has one.
+    const prefsChunk = readdirSync(join(distDir, '_astro')).find((f) => /^prefs\..*\.js$/.test(f));
+    if (prefsChunk) {
+      const prefsModule = await import(pathToFileURL(join(distDir, '_astro', prefsChunk)).href);
+      prefsModule.prefs?.set?.('generator', mine);
+    }
+    const stored = () => {
+      for (const store of stores) {
+        const raw = store.getItem('ambi4:generator');
+        if (raw) return JSON.parse(raw);
+      }
+      return null;
+    };
+    try {
+      await import(`${pathToFileURL(bundlePath).href}?own-setup-arrival`);
+      const ownDoc = ownWindow.document;
+      const booted = await waitUntil(() => {
+        const el = ownDoc.getElementById('generator-app');
+        return Boolean(el) && !el.hidden;
+      }, 8000);
+      if (!booted) {
+        failures.push('arrival keeps: the page did not boot on a #p= link over a stored setup');
+      } else if (ownWindow.__ambi4Engine?.getParams().bpm !== 71) {
+        failures.push(`arrival keeps: the link's 71 bpm did not reach the engine (${JSON.stringify(ownWindow.__ambi4Engine?.getParams().bpm)}) — the check below proves nothing`);
+      } else {
+        await new Promise((r) => setTimeout(r, 450));
+        const afterBoot = stored();
+        if (!afterBoot || afterBoot.bpm !== 99) {
+          failures.push(`arrival keeps: the boot itself replaced the stored setup (stored ${JSON.stringify(afterBoot && { bpm: afterBoot.bpm, keys: Object.keys(afterBoot).length })}) — the tab check proves nothing`);
+        }
+        ownDoc.getElementById('tab-advanced').click();
+        await new Promise((r) => setTimeout(r, 450));
+        const afterTab = stored();
+        if (!afterTab || afterTab.bpm !== 99 || afterTab.reverb !== 0.11) {
+          failures.push(`arrival keeps: a tab switch on an arrived link replaced the stored setup with no control touched (stored bpm ${JSON.stringify(afterTab?.bpm)}, reverb ${JSON.stringify(afterTab?.reverb)}; want the person's 99 and 0.11)`);
+        } else if (afterTab.ui?.activeTab !== 'advanced') {
+          failures.push(`arrival keeps: the tab switch was not kept in the stored setup (ui.activeTab ${JSON.stringify(afterTab.ui?.activeTab)})`);
+        }
+        // The first real commit claims the link, as before.
+        const select = ownDoc.getElementById('chordLength');
+        select.dispatchEvent(new ownWindow.Event('change', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 450));
+        const afterCommit = stored();
+        if (!afterCommit || afterCommit.bpm !== 71) {
+          failures.push(`arrival keeps: a control touched on an arrived link did not keep the link (stored bpm ${JSON.stringify(afterCommit?.bpm)}, want 71)`);
+        }
+      }
+    } catch (err) {
+      failures.push(`arrival keeps: booting threw: ${err && err.stack ? err.stack : err}`);
+    } finally {
+      for (const store of stores) store.removeItem('ambi4:generator');
     }
   })();
 
