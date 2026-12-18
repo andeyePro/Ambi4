@@ -320,36 +320,47 @@ function sketchbookMigrated() {
  * (planBassManual, bassStream) so editing the grid moves only the bass. With
  * planBassManual drawing from the piece's rng again both reproduce the
  * digests before it.
+ *
+ * Re-taken 2026-12-18 (swing, fromClaude 55), eleven shipped configs and the
+ * sketchbook piece, on purpose: preset:first-light, preset:sketchbook and
+ * genre:acid-jazz, bossa, cinematic, deep-house, downtempo, lofi-beats,
+ * new-age, soul-groove and synthwave play a mono melody under swing, and a
+ * trimmed note is now held to its SWUNG gap (ambient-engine.js, heldBeats)
+ * instead of the straight one. Checked by switching that one line back to
+ * the straight gap: every digest here reproduces the one before it. The
+ * pulse-paired swing of fromClaude 53 (same commit) moves none of them: no
+ * config here plays a compound metre with swing inside the window.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'fd159f58c2a7a9df8868eda13722614f2634a345525d06ab8fa483dc6ee965b9',
   'preset:open-plan': '277ecdf33e9e6f85a5a8d6d99e34723923f65d12b0504511bbe41cbf6688c698',
   'preset:glass-office': 'b32284e253a13bc7f258a494e1d0ce40774d6817e8d3b86fa26fc6eb5dcb6753',
   'preset:long-read': 'e944770f69c9dca67e69af8494d556316bd716af8956d9075975ed9b92ced67b',
-  'preset:first-light': '3929ff22dd216639e0e9149f33a36a737da9e41c36c06af4f995f98ddfafa9ee',
-  'preset:push': '86e33f23c7fa06c193b44266850b8e99ec4acf623ce0398f270d20e34ae25764',
-  'preset:sketchbook': '8458a82f936ee4a8fcc06d467f09d3267300b5696505f8c258f81d3a2950f20b',
+  'preset:first-light': 'f596cc27706bffc4d9144ecbdb8f295cb4c0b659a45f9e24c6bb1e22e9cae988',
+  'preset:push': 'a586969143b7054ef92bc82965c71ab218fd55ec595cbb77832c0cb228ac0d2e',
+  'preset:sketchbook': '14defeae7e63f1c3b01ab1a94aa7ed7142e934520534b144a9f5b1205f0940cc',
   'preset:night-shift': '7bf47b7dee7a849a068604b7d58c8b70b73d65f02436d85a855c71519630bcfe',
   'preset:wind-down': 'aafc9ad50733f54d4109cbb3ef45706d9ea8673b19ff4753f3fbb74da3a2122e',
   'preset:breathe': '45f02b9253095834a481cb990ec389ef21d968a81d231cedcc54413116c6d866',
   'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
   'preset:dawn-song': '97470ec851945941648aab1bf16808a05d2e9a74c073e38c78837d2867d2825f',
-  'genre:acid-jazz': '72aec88836827686150d946b5ce31c9c807150afb98b62dcaec1f9b89a6ff38e',
+  'genre:acid-jazz': 'dc11b575c6f4f88f7c4011ed4af37d2502c3902ebe3a206714a4f2610c5084fa',
   'genre:ambient': 'b370b3e81a6182d5424dba0821474b3460d87bb7a98e8932661306327ad82674',
-  'genre:bossa': '8405fa6ef70b0e8f9fa7521f5d312256a01aec4933dcc99f7ee20d3c030b02c0',
-  'genre:cinematic': 'd90af8ad7025077b3f79bcf4494cd19286f9c6bbca7157f89457915e21ca0b05',
-  'genre:deep-house': '06ec3d1f6cec6fa2b3186671bd2983023022416478558e5a95801f81aee9ca7e',
-  'genre:downtempo': '1878bf400233b0263cc6bd87da2397d38d66ce92f48ce6d6f0ee64db5b7a9526',
-  'genre:lofi-beats': '9821ecc4db21480e13d1965d05a206397734903c8bb9dac69ff747d7420556e3',
+  'genre:bossa': 'a27653cfdd17647976d384e29fbefd7ffd9cd8645a1f345fa5d75b1e9a7c9c2c',
+  'genre:cinematic': '8c1d49a4d654b2b9951abbf731e8edbdd8b556f0dcae402e1ceabe11183d54ea',
+  'genre:deep-house': '7b673446d76e3935b6e49932ab4ed5f0dd3fc9befb9eb42780335958c2e291c4',
+  'genre:downtempo': 'd6ea6f4eac90859acf737c8a642eba9bf797987987eebdd35d117158296f3720',
+  'genre:lofi-beats': '819407800cd7941fffa7749115eb9350cd397633eadca640e5ee2363b97f417a',
   'genre:minimalism': '76fbf0a7974870e1aef54a8a768de76f5d17dc23e2e8322518cabd2f63d6e132',
-  'genre:new-age': 'b61b5a20693678d2f19c44089546afa01f96fc7e276903578e55c0e88436fbfe',
-  'genre:soul-groove': '30c49430e365b47ba94a2355025ef68b886b04a67c795a80edddd7ca1af06520',
-  'genre:synthwave': '0d078221707960292cde0dd16c8a505cb02f8b674e50a7eb149bbc125a641543',
+  'genre:new-age': '17b6ef1067c6d769d42ece519a251d17249de344e83d1df40d66eb579c1271c7',
+  'genre:soul-groove': 'd24c10a4cb05beb2a6e62a88eac10bdbbecdcb46f6bcbaa3a98226f62d2e33f1',
+  'genre:synthwave': '5d358d5424e493d593a296aaaf5255c17c6d27a820e05594674d05ef60348d39',
   'genre:techno-tools': 'c9f723cabd9218597e3f1ca6cd90ea72c6838b4f9fd72a4446f1a9f08c9c6323',
 });
 
 const FROZEN = {
-  sketchbook: '8458a82f936ee4a8fcc06d467f09d3267300b5696505f8c258f81d3a2950f20b',
+  // fromClaude 55: re-taken; a trimmed mono melody note now spans its swung gap.
+  sketchbook: '14defeae7e63f1c3b01ab1a94aa7ed7142e934520534b144a9f5b1205f0940cc',
   // v0.0.317: re-taken; its walk met a diminished chord (see FROZEN_SHIPPED).
   hand: '1fde7e31f0acafa068450499c6327736b9a46a63c711c5e7148e2326efa964ca',
 };
