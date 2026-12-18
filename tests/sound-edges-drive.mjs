@@ -106,6 +106,10 @@ const engine = (page) =>
     };
   });
 
+/** The reverb ceiling the governor has in force right now (Eco 1, Low 2, Med 4, Full 6); Auto moves it. */
+const liveCap = (page, fallback) =>
+  page.evaluate((f) => window.__ambi4Governor?.stats?.()?.budget?.reverbSeconds ?? f, fallback);
+
 const openFoldFor = async (page, selector) => {
   const more = await page.evaluate((s) => (typeof window.__ambi4FoldMore === 'function' ? window.__ambi4FoldMore(s) : null), selector);
   if (more) {
@@ -249,14 +253,18 @@ export default async function drive(page) {
   });
   for (let i = 0; i < 6; i++) await dragDial(page, 'reverb-tail-dial', 0, i % 2 ? 50 : -50, 6);
   const tailText = await readout(page, 'reverb-tail-dial');
-  const tailWant = Math.min(numberIn(tailText), atSix);
+  // The governor's cap moves while the drive runs (Auto follows the machine's load: Med 4 -> Low 2 -> Eco 1
+  // was seen), and the page re-pushes min(asked, cap) each time, so a cap sampled earlier is stale.
+  // This was the 2-vs-2.1 sighting: Low's 2 s cap on a 2.1 s ask.
+  const tailCap = await liveCap(page, atSix);
+  const tailWant = Math.min(numberIn(tailText), tailCap);
   const tailSettled = await page
     .waitForFunction((w) => Math.abs(window.__ambi4Engine.getParams().reverbTail - w) < 1e-9, tailWant, { timeout: 1500 })
     .then(() => true)
     .catch(() => false);
   const tailEngine = (await engine(page)).reverbTail;
   check('six quick Reverb drags while sounding: the engine holds the readout (or its cap)',
-    tailSettled ? tailEngine : { engine: tailEngine, readout: tailText, sent: await page.evaluate(() => window.__rtLog.slice(-12)) },
+    tailSettled ? tailEngine : { engine: tailEngine, readout: tailText, cap: tailCap, sent: await page.evaluate(() => window.__rtLog.slice(-12)) },
     tailWant);
 
   // ---- Key and scale pickers while sounding, then a reload -----------------
@@ -265,12 +273,15 @@ export default async function drive(page) {
   await sleep(page, 400);
   check('Key and Scale picked while sounding reach the engine', (({ root, mode }) => ({ root, mode }))(await engine(page)), { root: 'F#', mode: 'dorian' });
   const beforeReload = await engine(page);
+  const askedBefore = numberIn(await readout(page, 'reverb-tail-dial'));
   await page.goto('about:blank');
   await page.goto(url);
   await page.waitForFunction(() => !!window.__ambi4Engine, { timeout: 15000 });
   await sleep(page, 600);
   const afterReload = await engine(page);
-  check('a reload keeps key, scale, tempo and reverb tail', [afterReload.root, afterReload.mode, afterReload.bpm, afterReload.reverbTail], [beforeReload.root, beforeReload.mode, beforeReload.bpm, beforeReload.reverbTail]);
+  // The tail is the ask capped by the tier in force, and a reload may land in another tier: compare the ask.
+  const capAfter = await liveCap(page, Infinity);
+  check('a reload keeps key, scale, tempo and reverb tail (the ask, under the tier cap)', [afterReload.root, afterReload.mode, afterReload.bpm, afterReload.reverbTail], [beforeReload.root, beforeReload.mode, beforeReload.bpm, Math.min(askedBefore, capAfter)]);
   check('…and the pickers read what the engine holds', await page.evaluate(() => [document.getElementById('root').value, document.getElementById('mode').value]), [afterReload.root, afterReload.mode]);
 
   // ---- Timers popover: the advertised cap, and Escape after a press --------
