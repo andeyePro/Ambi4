@@ -122,11 +122,5 @@
       { "low": "x-------x-------" },
       { "low": "x-----------x-x-" }
     ]
-  },
-  "defiance": [
-    { "param": "reverbTail", "label": "Close room to cathedral", "range": [0.5, 6] },
-    { "param": "tracks.percussion.level", "label": "Distant to war drums", "range": [0, 0.8] },
-    { "param": "tracks.melody.dissonance", "label": "Calm to uneasy", "range": [0, 0.6] },
-    { "param": "bpm", "label": "Still frame to pursuit", "range": [50, 100] }
-  ]
+  }
 }

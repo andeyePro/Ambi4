@@ -9,9 +9,10 @@
  *
  *  - tests/genre-rebuild-coverage.mjs records every path genre-compiler.js
  *    reads from a genre and fails when one is in neither list below — so a new
- *    hidden field fails the gate the day it is read — and fails when a public
- *    genre (Synthwave, Techno Tools) carries a KNOWN_GAPS path that changes
- *    the sound;
+ *    hidden field fails the gate the day it is read — and fails when ANY
+ *    shipped genre carries a KNOWN_GAPS path that changes the sound (since
+ *    the rebuild-gaps change there is none: every sounding input has a
+ *    control);
  *  - the page's Rules panel imports the same list to build and verify its form.
  *
  * PATH SYNTAX. Dotted from the genre file's root. `*` is any one key (a track
@@ -48,6 +49,19 @@
  *   fallbackLists.grooves              [{ low, mid, high }] the kit's mask rows
  *   essence.dissonanceRange            [lo, hi] 0..1
  *   essence.densityBias                number 0..2
+ *   instrumentation.perTrack.<t>.densityScale
+ *                                      number 0..2, the track's share of the
+ *                                      density (Line-up row's Share dial; read
+ *                                      for arp, melody and texture only)
+ *   fallbackLists.motifs               [{ shape, steps, beats, lengths }] the
+ *                                      melody's opening cells, one drawn per
+ *                                      piece (Line-up "more": Opening cells)
+ *   essence.process                    { arpPhase: percent > 0,
+ *                                        arpAdditive: { every >= 1, mode } }
+ *                                      (Line-up "more": Arp process)
+ *   cluster                            1 Calm | 2 Groove | 3 Drive, the
+ *                                      picker's mood (the Mood select beside
+ *                                      Save genre); never compiled
  */
 
 export const PANEL_FIELDS = Object.freeze([
@@ -84,7 +98,16 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.patches',
   // The kit: the genre's own drum patterns, one sequencer tab each.
   'fallbackLists.grooves',
+  // Rebuild gaps (v0.0.317): the last sounding inputs, each given a control.
+  'essence.instrumentation.perTrack.*.densityScale',
+  'fallbackLists.motifs',
+  'essence.process',
+  // The picker's mood: shown and settable, but no part of the sound.
+  'cluster',
 ]);
+
+/** PANEL_FIELDS the compiler never reads, because they do not change the sound. */
+export const PANEL_ONLY_FIELDS = Object.freeze(['cluster']);
 
 /**
  * What the compiler reads that no panel control holds yet. `sound` says
@@ -93,41 +116,55 @@ export const PANEL_FIELDS = Object.freeze([
  */
 export const KNOWN_GAPS = Object.freeze([
   Object.freeze({
-    path: 'essence.instrumentation.perTrack.*.densityScale',
-    sound: true,
-    reason: "a track's share of the density bias (v0.0.222); applyGenreOverrides carries it but the panel has no control",
-  }),
-  Object.freeze({
-    path: 'fallbackLists.motifs',
-    sound: true,
-    reason: "the melody's opening-cell list, one drawn per compile (draw 8); the panel holds the melody's one motif and its motifRule, not the list",
-  }),
-  Object.freeze({
-    path: 'essence.process',
-    sound: true,
-    reason: 'arpPhase and arpAdditive; settable as arp dials on a playing setup, not yet as a genre rule',
-  }),
-  Object.freeze({
-    path: 'fallbackLists.progressions',
-    sound: true,
-    reason: 'legacy: read only when a genre has no progressionGrammar row (v0.0.317 folded every shipped list into row weights)',
-  }),
-  Object.freeze({
-    path: 'defiance',
-    sound: false,
-    reason: 'the defy-me dials; compileGenre moves them only when handed positions, and nothing in the app passes any',
-  }),
-  Object.freeze({
-    path: 'cluster',
-    sound: false,
-    reason: "the picker's mood grouping; never compiled",
-  }),
-  Object.freeze({
     path: 'slug',
     sound: false,
     reason: 'the inert genre tag the engine carries; a hand-built genre has its own',
   }),
 ]);
+
+/**
+ * A stored genre in the shape this build reads (rebuild gaps, v0.0.317). Two
+ * fields were retired, and a genre of a person's own saved before then may
+ * still hold them:
+ *
+ *  - `fallbackLists.progressions`, the legacy loop list, which the compiler
+ *    read only when no progressionGrammar row could be drawn. It is folded in
+ *    as rows (a string row weighs 1, and a loop written twice sums, exactly
+ *    as the list did) when — and only when — the grammar has no row above
+ *    weight 0, so the draw is byte-for-byte the one the old read made; then
+ *    the list is dropped, so nothing hidden is left.
+ *  - `defiance`, the genre-defying dials, which nothing ever moved.
+ *
+ * Pure: returns a deep copy, the input untouched.
+ */
+export function foldLegacyGenre(genre) {
+  if (!genre || typeof genre !== 'object' || Array.isArray(genre)) return genre;
+  const out = JSON.parse(JSON.stringify(genre));
+  delete out.defiance;
+  const lists = out.fallbackLists && typeof out.fallbackLists === 'object' ? out.fallbackLists : null;
+  if (lists && 'progressions' in lists) {
+    const legacy = (Array.isArray(lists.progressions) ? lists.progressions : [])
+      .filter((entry) => typeof entry === 'string' && entry.trim());
+    delete lists.progressions;
+    const essence = out.essence && typeof out.essence === 'object' ? out.essence : null;
+    const language = essence && essence.chordLanguage && typeof essence.chordLanguage === 'object' ? essence.chordLanguage : null;
+    const rows = language && Array.isArray(language.progressionGrammar) ? language.progressionGrammar : [];
+    const drawable = rows.some((entry) => {
+      const value = entry && typeof entry === 'object' ? entry.value : entry;
+      // The compiler's own reading of a weight (numberOr): absent, null, '',
+      // a boolean or not a number all weigh 1.
+      const raw = entry && typeof entry === 'object' ? entry.weight : undefined;
+      const num = raw === null || raw === undefined || raw === '' || typeof raw === 'boolean' ? 1 : Number(raw);
+      const weight = Number.isFinite(num) ? num : 1;
+      return typeof value === 'string' && value.trim() && weight > 0;
+    });
+    if (!drawable && legacy.length && essence) {
+      essence.chordLanguage = language || {};
+      essence.chordLanguage.progressionGrammar = [...rows, ...legacy];
+    }
+  }
+  return out;
+}
 
 const segments = (path) => String(path).replace(/\[\]/g, '.[]').split('.').filter(Boolean);
 

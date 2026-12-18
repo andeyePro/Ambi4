@@ -715,8 +715,11 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-arc-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-arc-label"></div>
           <span class="genre-rules-label" id="genre-rules-colour-label">Colour, dissonance, density, hall</span>
           <div id="genre-rules-colour-ui" class="rules-dials" role="group" aria-labelledby="genre-rules-colour-label"></div>
-          <span class="genre-rules-label" id="genre-rules-lineup-label">Line-up — each track's part: whether it plays, which voice, how loud, how much it varies</span>
+          <span class="genre-rules-label" id="genre-rules-lineup-label">Line-up — each track's part: whether it plays, which voice, how loud, how much it varies; "more" holds the melody's opening cells and the arp's process</span>
           <div id="genre-rules-lineup-ui" class="rules-rows rules-lineup" role="group" aria-labelledby="genre-rules-lineup-label"></div>
+          <!-- Rebuild gaps (v0.0.317): the melody's opening cells and the arp's
+               process, behind the Line-up's own "more". -->
+          <div id="genre-rules-lineup-more" class="rules-more-slot"></div>
           <span class="genre-rules-label" id="genre-rules-progressions-label">Chord progressions — each piece's loop is one row, drawn by its weight; click a chord to change it</span>
           <div id="genre-rules-progressions-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-progressions-label"></div>
           <div id="genre-rules-progressions-more" class="rules-more-slot"></div>
@@ -730,6 +733,8 @@ const VOICES: Record<string, [string, string][]> = {
           <!-- v0.0.180 (unit 12): keep these rules, and the sound built with
                them, as a genre of your own — one that draws new pieces. -->
           <div class="genre-fav-actions rules-save-row">
+            <!-- Rebuild gaps (v0.0.317): the genre's mood, the picker's grouping. -->
+            <select id="genre-rules-mood" class="rule-chip rules-mood" aria-label="Mood: where the picker groups this genre"></select>
             <input type="text" id="genre-rules-name" class="rules-name" maxlength="40" placeholder="Name this genre" aria-label="A name for your genre" />
             <button type="button" id="genre-rules-save" class="secondary-button">Save genre</button>
             <button type="button" id="genre-rules-forget" class="secondary-button" hidden>Forget this genre</button>
@@ -1267,6 +1272,9 @@ const VOICES: Record<string, [string, string][]> = {
     // decode-side shim every stored piece and old share link goes through.
     // Pure data and arithmetic, needed the instant a shared link lands.
     import { MACRO_DIALS, DIAL_DOMAIN, foldLegacyVary, foldPartialDissolved, cleanMacroPatch, spreadDialsFor } from '../scripts/spread-dials.js';
+    // Rebuild gaps (v0.0.317): a stored genre in this build's shape — the
+    // retired legacy loop list folded into rows (the same draw), defiance gone.
+    import { foldLegacyGenre } from '../scripts/genre-fields.js';
     // The Energy dial's knot table: one copy, shared with tests/energy-measure.mjs
     // so the suite measures the mapping that ships (it had a stale private copy).
     import {
@@ -1902,8 +1910,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // `transient` marks a link's visitor for THIS visit and is set after
         // cleaning; a stored one (old or hostile data) listed the genre at
         // boot and then dropped it from storage on the next save (2026-11-06).
+        // Rebuild gaps (v0.0.317): and in this build's shape (foldLegacyGenre).
         const { transient: _transient, ...kept } = entry;
-        out.push({ ...kept, name: entry.name.trim().slice(0, 40) });
+        out.push({ ...foldLegacyGenre(kept), name: entry.name.trim().slice(0, 40) });
         if (out.length >= USER_GENRE_CAP) break;
       }
       return out;
@@ -3141,7 +3150,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       // change rates) is a genreRules key a pre-178 build reads past — the
       // link would play with only the chord rules — so it carries the stamp.
       const essenceRuled = isPlainObject(params.genreRules)
-        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'articulation', 'pocketMs'].some((k) => params.genreRules[k] !== undefined);
+        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
       const driven = (typeof params.drive === 'number' && params.drive > 0)
         || (isPlainObject(params.tracks) && Object.values(params.tracks)
           .some((t) => isPlainObject(t) && typeof t.drive === 'number' && t.drive > 0));
@@ -3992,10 +4001,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        * person sees them, `{ value, weight }` per distinct loop — the
        * compiler's own seed pool (seedPool, v0.0.317). A string row weighs 1,
        * an object row its weight; a loop written twice adds up rather than
-       * collapsing. fallbackLists.progressions is the pool only when no row
-       * can be drawn, as the compiler reads it.
+       * collapsing. (The legacy fallbackLists.progressions list is not read:
+       * a stored genre that had one was folded into rows on load.)
        */
-      function progressionRows(grammar, fallback) {
+      function progressionRows(grammar) {
         const rows = [];
         const add = (value, weight) => {
           const key = String(value ?? '').trim().split(/\s+/).filter(Boolean).join(' ');
@@ -4007,11 +4016,6 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         for (const entry of Array.isArray(grammar) ? grammar : []) {
           if (typeof entry === 'string') add(entry, 1);
           else if (isPlainObject(entry)) add(entry.value, entry.weight === undefined ? 1 : Number(entry.weight));
-        }
-        if (!rows.some((row) => row.weight > 0)) {
-          for (const entry of Array.isArray(fallback) ? fallback : []) {
-            if (typeof entry === 'string') add(entry, 1);
-          }
         }
         return rows;
       }
@@ -13249,6 +13253,24 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         ['grow', 'Grow, then again'],
         ['grow-shrink', 'Grow, then shrink'],
       ];
+      // Rebuild gaps (v0.0.317): the arp editor's Phase and Additive wording,
+      // shared with the genre-level Arp process in Rules. `live` adds the
+      // sentence about the line under the arp editor's dials, which Rules
+      // (a rule, not a playing arp) does not have.
+      const arpPhaseFormat = (v) => (Number(v) > 0 ? `${Math.round(Number(v) * 10) / 10}%` : 'off');
+      const arpPhaseHint = (live) => 'Phase plays a second copy of the arp\u2019s figure this many percent slower. '
+        + 'The copy slips behind one note at a time until it is back in unison'
+        + (live ? ' \u2014 the line under the dials says how many notes behind it is now' : '')
+        + '. At 1.5% and 120 bpm one note takes about half a minute. 0 is off.';
+      const arpAdditiveFormat = (v) => (Number(v) >= 1 ? `every ${Math.round(Number(v))}` : 'off');
+      const arpAdditiveHint = (live) => 'Additive builds the arp\u2019s figure up a note at a time: it plays the first two notes, and after this many '
+        + 'repetitions adds the next \u2014 1-2, 1-2-3, 1-2-3-4 \u2014 until the whole figure sounds. '
+        + (live ? 'The line under the dials says how many notes the cell has now. ' : '')
+        + 'Shape says what happens at the top. 0 is off.';
+      const ARP_PHASE_REFUSED = 'Phase holds one value \u2014 the copy\u2019s steady slip IS the movement, and a slip that wandered would never land back in unison. Drag it up or down for a faster or slower phase.';
+      const ARP_ADDITIVE_REFUSED = 'Additive holds one value \u2014 the build-up IS the movement, a note added every so many repetitions, and a count that wandered would blur it. Drag it up or down to build faster or slower.';
+      const ARP_ADDITIVE_SHAPE_HINT = 'What the Additive process does once the whole figure sounds: start '
+        + 'again from two notes, or take the notes away again one at a time.';
       const ARP_RATES = [
         ['1/4', '1/4'],
         ['1/8', '1/8'],
@@ -13352,8 +13374,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const ARP_REFUSED_WORDS = {
           Octaves: 'Octaves holds one value \u2014 it is the span of the figure the arp repeats, and a figure whose span changed bar to bar would stop being one figure. Set the arp to Auto to let Complexity choose it.',
           Gate: 'Gate holds one value \u2014 it is the articulation of the figure the arp repeats, every pass alike. Drag it up or down for shorter or longer notes.',
-          Phase: 'Phase holds one value \u2014 the copy\u2019s steady slip IS the movement, and a slip that wandered would never land back in unison. Drag it up or down for a faster or slower phase.',
-          Additive: 'Additive holds one value \u2014 the build-up IS the movement, a note added every so many repetitions, and a count that wandered would blur it. Drag it up or down to build faster or slower.',
+          Phase: ARP_PHASE_REFUSED,
+          Additive: ARP_ADDITIVE_REFUSED,
         };
         function arpRange(labelText, { min, max, step, value, defaultValue, format, parse, hint, onChange }) {
           const id = `arp-${labelText.toLowerCase()}`;
@@ -13492,10 +13514,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           step: 0.1,
           value: phaseValue,
           defaultValue: 0,
-          format: (v) => (Number(v) > 0 ? `${Math.round(Number(v) * 10) / 10}%` : 'off'),
-          hint: 'Phase plays a second copy of the arp\u2019s figure this many percent slower. '
-            + 'The copy slips behind one note at a time until it is back in unison \u2014 the line under the dials says how '
-            + 'many notes behind it is now. At 1.5% and 120 bpm one note takes about half a minute. 0 is off.',
+          format: arpPhaseFormat,
+          hint: arpPhaseHint(true),
           onChange: (v) => {
             const n = Math.round(parseFloat(v) * 10) / 10;
             if (n > 0) settings.arp.phase = n;
@@ -13534,10 +13554,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           step: 1,
           value: additiveEvery(),
           defaultValue: 0,
-          format: (v) => (Number(v) >= 1 ? `every ${Math.round(Number(v))}` : 'off'),
-          hint: 'Additive builds the arp\u2019s figure up a note at a time: it plays the first two notes, and after this many '
-            + 'repetitions adds the next \u2014 1-2, 1-2-3, 1-2-3-4 \u2014 until the whole figure sounds. The line under '
-            + 'the dials says how many notes the cell has now. Shape says what happens at the top. 0 is off.',
+          format: arpAdditiveFormat,
+          hint: arpAdditiveHint(true),
           onChange: (v) => pushAdditive(Math.round(parseFloat(v)) || 0, additiveMode()),
         });
         const additiveShapeField = arpSelect('Shape', ARP_ADDITIVE_MODES, additiveMode(), (v) => {
@@ -13545,8 +13563,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         });
         const additiveShapeWrap = () => additiveShapeField.select.closest('.control') || additiveShapeField.select;
         additiveShapeWrap().hidden = !(additiveEvery() >= 1);
-        describe(additiveShapeField.select, 'What the Additive process does once the whole figure sounds: start '
-          + 'again from two notes, or take the notes away again one at a time.');
+        describe(additiveShapeField.select, ARP_ADDITIVE_SHAPE_HINT);
         additiveLive.textContent = `Additive: ${arpAdditiveLabel(additiveEvery(), additiveMode(), null)}`;
         (arpKnobs.parentNode ? arpKnobs : phase.el).after(phaseLive);
         phaseLive.after(additiveLive);
@@ -19761,11 +19778,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       }
       {
         const slot = document.getElementById('genre-rules-info');
-        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove a section\u2019s every rule and it stops ruling. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv), the loop\u2019s own rule, and the bass\u2019s articulation and pocket beside the syncopation cells. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, Apply makes it a New genre of your own, and Save genre keeps it.');
+        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove a section\u2019s every rule and it stops ruling. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, Apply makes it a New genre of your own, and Save genre keeps it.');
       }
       {
         const slot = document.getElementById('genre-rules-save-info');
-        if (slot) infoButton(slot, 'Save genre', 'Save genre keeps every rule above, plus the voices and dials you have set, as a genre of your own: it appears in the picker under User, and Next draws fresh pieces from it. It keeps the voice each track plays now and the sound of every voice a track can reach, and nothing else \u2014 so a genre built from blank holds only what you entered. It stays on this device.');
+        if (slot) infoButton(slot, 'Save genre', 'Save genre keeps every rule above, plus the voices and dials you have set, as a genre of your own: it appears in the picker under User, and Next draws fresh pieces from it. It keeps the voice each track plays now and the sound of every voice a track can reach, and nothing else \u2014 so a genre built from blank holds only what you entered. The Mood beside it says where the picker groups it. It stays on this device.');
       }
       {
         const slot = document.getElementById('submit-terms-info');
@@ -20757,8 +20774,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           // Rebuild rule: the rows WITH their weights — what the panel shows
           // is the pool the compiler draws from.
           progressionGrammar: Array.isArray(rules.progressionGrammar)
-            ? progressionRows(rules.progressionGrammar, [])
-            : progressionRows(essence.chordLanguage?.progressionGrammar, genre?.fallbackLists?.progressions),
+            ? progressionRows(rules.progressionGrammar)
+            : progressionRows(essence.chordLanguage?.progressionGrammar),
           modeNumerals: isPlainObject(rules.modeNumerals) ? rules.modeNumerals
             : (isPlainObject(essence.chordLanguage?.modeNumerals) ? essence.chordLanguage.modeNumerals : {}),
           articulation: pick(rules.articulation, essence.grooveGrammar?.articulation),
@@ -20779,6 +20796,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           dissonanceRange: range(rules.dissonanceRange, essence.dissonanceRange),
           densityBias: Number.isFinite(rules.densityBias) ? rules.densityBias : numberOrNull(essence.densityBias),
           reverbTail: Number.isFinite(rules.reverbTail) ? rules.reverbTail : numberOrNull(essence.instrumentation?.reverbTail),
+          // Rebuild gaps (v0.0.317): the melody's opening cells, the arp's
+          // process and the picker's mood, each the person's when ruled.
+          motifs: Array.isArray(rules.motifs) ? rules.motifs
+            : (Array.isArray(genre?.fallbackLists?.motifs) ? genre.fallbackLists.motifs : []),
+          process: isPlainObject(rules.process) ? rules.process : (isPlainObject(essence.process) ? essence.process : {}),
+          cluster: Object.prototype.hasOwnProperty.call(rules, 'cluster') ? rules.cluster : (genre?.cluster ?? null),
           perTrack: Object.fromEntries(TRACK_IDS_BUILTIN.map((id) => {
             const own = isPlainObject(essence.instrumentation?.perTrack?.[id]) ? essence.instrumentation.perTrack[id] : {};
             const over = isPlainObject(rules.perTrack) && isPlainObject(rules.perTrack[id]) ? rules.perTrack[id] : null;
@@ -20841,7 +20864,25 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
       // The Line-up row keys the Rules form models; everything else in a row
       // is carried through it as `extra`.
-      const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold']);
+      const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'densityScale']);
+      // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
+      // compiler's non-groove density tracks (the bass and the kit follow
+      // their grooves; the pad has no event rate).
+      const SHARE_TRACKS = Object.freeze(['arp', 'melody', 'texture']);
+      /** The arp's process as the compiler reads it, from the model's or a file's shape. */
+      function processOf(phase, every, mode) {
+        const out = {};
+        if (Number(phase) > 0) out.arpPhase = Math.round(Number(phase) * 10) / 10;
+        if (Number(every) >= 1) out.arpAdditive = { every: Math.round(Number(every)), mode: mode === 'grow-shrink' ? 'grow-shrink' : 'grow' };
+        return out;
+      }
+      const fileProcess = (p) => (isPlainObject(p)
+        ? processOf(p.arpPhase, isPlainObject(p.arpAdditive) ? p.arpAdditive.every : 0, isPlainObject(p.arpAdditive) ? p.arpAdditive.mode : 'grow')
+        : {});
+      /** A typed list of numbers ("0 2 4", commas allowed); a word that is not one reads NaN, which the check names. */
+      const numberList = (text) => String(text ?? '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
+      /** A melody cell as the Rules row writes it: steps, beats and lengths as typed lists. */
+      const cellText = (list) => (Array.isArray(list) ? list.map((n) => String(n)).join(' ') : '');
       // Key order is not content: a row read back from the form lists its
       // keys in another order than the file it came from.
       const canonicalJson = (value) => JSON.stringify(value, (key, v) => (isPlainObject(v)
@@ -20888,6 +20929,18 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           dissonanceRange: rules.dissonanceRange ? [...rules.dissonanceRange] : null,
           densityBias: rules.densityBias,
           reverbTail: rules.reverbTail,
+          // Rebuild gaps (v0.0.317).
+          motifs: rules.motifs.filter(isPlainObject).map((cell) => ({
+            shape: typeof cell.shape === 'string' ? cell.shape : null,
+            steps: cellText(cell.steps),
+            beats: cellText(cell.beats),
+            lengths: cellText(cell.lengths),
+          })),
+          process: (() => {
+            const p = fileProcess(rules.process);
+            return { phase: p.arpPhase || 0, every: p.arpAdditive ? p.arpAdditive.every : 0, mode: p.arpAdditive ? p.arpAdditive.mode : 'grow' };
+          })(),
+          cluster: Number.isFinite(rules.cluster) ? rules.cluster : null,
           perTrack: Object.fromEntries(TRACK_IDS_BUILTIN.map((id) => {
             const spec = rules.perTrack[id] || {};
             return [id, {
@@ -20911,6 +20964,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               // v0.0.198: the auto ladder. null means no override — the row
               // shows the registry's own floor value and edits FROM it.
               autoThreshold: Number.isFinite(spec.autoThreshold) ? spec.autoThreshold : null,
+              // Rebuild gaps: the track's share of the density. null is none
+              // written — the dial shows 1, the compiler's own reading.
+              densityScale: Number.isFinite(spec.densityScale) ? spec.densityScale : null,
             }];
           })),
         };
@@ -20933,7 +20989,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        * essence ranges, and each line-up row's level and randomness. `span`
        * false makes it a single-value dial (extension bias, density, hall).
        */
-      function rulesSpanDial(parent, field, current, store, { label, min, max, format, hint, step, span = true }) {
+      function rulesSpanDial(parent, field, current, store, { label, min, max, format, hint, step, span = true, refused }) {
         const cell = document.createElement('div');
         cell.className = 'knob-cell rules-dial';
         cell.dataset.field = field;
@@ -20961,6 +21017,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               parse: (n) => Number(n),
               allowRange: span,
               rangeDefault: span,
+              // A single-valued rule says why a spread does nothing, never in silence.
+              ...(span ? {} : { onRangeRefused: () => sayUnderDials(refused || `${label} holds one value.`, undefined, { hold: true }) }),
               onInput: write,
             });
             describe(handle.el, hint);
@@ -21314,9 +21372,154 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               label: 'Joins at', min: 0, max: 1, step: 0.01, span: false, format: (v) => `${Math.round(v * 100)}%`,
               hint: 'The energy at which this track joins when it is on Auto: 0 is always, 1 is only at full energy.',
             });
+            // Rebuild gaps (v0.0.317): the track's share of the Density dial
+            // above — only where the compiler reads one, so no dial here
+            // claims a power it does not have.
+            if (SHARE_TRACKS.includes(id)) {
+              rulesSpanDial(row, `essence.perTrack.${id}.densityScale`, spanOf(spec.densityScale ?? 1), (pair) => { spec.densityScale = pair[0]; }, {
+                label: 'Share', min: 0, max: 2, step: 0.01, span: false, format: (v) => `${Math.round(v * 100) / 100}\u00d7`,
+                hint: 'This track\u2019s share of the Density: 1 is as busy as the Density says, 0.5 half as busy, 2 twice. Only the arp, the melody and the texture take a share \u2014 the bass and the kit follow their grooves, and the pad has no rhythm of its own.',
+              });
+            }
             lineup.append(row);
           }
         }
+        // Rebuild gaps (v0.0.317): the Line-up's "more" — the melody's
+        // opening cells and the arp's process, at genre level.
+        const lineupMore = document.getElementById('genre-rules-lineup-more');
+        if (lineupMore) {
+          lineupMore.innerHTML = '';
+          const n = m.motifs.length;
+          rulesFold(lineupMore, 'motifs', `Melody opening cells: ${n ? `${n}, one drawn per piece` : 'none \u2014 the melody draws its own'}`, renderOpeningCells);
+          rulesFold(lineupMore, 'process', `Arp process: ${arpProcessWords(m.process)}`, renderArpProcess);
+        }
+        // The mood, beside Save genre: where the picker groups the genre.
+        const mood = document.getElementById('genre-rules-mood');
+        if (mood) {
+          mood.innerHTML = '';
+          for (const entry of [...MOODS, OTHER_MOOD]) {
+            const opt = document.createElement('option');
+            opt.value = entry.cluster === null ? '' : String(entry.cluster);
+            opt.textContent = `Mood: ${entry.label}`;
+            mood.append(opt);
+          }
+          mood.value = Number.isFinite(m.cluster) && MOODS.some((entry) => entry.cluster === m.cluster) ? String(m.cluster) : '';
+          if (!mood.dataset.bound) {
+            mood.dataset.bound = '1';
+            mood.addEventListener('change', () => {
+              if (!rulesModel) return;
+              rulesModelDirty = true;
+              rulesModel.cluster = mood.value ? Number(mood.value) : null;
+            });
+            describe(mood, 'Where the genre picker groups this genre among your favourites: Calm, Groove, Drive or Other. It does not change the sound. Save genre keeps it.');
+          }
+        }
+      }
+
+      /** The arp's process, in words. */
+      function arpProcessWords(p) {
+        const parts = [];
+        if (p.phase > 0) parts.push(`phase ${arpPhaseFormat(p.phase)}`);
+        if (p.every >= 1) parts.push(`additive ${arpAdditiveFormat(p.every)}${p.mode === 'grow-shrink' ? ', then back' : ''}`);
+        return parts.length ? parts.join('; ') : 'none';
+      }
+
+      /**
+       * Rebuild gaps (v0.0.317): the melody's opening cells, one row each — the
+       * Motif rule's own notation ("rising · 0 2 4": the shape, then the steps
+       * up or down the scale from the chord's root), with the beats each note
+       * starts on and how long it lasts. One is drawn per piece.
+       */
+      function renderOpeningCells(box) {
+        const m = rulesModel;
+        m.motifs.forEach((cell, i) => {
+          const row = document.createElement('div');
+          row.className = 'rules-row rules-cell-row';
+          const shape = document.createElement('select');
+          shape.className = 'rule-chip';
+          const shapeTitle = `Opening cell ${i + 1}: shape`;
+          shape.setAttribute('aria-label', shapeTitle);
+          describe(shape, 'The cell\u2019s shape, as the Motif rule names it: rising, falling, arched, dipping or your own. The steps beside it are what plays.');
+          const shapes = Object.keys(MOTIF_SHAPE_WORDS);
+          for (const v of !cell.shape || shapes.includes(cell.shape) ? shapes : [cell.shape, ...shapes]) {
+            const opt = document.createElement('option');
+            opt.value = v;
+            opt.textContent = MOTIF_SHAPE_WORDS[v] || v;
+            shape.append(opt);
+          }
+          shape.value = cell.shape || 'own';
+          shape.addEventListener('change', () => { rulesModelDirty = true; cell.shape = shape.value; });
+          row.append(shape);
+          const fields = [
+            ['steps', 'steps', 'The notes, as steps up (or down, with a minus) the scale from the chord\u2019s root: 0 is the root, 2 a third up, 4 a fifth. Separate them with spaces.'],
+            ['beats', 'at beats', 'The beat each note starts on, counted from 0 at the start of the bar: 0.5 is the off-beat of the first beat. One per step.'],
+            ['lengths', 'lasting', 'How long each note lasts, in beats: 0.25 is a sixteenth, 1 a whole beat. One per step.'],
+          ];
+          for (const [key, word, hint] of fields) {
+            const lead = document.createElement('span');
+            lead.className = 'rules-arrow';
+            lead.textContent = word;
+            row.append(lead);
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'rules-cell-text';
+            input.value = cell[key];
+            input.setAttribute('aria-label', `Opening cell ${i + 1}: ${word}`);
+            input.dataset.cellField = key;
+            describe(input, hint);
+            input.addEventListener('change', () => { rulesModelDirty = true; cell[key] = input.value; });
+            row.append(input);
+          }
+          row.append(rulesButton('\u00d7', `Remove opening cell ${i + 1}`, () => {
+            m.motifs.splice(i, 1);
+          }, 'rules-mini-button rules-remove'));
+          box.append(row);
+        });
+        box.append(rulesButton('+ cell', 'Add an opening cell', () => {
+          m.motifs.push({ shape: 'own', steps: '0 2 4', beats: '0 1 2', lengths: '1 1 1' });
+        }, 'secondary-button rules-add'));
+      }
+
+      /**
+       * Rebuild gaps (v0.0.317): the arp's process at genre level — the arp
+       * editor's own Phase and Additive dials and Shape, in its own words.
+       * Every piece drawn from these rules starts with the process running.
+       */
+      function renderArpProcess(box) {
+        const m = rulesModel;
+        const dials = document.createElement('div');
+        dials.className = 'rules-dials';
+        box.append(dials);
+        rulesSpanDial(dials, 'essence.process.arpPhase', spanOf(m.process.phase), (pair) => { m.process.phase = Math.round(pair[0] * 10) / 10; }, {
+          label: 'Phase', min: 0, max: ARP_PHASE_MAX, step: 0.1, span: false, format: arpPhaseFormat, hint: arpPhaseHint(false), refused: ARP_PHASE_REFUSED,
+        });
+        let shapeRow = null;
+        rulesSpanDial(dials, 'essence.process.arpAdditive', spanOf(m.process.every), (pair) => {
+          m.process.every = Math.round(pair[0]);
+          if (shapeRow) shapeRow.hidden = !(m.process.every >= 1);
+        }, {
+          label: 'Additive', min: 0, max: ARP_ADDITIVE_MAX, step: 1, span: false, format: arpAdditiveFormat, hint: arpAdditiveHint(false), refused: ARP_ADDITIVE_REFUSED,
+        });
+        shapeRow = document.createElement('div');
+        shapeRow.className = 'rules-row';
+        const lead = document.createElement('span');
+        lead.className = 'rules-arrow';
+        lead.textContent = 'Shape';
+        const shape = document.createElement('select');
+        shape.className = 'rule-chip';
+        shape.setAttribute('aria-label', 'Arp process: additive shape');
+        for (const [v, text] of ARP_ADDITIVE_MODES) {
+          const opt = document.createElement('option');
+          opt.value = v;
+          opt.textContent = text;
+          shape.append(opt);
+        }
+        shape.value = m.process.mode === 'grow-shrink' ? 'grow-shrink' : 'grow';
+        describe(shape, ARP_ADDITIVE_SHAPE_HINT);
+        shape.addEventListener('change', () => { rulesModelDirty = true; m.process.mode = shape.value; });
+        shapeRow.append(lead, shape);
+        shapeRow.hidden = !(m.process.every >= 1);
+        box.append(shapeRow);
       }
       /** This track's floor default on the auto ladder, from the engine's own table. */
       function autoThresholdFloor(id) {
@@ -21673,7 +21876,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       function readGenreRulesForm() {
         const m = rulesModel || {
           progressionGrammar: [], substitutionRules: [], grooves: [], anchorPatterns: [], syncopationCells: [],
-          modeNumerals: [], articulation: [], pocketMs: null,
+          modeNumerals: [], articulation: [], pocketMs: null, motifs: [], process: null, cluster: null,
         };
         // Rebuild rule: a stand-in map, mode → { numeral: numeral }.
         const standIns = {};
@@ -21709,14 +21912,26 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             if (isPlainObject(spec.motifRule)) out.motifRule = structuredClone(spec.motifRule);
             if (isPlainObject(spec.motif)) out.motif = structuredClone(spec.motif);
             if (Number.isFinite(spec.autoThreshold)) out.autoThreshold = spec.autoThreshold;
+            if (Number.isFinite(spec.densityScale)) out.densityScale = spec.densityScale;
             return [id, out];
           })),
+          // Rebuild gaps (v0.0.317): the opening cells, the arp's process, the mood.
+          motifs: (m.motifs || []).map((cell) => {
+            const out = {};
+            if (cell.shape) out.shape = cell.shape;
+            out.steps = numberList(cell.steps);
+            out.beats = numberList(cell.beats);
+            out.lengths = numberList(cell.lengths);
+            return out;
+          }),
+          process: m.process ? processOf(m.process.phase, m.process.every, m.process.mode) : {},
+          cluster: Number.isFinite(m.cluster) ? m.cluster : null,
           // Rebuild rule: a loop weighing 1 stays a plain string (the files'
           // own spelling); any other weight is `{ value, weight }`. The same
           // loop on two rows adds up — never two rows silently becoming one.
           progressionGrammar: progressionRows(m.progressionGrammar
             .filter((row) => row.chords.length)
-            .map((row) => ({ value: row.chords.join(' '), weight: row.weight })), [])
+            .map((row) => ({ value: row.chords.join(' '), weight: row.weight })))
             .map((row) => (row.weight === 1 ? row.value : { value: row.value, weight: row.weight })),
           substitutionRules: m.substitutionRules.map((rule) => ({
             from: rule.from, to: rule.to, prob: rule.prob,
@@ -21800,6 +22015,18 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (form.pocketMs && !form.pocketMs.every((v) => Number.isFinite(v) && v >= 0 && v <= 40)) {
           return 'The pocket is 0 to 40 ms.';
         }
+        // Rebuild gaps (v0.0.317): each opening cell plays as written — the
+        // engine's own bounds (sanitiseMotif), said rather than clamped.
+        for (const [i, cell] of (form.motifs || []).entries()) {
+          const where = `Opening cell ${i + 1}`;
+          const { steps, beats, lengths } = cell;
+          if (!steps.length || steps.length > 16) return `${where}: give it 1 to 16 steps.`;
+          if (beats.length !== steps.length || lengths.length !== steps.length) return `${where}: one beat and one length for each of its ${steps.length} step${steps.length === 1 ? '' : 's'}.`;
+          if (!steps.every((n) => Number.isInteger(n) && n >= -14 && n <= 21)) return `${where}: steps are whole numbers from -14 to 21.`;
+          if (!beats.every((n) => Number.isFinite(n) && n >= 0 && n < 16)) return `${where}: beats are numbers from 0 up to 16.`;
+          if (new Set(beats).size !== beats.length) return `${where}: two notes start on the same beat.`;
+          if (!lengths.every((n) => Number.isFinite(n) && n >= 0.125 && n <= 8)) return `${where}: lengths are 0.125 to 8 beats.`;
+        }
         for (const groove of form.grooves) {
           if (groove.INVALID) {
             return `Kit lines are "low: x---", "mid: …" or "high: …" — not "${groove.INVALID}"`;
@@ -21853,6 +22080,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (isPlainObject(over.modeNumerals)) {
           edited.essence.chordLanguage = isPlainObject(edited.essence.chordLanguage) ? edited.essence.chordLanguage : {};
           edited.essence.chordLanguage.modeNumerals = structuredClone(over.modeNumerals);
+        }
+        // Rebuild gaps (v0.0.317): the picker's mood. No sound: the compiler
+        // never reads it.
+        if (Object.prototype.hasOwnProperty.call(over, 'cluster')) {
+          if (MOODS.some((mood) => mood.cluster === over.cluster)) edited.cluster = over.cluster;
+          else delete edited.cluster;
         }
         if (Array.isArray(over.articulation) || Array.isArray(over.pocketMs)) {
           edited.essence.grooveGrammar = isPlainObject(edited.essence.grooveGrammar) ? edited.essence.grooveGrammar : {};
@@ -21968,8 +22201,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         }
         // Rebuild rule: compared as the weighted pool, so reading a genre's
         // rows back (string or { value, weight }) is not a change.
-        const asRows = (list, fallback) => JSON.stringify(progressionRows(list, fallback));
-        if (asRows(form.progressionGrammar, []) !== asRows(own.chordLanguage?.progressionGrammar, genre.fallbackLists?.progressions)) {
+        const asRows = (list) => JSON.stringify(progressionRows(list));
+        if (asRows(form.progressionGrammar) !== asRows(own.chordLanguage?.progressionGrammar)) {
           overrides.progressionGrammar = form.progressionGrammar;
         }
         if (canonicalJson(form.modeNumerals) !== canonicalJson(isPlainObject(own.chordLanguage?.modeNumerals) ? own.chordLanguage.modeNumerals : {})) {
@@ -21985,6 +22218,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (differs(form.grooves, genre.fallbackLists?.grooves)) {
           overrides.grooves = form.grooves;
         }
+        // Rebuild gaps (v0.0.317): the opening cells, the arp's process, the mood.
+        if (canonicalJson(form.motifs || []) !== canonicalJson(Array.isArray(genre.fallbackLists?.motifs) ? genre.fallbackLists.motifs : [])) {
+          overrides.motifs = form.motifs;
+        }
+        if (form.process && canonicalJson(form.process) !== canonicalJson(fileProcess(own.process))) overrides.process = form.process;
+        if ((form.cluster ?? null) !== (genre.cluster ?? null)) overrides.cluster = form.cluster;
         if (differs(form.anchorPatterns, own.grooveGrammar?.anchorPatterns)) {
           overrides.anchorPatterns = form.anchorPatterns;
         }
@@ -22182,14 +22421,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         mine.slug = `${USER_GENRE_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
         mine.name = name;
         delete mine.draft;
+        // The mood is the genre's, or the one set beside Save genre
+        // (genreWithOverrides laid it on).
         if (base) {
           mine.madeFrom = base;
-          mine.cluster = genre.cluster;
           mine.oneLiner = `Your own, made from ${genreBySlug(base)?.name || base}.`;
         } else {
           delete mine.madeFrom;
-          if (genre.cluster) mine.cluster = genre.cluster;
-          else delete mine.cluster;
           mine.oneLiner = 'Your own, built from a blank genre.';
         }
         // v0.0.195: each track's voice rule is the genre's now, held or not.
@@ -22219,15 +22457,23 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           per.percussion = { ...(isPlainObject(per.percussion) ? per.percussion : {}), [key]: structuredClone(rule) };
           mine.essence.instrumentation.perTrack = per;
         }
-        // The melody's motif rule and its cell are the genre's now too.
+        // The melody's motif rule and its cell are the genre's now too —
+        // the cell only when it is not simply this seed's draw from the
+        // genre's own opening cells (rebuild gaps, v0.0.317): kept, that one
+        // draw would win every later piece, and the list would never be drawn
+        // from again.
         {
           const m = settings.tracks?.melody;
-          if (isPlainObject(m) && (isPlainObject(m.motifRule) || isPlainObject(m.motif))) {
+          const drawnCell = Number.isFinite(settings.origin?.seed)
+            ? compileGenreParams(genreWithOverrides(genre, overrides), settings.origin.seed)?.tracks?.melody?.motif
+            : undefined;
+          const ownCell = isPlainObject(m?.motif) && !(isPlainObject(drawnCell) && canonicalJson(drawnCell) === canonicalJson(m.motif));
+          if (isPlainObject(m) && (isPlainObject(m.motifRule) || ownCell)) {
             mine.essence.instrumentation = isPlainObject(mine.essence.instrumentation) ? mine.essence.instrumentation : {};
             const per = isPlainObject(mine.essence.instrumentation.perTrack) ? mine.essence.instrumentation.perTrack : {};
             const entry = { ...(isPlainObject(per.melody) ? per.melody : {}) };
             if (isPlainObject(m.motifRule)) entry.motifRule = structuredClone(m.motifRule);
-            if (isPlainObject(m.motif)) entry.motif = structuredClone(m.motif);
+            if (ownCell) entry.motif = structuredClone(m.motif);
             per.melody = entry;
             mine.essence.instrumentation.perTrack = per;
           }
@@ -27579,7 +27825,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'simple',
           target: '#genre-select',
-          text: 'Pick a genre and the whole setup is drawn from its rules — tempo, chords, kit and voices, a different piece each time. Rules, beside the picker, opens those rules as controls — tempo, swing, metres, modes and chords, each changeable, addable or removable — and Apply re-draws with the same dice, so only what you change, changes. Surprise me, under More, picks from every genre you have not hidden. The ☆ beside it keeps favourites and hides genres.',
+          text: 'Pick a genre and the whole setup is drawn from its rules — tempo, chords, kit and voices, a different piece each time. Rules, beside the picker, opens every one of those rules as controls, each changeable, addable or removable — and Apply re-draws with the same dice, so only what you change, changes. Surprise me, under More, picks from every genre you have not hidden. The ☆ beside it keeps favourites and hides genres.',
         },
         {
           tab: 'simple',
@@ -28825,6 +29071,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
     .rules-lineup-name {
       min-width: 72px;
       font-size: 13px;
+    }
+
+    /* Rebuild gaps (v0.0.317): an opening cell's typed lists. */
+    .rules-cell-text {
+      width: 9em;
+      max-width: 100%;
     }
 
     .rules-row {

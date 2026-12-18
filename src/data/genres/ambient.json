@@ -71,10 +71,5 @@
     "dissonanceRange": [0, 0.15],
     "densityBias": 0.5
   },
-  "fallbackLists": null,
-  "defiance": [
-    { "param": "tracks.percussion.state", "label": "Beatless to pulsing", "range": ["off", "auto", "on"] },
-    { "param": "tracks.pad.dissonance", "label": "Pure to uneasy", "range": [0, 0.7] },
-    { "param": "bpm", "label": "Adrift to striding", "range": [62, 108] }
-  ]
+  "fallbackLists": null
 }

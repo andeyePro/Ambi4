@@ -9,16 +9,19 @@
  * second list (fallbackLists.progressions) that silently doubled some loops.
  *
  *  1. WEIGHTED PROGRESSIONS. A progressionGrammar row is a string (weight 1)
- *     or { value, weight }, like a mode; the fallback list is read only by a
- *     genre with no grammar row. The three genres that carried one now write
- *     its weight on the row, and the pool they compile from is the pool they
- *     always had.
+ *     or { value, weight }, like a mode. The three genres that carried a
+ *     fallback list now write its weight on the row, and the pool they
+ *     compile from is the pool they always had; the list itself is no longer
+ *     read (rebuild gaps), and a stored genre still holding one is folded
+ *     into rows on load (foldLegacyGenre) — the same draw.
  *  2. COVERAGE. Every path genre-compiler.js READS from a genre — recorded by
  *     a Proxy over every shipped genre and a union genre that switches every
  *     branch on, and backed by a scan of the compiler's own source — is in
  *     src/scripts/genre-fields.js: PANEL_FIELDS (a control holds it) or
  *     KNOWN_GAPS (named, with the reason). A new hidden field fails here.
- *  3. THE PUBLIC GENRES carry no KNOWN_GAPS path that changes the sound.
+ *  3. EVERY GENRE — not only the two public ones — carries no KNOWN_GAPS path
+ *     that changes the sound, and no KNOWN_GAPS entry changes the sound at
+ *     all: every sounding input has a control (rebuild gaps, v0.0.317).
  */
 
 import assert from 'node:assert/strict';
@@ -26,14 +29,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 const compiler = await import('../src/scripts/genre-compiler.js');
 const { compileGenre, expandProgression, genreChordFaults, progressionRow } = compiler;
-const { PANEL_FIELDS, KNOWN_GAPS, classifyGenrePath } = await import('../src/scripts/genre-fields.js');
+const { PANEL_FIELDS, PANEL_ONLY_FIELDS, KNOWN_GAPS, classifyGenrePath, foldLegacyGenre } = await import('../src/scripts/genre-fields.js');
 const { SCALES } = await import('../src/scripts/ambient-engine.js');
 
 const GENRE_DIR = new URL('../src/data/genres/', import.meta.url);
 const GENRES = readdirSync(GENRE_DIR).filter((f) => f.endsWith('.json')).sort()
   .map((f) => JSON.parse(readFileSync(new URL(f, GENRE_DIR), 'utf8')));
 const bySlug = (slug) => structuredClone(GENRES.find((g) => g.slug === slug));
-const PUBLIC = ['synthwave', 'techno-tools'];
 
 function mulberry(seed) {
   let a = seed >>> 0;
@@ -117,14 +119,58 @@ test('a string row and { value, weight: 1 } compile to the same bytes; a seed on
   assert.deepEqual(compileAll(repeated), compileAll(base));
 });
 
-test('fallbackLists.progressions is ignored while the grammar has a row, and used when it has none', () => {
+test('fallbackLists.progressions is never read: a hidden list moves no draw, with or without grammar rows', () => {
   const base = bySlug('synthwave');
   const withList = structuredClone(base);
   withList.fallbackLists.progressions = ['i VI III VII', 'i iv VI VII', 'VI VII i i'];
   assert.deepEqual(compileAll(withList), compileAll(base), 'a hidden list must not move the draw');
   const noGrammar = structuredClone(withList);
   noGrammar.essence.chordLanguage.progressionGrammar = [];
-  assert.deepEqual(Object.keys(drawnSeeds(noGrammar)).sort(), ['VI VII i i', 'i VI III VII', 'i iv VI VII']);
+  const bare = structuredClone(noGrammar);
+  delete bare.fallbackLists.progressions;
+  assert.deepEqual(compileAll(noGrammar), compileAll(bare), 'with no grammar row the list is still not read');
+});
+
+test('foldLegacyGenre: a stored legacy list becomes visible rows, the draw the old read made, and defiance goes', () => {
+  const legacy = bySlug('synthwave');
+  legacy.essence.chordLanguage.progressionGrammar = [{ value: 'i VI', weight: 0 }];
+  legacy.fallbackLists.progressions = ['i VI III VII', 'i iv VI VII', 'i VI III VII'];
+  legacy.defiance = [{ param: 'bpm', label: 'x', range: [70, 118] }];
+  const folded = foldLegacyGenre(legacy);
+  assert.ok(!('progressions' in folded.fallbackLists) && !('defiance' in folded), 'the retired fields are dropped');
+  assert.deepEqual(folded.essence.chordLanguage.progressionGrammar,
+    [{ value: 'i VI', weight: 0 }, 'i VI III VII', 'i iv VI VII', 'i VI III VII']);
+  // The old compiler drew this list at 2:1 (the repeat summed); the rows do too.
+  assertShares(drawnSeeds(folded), { 'i VI III VII': 0.667, 'i iv VI VII': 0.333 });
+  assert.ok(legacy.fallbackLists.progressions && legacy.defiance, 'pure: the input is untouched');
+  // A grammar with a drawable row ignored the list; folding leaves the rows alone.
+  const ruled = bySlug('synthwave');
+  ruled.fallbackLists.progressions = ['i v'];
+  assert.deepEqual(foldLegacyGenre(ruled).essence.chordLanguage.progressionGrammar, bySlug('synthwave').essence.chordLanguage.progressionGrammar);
+  assert.deepEqual(compileAll(foldLegacyGenre(ruled)), compileAll(bySlug('synthwave')));
+});
+
+test('applyGenreOverrides lays the Rules panel\'s opening cells, arp process and Share on, and they compile', () => {
+  const { applyGenreOverrides } = compiler;
+  const cell = { shape: 'rise', steps: [0, 2, 4], beats: [0, 1, 2], lengths: [1, 1, 1] };
+  const edited = applyGenreOverrides(bySlug('minimalism'), {
+    motifs: [cell],
+    process: { arpPhase: 2.5, arpAdditive: { every: 3, mode: 'grow-shrink' } },
+    perTrack: { melody: { state: 'on', densityScale: 0.5 } },
+  });
+  assert.deepEqual(edited.fallbackLists.motifs, [cell]);
+  assert.deepEqual(edited.essence.process, { arpPhase: 2.5, arpAdditive: { every: 3, mode: 'grow-shrink' } });
+  const p = compileGenre(edited, { rng: mulberry(3) });
+  assert.deepEqual([p.tracks.melody.motif.steps, p.tracks.melody.motif.beats], [cell.steps, cell.beats]);
+  assert.equal(p.arp.phase, 2.5);
+  assert.deepEqual(p.arp.additive, { every: 3, mode: 'grow-shrink' });
+  assert.equal(p.tracks.melody.density, Math.round(bySlug('minimalism').essence.densityBias * 0.5 * 1000) / 1000);
+  // An empty process and an empty cell list are rulings: no process, no draw 8.
+  const none = applyGenreOverrides(bySlug('minimalism'), { process: {}, motifs: [] });
+  assert.ok(!('process' in none.essence));
+  const plain = structuredClone(bySlug('minimalism'));
+  delete plain.essence.process;
+  assert.deepEqual(compileAll(none), compileAll(plain));
 });
 
 test('a weight of 0 is never drawn, and a weight moves the draw', () => {
@@ -178,7 +224,6 @@ function unionGenre() {
   per.percussion.variantRule = { chance: 1, when: 'bar', order: 'weight', pool: [{ tab: 0, weight: 1 }] };
   per.percussion.fillRule = { chance: 0.2, when: 'bar', order: 'weight', pool: [{ tab: 0, weight: 1 }] };
   u.essence.process = { arpPhase: 2, arpAdditive: { every: 2, mode: 'grow' } };
-  u.fallbackLists.progressions = ['i VI'];
   return u;
 }
 
@@ -192,10 +237,9 @@ function compilerReads() {
   delete grammarOnly.fallbackLists;
   subjects.push(GENRES.find((g) => !g.fallbackLists) ?? grammarOnly);
   for (const genre of subjects) {
-    const positions = Object.fromEntries((genre.defiance ?? []).map((d) => [d.param, 0.7]));
     for (let s = 1; s <= 24; s++) {
       for (const kitComplexity of [undefined, 0.2, 0.6, 0.8, 0.95]) {
-        compileGenre(recording(genre, '', reads), { rng: mulberry(s), kitComplexity, defiance: positions });
+        compileGenre(recording(genre, '', reads), { rng: mulberry(s), kitComplexity });
       }
       for (const mode of Object.keys(SCALES)) expandProgression(recording(genre, '', reads), mulberry(s), mode);
     }
@@ -239,7 +283,8 @@ test('every path the compiler reads from a genre is panel-enterable or a named K
   const hidden = [...reads].filter((p) => !classifyGenrePath(p)).sort();
   assert.deepEqual(hidden, [], `the compiler reads genre paths no list declares:\n  ${hidden.join('\n  ')}`);
   // Every declared field is real: the compiler does read it.
-  const unread = [...PANEL_FIELDS, ...KNOWN_GAPS.filter((g) => g.path !== 'cluster').map((g) => g.path)]
+  // (The picker's mood and the slug tag are shown, never compiled.)
+  const unread = [...PANEL_FIELDS.filter((f) => !PANEL_ONLY_FIELDS.includes(f)), ...KNOWN_GAPS.filter((g) => g.path !== 'slug').map((g) => g.path)]
     .filter((pattern) => ![...reads].some((p) => classifyGenrePath(p)?.field === pattern || classifyGenrePath(p)?.gap?.path === pattern));
   assert.deepEqual(unread, [], `declared but never read by the compiler: ${unread.join(', ')}`);
 });
@@ -272,7 +317,23 @@ function dataPaths(value, path = '', out = new Set()) {
   return out;
 }
 
-for (const slug of PUBLIC) {
+test('no KNOWN_GAPS entry changes the sound: every sounding input has a panel control', () => {
+  const sounding = KNOWN_GAPS.filter((g) => g.sound).map((g) => g.path);
+  assert.deepEqual(sounding, [], `sound-affecting gaps remain: ${sounding.join(', ')}`);
+});
+
+test('every path every genre file writes is a panel field (or a silent gap)', () => {
+  const hidden = [];
+  for (const genre of GENRES) {
+    for (const p of dataPaths(genre)) {
+      if (['slug', 'name', 'oneLiner'].includes(p)) continue;
+      if (!classifyGenrePath(p)) hidden.push(`${genre.slug}: ${p}`);
+    }
+  }
+  assert.deepEqual(hidden, [], `genre files hold paths no list declares:\n  ${hidden.join('\n  ')}`);
+});
+
+for (const { slug } of GENRES) {
   test(`${slug}: uses no KNOWN_GAPS path that changes the sound`, () => {
     const used = [...dataPaths(bySlug(slug))]
       .map((p) => [p, classifyGenrePath(p)])

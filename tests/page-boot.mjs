@@ -4854,6 +4854,245 @@ try {
     }
   })();
 
+  // Rebuild gaps (v0.0.317): the last genre inputs that changed the sound
+  // and that the app could not show or enter — a track's Share of the
+  // density (perTrack.*.densityScale), the melody's opening cells
+  // (fallbackLists.motifs), the arp's process (essence.process) — and the
+  // genre's mood (cluster), shown and settable though it has no sound.
+  //   - Deep House (not listed: reached by its slug, as a link reaches it)
+  //     SHOWS its melody Share 0.2, its six opening cells and its mood;
+  //     Minimalism its 1.5% phase;
+  //   - entered on the blank genre, each reaches the ENGINE (its stored
+  //     params) on Apply, is in the genre Save genre keeps (read off the
+  //     link that carries it), and holds on Next from the saved genre;
+  //   - Deep House saved untouched is the same music, seed for seed — its
+  //     cells, Share and draw all survive the trip.
+  await (async () => {
+    const genreSelect = doc.getElementById('genre-select');
+    const toggle = doc.getElementById('genre-rules-toggle');
+    const panel = doc.getElementById('genre-rules');
+    const engine = window.__ambi4Engine;
+    if (!genreSelect || !toggle || !panel || !engine) {
+      failures.push('rebuild gaps: the rules panel needs #genre-select, #genre-rules-toggle, #genre-rules and the engine seam');
+      return;
+    }
+    const tick = () => new Promise((r) => setTimeout(r, 60));
+    const open = async () => {
+      if (panel.hidden) toggle.click();
+      await waitUntil(() => !panel.hidden);
+    };
+    const close = () => { if (!panel.hidden) toggle.click(); };
+    const pick = async (value, until) => {
+      close();
+      // A genre the picker does not list (every stock genre but two) is
+      // reached by its slug, the way a link or Surprise me reaches it.
+      if (value.startsWith('g:') && ![...genreSelect.options].some((o) => o.value === value)) {
+        genreSelect.append(new window.Option(value.slice(2), value));
+      }
+      genreSelect.value = value;
+      genreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+      doc.querySelector('#leave-guard .leave-guard-move')?.click();
+      if (!(await waitUntil(until))) failures.push(`rebuild gaps: picking ${JSON.stringify(value)} never landed (engine genre ${JSON.stringify(engine.getParams().genre)})`);
+    };
+    const fold = (key) => doc.querySelector(`#genre-rules [data-fold="${key}"]`);
+    const openFold = (key) => {
+      const button = fold(key);
+      if (button && button.getAttribute('aria-expanded') !== 'true') button.click();
+      return button ? doc.getElementById(`genre-rules-fold-${key}`) : null;
+    };
+    const dial = (field) => doc.querySelector(`#genre-rules .rules-dial[data-field="${field}"]`);
+    const readDial = (field) => dial(field)?.querySelector('.knob-value')?.textContent?.trim();
+    const typeDial = (field, text) => {
+      const cell = dial(field);
+      const readout = cell && cell.querySelector('.knob-value');
+      if (!readout) return false;
+      readout.click();
+      const edit = cell.querySelector('.knob-value-edit');
+      if (!edit) return false;
+      edit.value = text;
+      edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      return true;
+    };
+    const cellRows = () => [...doc.querySelectorAll('#genre-rules-fold-motifs .rules-cell-row')];
+    const cellOf = (row) => Object.fromEntries([...row.querySelectorAll('input[data-cell-field]')].map((i) => [i.dataset.cellField, i.value]));
+    const mood = () => doc.getElementById('genre-rules-mood');
+    const clickButton = (label) => {
+      const b = [...doc.querySelectorAll('#genre-rules button')].find((x) => x.getAttribute('aria-label') === label);
+      if (b) b.click();
+      return Boolean(b);
+    };
+    const hideRest = doc.getElementById('genre-hide-others');
+    const hidRest = Boolean(hideRest && hideRest.checked);
+    if (hidRest) {
+      hideRest.checked = false;
+      hideRest.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+
+    // -- stock genres show them ---------------------------------------------
+    await pick('g:deep-house', () => engine.getParams().genre === 'deep-house');
+    await open();
+    {
+      // deep-house.json: melody densityScale 0.2, six opening cells, cluster 3.
+      const share = readDial('essence.perTrack.melody.densityScale');
+      if (share !== '0.2×') failures.push(`rebuild gaps: Deep House's melody Share reads ${JSON.stringify(share)}, not its file's 0.2×`);
+      if (dial('essence.perTrack.bass.densityScale') || dial('essence.perTrack.percussion.densityScale') || dial('essence.perTrack.pad.densityScale')) {
+        failures.push('rebuild gaps: a Share dial on the bass, kit or pad, where the compiler reads none');
+      }
+      if (!openFold('motifs')) failures.push('rebuild gaps: the Line-up has no opening-cells "more"');
+      const rows = cellRows().map(cellOf);
+      if (rows.length !== 6 || JSON.stringify(rows[0]) !== JSON.stringify({ steps: '4 4 2', beats: '0.5 1.5 3.5', lengths: '0.25 0.25 0.5' })) {
+        failures.push(`rebuild gaps: Deep House's opening cells read ${JSON.stringify(rows.slice(0, 2))} (${rows.length} rows), not its file's six`);
+      }
+      if (mood()?.value !== '3') failures.push(`rebuild gaps: Deep House's mood reads ${JSON.stringify(mood()?.value)}, not its cluster 3 (Drive)`);
+    }
+    await pick('g:minimalism', () => engine.getParams().genre === 'minimalism');
+    await open();
+    {
+      if (!openFold('process')) failures.push('rebuild gaps: the Line-up has no arp-process "more"');
+      const phase = readDial('essence.process.arpPhase');
+      if (phase !== '1.5%') failures.push(`rebuild gaps: Minimalism's arp phase reads ${JSON.stringify(phase)}, not its file's 1.5%`);
+      if (readDial('essence.process.arpAdditive') !== 'off') failures.push(`rebuild gaps: Minimalism's additive reads ${JSON.stringify(readDial('essence.process.arpAdditive'))}, not off`);
+    }
+
+    // -- entered on the blank genre ------------------------------------------
+    close();
+    genreSelect.value = 'new';
+    genreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+    if (!(await waitUntil(() => !panel.hidden && /from blank/.test(doc.getElementById('genre-rules-title')?.textContent || '')))) {
+      failures.push('rebuild gaps: New genre, from blank did not open the blank Rules');
+      return;
+    }
+    if (!typeDial('essence.perTrack.melody.densityScale', '0.5')) failures.push('rebuild gaps: the melody Share dial takes no typed value');
+    openFold('motifs');
+    if (!clickButton('Add an opening cell')) failures.push('rebuild gaps: no + cell');
+    {
+      const row = cellRows()[0];
+      if (!row) failures.push('rebuild gaps: + cell made no row');
+      else {
+        const shape = row.querySelector('select');
+        shape.value = 'rise';
+        shape.dispatchEvent(new window.Event('change', { bubbles: true }));
+        for (const [key, text] of [['steps', '0 2 4 7'], ['beats', '0 1 2 3'], ['lengths', '0.5 0.5 0.5 1']]) {
+          const input = row.querySelector(`input[data-cell-field="${key}"]`);
+          input.value = text;
+          input.dispatchEvent(new window.Event('change', { bubbles: true }));
+        }
+      }
+    }
+    openFold('process');
+    if (!typeDial('essence.process.arpPhase', '2.5')) failures.push('rebuild gaps: the arp-process Phase dial takes no typed value');
+    if (!typeDial('essence.process.arpAdditive', '3')) failures.push('rebuild gaps: the arp-process Additive dial takes no typed value');
+    {
+      const shape = doc.querySelector('#genre-rules-fold-process select');
+      if (!shape) failures.push('rebuild gaps: the arp process has no Shape');
+      else {
+        shape.value = 'grow-shrink';
+        shape.dispatchEvent(new window.Event('change', { bubbles: true }));
+      }
+      if (!mood()) failures.push('rebuild gaps: no Mood beside Save genre');
+      else {
+        mood().value = '2';
+        mood().dispatchEvent(new window.Event('change', { bubbles: true }));
+      }
+    }
+    const CELL = { steps: [0, 2, 4, 7], beats: [0, 1, 2, 3], lengths: [0.5, 0.5, 0.5, 1], shape: 'rise' };
+    const engineHolds = (where) => {
+      const p = engine.getParams();
+      const melody = (p.tracks && p.tracks.melody) || {};
+      // The blank genre's density is 1 and the melody's drive 1: its density IS its Share.
+      if (Math.abs((melody.density ?? -1) - 0.5) > 1e-6) failures.push(`rebuild gaps (${where}): the melody density is ${JSON.stringify(melody.density)}, not its 0.5 Share`);
+      const m = melody.motif || {};
+      if (JSON.stringify([m.steps, m.beats, m.lengths, m.shape]) !== JSON.stringify([CELL.steps, CELL.beats, CELL.lengths, CELL.shape])) {
+        failures.push(`rebuild gaps (${where}): the melody opens on ${JSON.stringify(melody.motif)}, not the one opening cell entered`);
+      }
+      const arp = p.arp || {};
+      if (arp.phase !== 2.5) failures.push(`rebuild gaps (${where}): the arp phase is ${JSON.stringify(arp.phase)}, not 2.5`);
+      if (JSON.stringify(arp.additive) !== JSON.stringify({ every: 3, mode: 'grow-shrink' })) failures.push(`rebuild gaps (${where}): the arp additive is ${JSON.stringify(arp.additive)}, not every 3, grow-shrink`);
+    };
+    doc.getElementById('genre-rules-apply').click();
+    if (!(await waitUntil(() => typeof engine.getParams().genre === 'string' && engine.getParams().genre.startsWith('u-')))) {
+      failures.push(`rebuild gaps: Apply on the blank genre made no genre of your own (error: ${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
+      return;
+    }
+    await tick();
+    engineHolds('Apply');
+    // The panel reads the draft back as entered.
+    if (readDial('essence.perTrack.melody.densityScale') !== '0.5×') failures.push(`rebuild gaps: after Apply the melody Share reads ${JSON.stringify(readDial('essence.perTrack.melody.densityScale'))}`);
+    if (mood()?.value !== '2') failures.push(`rebuild gaps: after Apply the mood reads ${JSON.stringify(mood()?.value)}, not Groove`);
+
+    // -- Save genre --------------------------------------------------------
+    const nameInput = doc.getElementById('genre-rules-name');
+    nameInput.value = 'Gaps closed';
+    doc.getElementById('genre-rules-save').click();
+    const mineGroup = () => [...doc.querySelectorAll('#genre-select optgroup')].find((g) => g.label === 'User');
+    const saved = () => mineGroup() && [...mineGroup().querySelectorAll('option')].find((o) => o.textContent === 'Gaps closed');
+    if (!(await waitUntil(() => Boolean(saved())))) {
+      failures.push(`rebuild gaps: Save genre listed nothing (error: ${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
+      return;
+    }
+    const slug = saved().value.slice(2);
+    clipboard.text = '';
+    doc.getElementById('preset-share')?.click();
+    await waitUntil(() => clipboard.text.includes('#p='));
+    const carried = decodeCopiedLink()?.g;
+    if (!carried || carried.slug !== slug) {
+      failures.push('rebuild gaps: the link does not carry the saved genre');
+    } else {
+      const melody = carried.essence?.instrumentation?.perTrack?.melody || {};
+      if (melody.densityScale !== 0.5) failures.push(`rebuild gaps: the saved melody Share is ${JSON.stringify(melody.densityScale)}`);
+      if (JSON.stringify(carried.fallbackLists?.motifs) !== JSON.stringify([{ shape: 'rise', steps: CELL.steps, beats: CELL.beats, lengths: CELL.lengths }])) {
+        failures.push(`rebuild gaps: the saved opening cells are ${JSON.stringify(carried.fallbackLists?.motifs)}`);
+      }
+      // The cell playing is this seed's draw from the list, not a cell of
+      // the person's own: kept as perTrack.melody.motif it would win every
+      // later piece and the list would never be drawn from again.
+      if (melody.motif !== undefined) failures.push(`rebuild gaps: the saved genre froze the drawn cell as the melody's own (${JSON.stringify(melody.motif)})`);
+      if (JSON.stringify(carried.essence?.process) !== JSON.stringify({ arpPhase: 2.5, arpAdditive: { every: 3, mode: 'grow-shrink' } })) {
+        failures.push(`rebuild gaps: the saved arp process is ${JSON.stringify(carried.essence?.process)}`);
+      }
+      if (carried.cluster !== 2) failures.push(`rebuild gaps: the saved mood is ${JSON.stringify(carried.cluster)}, not 2 (Groove)`);
+      if ('defiance' in carried) failures.push('rebuild gaps: the saved genre carries defiance dials');
+    }
+    doc.getElementById('fast-forward')?.click();
+    await tick();
+    await waitUntil(() => engine.getParams().genre === slug, 8000);
+    engineHolds('Next on the saved genre');
+    await open();
+    const forget = doc.getElementById('genre-rules-forget');
+    if (forget && !forget.hidden) forget.click();
+    await tick();
+
+    // -- Deep House saved untouched is the same music ------------------------
+    await pick('g:deep-house', () => engine.getParams().genre === 'deep-house');
+    await open();
+    nameInput.value = 'Deep House kept';
+    doc.getElementById('genre-rules-save').click();
+    const kept = () => mineGroup() && [...mineGroup().querySelectorAll('option')].find((o) => o.textContent === 'Deep House kept');
+    if (!(await waitUntil(() => Boolean(kept())))) {
+      failures.push(`rebuild gaps: Save genre on Deep House listed nothing (${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
+    } else {
+      clipboard.text = '';
+      doc.getElementById('preset-share')?.click();
+      await waitUntil(() => clipboard.text.includes('#p='));
+      const copy = decodeCopiedLink()?.g;
+      const stock = JSON.parse(readFileSync(join(repoRoot, 'src/data/genres/deep-house.json'), 'utf8'));
+      const { compareCompiled } = await import(pathToFileURL(join(repoRoot, 'tests/fixtures/genre-equivalence.mjs')).href);
+      const r = copy ? compareCompiled(stock, copy, { seeds: 100 }) : null;
+      if (!r || !r.compiled.identical) failures.push(`rebuild gaps: Deep House saved untouched is not the same music: ${r ? JSON.stringify(r.compiled.diffs.slice(0, 6)) : 'no genre on the link'}`);
+      if (copy && copy.cluster !== 3) failures.push(`rebuild gaps: Deep House saved keeps mood ${JSON.stringify(copy.cluster)}, not its 3`);
+      await open();
+      const forgetKept = doc.getElementById('genre-rules-forget');
+      if (forgetKept && !forgetKept.hidden) forgetKept.click();
+      await tick();
+    }
+    await pick('g:synthwave', () => engine.getParams().genre === 'synthwave');
+    close();
+    if (hidRest && hideRest) {
+      hideRest.checked = true;
+      hideRest.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+  })();
+
   // ---- v23 fallback table is still the built-in six -------------------------
   // FALLBACK_TRACKS is the branch an engine bundle WITHOUT getTracks() boots
   // on, and an engine that can addTrack necessarily HAS getTracks() — so that

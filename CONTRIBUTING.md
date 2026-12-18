@@ -38,8 +38,11 @@ stand-in for that mode in `chordLanguage.modeNumerals` (`{ "lydian": { "IV":
 rebuildable by hand (the owner's rule, 2026-12-15: open a blank Ambi4, enter
 the rules in the Rules panel, get probabilistically the same music), so a new
 genre field lands with its Rules row and a page-boot check in the same commit.
-Not every older field has its row yet (defiance, the motif list and processes
-do not). A new genre
+Every field that changes the sound has its row (`src/scripts/genre-fields.js`
+lists them; `node tests/genre-rebuild-coverage.mjs` fails on one that has
+none, in any genre). The old "defy me" dials (`defiance`) and the legacy
+`fallbackLists.progressions` list are retired: write a loop's weight on its
+`progressionGrammar` row. A new genre
 ships HIDDEN: the picker lists only the slugs in `PUBLIC_GENRE_SLUGS` in
 `src/pages/index.astro`, and which genres are public is the owner's call. It is
 still reachable through Surprise me and a share link.

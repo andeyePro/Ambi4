@@ -1101,6 +1101,19 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
 - [ ] Share it and decode the link's genre (page-boot does): no madeFrom,
       no defiance, no motif list — only what the panel held, and patches
       only for the voices playing.
+- [ ] (Rebuild gaps, v0.0.317) Reach Deep House (Surprise me, or a link):
+      its Line-up melody row has a Share dial reading 0.2× (the arp and the
+      texture have one too; the pad, bass and kit do not), the Line-up's
+      "more" lists six melody opening cells (the first: your own, steps
+      4 4 2 at beats 0.5 1.5 3.5 lasting 0.25 0.25 0.5), and Mood beside Save
+      genre reads Drive. Minimalism's "Arp process" more shows Phase 1.5%.
+- [ ] On a blank genre set the melody Share, add an opening cell, set Phase,
+      Additive and its Shape, pick a Mood; Apply: the melody opens on the
+      cell, the arp editor shows the Phase and Additive. Save genre and Next:
+      the same. A cell whose beats or lengths do not match its steps is
+      refused in words, not clamped. (page-boot reads all of it off the
+      engine and off the saved genre; Deep House saved untouched compiles
+      seed for seed as the stock file does.)
 
 A voice of your own (v0.0.182–183)
 - [ ] Edit a track, move a dial, press "more" under the dials, type a name in

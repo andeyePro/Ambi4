@@ -93,10 +93,5 @@
         "high": "--x---x---x---x-"
       }
     ]
-  },
-  "defiance": [
-    { "param": "swing", "label": "Machine to molasses", "range": [0, 1] },
-    { "param": "bpm", "label": "Sofa to dancefloor", "range": [95, 128] },
-    { "param": "tracks.percussion.state", "label": "Beat-led to beatless", "range": ["on", "auto", "off"] }
-  ]
+  }
 }
