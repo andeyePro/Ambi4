@@ -47,7 +47,10 @@
  *   chordLanguage.extensionBias  → params.complexity, blended with the colour
  *                                  the expanded progression actually asks for
  *   chordLanguage.modeNumerals   → the seed's numerals rewritten in the drawn
- *                                  mode only (v0.0.317; no draw — modeNumeral)
+ *                                  mode only (v0.0.317; no draw — modeNumeral);
+ *                                  a numeral the map does not name that lands
+ *                                  on the mode's diminished chord is steered
+ *                                  a third down (v0.0.319; no draw — steerNumeral)
  *   chordLanguage.hookRule       → params.harmony.hookRule (v0.0.316; pass-
  *                                  through, no draw — the engine sanitises it)
  *   grooveGrammar                → the kit grid and the bass's params — below
@@ -159,6 +162,7 @@ import {
   TRACK_ORDER,
   TRACK_STATES,
   TUNED_TRACKS,
+  consonantDegree,
   diminishedDegree,
   sanitiseParams,
   sequencerStepsPerBar,
@@ -367,12 +371,50 @@ function modeNumeral(token, map) {
 }
 
 /**
+ * v0.0.319 (added-mode dim): the same answer for a mode NOBODY wrote a
+ * stand-in for. A person who adds dorian to Lofi Beats in the Rules panel
+ * gets its vi7 on C dorian's diminished sixth degree, Am7b5 — the chord the
+ * owner called "unlistenable" — because modeNumerals only names the modes the
+ * genre's author thought of. So a numeral the drawn mode's map does NOT name,
+ * landing on a diminished chord, is steered the way the engine steers its own
+ * walk (ambient-engine.js consonantDegree): to the chord a third below, the
+ * one it is the upper three notes of (dorian vi → IV, ionian vii → V), then
+ * the nearest neighbours. Numeral only, case and suffix kept, no draw.
+ * Generic: no mode, genre or numeral is named here.
+ *
+ * Returns `{ token, from, to, named }`: the token to play, and when it was
+ * steered the degrees it moved between (else `to` is null). `written` is the
+ * token before the map, which is what the map is keyed on. A numeral the map
+ * DOES name (`named`) is the person's own answer and is played as the map
+ * says, even onto a diminished chord. Degree 0 is never moved (a person who picks locrian
+ * picked its tonic), nor is a chord in a mode with no consonant degree left.
+ */
+function steerNumeral(token, scale, map, written = token) {
+  const chord = parseChordToken(token);
+  const asWritten = parseChordToken(written);
+  const named = Boolean(asWritten) && isObject(map)
+    && Object.keys(map).some((from) => from.toLowerCase() === ORDINAL_NUMERALS[asWritten.degree]);
+  if (!chord || !Array.isArray(scale) || !scale.length) return { token, from: null, to: null, named };
+  const from = chord.degree % scale.length;
+  if (named || from === 0 || !diminishedDegree(from, scale)) return { token, from, to: null, named };
+  const to = consonantDegree(from, -1, scale);
+  if (to === from || to >= ORDINAL_NUMERALS.length) return { token, from, to: null, named };
+  const numeral = ORDINAL_NUMERALS[to];
+  return { token: (chord.minor ? numeral : numeral.toUpperCase()) + chord.suffix, from, to, named };
+}
+
+/**
  * Every chord a genre can WRITE that the engine would stack as diminished:
  * each mode it lists, each seed of the grammar, each token as
  * every substitution rule that can fire on it may leave it, after the mode's
- * numeral map. `[{ mode, seed, token, chord }]`, empty for a clean genre.
+ * numeral map. `[{ mode, seed, token, chord, playsAs, standIn }]`, empty for
+ * a clean genre. `playsAs` is what the compiler plays instead (steerNumeral,
+ * v0.0.319), or null when nothing steers it: a stand-in that chose that chord
+ * (`standIn` true), or a mode with no consonant chord to go to. The Rules
+ * panel says each one in words (diminishedChordWords).
  * tests/genre-half-dim-smoke.mjs holds every shipped genre to empty, which is
- * the gate a new genre cannot ship past. Not thrown at compile: a person's
+ * the gate a new genre cannot ship past: a stock genre answers its own modes,
+ * the steer is for the ones a person adds. Not thrown at compile: a person's
  * Rules-panel override (a mode, a loop) is theirs to make, and the page reads
  * a compile that throws as "this genre will not play".
  */
@@ -411,7 +453,11 @@ export function genreChordFaults(genreJson) {
           if (!chord) continue;
           const degree = chord.degree % scale.length;
           if (degree !== 0 && diminishedDegree(degree, scale)) {
-            faults.push({ mode, seed, token: written, chord: played });
+            const steered = steerNumeral(played, scale, map, written);
+            faults.push({
+              mode, seed, token: written, chord: played,
+              playsAs: steered.to === null ? null : steered.token, standIn: steered.named,
+            });
           }
         }
       }
@@ -421,11 +467,49 @@ export function genreChordFaults(genreJson) {
 }
 
 /**
+ * genreChordFaults in words, one line per (mode, numeral), for the Rules
+ * panel: "In dorian, vi falls on a diminished chord, so it plays as IV." The
+ * page shows these under the modes, so a person who adds a mode is told what
+ * it does to the loop and can write a stand-in of their own.
+ */
+export function diminishedChordWords(genreJson) {
+  const numeralOf = (token) => {
+    const chord = parseChordToken(token ?? '');
+    if (!chord) return null;
+    return chord.minor ? ORDINAL_NUMERALS[chord.degree] : ORDINAL_NUMERALS[chord.degree].toUpperCase();
+  };
+  const seen = new Map();
+  for (const fault of genreChordFaults(genreJson)) {
+    const written = numeralOf(fault.token);
+    if (!written) continue;
+    const key = `${fault.mode}|${written.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    // The stand-in's numeral in the case of the chord it IS in this mode
+    // (a major third up from its root is upper case), not the written hint.
+    const scale = SCALES[fault.mode];
+    const target = parseChordToken(fault.playsAs ?? '');
+    let as = null;
+    if (target && scale) {
+      const d = target.degree % scale.length;
+      const step = (i) => scale[i % scale.length] + 12 * Math.floor(i / scale.length);
+      as = step(d + 2) - step(d) === 4 ? ORDINAL_NUMERALS[d].toUpperCase() : ORDINAL_NUMERALS[d];
+    }
+    let words;
+    if (as) words = `In ${fault.mode}, ${written} falls on a diminished chord, so it plays as ${as}. A stand-in can choose another.`;
+    else if (fault.standIn) words = `In ${fault.mode}, ${written} plays as ${numeralOf(fault.chord)}, a diminished chord, because its stand-in says so.`;
+    else words = `In ${fault.mode}, ${written} falls on a diminished chord, and this mode has no other chord to play there.`;
+    seen.set(key, words);
+  }
+  return [...seen.values()];
+}
+
+/**
  * A genre's chord language, expanded once: a seed drawn from the pool, its
  * substitutions rolled, and the result parsed into degrees. Pure and
  * deterministic under `rng`; `compileGenre` calls it as draw 7, and hands the
  * parsed symbols on to the engine as `harmony.seed`. Given the drawn `mode`,
- * the genre's modeNumerals for it are applied (no draw).
+ * the genre's modeNumerals for it are applied, and a numeral they do not name
+ * that lands on the mode's diminished chord is steered off it (no draw).
  */
 export function expandProgression(genreJson, rng = Math.random, mode = null) {
   const genre = isObject(genreJson) ? genreJson : {};
@@ -436,8 +520,10 @@ export function expandProgression(genreJson, rng = Math.random, mode = null) {
     .filter(isObject);
   const numerals = isObject(language.modeNumerals) && typeof mode === 'string'
     ? language.modeNumerals[mode] : null;
+  const scale = typeof mode === 'string' ? SCALES[mode] : null;
   const tokens = String(seed).split(/\s+/).filter(Boolean)
-    .map((token) => modeNumeral(substituteToken(token, rules, rng), numerals));
+    .map((token) => substituteToken(token, rules, rng))
+    .map((written) => steerNumeral(modeNumeral(written, numerals), scale, numerals, written).token);
   const chords = tokens.map(parseChordToken).filter(Boolean);
   const colour = chords.length
     ? chords.reduce((sum, chord) => sum + chordColour(chord.suffix), 0) / chords.length
