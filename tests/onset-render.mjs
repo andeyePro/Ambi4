@@ -20,7 +20,12 @@
  * reason it runs in a browser instead of in Node.
  */
 
-const PROBE = async (moduleUrl, targets) => {
+// 2026-12-18: the engine's MONO_HANDOVER_FADE (ambient-engine.js), the fade a
+// mono track's re-struck note leaves over. tests/engine-leftovers-smoke.mjs
+// holds this literal to the engine's export, so the two cannot drift.
+const MONO_HANDOVER_FADE = 0.3;
+
+const PROBE = async (moduleUrl, targets, handoverFade) => {
   const mod = await import(moduleUrl);
   const VOICES = mod.VOICES;
   const SR = 48000;
@@ -214,6 +219,39 @@ const PROBE = async (moduleUrl, targets) => {
         cut = { error: String(err && err.message ? err.message : err) };
       }
 
+      // 2026-12-18: the MONO HAND-OVER as the engine now plays it — a re-strike
+      // (a voice that does not slur, or a note past its hold) releases the old
+      // note at the new onset over MONO_HANDOVER_FADE instead of the 50 ms
+      // cut, and the new note starts on top of that crossfade. Both notes in
+      // one render: the old one's fade and the new one's attack together.
+      let handover = null;
+      try {
+        const ctx6 = new OfflineAudioContext(1, SR * 2, SR);
+        const bus6 = ctx6.createGain();
+        bus6.gain.value = 1;
+        bus6.connect(ctx6.destination);
+        const h = voice.play(ctx6, bus6, { when: 0.25, freq: 110, midi: 45, velocity: 0.9, duration: 1.2 }, null);
+        const cancellable = h && typeof h.cancel === 'function';
+        if (cancellable) h.cancel(0.6, handoverFade);
+        voice.play(ctx6, bus6, { when: 0.6, freq: 146.83, midi: 50, velocity: 0.9, duration: 0.4 }, null);
+        const d6 = (await ctx6.startRendering()).getChannelData(0);
+        const event = steepIn(d6, SR, 0.595, 0.65);
+        const reference = steepIn(d6, SR, 0.45, 0.59);
+        const after = steepIn(d6, SR, 0.70, 0.76);
+        handover = cancellable ? {
+          recurs: recursAtPeriod(d6, SR, Math.round(event.at * SR), 146.83),
+          handoverJump: event.worst,
+          spikes: event.spikes,
+          at: event.at,
+          eventSteepness: event.steepness,
+          // The calmer of the two notes either side: the old one's body and
+          // the new one's, a few cycles past the crossfade.
+          referenceSteepness: Math.max(reference.steepness ?? 0, after.steepness ?? 0) || null,
+        } : { skipped: 'no cancel handle' };
+      } catch (err) {
+        handover = { error: String(err && err.message ? err.message : err) };
+      }
+
       // The legato slur chain: takeOver() runs only when legatoFrom arrives,
       // built here exactly as the engine builds it — so this is the first
       // render ever to exercise the shipped slur path.
@@ -315,6 +353,7 @@ const PROBE = async (moduleUrl, targets) => {
         ratio: body.worst > 0 ? +(onset.worst / body.worst).toFixed(2) : null,
         fastLine: fast,
         cancelCut: cut,
+        monoHandover: handover,
         slurChain: slur,
         shortSlur,
       });
@@ -373,8 +412,8 @@ export default async function drive(page) {
   // null: every voice the shipped library exposes (see PROBE).
   const targets = null;
   const rows = await page.evaluate(
-    ([fn, url, list]) => new Function(`return (${fn})`)()(url, list),
-    [PROBE.toString(), moduleUrl, targets],
+    ([fn, url, list, fade]) => new Function(`return (${fn})`)()(url, list, fade),
+    [PROBE.toString(), moduleUrl, targets, MONO_HANDOVER_FADE],
   );
 
   const failed = rows.filter((r) => r.error);
@@ -519,6 +558,9 @@ export default async function drive(page) {
     claim(`${label} cancel cut`, row.cancelCut?.cancelJump,
       row.cancelCut?.eventSteepness, row.cancelCut?.referenceSteepness, row.cancelCut?.spikes,
       row.cancelCut?.recurs);
+    claim(`${label} mono hand-over`, row.monoHandover?.handoverJump,
+      row.monoHandover?.eventSteepness, row.monoHandover?.referenceSteepness, row.monoHandover?.spikes,
+      row.monoHandover?.recurs);
     claim(`${label} slur handover 2`, row.slurChain?.handoverJump2,
       row.slurChain?.handoverSteepness2, row.slurChain?.bodySteepness, row.slurChain?.spikes2,
       row.slurChain?.recurs2);
@@ -549,5 +591,5 @@ export default async function drive(page) {
       + 'fixed, or no longer reached by the harness. Remove them from KNOWN:\n  ' + stale.join('\n  '),
     );
   }
-  return { moduleUrl, rows, knownClicks: known, asserted: rows.filter((r) => !r.error).length * 5 };
+  return { moduleUrl, rows, knownClicks: known, asserted: rows.filter((r) => !r.error).length * 6 };
 }

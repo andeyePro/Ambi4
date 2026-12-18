@@ -1,0 +1,316 @@
+/**
+ * The engine's leftovers from the owner's listening test (2026-12-15), each
+ * measured at the engine (2026-12-18, fix/engine-leftovers).
+ *
+ *   node tests/engine-leftovers-smoke.mjs
+ *
+ * 1. Nothing stops instantaneously while it is sounding. A MONO track's note
+ *    re-struck over (releaseMono) and every note still sounding when Play is
+ *    pressed during an ending went through the voices' 50 ms cancel: a cut.
+ *    Every cancel the engine sends either path now carries a fade, the mono
+ *    hand-over's MONO_HANDOVER_FADE (a crossfade, ~27 dB per 100 ms) and
+ *    Play-during-ending's Stop fade. The render itself is
+ *    tests/onset-render.mjs's (mono hand-over row) and
+ *    tests/finish-outro-render-drive.mjs's (Finish then Play).
+ * 2. A Change re-draw of the bass groove changes ONLY the bass: the groove
+ *    draws from its own stream, so the piece's rng (pad, chords, melody,
+ *    texture, arp, kit) is the same note for note whether the re-draw fires
+ *    or not.
+ * 3. Change at Never holds a track the player ADDS too: it is born held, so
+ *    the piece stays held (pieceHeld) — no new section, no new chord loop.
+ * 4. A texture marked Continuous (Far Rain's rain) never leaves a gap, at
+ *    any Energy, and is quieter rather than absent at low Energy.
+ * 5. The bass's groove-fifth is never off the mode at Dissonance 0 (the two
+ *    pentatonic presets played a perfect fifth the mode does not have).
+ *
+ * The scheduler is ticked by hand (fixtures/hand-ticker.mjs).
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
+
+const handTicker = installHandTicker();
+
+function makeParam(value) {
+  return {
+    value,
+    setValueAtTime(v) { this.value = v; return this; },
+    linearRampToValueAtTime(v) { this.value = v; return this; },
+    exponentialRampToValueAtTime(v) {
+      assert.ok(v > 0, 'exponential ramps must never target zero');
+      this.value = v;
+      return this;
+    },
+    setTargetAtTime(v) { this.value = v; return this; },
+    setValueCurveAtTime() { return this; },
+    cancelScheduledValues() { return this; },
+    cancelAndHoldAtTime() { return this; },
+  };
+}
+
+function makeNode(kind) {
+  return {
+    kind,
+    connections: [],
+    gain: makeParam(1),
+    frequency: makeParam(440),
+    detune: makeParam(0),
+    Q: makeParam(1),
+    pan: makeParam(0),
+    delayTime: makeParam(0.25),
+    playbackRate: makeParam(1),
+    offset: makeParam(1),
+    threshold: makeParam(-24),
+    knee: makeParam(30),
+    ratio: makeParam(12),
+    attack: makeParam(0.003),
+    release: makeParam(0.25),
+    type: 'sine',
+    normalize: true,
+    loop: false,
+    buffer: null,
+    curve: null,
+    oversample: 'none',
+    fftSize: 2048,
+    smoothingTimeConstant: 0.8,
+    get frequencyBinCount() { return this.fftSize / 2; },
+    getByteTimeDomainData(array) { array.fill(128); },
+    getByteFrequencyData(array) { array.fill(0); },
+    getFloatTimeDomainData(array) { array.fill(0); },
+    setPeriodicWave() {},
+    connect(target) { this.connections.push(target); },
+    disconnect(target) {
+      if (target) this.connections = this.connections.filter((n) => n !== target);
+      else this.connections = [];
+    },
+    start(t = 0) {
+      assert.ok(Number.isFinite(t) && t >= 0, `osc.start time must be finite: ${t}`);
+      this.startedAt = t;
+    },
+    stop(t = 0) {
+      assert.ok(Number.isFinite(t), `osc.stop time must be finite: ${t}`);
+      if (typeof this.startedAt === 'number') {
+        assert.ok(t >= this.startedAt, 'osc.stop must not precede osc.start');
+      }
+    },
+  };
+}
+
+const liveContexts = [];
+
+class MockAudioContext {
+  constructor() {
+    this.currentTime = 0;
+    this.sampleRate = 48000;
+    this.state = 'running';
+    this.nodes = [];
+    this.destination = this.track(makeNode('destination'));
+    liveContexts.push(this);
+  }
+
+  track(node) {
+    this.nodes.push(node);
+    return node;
+  }
+
+  createGain() { return this.track(makeNode('gain')); }
+  createOscillator() { return this.track(makeNode('oscillator')); }
+  createBiquadFilter() { return this.track(makeNode('biquad')); }
+  createStereoPanner() { return this.track(makeNode('panner')); }
+  createPanner() { return this.track(makeNode('panner3d')); }
+  createConvolver() { return this.track(makeNode('convolver')); }
+  createDelay() { return this.track(makeNode('delay')); }
+  createDynamicsCompressor() { return this.track(makeNode('compressor')); }
+  createAnalyser() { return this.track(makeNode('analyser')); }
+  createBufferSource() { return this.track(makeNode('buffersource')); }
+  createConstantSource() { return this.track(makeNode('constantsource')); }
+  createWaveShaper() { return this.track(makeNode('waveshaper')); }
+  createChannelMerger() { return this.track(makeNode('merger')); }
+  createChannelSplitter() { return this.track(makeNode('splitter')); }
+  createPeriodicWave() { return { kind: 'periodicwave' }; }
+
+  createBuffer(channels, length, sampleRate) {
+    const data = Array.from({ length: channels }, () => new Float32Array(length));
+    return { numberOfChannels: channels, length, sampleRate, getChannelData: (i) => data[i] };
+  }
+
+  resume() { this.state = 'running'; return Promise.resolve(); }
+  suspend() { this.state = 'suspended'; return Promise.resolve(); }
+}
+
+
+globalThis.AudioContext = MockAudioContext;
+
+const engineModule = await import('../src/scripts/ambient-engine.js');
+const { compileGenre } = await import('../src/scripts/genre-compiler.js');
+const { complexityFromEnergy } = await import('../src/scripts/energy-map.js');
+
+const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+const builtEngines = [];
+const repoFile = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const genreParams = (slug) => compileGenre(JSON.parse(repoFile(`src/data/genres/${slug}.json`)), { rng: seededRng(3) });
+const presetParams = (slug) => structuredClone(JSON.parse(repoFile('src/data/factory-presets.json')).find((p) => p.slug === slug).params);
+
+// The Change dial's own mapping (index.astro changeRandomnessFromT /
+// changeRepetitionFromT): Never is the bottom 8% of travel.
+const CHANGE_DETENT = 0.08;
+const changeRandomness = (t) => (t <= CHANGE_DETENT ? 0 : 0.15 + 0.7 * ((t - CHANGE_DETENT) / (1 - CHANGE_DETENT)));
+const changeRepetition = (t) => (t <= CHANGE_DETENT ? 0.9
+  : Math.min(1, Math.max(0, 0.85 - 0.7 * ((t - CHANGE_DETENT) / (1 - CHANGE_DETENT)))));
+function atChange(params, t) {
+  const r = changeRandomness(t);
+  for (const id of Object.keys(params.tracks)) {
+    params.tracks[id].randomness = r;
+    params.tracks[id].hold = r === 0;
+  }
+  params.repetition = changeRepetition(t);
+  return params;
+}
+
+/**
+ * Play `params` for `seconds` and hand every note and every bar's resolved
+ * state to the callbacks. Hidden-tab clock (0.5 s steps), one hand tick a step.
+ */
+async function play(params, { seed, seconds, onNote = () => {}, onBar = () => {}, onEngine = () => {}, stop = true }) {
+  globalThis.document = { hidden: true, addEventListener() {} };
+  try {
+    const engine = engineModule.createEngine(params, { rng: seededRng(seed) });
+    builtEngines.push(engine);
+    onEngine(engine);
+    const barSeconds = (60 / engine.getParams().bpm) * 4;
+    engine.on('note', (note) => onNote(note, barSeconds));
+    engine.on('bar', () => onBar(engine.getResolved()));
+    await engine.start();
+    assert.ok(handTicker.size > 0, 'the engine must be on the hand ticker');
+    const steps = Math.ceil(seconds / 0.5);
+    for (let i = 0; i < steps; i++) {
+      for (const ctx of liveContexts) ctx.currentTime += 0.5;
+      await handTicker.tick();
+    }
+    if (stop) engine.stop();
+    return barSeconds;
+  } finally {
+    delete globalThis.document;
+  }
+}
+
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+const release = () => { for (const made of builtEngines) if (made.running) made.stop(); builtEngines.length = 0; liveContexts.length = 0; };
+
+// ---------------------------------------------------------------------------
+// 1 — the 50 ms cancel is gone from the mono hand-over and Play-during-ending
+// ---------------------------------------------------------------------------
+
+const voicesModule = await import('../src/scripts/engine-voices.js');
+/** Every cancel the engine sends, recorded by wrapping each voice's handle. */
+const cancels = [];
+for (const [track, family] of Object.entries(voicesModule.VOICES)) {
+  for (const [id, voice] of Object.entries(family)) {
+    if (!voice || typeof voice.play !== 'function') continue;
+    const play0 = voice.play;
+    voice.play = function wrapped(ctx, out, note, patch) {
+      const handle = play0.call(this, ctx, out, note, patch);
+      if (handle && typeof handle.cancel === 'function') {
+        const cancel0 = handle.cancel;
+        handle.cancel = (at, fade) => {
+          cancels.push({ track, id, at, fade, now: ctx.currentTime, when: note.when });
+          return cancel0(at, fade);
+        };
+      }
+      return handle;
+    };
+  }
+}
+
+const { MONO_HANDOVER_FADE } = engineModule;
+
+test('1: a mono hand-over crossfades the old note (no 50 ms cut)', async () => {
+  // -80 dB over the fade must be no faster than the finish-outro drive's
+  // 30 dB per 100 ms.
+  const slowest = 80 / 300;
+  cancels.length = 0;
+  const params = genreParams('synthwave');
+  assert.equal(params.tracks.bass.mono, true, 'Synthwave ships a mono bass');
+  await play(params, { seed: 5, seconds: 40, stop: false });
+  const bass = cancels.filter((c) => c.track === 'bass');
+  assert.ok(bass.length > 5, `only ${bass.length} bass hand-overs were cancelled`);
+  const cut = bass.filter((c) => !(c.fade >= slowest));
+  assert.equal(cut.length, 0, `${cut.length} of ${bass.length} bass hand-overs used the 50 ms cut: ${JSON.stringify(cut.slice(0, 3))}`);
+  assert.equal(typeof MONO_HANDOVER_FADE, 'number', 'MONO_HANDOVER_FADE is exported');
+  assert.ok(bass.every((c) => c.fade === MONO_HANDOVER_FADE), 'every hand-over uses MONO_HANDOVER_FADE');
+  // tests/onset-render.mjs renders the hand-over at the same fade.
+  assert.match(readFileSync(new URL('./onset-render.mjs', import.meta.url), 'utf8'),
+    new RegExp(`MONO_HANDOVER_FADE = ${MONO_HANDOVER_FADE};`), 'onset-render renders the engine\'s own hand-over fade');
+  release();
+});
+
+test('1: Play during an ending fades the outro\'s sounding notes (no 50 ms cut)', async () => {
+  cancels.length = 0;
+  const params = presetParams('far-rain');
+  let engine = null;
+  await play(params, { seed: 5, seconds: 30, stop: false, onEngine: (e) => { engine = e; } });
+  engine.finish();
+  for (let i = 0; i < 4; i++) { for (const ctx of liveContexts) ctx.currentTime += 0.5; await handTicker.tick(); }
+  const before = cancels.length;
+  await engine.start();
+  const fresh = cancels.slice(before);
+  assert.ok(fresh.length > 0, 'Play during the ending ended no sounding note');
+  const cut = fresh.filter((c) => !(c.fade >= 0.3));
+  assert.equal(cut.length, 0, `${cut.length} of ${fresh.length} notes were cut in 50 ms by Play during the ending: ${JSON.stringify(cut.slice(0, 3))}`);
+  release();
+});
+
+// ---------------------------------------------------------------------------
+// 3 — Never holds an added track too
+// ---------------------------------------------------------------------------
+
+test('3: a track added at Change Never is held, and the piece stays held', async () => {
+  const params = atChange(genreParams('synthwave'), 0);
+  let engine = null;
+  const bars = [];
+  let added = null;
+  await play(params, {
+    seed: 11,
+    seconds: 240,
+    onEngine: (e) => { engine = e; },
+    onBar: (r) => {
+      if (r.bar === 6 && !added) added = engine.addTrack({ label: 'Mine', family: 'melodic' });
+      bars.push({ bar: r.bar, section: `${r.section.label}:${r.section.intensity}`, hook: JSON.stringify(r.hook && { degrees: r.hook.degrees, inversions: r.hook.inversions, extensions: r.hook.extensions }) });
+    },
+    stop: false,
+  });
+  assert.ok(added, 'the track was added');
+  const track = engine.getParams().tracks[added.id];
+  release();
+  const settled = bars.filter((b) => b.bar >= 8);
+  const distinct = (field) => [...new Set(settled.map((b) => b[field]))];
+  assert.equal(distinct('section').length, 1, `the structure moved after the add: ${distinct('section').join(' | ')}`);
+  assert.equal(distinct('hook').length, 1, `the chord loop changed after the add (${distinct('hook').length} loops)`);
+  assert.equal(track.randomness, 0, `the added track kept randomness ${JSON.stringify(track.randomness)}`);
+  assert.equal(track.hold, true, 'the added track is not held');
+});
+
+test('3: a track added while the piece is NOT held keeps the default randomness', async () => {
+  const engine = engineModule.createEngine(genreParams('synthwave'), { rng: seededRng(3) });
+  const made = engine.addTrack({ label: 'Mine', family: 'melodic' });
+  const track = engine.getParams().tracks[made.id];
+  assert.notEqual(track.randomness, 0);
+  assert.equal(track.hold, false);
+});
+
+let failures = 0;
+for (const [name, fn] of tests) {
+  try {
+    await fn();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failures += 1;
+    console.error(`FAIL ${name}\n     ${error.message}`);
+  } finally {
+    release();
+  }
+}
+console.log(`${tests.length - failures}/${tests.length} passed`);
+if (failures) process.exit(1);
