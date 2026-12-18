@@ -36,7 +36,7 @@ export { VOWELS as PATCH_VOWELS } from './vowel-formants.js';
 import { recipeFromParams } from './recipe.js';
 // Jam: the band follows the player's chord. Pure, no imports of its own.
 import { followDegree, harmoniseMelody, lineTexture } from './chord-follow.js';
-import { createTempoFollower } from './jam-tempo.js';
+import { createTempoFollower, TEMPO as JAM_TEMPO } from './jam-tempo.js';
 import { createKeyFollower, KEY_MODES } from './jam-key.js';
 import {
   VARY_ASPECTS as LEGACY_VARY_ASPECTS, MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY,
@@ -6136,6 +6136,20 @@ export function createEngine(initialParams, options = {}) {
   const jamBreathSamples = [];
   let jamBendSt = 0;
   let jamBendSince = 0;
+  // The late re-hearing (jamLate): one record per Jam barline still being
+  // played or queued ({ time, bar, decidedAt, the state it decided from, the
+  // degree pad and bass play }), the pad and bass notes the piece has sent
+  // while Jam is on ({ track, midi, at, dur, vel, pan }, logged from the
+  // engine's own 'note' stream), and whether a note has arrived since the
+  // bass last listened. See jamLate.
+  const jamRecs = [];
+  const jamLog = [];
+  let jamLogOff = null;
+  let jamMoveDirty = false;
+  let jamMovedAt = -Infinity;
+  // Follow my tempo's phase nudge: seconds the bar that is playing ends late
+  // (or early), toward where the player's beat sits. See jamBar.
+  let jamPhaseNudge = 0;
   // Chord length in beats (harmony.beats): the bar's chords, one entry per
   // chord in force — { beat, degree, inversion, extension } — or null when the
   // bar has ONE chord, which is every bar unless harmony.beats is set. Read
@@ -8757,6 +8771,7 @@ export function createEngine(initialParams, options = {}) {
       }
       if (jamNotes.length > JAM.MAX_NOTES) jamNotes.splice(0, jamNotes.length - JAM.MAX_NOTES);
       jamLastOnset = when;
+      jamMoveDirty = true;
     }
     emit('note', {
       track: name,
@@ -8819,7 +8834,9 @@ export function createEngine(initialParams, options = {}) {
    * JAM.RETURN_BARS (counted from the last note-off, so a chord held three
    * bars keeps the band two bars after the release), the band goes back to
    * its own loop. stop(), start() and a rebuilt context forget it all
-   * (resetJam). For a melody instrument see setJamListen.
+   * (resetJam). For a melody instrument see setJamListen. What arrives after
+   * a barline decided (a chord just before it, or a new one mid-bar, which
+   * the bass follows on the next beat) is heard by jamLate.
    * The hook keeps its own clock underneath throughout.
    *
    * Dynamics: the mean velocity and the onsets per beat over the last
@@ -8835,6 +8852,19 @@ export function createEngine(initialParams, options = {}) {
     VEL_MID: 0.6, VEL_GAIN: 0.5, DENSITY_GAIN: 0.08, MAX_NOTES: 256,
     BREATH_BARS: 2, BREATH_MID: 0.5, BREATH_GAIN: 0.5, MAX_BREATH: 1024,
     BEND_HOLD_BEATS: 1, DUP_SEC: 0.015, FLIP_BARS: 2,
+    // The late re-hearing (jamLate). A change lands on the first beat at
+    // least LATE_MARGIN ahead of the clock (time for a queued note to be
+    // silenced before it starts), decided once that beat is DECIDE_AHEAD
+    // away or nearer — as late as it can safely be. A note up to
+    // LATE_GRACE_BEATS after a barline was meant for it. The bass follows a
+    // new chord from the notes of the last MOVE_BEATS; the note it lets go
+    // of releases over BASS_RELEASE. NUDGE_SLACK: a strike humanised up to
+    // this much before its beat is that beat's.
+    LATE_MARGIN: 0.1, DECIDE_AHEAD: 0.2, LATE_GRACE_BEATS: 0.25, MOVE_BEATS: 1,
+    BASS_RELEASE: 0.12, NUDGE_SLACK: 0.05, MAX_RECS: 4, MAX_LOG: 512, CHORD_SPREAD: 0.08,
+    // Follow my tempo's phase: at most PHASE_STEP seconds a bar, nothing
+    // under PHASE_DEADBAND.
+    PHASE_STEP: 0.02, PHASE_DEADBAND: 0.004,
   });
   const JAM_LISTEN = Object.freeze(['chords', 'melody', 'auto']);
 
@@ -8873,6 +8903,11 @@ export function createEngine(initialParams, options = {}) {
     jamNameRun = 0;
     jamLastBarAt = -Infinity;
     jamLastBarDur = null;
+    jamRecs.length = 0;
+    jamLog.length = 0;
+    jamMoveDirty = false;
+    jamMovedAt = -Infinity;
+    jamPhaseNudge = 0;
     resetJamTempo();
     resetJamKey();
     for (const held of heldKeys.values()) held.jam = null;
@@ -9075,6 +9110,13 @@ export function createEngine(initialParams, options = {}) {
     jamHeardAs = null;
     jamHeardFlip = 0;
     jamLastOnset = -Infinity;
+    jamRecs.length = 0;
+    jamLog.length = 0;
+    jamMoveDirty = false;
+    jamMovedAt = -Infinity;
+    jamPhaseNudge = 0;
+    if (jamLogOff) { jamLogOff(); jamLogOff = null; }
+    if (jamOn) jamLogOff = jamSubscribe('note', jamLogNote);
     if (!jamOn && jamChord !== null) {
       jamChord = null;
       jamName = null;
@@ -9092,69 +9134,327 @@ export function createEngine(initialParams, options = {}) {
     return { on: jamOn, following: jamChord !== null, degree: jamChord, name: jamName, lift: jamLift };
   }
 
-  /** One barline of Jam: the chord to follow, and the dynamics lift. */
-  function jamBar(time) {
-    if (!jamOn && jamLift === 0) return;
-    // Follow my tempo: read once per barline (`time` IS the barline, the grid
-    // the follower measures phase against). A confident proposal is queued
-    // for the NEXT barline, capped at 3 % of the engine's own bpm; a silent
-    // player leaves the follower where it is and nothing moves.
-    if (jamOn && jamFollowTempo && jamTempoFollower) {
-      const t = jamTempoFollower.update(time);
-      jamTempoConfidence = t.confidence;
-      const now = params.bpm;
-      const target = Math.round(clamp(t.bpm, now / 1.03, now * 1.03) * 1000) / 1000;
-      jamTempoPending = Math.abs(target - now) > 1e-6 ? target : null;
+  /** The pad and bass the piece sends while Jam is on, for jamLate. */
+  function jamLogNote(e) {
+    if (!jamOn || !e || e.live || (e.track !== 'pad' && e.track !== 'bass') || !Number.isFinite(e.midi)) return;
+    // The note's place on the ledger, found as playNote left it just before
+    // it said so: a mono track's newest note is its monoNotes record (whose
+    // ledger entry the NEXT note takes off the books), anything else the
+    // newest entry of its track at its time.
+    const mono = monoNotes.get(e.track);
+    let entry = null;
+    if (mono && mono.note && mono.note.when === e.time) entry = mono.entry;
+    else for (const x of liveNotes) if (x.track === e.track && !x.fromHands && x.when === e.time) entry = x;
+    jamLog.push({
+      track: e.track, midi: e.midi, at: e.time, dur: e.duration, vel: e.velocity, pan: Number(e.pan) || 0,
+      entry, handle: entry ? entry.handle : null,
+    });
+    if (jamLog.length > JAM.MAX_LOG) {
+      const now = ctx ? ctx.currentTime : 0;
+      for (let i = jamLog.length - 1; i >= 0; i--) if (jamLog[i].at + jamLog[i].dur < now - 1) jamLog.splice(i, 1);
+      if (jamLog.length > JAM.MAX_LOG) jamLog.splice(0, jamLog.length - JAM.MAX_LOG);
     }
-    // Follow my key: notes still held at the barline are heard now, with
-    // their length so far (and not again); then one read per barline.
-    if (jamOn && jamFollowKey && jamKeyFollower) {
-      for (const held of heldKeys.values()) jamKeyNote(held.jam, time);
-      const k = jamKeyFollower.update();
-      if (k.changed) jamKeyPending = { tonicPc: k.tonicPc, mode: k.mode };
-    }
-    // The window is the bar that has just ELAPSED: on the first barline after
-    // a tempo change that is the old tempo's bar, not the new one's.
-    let barDur = bar.duration;
-    if (jamLastBarDur !== null && jamLastBarDur !== bar.duration
-      && time - jamLastBarAt > 0 && time - jamLastBarAt < 2 * Math.max(jamLastBarDur, bar.duration)) {
-      barDur = time - jamLastBarAt;
-    }
-    jamLastBarAt = time;
-    jamLastBarDur = bar.duration;
-    const keepFrom = time - barDur * Math.max(JAM.WINDOW_BARS, JAM.DYN_BARS);
-    while (jamNotes.length && jamNotes[0].at < keepFrom) jamNotes.shift();
-    // Dynamics, eased: one step a bar toward the target, never a jump.
-    let target = 0;
-    if (jamOn) {
-      const dyn = jamNotes.filter((n) => n.at >= keepFrom && n.at <= time);
-      const breath = jamBreathLevel(keepFrom, time);
-      while (jamBreathSamples.length > 1 && jamBreathSamples[1].at <= keepFrom) jamBreathSamples.shift();
-      if (breath !== null) {
-        // A wind player: the breath is the loudness, the notes the busyness.
-        const perBeat = dyn.length / Math.max(1, bar.beats * JAM.DYN_BARS);
-        target = clamp(
-          (breath - JAM.BREATH_MID) * JAM.BREATH_GAIN + (dyn.length ? clamp(perBeat - 1, -1, 2) * JAM.DENSITY_GAIN : 0),
-          -JAM.MAX_LIFT, JAM.MAX_LIFT,
-        );
-      } else if (dyn.length) {
-        const vel = dyn.reduce((sum, n) => sum + n.vel, 0) / dyn.length;
-        const perBeat = dyn.length / Math.max(1, bar.beats * JAM.DYN_BARS);
-        target = clamp(
-          (vel - JAM.VEL_MID) * JAM.VEL_GAIN + clamp(perBeat - 1, -1, 2) * JAM.DENSITY_GAIN,
-          -JAM.MAX_LIFT, JAM.MAX_LIFT,
-        );
+  }
+
+  // setJam's argument is called `on`; the engine's subscribe, by another name.
+  const jamSubscribe = (type, callback) => on(type, callback);
+  const jamRecEnd = (r) => r.time + r.bar.duration;
+  /** The degree rec `r`'s pad plays, and its bass (which may have moved on). */
+  const jamPadDegree = (r) => (r === jamRecs[jamRecs.length - 1] ? chordDegree : (r.degree ?? chordDegree));
+  const jamBassDegree = (r) => r.bassDegree ?? jamPadDegree(r);
+  const jamGrace = (r) => r.spb * JAM.LATE_GRACE_BEATS;
+
+  /**
+   * Take `track`'s notes out of [from, to): one still sounding at `from` is
+   * RELEASED there over `fade` (never cut), one queued to start in the span
+   * is silenced before it begins (it never sounded, so nothing stops). The
+   * notes they were, from the log, come back: { sounding, queued }.
+   */
+  function jamClear(track, from, to, fade, queuedOnly = false) {
+    const now = ctx.currentTime;
+    const cancel = (handle, ...args) => {
+      try { handle && handle.cancel && handle.cancel(...args); } catch { /* one note */ }
+    };
+    const sounding = [];
+    const queued = [];
+    const known = new Set();
+    // queuedOnly: a queued note sharing a rig with one still sounding (a mono
+    // voice's slur) is left alone — taking it back would end the sounding one.
+    const ringing = new Set(jamLog.filter((n) => n.track === track && n.entry
+      && n.at < from - JAM.NUDGE_SLACK && n.at + n.dur > from + 1e-6).map((n) => n.entry));
+    for (let i = jamLog.length - 1; i >= 0; i--) {
+      const n = jamLog[i];
+      if (n.track !== track) continue;
+      if (n.entry) known.add(n.entry);
+      if (queuedOnly && n.entry && ringing.has(n.entry) && n.at >= from - JAM.NUDGE_SLACK) continue;
+      if (n.at >= from - JAM.NUDGE_SLACK && n.at < to - 1e-6) {
+        queued.unshift(n);
+        jamLog.splice(i, 1);
+      } else if (!queuedOnly && n.at < from && n.at + n.dur > from + 1e-6) {
+        sounding.unshift({ ...n });
+        n.dur = from - n.at;
       }
     }
-    jamLift += clamp(target - jamLift, -JAM.LIFT_STEP, JAM.LIFT_STEP);
-    if (Math.abs(jamLift) < 1e-9) jamLift = 0;
-    if (!jamOn) return;
+    for (const n of sounding) {
+      cancel(n.handle, from, fade);
+      if (n.entry && n.entry.until > from) {
+        n.entry.until = from;
+        n.entry.end = from + CANCEL_TAIL;
+      }
+    }
+    for (const n of queued) {
+      // Never begun, so silenced before it starts — unless a mono voice slurred
+      // into it from a note already sounding (one rig, shared): then it is
+      // released at its own onset instead.
+      const shared = n.entry && sounding.some((m) => m.entry === n.entry);
+      if (shared) cancel(n.handle, n.at, fade);
+      else {
+        cancel(n.handle, now);
+        if (n.entry) liveNotes.delete(n.entry);
+      }
+    }
+    // A note the log never saw (struck before Jam came on): the same law.
+    for (const entry of [...liveNotes]) {
+      if (entry.fromHands || entry.track !== track || known.has(entry)) continue;
+      if (entry.when >= from - JAM.NUDGE_SLACK && entry.when < to - 1e-6) {
+        cancel(entry.handle, now);
+        liveNotes.delete(entry);
+      } else if (!queuedOnly && entry.when < from && entry.until > from + 1e-6) {
+        cancel(entry.handle, from, fade);
+        entry.until = from;
+        entry.end = from + CANCEL_TAIL;
+      }
+    }
+    const mono = monoNotes.get(track);
+    if (mono && (!liveNotes.has(mono.entry) || mono.entry.until <= from + 1e-6)) monoNotes.delete(track);
+    return { sounding, queued };
+  }
+
+  /** Play `fn` inside rec `r`'s bar, as its own barline scheduled it. */
+  function jamInBar(r, fn) {
+    const saved = [bar, currentBarTime];
+    bar = r.bar;
+    currentBarTime = r.time;
+    try { fn(); } finally { [bar, currentBarTime] = saved; }
+  }
+
+  /**
+   * The bass of rec `r` moves to `degree` from `from`: the note sounding
+   * there releases and the line goes on from it on the new chord's root —
+   * every note the groove still had to play, at the same times, lengths and
+   * levels, moved by the interval between the two roots (so a fifth stays a
+   * fifth), inside the bass's own range.
+   */
+  function jamMoveBass(r, from, degree, queuedOnly = false) {
+    const len = r.bar.scale.length;
+    const old = jamBassDegree(r);
+    const rootOf = (d) => (r.bar.rootPc + r.bar.scale[((d % len) + len) % len]) % 12;
+    let shift = (((rootOf(degree) - rootOf(old)) % 12) + 12) % 12;
+    if (shift > 6) shift -= 12;
+    const { sounding, queued } = jamClear('bass', from, jamRecEnd(r), JAM.BASS_RELEASE, queuedOnly);
+    const fit = (midi) => {
+      let m = midi + shift;
+      while (m > BASS_RANGE.high && m - 12 >= BASS_RANGE.low) m -= 12;
+      while (m < BASS_RANGE.low && m + 12 <= BASS_RANGE.high) m += 12;
+      return m;
+    };
+    jamInBar(r, () => {
+      for (const n of sounding) {
+        if (queuedOnly) break;
+        const left = n.at + n.dur - from;
+        if (left >= JAM.BASS_RELEASE) {
+          playNote('bass', { midi: fit(n.midi), when: from, duration: left, velocity: n.vel, source: 'jam' });
+        }
+      }
+      for (const n of queued) {
+        playNote('bass', { midi: fit(n.midi), when: n.at, duration: n.dur, velocity: n.vel, source: 'jam' });
+      }
+    });
+    r.bassDegree = ((degree % len) + len) % len;
+  }
+
+  /**
+   * The pad of rec `r` moves to `degree` from `from`: the chord sounding is
+   * released over PAD_RELEASE and the new one struck there, as many notes as
+   * the old and as loud, ringing as long as the old would have.
+   */
+  function jamMovePad(r, from, degree) {
+    const len = r.bar.scale.length;
+    const { sounding, queued } = jamClear('pad', from, jamRecEnd(r), PAD_RELEASE);
+    const first = queued.length ? queued[0].at : null;
+    const struck = sounding.length ? sounding
+      : queued.filter((n) => first !== null && n.at < first + JAM.NUDGE_SLACK * 2);
+    const deg = ((degree % len) + len) % len;
+    if (r.bassDegree === null) r.bassDegree = jamBassDegree(r);
+    r.degree = deg;
+    if (r === jamRecs[jamRecs.length - 1]) chordDegree = deg;
+    if (!struck.length) return;
+    const until = Math.max(...[...sounding, ...queued].map((n) => n.at + n.dur));
+    const vel = struck.reduce((sum, n) => sum + n.vel, 0) / struck.length;
+    const saved = chordDegree;
+    chordDegree = deg;
+    let midis;
+    try { midis = chordMidis(3, clamp(struck.length, 2, 5)); } finally { chordDegree = saved; }
+    jamInBar(r, () => {
+      midis.forEach((midi, i) => {
+        const spread = midis.length > 1 ? (i / (midis.length - 1) - 0.5) * 0.5 : 0;
+        playNote('pad', { midi, when: from, duration: Math.max(0.2, until - from), velocity: vel, pan: spread, source: 'jam' });
+      });
+    });
+  }
+
+  /**
+   * Jam hears late — run by tick() before it schedules. The barline decides
+   * when its bar is SCHEDULED, up to LOOKAHEAD ahead (2.5 s in a hidden tab),
+   * so a note played just before the barline missed it and the band played a
+   * whole bar behind the player. Two things are heard here instead, both
+   * landing on the first beat the band can still change safely (at least
+   * JAM.LATE_MARGIN ahead), decided as late as possible (once that beat is
+   * JAM.DECIDE_AHEAD away):
+   *
+   *  - Notes a barline did not hear — struck after it decided and before it
+   *    sounded, or up to JAM.LATE_GRACE_BEATS after (a player a hair late
+   *    meant the downbeat) — re-run that barline's decision from the state it
+   *    started from, and the pad and bass move to the chord it names: on the
+   *    barline itself while it is still far enough ahead, else on the next
+   *    beat, the old pad released over PAD_RELEASE.
+   *  - A new chord struck mid-bar (listening for chords): the bass moves to
+   *    it on the next beat, as a bassist would, its sounding note released
+   *    over JAM.BASS_RELEASE; the pad changes at the barline, as ever.
+   *
+   * Nothing changes with Jam off, under an explicit Follow my chords, under
+   * chord length in beats (harmony.beats), in a repeat's replay or in the
+   * closing bar.
+   */
+  function jamLate(now) {
+    if (!jamOn || !bar || !jamRecs.length || chordFollow !== null || barChords
+      || outroStarted || finishRequest) return;
+    const latest = jamRecs[jamRecs.length - 1];
+    // The bar most recently scheduled must be one Jam decided (not a replay).
+    if (latest.time !== currentBarTime || latest.bar !== bar) return;
+    const end = jamRecEnd(latest);
+    let at = null;
+    for (const r of jamRecs) {
+      if (jamRecEnd(r) <= now + JAM.LATE_MARGIN) continue;
+      for (const start of r.bar.starts) {
+        const t = r.time + start * r.spb;
+        if (t >= now + JAM.LATE_MARGIN - 1e-9 && t < end - 1e-6) { at = t; break; }
+      }
+      if (at !== null) break;
+    }
+    if (at === null || at - now > JAM.DECIDE_AHEAD) return;
+    const live = jamRecs.filter((r) => jamRecEnd(r) > at + 1e-6);
+    // 1. A new chord mid-bar (listening for chords): the bass follows it on
+    // the next beat. Heard first, so a barline re-heard below breaks a tie
+    // toward the chord the bass has already gone to.
+    if (jamMoveDirty) {
+      jamMoveDirty = false;
+      const listening = jamListen === 'chords' || (jamListen === 'auto' && jamHeardAs !== 'melody');
+      const here = jamRecs.find((r) => r.time <= now && now < jamRecEnd(r));
+      const since = here ? Math.max(here.time + jamGrace(here), now - here.spb * JAM.MOVE_BEATS) : Infinity;
+      const struck = jamNotes.filter((n) => n.midi !== null && n.at > since);
+      const fresh = struck.map((n) => n.midi);
+      // A chord is STRUCK: two pitch classes within JAM.CHORD_SPREAD of each other.
+      const last = struck.length ? struck[struck.length - 1].at : -Infinity;
+      const gesture = new Set(struck.filter((n) => last - n.at <= JAM.CHORD_SPREAD).map((n) => ((n.midi % 12) + 12) % 12));
+      const key = here ? { root: here.bar.rootPc, mode: here.bar.scale } : null;
+      if (listening && here && isActive('bass') && gesture.size >= 2
+        && followDegree(fresh, { ...key, current: null }) !== null) {
+        const len = here.bar.scale.length;
+        const deg = ((followDegree(fresh, { ...key, current: jamBassDegree(here) }) % len) + len) % len;
+        let moved = false;
+        for (const r of live) {
+          if (jamBassDegree(r) === deg) continue;
+          jamMoveBass(r, Math.max(at, r.time), deg);
+          moved = true;
+        }
+        if (moved && jamChord !== deg) {
+          jamChord = deg;
+          jamMovedAt = now;
+          const step = (k) => here.bar.scale[(deg + k) % len];
+          jamName = nameChord((here.bar.rootPc + step(0)) % 12, [0, 2, 4].map((k) => (step(k) - step(0) + 12) % 12));
+          jamNamePending = null;
+          jamNameRun = 0;
+          emit('jam', { following: true, degree: deg, name: jamName, listen: 'chords', bass: true, bar: currentBarNumber, time: at });
+        }
+      }
+    }
+    // 2. A barline that decided before notes meant for it arrived: its
+    // decision is run again, from where it started, hearing them.
+    const missed = live.filter((r) => jamNotes.some((n) => n.midi !== null && n.at > r.decidedAt
+      && n.at <= r.time + jamGrace(r) && n.at > r.lateSeen));
+    if (!missed.length) return;
+    for (const r of live) {
+      for (const n of jamNotes) if (n.at <= r.time + jamGrace(r) && n.at > r.lateSeen) r.lateSeen = n.at;
+    }
+    const announced = { chord: jamChord, name: jamName };
+    const post = [jamChord, jamName, jamHeardAs, jamHeardFlip, jamNamePending, jamNameRun];
+    const pre = latest.pre;
+    jamChord = jamMovedAt > latest.decidedAt ? jamChord : pre.chord;
+    jamName = jamMovedAt > latest.decidedAt ? jamName : pre.name;
+    jamHeardAs = pre.heardAs;
+    jamHeardFlip = pre.flip;
+    jamNamePending = pre.namePending;
+    jamNameRun = pre.nameRun;
+    const listen = jamDecide(latest.time, latest.barDur, latest.time + jamGrace(latest), at, announced);
+    // One late note on its own, on Auto, is not yet a chord: the barline's
+    // own law would name the chord built on it, but a single line's first
+    // note heard late must not set the band on a chord the line never meant.
+    const latePcs = new Set(jamNotes.filter((n) => n.midi !== null && n.at > latest.decidedAt
+      && n.at <= latest.time + jamGrace(latest)).map((n) => ((n.midi % 12) + 12) % 12));
+    if (jamChord === null || (jamListen === 'auto' && listen === 'chords' && latePcs.size < 2)) {
+      [jamChord, jamName, jamHeardAs, jamHeardFlip, jamNamePending, jamNameRun] = post;
+      return;
+    }
+    if (announced.say) emit('jam', announced.say);
+    const len = bar.scale.length;
+    const deg = ((jamChord % len) + len) % len;
+    for (const r of missed) {
+      const from = Math.max(at, r.time);
+      // Heard as a melody (the chair's call, 2026-12-18): a line landing a
+      // hair after the barline re-plans only what has not sounded yet. A bar
+      // already under way keeps its pad; only its queued bass notes move, and
+      // the bass note sounding is left to finish. Otherwise the decision
+      // stands until the next barline.
+      if (listen === 'melody' && from > r.time + 1e-6) {
+        if (jamBassDegree(r) !== deg && isActive('bass')) jamMoveBass(r, from, deg, true);
+        continue;
+      }
+      // A bar already sounding changes chord once at most: a line of notes
+      // around the barline must not re-strike the pad beat after beat. Before
+      // its barline (nothing of it sounding yet) it may be re-planned freely.
+      if (from > r.time + 1e-6) {
+        if (r.lateMoved) continue;
+        r.lateMoved = true;
+      }
+      if (jamBassDegree(r) !== deg && isActive('bass')) jamMoveBass(r, from, deg);
+      if (jamPadDegree(r) !== deg) {
+        if (isActive('pad')) jamMovePad(r, from, deg);
+        else {
+          if (r.bassDegree === null) r.bassDegree = jamBassDegree(r);
+          r.degree = deg;
+          if (r === latest) chordDegree = deg;
+        }
+      }
+    }
+  }
+
+  /**
+   * Jam's harmony decision for the barline at `time` (the bar that elapsed
+   * before it lasted `barDur`): the chord to follow from the notes held and
+   * struck up to `upTo`, named, and announced at `emitAt` when it changed.
+   * jamBar runs it at the barline with everything heard so far; jamLate runs
+   * it again, from the state the barline started from, when notes the
+   * barline could not yet hear arrive before it (or a hair after: the grace).
+   */
+  function jamDecide(time, barDur, upTo, emitAt, announced = null) {
     // Harmony: the notes held now and those struck inside the window.
     const heard = [];
-    for (const held of heldKeys.values()) if (!liveKit(held.track)) heard.push(held.midi);
+    const inTime = (j) => !j || j.at <= upTo;
+    for (const held of heldKeys.values()) if (!liveKit(held.track) && inTime(held.jam)) heard.push(held.midi);
     const holding = heard.length > 0;
     for (const n of jamNotes) {
-      if (n.midi !== null && n.at >= time - barDur * JAM.WINDOW_BARS) heard.push(n.midi);
+      if (n.midi !== null && n.at >= time - barDur * JAM.WINDOW_BARS && n.at <= upTo) heard.push(n.midi);
     }
     const before = jamChord;
     const from = time - barDur * JAM.WINDOW_BARS;
@@ -9165,14 +9465,22 @@ export function createEngine(initialParams, options = {}) {
       const beat = barDur / Math.max(1, bar.beats);
       const bent = Math.abs(jamBendSt) >= 0.5 && time - jamBendSince >= beat * JAM.BEND_HOLD_BEATS
         ? Math.round(jamBendSt) : 0;
-      const sounding = new Set(jamNotes);
-      for (const held of heldKeys.values()) if (held.jam) sounding.add(held.jam);
-      line = [...sounding].filter((n) => n.midi !== null && (n.off == null ? time : n.off) > from)
+      const sounding = new Set(jamNotes.filter((n) => n.at <= upTo));
+      for (const held of heldKeys.values()) if (held.jam && inTime(held.jam)) sounding.add(held.jam);
+      // A re-hearing (finite upTo): a note struck in the grace just after
+      // the barline is heard as struck on it, still sounding there.
+      const onBar = (n) => Number.isFinite(upTo) && n.at > time;
+      line = [...sounding].filter((n) => n.midi !== null && (n.off == null || onBar(n) ? time : n.off) > from)
+        .map((n) => (onBar(n) ? { ...n, at: time, off: null } : n))
         .map((n) => (n.off == null && bent ? { ...n, midi: n.midi + bent } : n));
       if (jamListen === 'auto') {
         // Decided from what sounded, and only changed after JAM.FLIP_BARS
         // bars in a row of the other texture, so it never flaps bar by bar.
-        const texture = lineTexture(line, { from, now: time });
+        // A re-hearing reads the texture up to what has been heard since
+        // (at most the grace): a chord struck 50 ms before the barline has
+        // sounded together for longer than the barline could know.
+        const texNow = Number.isFinite(upTo) && ctx ? Math.max(time, Math.min(ctx.currentTime, upTo)) : time;
+        const texture = lineTexture(line, { from, now: texNow });
         if (texture && jamHeardAs === null) jamHeardAs = texture;
         else if (texture && texture !== jamHeardAs) {
           jamHeardFlip += 1;
@@ -9235,9 +9543,101 @@ export function createEngine(initialParams, options = {}) {
       jamNamePending = null;
       jamNameRun = 0;
       jamName = name;
-      emit('jam', { following: jamChord !== null, degree: jamChord, name, listen, bar: currentBarNumber, time });
+      // A re-hearing that lands where the page was already told: said once.
+      // A re-hearing says it only once its caller keeps the result.
+      if (!(announced && announced.chord === jamChord && announced.name === name)) {
+        const said = { following: jamChord !== null, degree: jamChord, name, listen, bar: currentBarNumber, time: emitAt };
+        if (announced) announced.say = said;
+        else emit('jam', said);
+      }
     }
     jamName = name;
+    return listen;
+  }
+
+  /** One barline of Jam: the chord to follow, and the dynamics lift. */
+  function jamBar(time) {
+    if (!jamOn && jamLift === 0) return;
+    // Follow my tempo: read once per barline (`time` IS the barline, the grid
+    // the follower measures phase against). A confident proposal is queued
+    // for the NEXT barline, capped at 3 % of the engine's own bpm; a silent
+    // player leaves the follower where it is and nothing moves.
+    if (jamOn && jamFollowTempo && jamTempoFollower) {
+      const t = jamTempoFollower.update(time);
+      jamTempoConfidence = t.confidence;
+      const now = params.bpm;
+      const target = Math.round(clamp(t.bpm, now / 1.03, now * 1.03) * 1000) / 1000;
+      jamTempoPending = Math.abs(target - now) > 1e-6 ? target : null;
+      // The beat's PHASE: where the player sits against the band's grid
+      // (positive: behind it). With a clear beat, the bar starting here ends
+      // up to JAM.PHASE_STEP later (or earlier), so the band leans toward the
+      // player a little each bar the way a drummer settles in — a beat
+      // stretched by milliseconds, never a jump.
+      const phase = Number(t.phaseOffsetSec) || 0;
+      jamPhaseNudge = t.confidence >= JAM_TEMPO.MIN_CONFIDENCE && Math.abs(phase) >= JAM.PHASE_DEADBAND
+        ? clamp(phase, -JAM.PHASE_STEP, JAM.PHASE_STEP) : 0;
+    } else {
+      jamPhaseNudge = 0;
+    }
+    // Follow my key: notes still held at the barline are heard now, with
+    // their length so far (and not again); then one read per barline.
+    if (jamOn && jamFollowKey && jamKeyFollower) {
+      for (const held of heldKeys.values()) jamKeyNote(held.jam, time);
+      const k = jamKeyFollower.update();
+      if (k.changed) jamKeyPending = { tonicPc: k.tonicPc, mode: k.mode };
+    }
+    // The window is the bar that has just ELAPSED: on the first barline after
+    // a tempo change that is the old tempo's bar, not the new one's.
+    let barDur = bar.duration;
+    if (jamLastBarDur !== null && jamLastBarDur !== bar.duration
+      && time - jamLastBarAt > 0 && time - jamLastBarAt < 2 * Math.max(jamLastBarDur, bar.duration)) {
+      barDur = time - jamLastBarAt;
+    }
+    jamLastBarAt = time;
+    jamLastBarDur = bar.duration;
+    const keepFrom = time - barDur * Math.max(JAM.WINDOW_BARS, JAM.DYN_BARS);
+    while (jamNotes.length && jamNotes[0].at < keepFrom) jamNotes.shift();
+    // Dynamics, eased: one step a bar toward the target, never a jump.
+    let target = 0;
+    if (jamOn) {
+      const dyn = jamNotes.filter((n) => n.at >= keepFrom && n.at <= time);
+      const breath = jamBreathLevel(keepFrom, time);
+      while (jamBreathSamples.length > 1 && jamBreathSamples[1].at <= keepFrom) jamBreathSamples.shift();
+      if (breath !== null) {
+        // A wind player: the breath is the loudness, the notes the busyness.
+        const perBeat = dyn.length / Math.max(1, bar.beats * JAM.DYN_BARS);
+        target = clamp(
+          (breath - JAM.BREATH_MID) * JAM.BREATH_GAIN + (dyn.length ? clamp(perBeat - 1, -1, 2) * JAM.DENSITY_GAIN : 0),
+          -JAM.MAX_LIFT, JAM.MAX_LIFT,
+        );
+      } else if (dyn.length) {
+        const vel = dyn.reduce((sum, n) => sum + n.vel, 0) / dyn.length;
+        const perBeat = dyn.length / Math.max(1, bar.beats * JAM.DYN_BARS);
+        target = clamp(
+          (vel - JAM.VEL_MID) * JAM.VEL_GAIN + clamp(perBeat - 1, -1, 2) * JAM.DENSITY_GAIN,
+          -JAM.MAX_LIFT, JAM.MAX_LIFT,
+        );
+      }
+    }
+    jamLift += clamp(target - jamLift, -JAM.LIFT_STEP, JAM.LIFT_STEP);
+    if (Math.abs(jamLift) < 1e-9) jamLift = 0;
+    if (!jamOn) return;
+    // The bar before this one is over as far as the decisions go: what it
+    // played is kept for the late re-hearing (jamLate), as is this barline's
+    // own state before it decides, so a re-run starts where this one did.
+    const recBefore = jamRecs[jamRecs.length - 1];
+    if (recBefore) recBefore.degree = chordDegree;
+    jamRecs.push({
+      time, bar, barDur, spb: bar.secPerBeat,
+      decidedAt: ctx ? ctx.currentTime : time,
+      lateSeen: -Infinity, lateMoved: false, degree: null, bassDegree: null,
+      pre: {
+        chord: jamChord, name: jamName, heardAs: jamHeardAs, flip: jamHeardFlip,
+        namePending: jamNamePending, nameRun: jamNameRun,
+      },
+    });
+    if (jamRecs.length > JAM.MAX_RECS) jamRecs.splice(0, jamRecs.length - JAM.MAX_RECS);
+    jamDecide(time, barDur, Infinity, time);
     // A chord span still running ends here when the player has moved on, the
     // way a key change ends it: released over PAD_RELEASE.
     const n = bar.scale.length;
@@ -12231,6 +12631,8 @@ export function createEngine(initialParams, options = {}) {
       nextPulseTime = ctx.currentTime + 0.05;
       pulseIndex = 0;
     }
+    // Jam hears what arrived since the barline decided (see jamLate).
+    if (jamOn) jamLate(ctx.currentTime);
     // The guard stops a pathological clock (a suspended tab resuming with a
     // large jump) from scheduling an unbounded burst in one pass.
     let guard = 0;
@@ -12273,6 +12675,11 @@ export function createEngine(initialParams, options = {}) {
       pulseIndex += 1;
       if (pulseIndex >= bar.pulses.length) {
         pulseIndex = 0;
+        // Follow my tempo's phase nudge: this bar ends a few ms late or early.
+        if (jamPhaseNudge) {
+          nextPulseTime += jamPhaseNudge;
+          jamPhaseNudge = 0;
+        }
         if (outroStarted) {
           // The closing bar is complete: generation ends here and only the
           // fade is left to run.

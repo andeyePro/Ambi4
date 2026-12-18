@@ -1444,7 +1444,9 @@ space, so users sculpt real-world impressions themselves:
     `{ following, degree, name, listen, bar, time }` fires at the barline
     where the band starts following, changes chord, or goes back to its own
     loop (`listen` is `'chords'` or `'melody'`: how it heard that bar), and
-    on `stop()` when it was following or lifted.
+    on `stop()` when it was following or lifted. A change heard late or
+    mid-bar (below) fires it with `time` the beat it lands on; a mid-bar
+    bass move adds `bass: true`.
   - **Reset**: `stop()`, `start()` and `rebuildContext()` forget everything
     Jam has heard (onsets, the followed chord and name, the lift, breath,
     bend and the 'auto' texture; `on` and `listen` stay), so a rebuilt
@@ -1474,6 +1476,58 @@ space, so users sculpt real-world impressions themselves:
     as a key change does. Never a hard stop (`tests/jam-smoke.mjs` holds it
     against the mock's source stops: they end about 3 s after the barline,
     none within 0.2 s of it).
+  - **Heard late, and mid-bar** (`jamLate`, 2026-12-18; run by `tick()`
+    before it schedules). A barline decides when its bar is SCHEDULED, up to
+    LOOKAHEAD (0.12 s) ahead and 2.5 s in a hidden tab, so a chord played just
+    before it used to miss it and the band played a bar behind. Each Jam
+    barline is kept as a record (its time, its bar, when it decided, and the
+    Jam state it decided from), and the pad and bass the piece sends while Jam
+    is on are logged from the engine's own `'note'` stream with their ledger
+    entries. A change lands on the first pulse at least `JAM.LATE_MARGIN`
+    (0.1 s) ahead of the clock, inside what is already scheduled, and is
+    decided only once that pulse is `JAM.DECIDE_AHEAD` (0.2 s) away or nearer:
+    as late as it can safely be.
+    - *Notes a barline did not hear* (struck after it decided, before it
+      sounded or up to `JAM.LATE_GRACE_BEATS` (a quarter beat) after it): the
+      latest barline's decision is run again from the state it started from
+      (`jamDecide`), hearing them (a grace note as struck on the barline), and
+      every scheduled bar that missed them moves pad and bass to the chord it
+      names from that pulse: on the barline itself while it is still far
+      enough ahead (in a hidden tab, anything up to about 0.1 s before it),
+      else the next beat. A bar already sounding changes this way once at
+      most; one not yet begun may be re-planned as often as notes arrive.
+      Heard as a melody (`'melody'`, or `'auto'` resolving to it), a bar
+      already under way keeps its pad (never re-struck): only its queued
+      bass notes move, the bass note sounding finishes, and otherwise the
+      decision stands until the next barline. Only a bar not yet begun is
+      re-planned whole. Chords mode as above.
+    - *A new chord mid-bar*, while listening for chords (`'chords'`, or
+      `'auto'` not hearing a melody): a chord STRUCK (at least two pitch
+      classes within `JAM.CHORD_SPREAD`, 80 ms, of each other) after the
+      bar's grace; the notes struck in the last `JAM.MOVE_BEATS` (1) beat,
+      naming a chord on their own, move the BASS from the next pulse, as a
+      bassist would; the pad changes at the barline as ever (and the
+      followed chord, `jamChord`, is already the new one there, so ties go
+      to it). Listening for a melody, the bass waits for the barline.
+    - How a move sounds: a note sounding at the pulse is RELEASED there (pad
+      over PAD_RELEASE, bass over `JAM.BASS_RELEASE`, 0.12 s), never cut; a
+      queued note that has not begun is silenced before it starts (it never
+      sounded). The bass plays on every note its groove still had, at the
+      same times, lengths and levels, moved by the interval between the two
+      roots (a fifth stays a fifth) inside its range, and a replacement for
+      the released note when more than the release is left of it. The pad
+      strikes the new chord (`chordMidis`) with as many notes and as loud as
+      the one it replaced, ringing as long. Notes Jam sends this way carry
+      `source: 'jam'`. Melody, arp and texture read the chord at each pulse,
+      so they follow from the next one; in a hidden tab what they had
+      already scheduled (up to 2.5 s) keeps the old chord.
+    - None of it under an explicit Follow my chords, under chord length in
+      beats (`harmony.beats`), in a repeat's replay, in the closing bar, or
+      with Jam off. To let a mono voice's queued note be taken back, a
+      voice's second `cancel()` now re-aims from the time asked even when
+      that is before the first cancel's fade begins (`engine-voices.js`;
+      the level there is still the held one, so nothing steps).
+    `tests/jam-timing-smoke.mjs` holds it at both lookaheads.
   - **`name`** is `nameChord` over the degree's triad, plus its seventh when
     the seventh was among the notes heard ("Dm7"). While the degree is
     unchanged a different quality replaces the shown name only after two
@@ -1544,6 +1598,15 @@ space, so users sculpt real-world impressions themselves:
     `bpm`) re-seeds it at the new value, so the player's own setting is kept
     until their playing says otherwise. Off, the follower is not fed and the
     bpm never moves.
+    The beat's PHASE follows too (2026-12-18): at each barline the follower's
+    `phaseOffsetSec` (where the player sits against the band's quaver grid,
+    positive behind), read with confidence >= 0.5 and at least
+    `JAM.PHASE_DEADBAND` (4 ms), makes the bar starting there end up to
+    `JAM.PHASE_STEP` (20 ms) later or earlier (`tick()` adds it to the bar's
+    last pulse), so the band leans toward the player a little each bar, a
+    beat stretched by milliseconds, never a jump. The reading lags a shift
+    (its window holds bars played before it), so it under-corrects rather
+    than overshooting. Off, or without a clear beat, the grid never moves.
   - **Follow my key** — `setJamKey(on)` / `getJamKey()`: boolean, off by
     default, runtime; `getResolved().jamKey` reports it. With Jam on and this
     on, each finished pitched note (kit hits are not fed; a two-port twin is
@@ -1565,8 +1628,8 @@ space, so users sculpt real-world impressions themselves:
     tempo follower (stop, start, rebuildContext, setJam, the toggle), and a
     hand on the key or scale (`setParams` carrying `root` or `mode`)
     re-seeds it there. Off, it is not fed and the key never moves.
-  - Off (the default), and on with nothing played or listening `'chords'`,
-    the engine is unchanged to the byte: `jamLift` is exactly 0 so the sum is never taken, and no
+  - Off (the default), and on with nothing played, the engine is unchanged
+    to the byte (the note log is only kept while Jam is on): `jamLift` is exactly 0 so the sum is never taken, and no
     randomness is drawn differently. `audio-reference` is unmoved.
   - **The page**: Create → Musical typing → Jam, beside Follow my chords, off by
     default, disabled while Keys is off (Keys off turns it off). Its status line
