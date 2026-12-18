@@ -336,6 +336,22 @@ main a:hover {
   color: var(--link);
 }
 
+/* fc-44: a footer action that is a button (it acts on the page, it goes
+   nowhere) drawn as the footer's links are. */
+.site-footer .footer-link-button {
+  font: inherit;
+  color: var(--secondary);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.site-footer .footer-link-button:hover {
+  color: var(--link);
+}
+
 /* ---- 70s module faceplate ------------------------------------------------
  * .module-panel is the general-purpose faceplate the generator page wraps
  * control groups in. position: relative so .screw corners can be absolutely

@@ -490,6 +490,10 @@ export const prefs = {
   get(key), set(key, value), remove(key),  // JSON values in localStorage, namespaced 'ambi4:'.
                              // Without granted consent: set() writes to an in-memory map only
                              // (session-scoped) and returns false; get() reads memory first.
+  storageWorks(),            // fc-43: does this browser keep anything? One throwaway key
+                             // ('ambi4:probe'), written and removed at once, probed once.
+  lastFailure(),             // fc-43: why the last set() kept nothing: 'unavailable' (keeps
+                             // nothing at all), 'full', 'unasked', 'declined'; null if it landed.
 }
 export function consentPrompt(container, message) // renders an inline ask (not a banner):
   // message + [Save on this device] [No thanks] buttons, returns Promise<boolean>,
@@ -498,7 +502,13 @@ export function consentPrompt(container, message) // renders an inline ask (not 
 Rules: nothing persistent is written before setConsent(true) — INCLUDING the generator's
 existing settings localStorage (Generator agent migrates: on first settings change with
 consent unasked, show consentPrompt "Remember your settings and presets on this device?";
-denied → memory-only for the session, never re-ask that session, re-ask next visit).
+denied → memory-only for the session, never re-ask that session; the No cookie lasts a year.
+fc-44: while the answer is No, the footer shows "Remember on this device" (#consent-reopen),
+which reopens the same card (consentPrompt's { reask: true }); a yes there grants and flushes
+this visit's settings and presets into storage, a second No keeps the No.
+fc-43: when prefs.storageWorks() is false (a private window, storage turned off) the ask is
+NOT shown and no cookie is set: the slot says settings and presets last this visit only, and
+a refused Save names that reason (never "full", which only a store that takes the probe is).
 `ambi4-generator-settings-v2` key migrates to `ambi4:generator` via prefs.
 
 ## Generator presets (Generator page agent, using prefs)
