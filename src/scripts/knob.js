@@ -61,7 +61,10 @@
  * keyboard equivalent of the horizontal drag, without which a keyboard user
  * could not create a span at all) and Backspace/Delete to reset, which is the
  * keyboard's double-click. `step` is optional — without it the knob is
- * continuous and keys move by (max-min)/200. The value readout below the knob
+ * continuous and keys move by (max-min)/200. fc-42: a press or notch that
+ * would leave the readout unchanged keeps going until it shows, and
+ * `unitStep` (with `parse`) sizes a press in displayed units instead, so one
+ * press on Tempo is one bpm and Page Up/Down ten. The value readout below the knob
  * is a second, independent focusable control — click or Enter/Space to type an
  * exact value (see "v14 click-to-type" below).
  *
@@ -80,6 +83,12 @@
  * `defaultValue` collapses a scalar `value` on reset (and vice versa) exactly
  * like the initial-value case already did.
  *
+ * `resetTarget` (function, optional; fromClaude 39): asked at the moment of
+ * every reset, it may return a number | {min,max} that wins over
+ * `defaultValue` for that reset, or null to keep `defaultValue`. It is how a
+ * dial whose right "back to" moves with the setup (Tempo back to the genre's
+ * draw, not the app's 60 bpm) finds it without being rebuilt.
+ *
  * Range mode: `value` accepts number | {min,max}. With `allowRange` (the
  * default — pass `allowRange: false` for an enumeration, or for the one
  * dial ruled to stay single (Tempo on Simple); pair it with `onRangeRefused`
@@ -95,9 +104,11 @@
  * Only the knob's own [min,max] bounds ever stop an end. The knob stays ONE
  * tab stop: PgUp/PgDn/Home/End act on the last-edited end (default min) and
  * aria-valuetext reads "min X, max Y, drifting" — except when the ends have
- * collapsed onto each other (value === valueMax), which reads "X (range
+ * collapsed onto each other (value === valueMax, or ends that format to the
+ * same text), which reads "X (range
  * collapsed)" instead, since "min X, max X, drifting" describes a spread that
- * no longer exists. With a live value (setLive) an unfocused spread reads
+ * no longer exists. The visible readout follows suit (fc-38): ends whose
+ * formatted text agrees show the one value, not "X – X". With a live value (setLive) an unfocused spread reads
  * "min X, max Y, now Z"; while the dial has FOCUS the "now Z" is left out,
  * because the page polls it several times a second and a focused control's
  * valuetext is re-read on every change. onInput emits a number in single mode and {min,max} in
@@ -118,8 +129,10 @@
  * quantise/clamp path as drag/wheel/keys and fires onInput; Escape cancels
  * without committing. Parse grammar: "a-b" or "a to b" sets both thumbs
  * (range mode only, order-independent); a lone number sets the ACTIVE thumb
- * only in range mode (the last-edited one — same target as
- * PgUp/PgDn/Home/End) or the whole value in single mode — through the same
+ * only in an open span (the last-edited one — same target as
+ * PgUp/PgDn/Home/End), BOTH ends of a span whose ends agree (fc-40: a
+ * collapsed span reads as one value, so a typed number is that value), or
+ * the whole value in single mode — through the same
  * push-through commit/commitMax path as drag/wheel/keys, so a typed min
  * greater than the current max PUSHES max along (never swaps the two).
  * Unparsable text is discarded silently, leaving the value unchanged. The
@@ -258,6 +271,14 @@ export function createKnob(container, options) {
   const step = Number.isFinite(opts.step) && opts.step > 0 ? opts.step : null;
   const keyStep = step || range / 200;
   const wheelStep = step || range / 100;
+  // fc-42 (fromClaude 42, option a): `unitStep` is a per-press size in the
+  // units the READOUT prints (1 on Tempo, i.e. one bpm), for a log-mapped dial
+  // whose internal step is a sliver of its scale. 0.001 of Tempo's log scale
+  // is about 0.2 bpm, which rounds away: four or five presses went by before
+  // the readout or the engine moved at all. It needs `parse` (format's
+  // inverse) to map the shown number back. See nudge() below for the guard
+  // every other formatted dial gets.
+  const unitStep = Number.isFinite(opts.unitStep) && opts.unitStep > 0 ? opts.unitStep : null;
   const onInput = typeof opts.onInput === 'function' ? opts.onInput : null;
   // v0.0.275: told on EVERY reset (double-click, Backspace/Delete), after the
   // onInput a reset that moved the value emits — and even when it moved
@@ -842,7 +863,7 @@ export function createKnob(container, options) {
       livePointer.style.display = 'none';
       liveEl.style.display = 'none';
       liveEl.textContent = '';
-      if (mode === 'range' && value !== valueMax) {
+      if (mode === 'range' && !readsCollapsed()) {
         root.setAttribute('aria-valuetext', `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`);
       }
       return;
@@ -852,11 +873,19 @@ export function createKnob(container, options) {
     livePointer.setAttribute('transform', `rotate(${+degFor(v).toFixed(2)} ${CX} ${CY})`);
     liveEl.textContent = `now ${fmt(v)}`;
     liveEl.style.display = '';
-    if (value !== valueMax) {
+    if (!readsCollapsed()) {
       root.setAttribute('aria-valuetext', dialHasFocus()
         ? `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`
         : `min ${fmt(value)}, max ${fmt(valueMax)}, now ${fmt(v)}`);
     }
+  }
+
+  // fc-38: a span whose two ends READ the same is collapsed as far as anyone
+  // looking or listening can tell, so the readout and aria-valuetext both
+  // treat it as one value. Exact equality alone missed ends a hair apart
+  // (900.2 and 900.4 Hz both print "900 Hz").
+  function readsCollapsed() {
+    return value === valueMax || fmt(value) === fmt(valueMax);
   }
 
   function updateView() {
@@ -880,11 +909,16 @@ export function createKnob(container, options) {
       // a range that doesn't exist, so it collapses to a single-value form.
       root.setAttribute(
         'aria-valuetext',
-        value === valueMax
+        readsCollapsed()
           ? `${fmt(value)} (range collapsed)`
           : `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`
       );
-      setValueText(`${fmt(value)} – ${fmt(valueMax)}`);
+      // fc-38 (fromClaude 38, option a): ends that READ the same show the
+      // one value, as the row above them does. "900 Hz – 900 Hz" on a fresh
+      // editor told nobody anything the dial's own pointer did not, while the
+      // engine held one value. The span is still there (the arc, the max
+      // pointer, aria's "(range collapsed)"), and a sideways drag opens it.
+      setValueText(readsCollapsed() ? fmt(value) : `${fmt(value)} – ${fmt(valueMax)}`);
     } else {
       maxPointerGroup.style.display = 'none';
       rangeArc.style.display = 'none';
@@ -945,6 +979,12 @@ export function createKnob(container, options) {
   let editInput = null;
   let editCleanup = null;
 
+  // fc-40: the two ends of a span agree when they are equal or print the
+  // same text (900.2 and 900.4 Hz both read "900 Hz").
+  function endsAgree() {
+    return mode === 'range' && (value === valueMax || fmt(value) === fmt(valueMax));
+  }
+
   /** Parse committed editor text and apply it through the normal clamp path. */
   function applyTypedValue(raw) {
     const text = String(raw == null ? '' : raw).trim();
@@ -992,11 +1032,27 @@ export function createKnob(container, options) {
         if (changed) emit();
         return;
       }
-      // A lone number in range mode sets the ACTIVE thumb only — the same
+      const single = loneValue(activeThumb === 'max' && !endsAgree() ? 1 : 0);
+      if (!Number.isFinite(single)) return;
+      // fc-40 (fromClaude 40, option a): a span whose ends agree is one value
+      // as far as anyone can see, so a typed number is that one value — both
+      // ends move. Typing 220 into a collapsed 440 Hz Cutoff used to move the
+      // active end alone and leave a 220-440 sweep nobody asked for.
+      if (endsAgree()) {
+        const both = quantise(single);
+        if (!Number.isFinite(both)) return;
+        const changed = both !== value || both !== valueMax;
+        value = both;
+        valueMax = both;
+        activeThumb = 'min';
+        dragRaw = value;
+        updateView();
+        if (changed) emit();
+        return;
+      }
+      // A lone number in an OPEN span sets the ACTIVE thumb only — the same
       // target PgUp/PgDn/Home/End would hit — via the existing per-thumb
       // commit/commitMax clamp path.
-      const single = loneValue(activeThumb === 'max' ? 1 : 0);
-      if (!Number.isFinite(single)) return;
       if (activeThumb === 'max') commitMax(single, true);
       else commit(single, true);
       return;
@@ -1062,7 +1118,9 @@ export function createKnob(container, options) {
       const numeric = /-?[\d.]+/.exec(text);
       return numeric ? numeric[0] : String(v);
     };
-    input.value = mode === 'range' ? `${display(value, 0)}-${display(valueMax, 1)}` : display(value, 0);
+    // fc-40: a collapsed span opens its box on the one value, which is what a
+    // typed number will set.
+    input.value = mode === 'range' && !endsAgree() ? `${display(value, 0)}-${display(valueMax, 1)}` : display(value, 0);
 
     function commitEdit() {
       const raw = input.value;
@@ -1545,6 +1603,39 @@ export function createKnob(container, options) {
     endPointer(e);
   }
 
+  /**
+   * fc-42: where one arrow press or wheel notch (`count` of them, signed by
+   * `dir`) takes `cur`. A dial with `unitStep` and `parse` moves by that many
+   * DISPLAYED units. Every formatted dial is then guarded: a step that would
+   * leave the readout printing the same text keeps going, one grid step at a
+   * time, until the readout moves or a bound is reached, so no press ever
+   * "does nothing" while the value creeps underneath. Without a `format`, the
+   * readout is the number itself and the guard has nothing to round away.
+   */
+  function shownNumber(v) {
+    const m = /-?\d+(?:\.\d+)?/.exec(String(fmt(v)));
+    return m ? Number(m[0]) : NaN;
+  }
+  function nudge(cur, dir, count, baseStep) {
+    let next = cur + dir * count * baseStep;
+    if (unitStep && parse) {
+      const shown = shownNumber(cur);
+      const t = Number.isFinite(shown) ? parsed(shown + dir * count * unitStep) : NaN;
+      if (Number.isFinite(t)) next = t;
+    }
+    if (!format) return next;
+    const before = fmt(cur);
+    const grain = step || keyStep;
+    const limit = Math.ceil(range / grain) + 1;
+    for (let i = 0; i < limit; i++) {
+      const q = quantise(next);
+      if (fmt(q) !== before) break;
+      if ((dir > 0 && q >= max) || (dir < 0 && q <= min)) break;
+      next = q + dir * grain;
+    }
+    return next;
+  }
+
   function onWheel(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     const dy = e && typeof e.deltaY === 'number' ? e.deltaY : 0;
@@ -1553,12 +1644,12 @@ export function createKnob(container, options) {
     if (mode === 'range') {
       const target = e && e.shiftKey ? 'max' : 'min';
       activeThumb = target;
-      if (target === 'max') commitMax(valueMax + dir * wheelStep, true);
-      else commit(value + dir * wheelStep, true);
+      if (target === 'max') commitMax(nudge(valueMax, dir, 1, wheelStep), true);
+      else commit(nudge(value, dir, 1, wheelStep), true);
       return;
     }
     const fine = e && e.shiftKey ? 0.1 : 1;
-    commit(value + dir * wheelStep * fine, true);
+    commit(nudge(value, dir, fine, wheelStep), true);
   }
 
   function onKeyDown(e) {
@@ -1636,17 +1727,17 @@ export function createKnob(container, options) {
     switch (key) {
       case 'ArrowUp':
       case 'ArrowRight':
-        next = cur + keyStep;
+        next = nudge(cur, 1, 1, keyStep);
         break;
       case 'ArrowDown':
       case 'ArrowLeft':
-        next = cur - keyStep;
+        next = nudge(cur, -1, 1, keyStep);
         break;
       case 'PageUp':
-        next = cur + keyStep * 10;
+        next = nudge(cur, 1, 10, keyStep);
         break;
       case 'PageDown':
-        next = cur - keyStep * 10;
+        next = nudge(cur, -1, 10, keyStep);
         break;
       case 'Home':
         next = min;
@@ -1689,13 +1780,35 @@ export function createKnob(container, options) {
 
   function resetToDefault() {
     closeEditor();
+    let toMode = resetMode;
+    let toValue = resetValue;
+    let toValueMax = resetValueMax;
+    if (typeof opts.resetTarget === 'function') {
+      let t = null;
+      try {
+        t = opts.resetTarget();
+      } catch {
+        t = null; // a listener error must never break the knob
+      }
+      if (t && typeof t === 'object' && Number.isFinite(t.min) && Number.isFinite(t.max)) {
+        const a = quantise(t.min);
+        const b = quantise(t.max);
+        toMode = 'range';
+        toValue = Math.min(a, b);
+        toValueMax = Math.max(a, b);
+      } else if (Number.isFinite(t)) {
+        toMode = 'single';
+        toValue = quantise(t);
+        toValueMax = toValue;
+      }
+    }
     const changed =
-      mode !== resetMode ||
-      value !== resetValue ||
-      (resetMode === 'range' && valueMax !== resetValueMax);
-    mode = resetMode;
-    value = resetValue;
-    valueMax = resetValueMax;
+      mode !== toMode ||
+      value !== toValue ||
+      (toMode === 'range' && valueMax !== toValueMax);
+    mode = toMode;
+    value = toValue;
+    valueMax = toValueMax;
     activeThumb = 'min';
     dragRaw = value;
     if (changed) {

@@ -373,6 +373,12 @@ export default async function drive(harnessPage) {
       await page.waitForTimeout(400);
       const bpm3 = await engineBpm(page);
       check(`${P} ArrowUp on a focused Tempo reached the ENGINE`, JSON.stringify(bpm3) !== JSON.stringify(bpm2), (v) => v === true);
+      // fromClaude 42: one press is one bpm, so ten presses are exactly ten
+      // (before, each press was ~0.2 bpm and most rounded away, which made the
+      // check above a matter of luck). Below 210 nothing clamps the ten.
+      if (typeof bpm2 === 'number' && bpm2 <= 210) {
+        check(`${P} ten ArrowUps on a focused Tempo moved the ENGINE ten bpm`, typeof bpm3 === 'number' ? bpm3 - bpm2 : bpm3, 10);
+      }
       notes.push({ P, tempo: { bpm0, bpm1, bpm2, bpm3 } });
 
       // ---- an editor ----------------------------------------------------------
