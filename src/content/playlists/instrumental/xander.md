@@ -6,7 +6,7 @@ services:
   spotify: null
   deezer: null
   soundcloud: null
-  apple: 'ambi4-work-instrumental-xander/pl.u-WabZ7K7TdqavD7'
+  apple: null  # was 'ambi4-work-instrumental-xander/pl.u-WabZ7K7TdqavD7'; 404s since the Apple Music subscription lapsed
 artwork: null
 ---
 

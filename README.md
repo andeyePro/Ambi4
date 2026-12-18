@@ -1,7 +1,7 @@
 # Ambi4.work
 ## Ambience for Work
 Customisable endless music generated just for you, to help you work — the generator lives at `/`.
-Plus a growing list of work-optimised music playlists at `/playlists/`, being rebuilt across YouTube Music, Spotify, Deezer and SoundCloud (Apple Music is legacy — it needs a paid subscription).
+A playlists page (`/playlists/`) is parked while it is rebuilt: it lists only entries with a live streaming link (none today), carries noindex, and nothing on the site links to it.
 
 ## What the generator does
 Everything runs in your own browser: the engine, the voices and the analysis. Some of what you can do with it:
@@ -38,7 +38,7 @@ services:
   apple: 'ambi4-work-ambient-eno/pl.u-…'   # embed path (legacy — needs a paid subscription)
 ```
 
-Each service value is that service's playlist id/path, or `null` if the playlist isn't on that service yet (the page shows a "Not on … yet" placeholder there).
+Each service value is that service's playlist id/path, or `null` if the playlist isn't on that service yet (the page shows a "Not on … yet" placeholder there). An entry with no link on any service is kept but not shown.
 
 ## License
-[AGPL-3.0](LICENSE) — © 2024–2026 andeye Ltd. Run it, read it, fork it; if you serve a modified version, share your changes.
+[AGPL-3.0](LICENSE) — © 2024–2026 andeye Ltd. Run it, read it, fork it; if you serve a modified version, share your changes. The audio you make with Ambi4 is not covered by the AGPL: see the additional permission in [LICENSE-AUDIO.md](LICENSE-AUDIO.md).
