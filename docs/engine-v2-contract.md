@@ -3238,6 +3238,27 @@ the whole-setup form has nowhere to hold the genre, so the size race never
 trades it away. (Corrected 2026-11-06; this paragraph said "the latest stamp"
 and "the size race still picks the whole setup".)
 
+**Pinned draws (v0.0.319; owner's rule: the same inputs must give the same
+music).** The receiver rebuilds a compact link's base with ITS OWN compiler,
+so a v0.0.226 link opened on v0.0.317 (whose genre files had moved on) drew
+different chords from the same seed. Every compact link now also carries `c`,
+the package version that minted it (which compiler drew the base), and `k`,
+the base's value at each of `SHARE_PIN_PATHS` in index.astro (root, mode,
+timeSignature, bpm, swing, structure, harmony.rhythm, harmony.seed,
+repetition, complexity, tracks.melody.motif) as a POSITIONAL list, null where
+the base had none. The receiver lays `k` over its rebuilt base before the
+diff, so the diff lands on the base the sender had. The list is every
+compiled field that moves with the seed (share-roundtrip measures it over 300
+seeds of every stock genre) plus the key's root; the kit also moves, but only
+through the metre, so a pinned metre the receiver did not draw recompiles the
+base with the metre held (one rng call either way, so no other draw moves)
+rather than carrying 3-8 KB of kit. `SHARE_PIN_PATHS` is APPEND-ONLY. No
+schema stamp: an older build reads past `c` and `k` and plays the link as it
+always did, and a link without `k` (every one minted before) rebuilds
+exactly as before. What the pins do not cover is a later build changing a
+genre's non-drawn data (its patches, its kit patterns): that is a different
+genre under the same slug, and `c` is there for a build that needs to tell.
+
 ## A voice of the person's own (v0.0.182)
 
 Module ownership: **the page** (`USER_VOICES`, `syncMyVoicesGroup`,

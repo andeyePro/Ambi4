@@ -133,7 +133,7 @@ node tests/texture-grid-smoke.mjs  # texture's opt-in grid: gridless = dev's str
 node tests/content-check.mjs       # playlist frontmatter against the schema
 node tests/doc-drift.mjs           # no retired control named in README, the open release pass, the page's words or registry hints
 node tests/wav-export-smoke.mjs    # Save as WAV: the encoder's bytes and the tap
-npm run build && node tests/share-roundtrip.mjs  # a page-minted link opened on a second page: every engine field arrives
+npm run build && node tests/share-roundtrip.mjs  # a page-minted link opened on a second page: every engine field arrives; and again on a build with Synthwave's chords, metre, mode and tempo rewritten: the pinned draws (v0.0.319) still arrive
 npm run build && node tests/hostile-link.mjs     # a page-minted link (and a stored setup) with every scalar set to junk: page and engine agree, nothing NaN, nothing junk saved
 npm run build && node tests/hostile-prefs.mjs    # corrupt stored presets (and layout, hidden, genre, genres, voices): the page boots, lists and saves only well-formed entries, a loaded preset agrees with the engine
 npm run build && node tests/hostile-structure.mjs # a page-minted link (and a stored setup) with every STRUCTURE (step lists, rules, motif, custom structure, routing, …) and list entry set to junk: boots, editors open, page and engine agree, the Save is what the engine keeps
@@ -460,8 +460,9 @@ Front-page oscilloscope (above the piano roll; it keeps drawing on Advanced)
 Share links (Advanced → Presets → more)
 - [ ] "Share" copies a link to the clipboard and confirms on the button. Paste it
       somewhere: it starts `https://ambi4.work/#p=` and is short — a base plus
-      a diff, a hundred or two characters off a genre (sharelink-drive measures
-      116–150); only a link that falls back to the whole setup runs long.
+      a diff plus the base's pinned draws (v0.0.319), around three hundred
+      characters off a genre (sharelink-drive measured 296–330; 116–150 before
+      the pins); only a link that falls back to the whole setup runs long.
 - [ ] v29 link name: the "Link name" line under the Share row fills with three
       words (`misty-harbour-lantern`), the note names the same three words, and
       the Preset name box — if you left it empty — is filled with them too. A
