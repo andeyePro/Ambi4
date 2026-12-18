@@ -21459,7 +21459,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             row.append(voice);
             rulesSpanDial(row, `essence.perTrack.${id}.level`, spec.level, (pair) => { spec.level = pair; }, {
               label: 'Level', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
-              hint: 'How loud this track sits in the mix, drawn from inside the span.',
+              hint: 'How loud this track sits in the mix, drawn from inside the span. Together the levels also set how loud the genre plays: the stock genres are levelled to within a few decibels of each other.',
             });
             rulesSpanDial(row, `essence.perTrack.${id}.randomness`, spec.randomness, (pair) => { spec.randomness = pair; }, {
               label: 'Variation', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,

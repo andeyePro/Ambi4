@@ -62,12 +62,12 @@
     },
     "instrumentation": {
       "perTrack": {
-        "pad": { "state": "auto", "voice": "warm", "level": 0.5, "randomness": { "min": 0.2, "max": 0.4 } },
-        "arp": { "state": "off", "voice": "softPluck", "level": 0.4, "randomness": 0.3 },
-        "melody": {"state": "auto", "voice": "tape", "level": 0.55, "randomness": {"min": 0.2, "max": 0.45}, "densityScale": 0.3, "motifRule": {"chance": 0, "when": "section", "order": "weight", "pool": [{"id": "repeat", "weight": 2.5}, {"id": "transpose", "weight": 1}, {"id": "displace", "weight": 0.6}]}},
-        "bass": { "state": "on", "voice": "sub", "level": 0.62, "randomness": { "min": 0.12, "max": 0.26 } },
-        "texture": { "state": "on", "voice": "colour", "level": { "min": 0.18, "max": 0.26 }, "randomness": 0.2 },
-        "percussion": { "state": "on", "voice": "dust", "level": 0.55, "randomness": { "min": 0.2, "max": 0.45 } }
+        "pad": { "state": "auto", "voice": "warm", "level": 0.13, "randomness": { "min": 0.2, "max": 0.4 } },
+        "arp": { "state": "off", "voice": "softPluck", "level": 0.11, "randomness": 0.3 },
+        "melody": {"state": "auto", "voice": "tape", "level": 0.14, "randomness": {"min": 0.2, "max": 0.45}, "densityScale": 0.3, "motifRule": {"chance": 0, "when": "section", "order": "weight", "pool": [{"id": "repeat", "weight": 2.5}, {"id": "transpose", "weight": 1}, {"id": "displace", "weight": 0.6}]}},
+        "bass": { "state": "on", "voice": "sub", "level": 0.16, "randomness": { "min": 0.12, "max": 0.26 } },
+        "texture": { "state": "on", "voice": "colour", "level": { "min": 0.05, "max": 0.07 }, "randomness": 0.2 },
+        "percussion": { "state": "on", "voice": "dust", "level": 0.14, "randomness": { "min": 0.2, "max": 0.45 } }
       },
       "reverbTail": 1.2,
       "patches": {
