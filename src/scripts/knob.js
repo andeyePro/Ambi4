@@ -175,6 +175,26 @@
  * the triangle/saw coefficient sets — see scope.js's shapeCoefficients() for
  * the implementation these constants are shared with.
  *
+ * D4 BAYS (v0.0.319, docs/dial-control-plane-plan.md § D4): `opts.bays`
+ * (optional) puts a TINY DIAL in a bottom corner of the face — `left` (the
+ * sampling control: WHEN a spread's walk moves) and `right` (the fourth bay:
+ * the step rule, WHAT value a stepped source takes). Each is
+ *   { name, positions: [{ token, label, icon }], inherit, get(), set(token),
+ *     shown?(), refused?: { [token]: words }, onRefused?(words), describe?(el) }
+ * plus `bays.attach?({ refresh, el })`, which hands the page a redraw for when
+ * the state changes elsewhere. A bay is drawn ONLY while the dial is spread
+ * (D3: a single value has nothing to sample) and only while `shown()` says
+ * so; its setting is the caller's and so outlives a collapse. It is the same
+ * control as the big dial, small: drag up or down to turn it a position at a
+ * time, the keyboard's arrows likewise, and a TAP on it (or Backspace/Delete)
+ * returns it to inherit. `get()` null is inherited: the dial draws the
+ * inherited position DIM; any explicit token draws bright. A token in
+ * `refused` is drawn hollow and turning onto it stays put and says why
+ * (`onRefused`), the D9 teach-don't-hide rule. Every gesture on a bay stops
+ * at the bay — a bay double-tap must never reset the big dial.
+ * The bay layer is the root's LAST child, and the typing box is inserted
+ * before it, so children[2] (readout) and children[3] (typing box) hold.
+ *
  * No imports; import-safe in bare Node — every DOM access happens inside
  * createKnob(), nothing at module scope touches document/window.
  */
@@ -193,6 +213,10 @@ const LOCK_PX = 6; // travel from the press origin before an axis locks …
 const REARM_PX = 4; //  … and the radius the pointer must return inside to re-arm
 const TAP_SLOP_PX = 6; // a press that never travels further than this is a tap
 const HUB_FRACTION = 0.45; // centre hub radius, as a fraction of the face radius
+// D4 bays: a corner square this fraction of the face wide. 20% keeps the tiny
+// dial's ring (r 7.5 of 20) clear of the end ticks' round caps at 135 deg.
+const BAY_FRACTION = 0.2;
+const BAY_STEP_PX = 14; // vertical travel per position on a bay
 
 // viewBox geometry (100×100 face area; label/value live in HTML below it)
 const CX = 50;
@@ -655,6 +679,234 @@ export function createKnob(container, options) {
   // contract the knob suites and the page's own code read by index.
   labelEl.appendChild(liveEl);
 
+  // -- D4 bays (see the module header) -------------------------------------
+  const baySpecs = opts.bays && typeof opts.bays === 'object' ? opts.bays : null;
+  const bays = [];
+  let bayLayer = null;
+  function bayIndex(bay) {
+    let token = null;
+    try {
+      token = bay.spec.get();
+    } catch {
+      token = null;
+    }
+    const inherited = token == null;
+    const at = bay.tokens.indexOf(inherited ? bay.spec.inherit : token);
+    return { index: at < 0 ? Math.max(0, bay.tokens.indexOf(bay.spec.inherit)) : at, inherited };
+  }
+  function drawBay(bay) {
+    const { index, inherited } = bayIndex(bay);
+    const pos = bay.spec.positions[index];
+    bay.el.setAttribute('aria-valuenow', String(index));
+    bay.el.setAttribute('aria-valuetext', `${pos.label}${inherited ? ' (inherited)' : ''}`);
+    bay.el.setAttribute('data-token', pos.token);
+    bay.el.setAttribute('data-inherited', inherited ? 'true' : 'false');
+    bay.icon.innerHTML = pos.icon || '';
+    bay.face.style.opacity = inherited ? '0.45' : '1';
+    bay.dots.forEach((dot, i) => {
+      const refused = bay.refused[bay.tokens[i]];
+      dot.style.fill = i === index && !refused ? POINTER_STROKE : 'none';
+      dot.style.stroke = refused ? ZERO_POINTER_STROKE : POINTER_STROKE;
+    });
+  }
+  function refreshBays() {
+    if (!bays.length) return;
+    const spread = mode === 'range' && valueMax > value;
+    for (const bay of bays) {
+      let shown = spread;
+      if (shown && typeof bay.spec.shown === 'function') {
+        try {
+          shown = bay.spec.shown() !== false;
+        } catch {
+          shown = false;
+        }
+      }
+      bay.el.style.display = shown ? '' : 'none';
+      root.setAttribute(`data-bay-${bay.side}`, shown ? 'shown' : 'hidden');
+      if (shown) drawBay(bay);
+    }
+  }
+  function makeBay(side, spec) {
+    const positions = Array.isArray(spec.positions) ? spec.positions.filter((p) => p && p.token) : [];
+    if (positions.length < 2 || typeof spec.get !== 'function' || typeof spec.set !== 'function') return null;
+    const el = document.createElement('span');
+    el.className = `knob-bay knob-bay-${side}`;
+    el.setAttribute('data-bay', side);
+    el.setAttribute('role', 'slider');
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('aria-label', `${label ? `${label} ` : ''}${spec.name || side}`.trim());
+    el.setAttribute('aria-valuemin', '0');
+    el.setAttribute('aria-valuemax', String(positions.length - 1));
+    el.style.position = 'absolute';
+    el.style.bottom = '0';
+    el.style[side === 'left' ? 'left' : 'right'] = '0';
+    el.style.width = `${BAY_FRACTION * 100}%`;
+    el.style.height = `${BAY_FRACTION * 100}%`;
+    el.style.pointerEvents = 'auto';
+    el.style.cursor = 'ns-resize';
+    el.style.touchAction = 'none';
+    el.style.display = 'none';
+    const bsvg = document.createElementNS(SVG_NS, 'svg');
+    bsvg.setAttribute('viewBox', '0 0 20 20');
+    bsvg.setAttribute('aria-hidden', 'true');
+    bsvg.style.display = 'block';
+    bsvg.style.width = '100%';
+    bsvg.style.height = '100%';
+    const faceG = document.createElementNS(SVG_NS, 'g');
+    const disc = document.createElementNS(SVG_NS, 'circle');
+    disc.setAttribute('cx', '10');
+    disc.setAttribute('cy', '10');
+    disc.setAttribute('r', '7.5');
+    disc.setAttribute('stroke-width', '1');
+    disc.style.fill = FACE_FILL;
+    disc.style.stroke = RING_STROKE;
+    faceG.appendChild(disc);
+    // One dot per position round the rim, over the same 270 deg sweep the
+    // big dial uses; the lit one is where the tiny dial points.
+    const dots = positions.map((_, i) => {
+      const deg = START_DEG + (SWEEP_DEG * i) / (positions.length - 1);
+      const rad = (deg * Math.PI) / 180;
+      const dot = document.createElementNS(SVG_NS, 'circle');
+      dot.setAttribute('cx', String(+(10 + 5.6 * Math.sin(rad)).toFixed(2)));
+      dot.setAttribute('cy', String(+(10 - 5.6 * Math.cos(rad)).toFixed(2)));
+      dot.setAttribute('r', '0.95');
+      dot.setAttribute('stroke-width', '0.5');
+      faceG.appendChild(dot);
+      return dot;
+    });
+    const icon = document.createElementNS(SVG_NS, 'g');
+    icon.setAttribute('data-role', 'bay-icon');
+    icon.style.color = POINTER_STROKE;
+    icon.style.stroke = 'currentColor';
+    icon.style.fill = 'none';
+    icon.setAttribute('stroke-width', '1');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+    faceG.appendChild(icon);
+    bsvg.appendChild(faceG);
+    el.appendChild(bsvg);
+    const bay = {
+      side, spec, el, face: faceG, icon, dots,
+      tokens: positions.map((p) => p.token),
+      refused: spec.refused && typeof spec.refused === 'object' ? spec.refused : {},
+    };
+    bay.spec = { ...spec, positions };
+    let refusalSaidAt = 0;
+    const turnTo = (i) => {
+      const at = Math.max(0, Math.min(positions.length - 1, i));
+      const token = bay.tokens[at];
+      const words = bay.refused[token];
+      if (words) {
+        const now = Date.now();
+        if (now - refusalSaidAt > 700 && typeof spec.onRefused === 'function') {
+          refusalSaidAt = now;
+          try {
+            spec.onRefused(words);
+          } catch {}
+        }
+        return false;
+      }
+      const { index, inherited } = bayIndex(bay);
+      if (at === index && !inherited) return false;
+      try {
+        spec.set(token);
+      } catch {}
+      refreshBays();
+      return true;
+    };
+    const toInherit = () => {
+      try {
+        spec.set(null);
+      } catch {}
+      refreshBays();
+    };
+    const stop = (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    };
+    let press = null;
+    el.addEventListener('pointerdown', (e) => {
+      stop(e);
+      if (e && e.button != null && e.button !== 0) return;
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      press = { y: e.clientY, x: e.clientX, from: bayIndex(bay).index, travelled: 0 };
+      try {
+        if (e.pointerId != null && typeof el.setPointerCapture === 'function') el.setPointerCapture(e.pointerId);
+      } catch {}
+    });
+    el.addEventListener('pointermove', (e) => {
+      stop(e);
+      if (!press || !e || typeof e.clientY !== 'number') return;
+      const dx = e.clientX - press.x;
+      const dy = press.y - e.clientY;
+      press.travelled = Math.max(press.travelled, Math.sqrt(dx * dx + dy * dy));
+      if (press.travelled <= TAP_SLOP_PX) return;
+      const steps = Math.trunc(dy / BAY_STEP_PX);
+      const want = Math.max(0, Math.min(positions.length - 1, press.from + steps));
+      if (want !== bayIndex(bay).index) turnTo(want);
+    });
+    const release = (e, cancelled) => {
+      stop(e);
+      const was = press;
+      press = null;
+      if (!was || cancelled) return;
+      // A press that never travelled is the tap on the tiny dial's centre:
+      // back to inherit (D4).
+      if (was.travelled <= TAP_SLOP_PX) toInherit();
+    };
+    el.addEventListener('pointerup', (e) => release(e, false));
+    el.addEventListener('pointercancel', (e) => release(e, true));
+    el.addEventListener('click', stop);
+    el.addEventListener('dblclick', (e) => {
+      stop(e);
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    });
+    el.addEventListener('wheel', (e) => {
+      stop(e);
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const d = e && typeof e.deltaY === 'number' ? e.deltaY : 0;
+      if (d) turnTo(bayIndex(bay).index + (d < 0 ? 1 : -1));
+    }, { passive: false });
+    el.addEventListener('keydown', (e) => {
+      const key = e && e.key;
+      if (key === 'Tab') return;
+      stop(e);
+      const at = bayIndex(bay).index;
+      let handled = true;
+      if (key === 'ArrowUp' || key === 'ArrowRight') turnTo(at + 1);
+      else if (key === 'ArrowDown' || key === 'ArrowLeft') turnTo(at - 1);
+      else if (key === 'Home') turnTo(0);
+      else if (key === 'End') turnTo(positions.length - 1);
+      else if (key === 'Backspace' || key === 'Delete') toInherit();
+      else handled = false;
+      if (handled && e && typeof e.preventDefault === 'function') e.preventDefault();
+    });
+    if (typeof spec.describe === 'function') {
+      try {
+        spec.describe(el);
+      } catch {}
+    }
+    return bay;
+  }
+  if (baySpecs && (baySpecs.left || baySpecs.right)) {
+    bayLayer = document.createElement('div');
+    bayLayer.className = 'knob-bays';
+    bayLayer.style.position = 'absolute';
+    bayLayer.style.left = '0';
+    bayLayer.style.top = '0';
+    bayLayer.style.width = '100%';
+    bayLayer.style.height = 'var(--knob-size, 72px)';
+    bayLayer.style.pointerEvents = 'none';
+    for (const side of ['left', 'right']) {
+      if (!baySpecs[side]) continue;
+      const bay = makeBay(side, baySpecs[side]);
+      if (!bay) continue;
+      bays.push(bay);
+      bayLayer.appendChild(bay.el);
+    }
+    if (bays.length) root.appendChild(bayLayer);
+    else bayLayer = null;
+  }
+
   function degFor(v) {
     return START_DEG + (SWEEP_DEG * (v - min)) / range;
   }
@@ -862,6 +1114,7 @@ export function createKnob(container, options) {
   function updateView() {
     const deg = degFor(value);
     pointerGroup.setAttribute('transform', `rotate(${+deg.toFixed(2)} ${CX} ${CY})`);
+    refreshBays();
     applyGripLook();
     applyZeroedLook();
     applyLive();
@@ -1109,7 +1362,8 @@ export function createKnob(container, options) {
       input.removeEventListener('pointerdown', onEditGuard);
     };
     editInput = input;
-    root.appendChild(input);
+    if (bayLayer && bayLayer.parentNode === root && typeof root.insertBefore === 'function') root.insertBefore(input, bayLayer);
+    else root.appendChild(input);
     if (typeof input.focus === 'function') input.focus();
     if (typeof input.select === 'function') input.select();
   }
@@ -1726,6 +1980,11 @@ export function createKnob(container, options) {
   applyGhost(opts.ghostValue != null ? opts.ghostValue : null);
   listen('focus', applyLive);
   listen('blur', applyLive);
+  if (bays.length && typeof baySpecs.attach === 'function') {
+    try {
+      baySpecs.attach({ refresh: refreshBays, el: root });
+    } catch {}
+  }
   let nameObserver = null;
   // The root's own window's observer: a MutationObserver from another realm
   // (an iframe, a test harness's second page) refuses to observe this node.
@@ -1787,6 +2046,10 @@ export function createKnob(container, options) {
      * only: it never commits, never fires onInput, and is ignored outside
      * range mode where the main pointer already shows it.
      */
+    /** D4: redraw the bays from their spec's get()/shown() (state changed elsewhere). */
+    refreshBays() {
+      refreshBays();
+    },
     setLive(v) {
       // `Number(null)` is 0, not NaN — checking finiteness alone would turn
       // "hide the mark" into "the mark is at zero".
