@@ -269,12 +269,20 @@ export const SWING_UNIT = 0.5;
  * inside each half is stretched or squeezed with it, so a sixteenth between
  * two swung eighths keeps its place in the figure instead of colliding with
  * them. Pair starts (the downbeats) never move.
+ *
+ * `origin` and `span` (fromClaude 53): the pairs are counted from `origin` —
+ * the start of the pulse `beat` falls in — so a pulse onset never moves, and a
+ * pair that would run past `span` beats from it (the third eighth of a 6/8
+ * dotted crotchet, a 7/16 pulse shorter than a pair) has no partner to swing
+ * against and stays straight. With whole-beat pulses this is exactly the
+ * beat-paired arithmetic it replaced.
  */
-export function swungBeat(beat, unit = SWING_UNIT, swing = 0) {
+export function swungBeat(beat, unit = SWING_UNIT, swing = 0, { origin = 0, span = Infinity } = {}) {
   const amount = clamp(Number(swing) || 0, 0, 1);
   if (amount <= 0 || !(unit > 0) || !Number.isFinite(beat)) return beat;
   const pair = unit * 2;
-  const base = Math.floor(beat / pair) * pair;
+  const base = origin + Math.floor((beat - origin) / pair) * pair;
+  if (base - origin + pair > span + 1e-9) return beat;
   const phase = beat - base;
   const split = unit * (1 + amount * 0.5);
   if (phase <= unit) return base + phase * (split / unit);
@@ -10742,9 +10750,20 @@ export function createEngine(initialParams, options = {}) {
    * asking (v21). Without a track it is the global amount — what the bar as a
    * whole is swung by.
    */
-  const swung = (beat, track = null) => swungBeat(
-    beat, SWING_UNIT, track === null ? bar.swing : bar.swings[track] ?? bar.swing,
-  );
+  const swung = (beat, track = null) => {
+    const amount = track === null ? bar.swing : bar.swings[track] ?? bar.swing;
+    if (!(amount > 0) || !Number.isFinite(beat)) return beat;
+    // fromClaude 53: the pairs count from each PULSE's own start, not from
+    // each whole beat. Counted from the beat, a pulse that does not sit on a
+    // whole beat was itself swung (6/8's second dotted crotchet at 1.75 at
+    // Swing 1; 9/8, 7/16 and 11/16 the same). A beat on or past the barline is
+    // in the next bar, whose downbeat never moves either. Before the bar
+    // there is no pulse to measure in: the old reading.
+    if (beat >= bar.beats - 1e-9) return swungBeat(beat, SWING_UNIT, amount, { origin: bar.beats });
+    if (beat < 0) return swungBeat(beat, SWING_UNIT, amount);
+    const index = pulseAtBeat(beat);
+    return swungBeat(beat, SWING_UNIT, amount, { origin: bar.starts[index] ?? 0, span: bar.pulses[index] ?? Infinity });
+  };
 
   /** Which pulse of the current bar a beat position falls in. */
   function pulseAtBeat(beat) {
@@ -12479,6 +12498,11 @@ export function createEngine(initialParams, options = {}) {
           )
           : Infinity;
         const at = time + (swung(note.beat, 'melody') - from) * bar.secPerBeat + (note.nudge ?? 0);
+        // fromClaude 55: a trimmed note's length is measured AFTER swing, as
+        // the bass's is. Trimmed to the straight gap, the long half of a swung
+        // pair left a hole and the short half ran into the next note.
+        const heldBeats = gap === Infinity ? note.duration
+          : swung(note.beat + Math.min(note.duration, gap), 'melody') - swung(note.beat, 'melody');
         let midi;
         if (note.pinned != null) {
           // A pinned step plays the note it names — no transposition, no
@@ -12500,7 +12524,7 @@ export function createEngine(initialParams, options = {}) {
         // next onset and the mono track slurred into it (2026-11-06 hunt:
         // 4,746 overlaps, all from these floors). The auto line keeps 0.1 s.
         const melodyFloor = isManual('melody') ? Math.min(0.1, 0.6 * trackStepBeats('melody') * bar.secPerBeat) : 0.1;
-        const melodyDuration = clamp(Math.min(note.duration, gap) * bar.secPerBeat * overlap, melodyFloor, 3);
+        const melodyDuration = clamp(heldBeats * bar.secPerBeat * overlap, melodyFloor, 3);
         playNote(responder ?? 'melody', {
           midi,
           when: at,
