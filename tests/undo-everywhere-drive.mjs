@@ -416,7 +416,8 @@ export default async function drive(page) {
   await ue('openEditor', 'melody');
   await page.waitForFunction(() => window.__ue.editorOpen('melody'), { timeout: 5000 }).catch(() => {});
   await settle(300);
-  await action('sequencer: Manual mode (melody)', async () => ue('click', 'label[for="seq-mode-melody-manual"]'), { keep: true });
+  // His item 79: there is no Manual radio any more — the first tap below
+  // takes the line over from the app, and undoing it hands the line back.
   const tapCell = async (n) => {
     const box = await page.evaluate((n) => {
       const c = document.querySelectorAll('#voice-editor-melody .seq-cell')[n];
@@ -455,8 +456,6 @@ export default async function drive(page) {
   await ue('openEditor', 'percussion');
   await page.waitForFunction(() => window.__ue.editorOpen('percussion'), { timeout: 5000 }).catch(() => {});
   await settle(300);
-  // Setup, not an action: the kit may already be in Manual.
-  await page.evaluate(() => { const r = document.getElementById('seq-mode-percussion-manual'); if (r && !r.checked) document.querySelector('label[for="seq-mode-percussion-manual"]')?.click(); });
   await settle(400);
   await action('sequencer: add a lane (kit)', async () => ue('click', '#voice-editor-percussion .seq-lane-add'), { keep: true });
   await action('sequencer: remove a lane of your own (kit)', async () => page.evaluate(() => { const b = [...document.querySelectorAll('#voice-editor-percussion .seq-lane-remove')].pop(); if (!b || b.disabled) return false; b.click(); return true; }));
@@ -465,7 +464,6 @@ export default async function drive(page) {
   await settle(300);
   await action('sequencer: resolution finer (melody)', async () => page.evaluate(() => { const b = [...document.querySelectorAll('#voice-editor-melody .seq-res-step')].find((x) => /^Finer grid/.test(x.getAttribute('aria-label') || '')); if (!b || b.disabled) return false; b.click(); return true; }));
   await action('sequencer: triplet (melody)', async () => page.evaluate(() => { const b = document.querySelector('#voice-editor-melody .seq-res-triplet'); if (!b || b.disabled) return false; b.click(); return true; }));
-  await action('sequencer: Auto mode again (melody)', async () => ue('click', 'label[for="seq-mode-melody-auto"]'));
 
   // ---- arp mode -------------------------------------------------------------
   await ue('openEditor', 'arp');

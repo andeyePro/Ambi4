@@ -314,6 +314,31 @@ function sketchbookMigrated() {
  * (ambient-engine.js scheduleBass, fifthAbove). With fifthAbove returning
  * root + 7 both reproduce the digests before it.
  *
+ * Re-taken 2026-12-18 (sweep/cancels), preset:deep-focus and preset:push, on
+ * purpose: both play a MANUAL bass grid, whose draws (each step's Chance, the
+ * fifth, the velocity, the pocket) now come from the bass's own stream
+ * (planBassManual, bassStream) so editing the grid moves only the bass. With
+ * planBassManual drawing from the piece's rng again both reproduce the
+ * digests before it.
+ *
+ * Re-taken 2026-12-18 (swing, fromClaude 55), eleven shipped configs and the
+ * sketchbook piece, on purpose: preset:first-light, preset:sketchbook and
+ * genre:acid-jazz, bossa, cinematic, deep-house, downtempo, lofi-beats,
+ * new-age, soul-groove and synthwave play a mono melody under swing, and a
+ * trimmed note is now held to its SWUNG gap (ambient-engine.js, heldBeats)
+ * instead of the straight one. Checked by switching that one line back to
+ * the straight gap: every digest here reproduces the one before it. The
+ * pulse-paired swing of fromClaude 53 (same commit) moves none of them: no
+ * config here plays a compound metre with swing inside the window.
+ */
+/**
+ * Re-taken for fromClaude 54 (the bass folds into BASS_RANGE), with this
+ * suite's own --print: the pieces whose bass passed G3 in the rendered bars
+ * moved — First light, Push, Sketchbook, Night shift and the hand link — and
+ * nothing else. The previous digests were reproduced exactly by the
+ * pre-fix engine (AMBI4_SRC at origin/dev's src) before re-freezing.
+ */
+/**
  * Re-taken 2026-12-18 (genre loudness, fromClaude 47), the ten hidden
  * genres, on purpose and by their own data alone: each genre's per-track
  * Levels were scaled by one factor so its median level sits within a few
