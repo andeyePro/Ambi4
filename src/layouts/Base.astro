@@ -2,14 +2,17 @@
 interface Props {
   title: string;
   description?: string;
+  /** Keep this page out of search results (a parked page). */
+  noindex?: boolean;
 }
-const { title, description = 'Customisable endless music generated just for you, to help you work.' } = Astro.props;
+const { title, description = 'Customisable endless music generated just for you, to help you work.', noindex = false } = Astro.props;
 import '../styles/global.css';
 import pkg from '../../package.json';
 
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
-// Playlists parked 2026-07-25 (imagery + artist range being rebuilt) — page stays
-// reachable at /playlists/, just not in the nav.
+// Playlists parked 2026-07-25 (imagery + artist range being rebuilt) — the page
+// still builds at /playlists/ (old URLs redirect there) but carries noindex and
+// no page on the site links to it.
 const navLinks = [
   { href: '/', label: 'Generator' },
 ];
@@ -39,6 +42,10 @@ try {
   deployEnv = '';
 }
 const isProduction = deployEnv === '' || deployEnv === 'production';
+// Link previews (Open Graph / Twitter) and the favicon, from public/logo/
+// (built by scripts/build-logo.mjs). Preview URLs must be absolute.
+const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
+const previewImage = new URL('/logo/ambi4-card.png', Astro.site);
 const buildStamp =
   `v${pkg.version} · ${buildDate}${buildSha ? ' ' + buildSha : ''}` +
   (isProduction ? '' : ` · ${deployEnv}`);
@@ -48,8 +55,22 @@ const buildStamp =
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content={description} />
-    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
-    {!isProduction && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="canonical" href={canonicalUrl} />
+    {(!isProduction || noindex) && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="icon" href="/logo/ambi4-mark.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ambi4" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={previewImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Ambi4: a dial with an oscilloscope face" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={previewImage} />
     <title>{title}</title>
   </head>
   <body>
@@ -80,7 +101,7 @@ const buildStamp =
       <span> · <a href="https://andeye.com/terms">Terms</a></span>
       <span> · <a href="https://andeye.com/privacy">Privacy</a></span>
       <span> · <a href="https://github.com/andeyePro/Ambi4">AGPL-3.0 source</a></span>
-      <span class="build-stamp">{buildStamp}</span>
+      <span> · <span class="build-stamp">{buildStamp}</span></span>
     </footer>
   </body>
 </html>
