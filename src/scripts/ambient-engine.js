@@ -4461,8 +4461,9 @@ const BASS_RANGE = Object.freeze({ low: 28, high: 55 });
  * response) keeps the melody's sources. See docs/engine-v2-contract.md.
  */
 export const NOTE_SOURCES = Object.freeze({
-  // the chord struck on its span / the half-bar re-attack / silence floor / final bar
-  pad: Object.freeze(['voicing', 'breath', 'cover', 'closing']),
+  // the chord struck on its span / the half-bar re-attack / the energy octave
+  // double of its top voice / silence floor / final bar
+  pad: Object.freeze(['voicing', 'breath', 'double', 'cover', 'closing']),
   // groove step by tone / the off-beat lean into the next chord / the root an
   // empty pattern still owes / a hand-sequenced step / floor / final bar
   bass: Object.freeze(['groove-root', 'groove-fifth', 'groove-octave', 'approach', 'owed-root', 'step', 'cover', 'closing']),
@@ -5336,9 +5337,10 @@ const floorMix = (name) => TRACK_MIX[name];
  * smoothstep, and at full Energy every track's ceiling is fully open whatever
  * the section says.
  *
- * At or below 0.85 the ceiling is returned UNCHANGED, bit for bit, so every
- * piece at the default Energy (complexity 0.42) and every shipped preset and
- * genre (the highest compiles to 0.825, lofi-beats) sounds exactly as before.
+ * From 0.15 to 0.85 the ceiling is returned UNCHANGED, bit for bit (below
+ * 0.15 it closes: ENERGY_TONE_CLOSE_BELOW), so every piece at the default
+ * Energy (complexity 0.42) and every shipped preset and genre (the highest
+ * compiles to 0.825, lofi-beats) sounds exactly as before.
  * 0.85 rather than the 0.75 the rhythm axes use is that margin. It is the track's
  * shared tone stage, not a voice's Cutoff dial: no user-visible dial is
  * scaled behind its back (that axis waits on the patch sockets, fromClaude 2),
@@ -5347,12 +5349,38 @@ const floorMix = (name) => TRACK_MIX[name];
  */
 export const ENERGY_TONE_OPEN_FROM = 0.85;
 export const ENERGY_TONE_OPEN_HZ = 18000;
+/**
+ * 2026-12-18, the same sentence read from the bottom: "Less energy brings in
+ * less, of any or all of these" — the LPFs too. Below ENERGY_TONE_CLOSE_BELOW
+ * (BASS_CALM_BELOW, Energy 9 %: under every stock genre's and preset's own
+ * complexity, the lowest being Techno Tools at 0.175) the ceiling closes, on
+ * the same smoothstep, by up to ENERGY_TONE_CLOSE_OCTAVES at complexity 0.
+ * Between the two windows the ceiling is untouched, bit for bit.
+ */
+export const ENERGY_TONE_CLOSE_BELOW = BASS_CALM_BELOW;
+export const ENERGY_TONE_CLOSE_OCTAVES = 1;
+
+/**
+ * How far into the top of the dial this complexity sits: 0 at and below
+ * ENERGY_TONE_OPEN_FROM, 1 at full Energy, a smoothstep between. One curve
+ * for every top-of-the-dial axis (the open LPFs here; the instruments that
+ * stop sitting bars out; the pad's octave double), so they arrive together.
+ */
+export function energyTopOpen(complexity) {
+  const c = Number.isFinite(complexity) ? Math.min(1, Math.max(0, complexity)) : 0;
+  if (!(c > ENERGY_TONE_OPEN_FROM)) return 0;
+  const t = (c - ENERGY_TONE_OPEN_FROM) / (1 - ENERGY_TONE_OPEN_FROM);
+  return t * t * (3 - 2 * t);
+}
+
 export function energyToneCeiling(ceiling, complexity) {
   const c = Number.isFinite(complexity) ? Math.min(1, Math.max(0, complexity)) : 0;
+  if (c < ENERGY_TONE_CLOSE_BELOW && ceiling > 0) {
+    const t = 1 - c / ENERGY_TONE_CLOSE_BELOW;
+    return ceiling * Math.pow(2, -ENERGY_TONE_CLOSE_OCTAVES * t * t * (3 - 2 * t));
+  }
   if (!(c > ENERGY_TONE_OPEN_FROM) || !(ceiling > 0) || ceiling >= ENERGY_TONE_OPEN_HZ) return ceiling;
-  const t = (c - ENERGY_TONE_OPEN_FROM) / (1 - ENERGY_TONE_OPEN_FROM);
-  const open = t * t * (3 - 2 * t);
-  return ceiling * Math.pow(ENERGY_TONE_OPEN_HZ / ceiling, open);
+  return ceiling * Math.pow(ENERGY_TONE_OPEN_HZ / ceiling, energyTopOpen(c));
 }
 
 /**
@@ -10594,7 +10622,11 @@ export function createEngine(initialParams, options = {}) {
       // Rests thin out as the section lifts; re-attacks do the opposite. Both
       // draws are made whatever the spread is, but at randomness 0 — the hold
       // position of the dial — the pad simply keeps playing what it played.
-      rest: rng() < (PAD_REST_BASE + spread * PAD_REST_SPAN) * (1 - intensity) && spread > 0,
+      // Energy's top (owner item 80, "all instruments would be in"): from
+      // 0.85 the rest chance shrinks to nothing at full. The draw is still
+      // made, so no stream moves; at or below 0.85 the factor is exactly 1.
+      rest: rng() < (PAD_REST_BASE + spread * PAD_REST_SPAN) * (1 - intensity)
+        * (1 - energyTopOpen(params.complexity)) && spread > 0,
       reattack: rng() < (PAD_REATTACK_BASE + spread * PAD_REATTACK_SPAN) * (0.5 + intensity)
         && spread > 0,
       // A smooth contour rather than a per-bar draw: the pad swells and settles
@@ -10621,6 +10653,25 @@ export function createEngine(initialParams, options = {}) {
         source,
       });
     });
+    // Energy's top (owner item 80, "doubling in many for a wall of sound"):
+    // the arp was the only instrument that doubled, so a piece without one
+    // (Far Rain, Lofi Beats) had no doubling at any Energy. From 0.85 the
+    // pad's top voice gains its octave above, its level rising with the dial
+    // (energyTopOpen) and mirrored across the field. Deterministic, no draw:
+    // no stream moves. A mono pad has room for one note, so it has none.
+    const open = energyTopOpen(params.complexity);
+    if (open > 0 && midis.length && !isMono('pad')) {
+      const top = midis.length - 1;
+      const spread = midis.length > 1 ? 0.25 : 0;
+      playNote('pad', {
+        midi: midis[top] + 12,
+        when: time + plan.nudges[top],
+        duration,
+        velocity: velocity * plan.jitters[top] * 0.6 * open,
+        pan: -(spread + plan.pans[top]),
+        source: 'double',
+      });
+    }
   }
 
   function playChordVoicing(time, duration, plan) {
@@ -11428,8 +11479,12 @@ export function createEngine(initialParams, options = {}) {
     const density = trackDensity('melody');
     // Phrase breathing: a bar the melody sits out. Only ever mid-phrase — the
     // statement and the cadence are the two bars the phrase is made of.
+    // Energy's top (owner item 80, "all instruments would be in, and showing
+    // off"): from 0.85 the rest chance shrinks to nothing at full. The draw is
+    // still made, so no stream moves; at or below 0.85 the factor is exactly 1.
     const resting = phraseBar > 0 && phraseBar < PHRASE_BARS - 1
       && rng() < clamp((0.1 + spread * 0.18) * (1 - intensity * 0.6) / Math.max(density, 0.05), 0, 1)
+        * (1 - energyTopOpen(params.complexity))
       && spread > 0;
     if (resting) return emptyMelodyPlan();
 
