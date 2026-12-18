@@ -1,6 +1,7 @@
 /**
  * v0.0.195 — the voice rule: the first Now / Chance / Pool (his report:
- * Synthwave's melody kept moving to Organ stab and nothing could stop it).
+ * Synthwave's melody kept moving to Organ stab and nothing could stop it;
+ * since v0.0.316 the stab is opt-in and out of the Pool, so Call is removed).
  * Promoted from tests/pending on 2026-11-05, once the test bridge was back:
  *
  *   npm run build && .vibe/measure.sh local drive tests/voice-rule-drive.mjs
@@ -141,21 +142,27 @@ export default async function drive(page) {
   await page.click('#toggle-play').catch(() => {});
   await page.waitForTimeout(300);
 
-  // ---- Pool editor: remove Organ stab, choose In turn, Done ---------------
+  // ---- Pool editor: remove Call, choose In turn, Done --------------------
+  // v0.0.316 (fix/genre-fidelity): the Organ stab is OPT-IN — the engine's
+  // wander never draws it — so a Pool derived for a melody on Keys leaves it
+  // out. The drive used to remove the stab; it now checks the stab is absent
+  // and removes Call instead (what the guided tour's Hold chapter removes,
+  // and what tests/voice-rule-page.mjs's check 4 does on the node side).
   await openPoolLayer();
   check('the Pool layer is still open when its Edit… is pressed', await page.locator('#voice-rule-pool-melody').isVisible(), true);
+  const poolBefore = await page.evaluate(() => (window.__ambi4Engine.getParams().tracks.melody.voiceRule?.pool || []).map((p) => p.id));
+  check('the ENGINE\'s pool starts with Call in it and no Organ stab (opt-in)', { call: poolBefore.includes('call'), stab: poolBefore.includes('stab') }, { call: true, stab: false });
   await page.click('#voice-rule-pool-melody', { timeout: 10000 });
   await page.waitForSelector('#voice-blend-editor');
   await page.waitForTimeout(250);
 
-  // Organ stab's option value in the melody voice bank is 'stab' (see
-  // src/pages/index.astro's melody voice map — 'stab' -> 'Organ stab'); the
-  // Pool editor's row carries it as data-voice.
-  const stabRow = page.locator('#voice-blend-editor .blend-row[data-voice="stab"]');
-  check('Organ stab is in the pool to start with', await stabRow.count(), 1);
-  await stabRow.locator('.blend-remove').click();
+  // Call's option value in the melody voice bank is 'call'; the Pool
+  // editor's row carries it as data-voice.
+  const rowFor = (id) => page.locator(`#voice-blend-editor .blend-row[data-voice="${id}"]`);
+  check('the Pool editor shows a Call row and no Organ stab row', { call: await rowFor('call').count(), stab: await rowFor('stab').count() }, { call: 1, stab: 0 });
+  await rowFor('call').locator('.blend-remove').click({ timeout: 10000 });
   await page.waitForTimeout(150);
-  check('…and is gone from the editor once removed', await page.locator('#voice-blend-editor .blend-row[data-voice="stab"]').count(), 0);
+  check('…and Call is gone from the editor once removed', await rowFor('call').count(), 0);
 
   await page.check('#voice-blend-editor input[name="blend-order-melody"][value="turn"]');
   await page.waitForTimeout(150);
@@ -166,7 +173,9 @@ export default async function drive(page) {
     const rule = window.__ambi4Engine.getParams().tracks.melody.voiceRule;
     return { pool: (rule?.pool || []).map((p) => p.id), order: rule?.order ?? null };
   });
-  check('the ENGINE\'s pool no longer has Organ stab', pooled.pool.includes('stab'), false);
+  // Exactly Call goes: the rest of the pool is what it was, and the stab
+  // has not come back in with the commit.
+  check('the ENGINE\'s pool is the old one without Call (and still no Organ stab)', pooled.pool, poolBefore.filter((id) => id !== 'call'));
   check('…and draws In turn', pooled.order, 'turn');
 
   // ---- Raise Voice chance again via the knob: the picker names the draw --
