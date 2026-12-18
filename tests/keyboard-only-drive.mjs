@@ -234,7 +234,10 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   const hops = await tabTo(() => document.activeElement?.classList.contains('seq-cell') && !!document.activeElement.closest('#voice-editor-bass'), 80);
   check('Tab reaches the bass grid from its Edit', hops > 0, (v) => v === true);
   const idx = await page.evaluate(() => [...document.querySelectorAll('#voice-editor-bass .seq-cell')].indexOf(document.activeElement));
-  const on0 = await page.evaluate((i) => window.__ambi4Engine.getParams().tracks.bass.sequencer.steps[i]?.on, idx);
+  // His item 79: no Auto/Manual. What the grid SHOWS is what Enter flips — a
+  // filled cell when the line is yours, nothing lit while the app writes it
+  // (its stored steps are inert, and the first edit seeds from what it played).
+  const on0 = await page.evaluate((i) => document.querySelectorAll('#voice-editor-bass .seq-cell')[i]?.classList.contains('seq-cell-on') === true, idx);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
   check('Enter toggles the step at the ENGINE, focus kept on the cell', await page.evaluate((i) => ({ on: window.__ambi4Engine.getParams().tracks.bass.sequencer.steps[i]?.on, onCell: document.activeElement?.classList.contains('seq-cell') }), idx), { on: !on0, onCell: true });
