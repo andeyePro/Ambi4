@@ -22,7 +22,8 @@
  * The playback checks run the real engine (mock AudioContext) the way the
  * page plays a preset after an Energy commit — every track `auto`, structure
  * `auto`, complexity from the Energy knots — and read getResolved() each half
- * second for the voice each track is actually sounding.
+ * second for the voice each track is actually sounding. The scheduler is
+ * ticked by hand (fixtures/hand-ticker.mjs), so a seed is one piece every run.
  *
  * GF_ROOT=<tree> runs the suite against another checkout's src/ — that is how
  * the red proof against v0.0.315 is run.
@@ -30,6 +31,14 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
+
+// The scheduler is ticked by hand, once per mock-clock step. On real timers
+// (a 1 ms setTimeout against a 25 ms interval) how many scheduler passes
+// landed in each 0.5 s step depended on the machine's load, so a fixed seed
+// gave a different piece run to run: Far Rain's Energy-1 depth read 5.6 to
+// 6.1 beds and the check failed three runs in a row, then passed five.
+const handTicker = installHandTicker();
 
 function makeParam(value) {
   return {
@@ -171,10 +180,11 @@ async function play(params, { bars = 48, seed = 1 } = {}) {
   const voices = {};
   engine.on('note', (n) => notes.push(n));
   await engine.start();
+  assert.ok(handTicker.size > 0, 'the engine must be on the hand ticker');
   const seconds = (60 / (params.bpm * (params.speed ?? 1))) * 4 * bars;
   for (let t = 0; t < seconds; t += 0.5) {
     for (const ctx of liveContexts) ctx.currentTime += 0.5;
-    await new Promise((resolve) => setTimeout(resolve, 1));
+    await handTicker.tick();
     const resolved = engine.getResolved().tracks;
     for (const [name, track] of Object.entries(resolved)) {
       if (!track.active) continue;
@@ -283,6 +293,37 @@ function cover(notes, span, from, to) {
   return { share: covered / (to - from), overlap: covered ? summed / covered : 0 };
 }
 
+/**
+ * The rain's level, modelled from its notes the way textureColour shapes each
+ * bed (bedEnv: an exponential rise from SILENCE over the swell-stretched
+ * attack, the hold, an exponential fall to SILENCE over the release), the beds
+ * summed in power because they are independent noise. Sampled every 0.1 s over
+ * [from, to); returned in dB against one bed at velocity 0.45: the mean, the
+ * lowest (a gap) and the highest (a storm).
+ */
+function rainLevel(notes, { attack, release, swell }, from, to) {
+  const rise = attack * (1 + swell * 3);
+  const amp = (n, t) => {
+    const d = t - n.time;
+    if (d < 0) return 0;
+    const hold = Math.max(0.3, n.duration - attack);
+    if (d < rise) return n.velocity * 1e-4 ** (1 - d / rise);
+    if (d < rise + hold) return n.velocity;
+    const r = d - rise - hold;
+    return r > release ? 0 : n.velocity * 1e-4 ** (r / release);
+  };
+  const db = (power) => 10 * Math.log10(Math.max(power, 1e-12) / 0.45 ** 2);
+  let sum = 0, k = 0, low = Infinity, high = 0;
+  for (let t = from; t < to; t += 0.1) {
+    let power = 0;
+    for (const n of notes) power += amp(n, t) ** 2;
+    sum += power; k += 1;
+    low = Math.min(low, power);
+    high = Math.max(high, power);
+  }
+  return { mean: db(sum / k), low: db(low), high: db(high) };
+}
+
 test('Far Rain: the rain is continuous as shipped and after any Energy commit; bass and melody never change voice', async () => {
   const { attack, release } = farRain.params.patches.texture.colour.adsr;
   const swell = farRain.params.patches.texture.colour.source.swell ?? 0;
@@ -293,23 +334,36 @@ test('Far Rain: the rain is continuous as shipped and after any Energy commit; b
   const faults = [];
   const SEEDS = [5, 6, 7];
   const runs = [['as shipped', farRain.params], ...[0, 0.04, 0.22, 0.5, 0.8, 1].map((e) => [`Energy ${e}`, atEnergy(farRain.params, e)])];
+  let shippedHigh = null;
   for (const [label, params] of runs) {
     let share = 0;
     let overlap = 0;
+    const level = { mean: 0, low: 0, high: 0 };
+    const drift = { mean: 0, low: 0, high: 0 };
     const bass = new Set();
     const melody = new Set();
     let bassTop = 0;
+    // The same piece with the texture Drifting: what Continuous is measured against.
+    const drifting = JSON.parse(JSON.stringify(params));
+    delete drifting.tracks.texture.continuous;
     for (const seed of SEEDS) {
       const { notes, voices, seconds } = await play(params, { bars: 40, seed });
       // From 25 s: after the staged entry (the texture joins at bar 4).
-      const m = cover(notes.filter((n) => n.track === 'texture'), span, 25, seconds - 2);
+      const rain = notes.filter((n) => n.track === 'texture');
+      const m = cover(rain, span, 25, seconds - 2);
       share += m.share / SEEDS.length;
       overlap += m.overlap / SEEDS.length;
+      const l = rainLevel(rain, { attack, release, swell }, 25, seconds - 2);
+      for (const key of Object.keys(level)) level[key] += l[key] / SEEDS.length;
       for (const v of voices.bass ?? []) bass.add(v);
       for (const v of voices.melody ?? []) melody.add(v);
       bassTop = Math.max(bassTop, ...notes.filter((n) => n.track === 'bass').map((n) => n.midi));
+      const d = await play(drifting, { bars: 40, seed });
+      const dl = rainLevel(d.notes.filter((n) => n.track === 'texture'), { attack, release, swell }, 25, d.seconds - 2);
+      for (const key of Object.keys(drift)) drift[key] += dl[key] / SEEDS.length;
     }
-    rows.push(`${label}: rain ${(100 * share).toFixed(0)}% of the time, ${overlap.toFixed(1)} beds deep; bass ${[...bass]} (top midi ${bassTop}); melody ${[...melody]}`);
+    const dB = (x) => x.toFixed(1);
+    rows.push(`${label}: rain ${(100 * share).toFixed(0)}% of the time, ${overlap.toFixed(1)} beds deep, level ${dB(level.mean)} dB (lowest ${dB(level.low)}, highest ${dB(level.high)}; Drifting ${dB(drift.mean)}, ${dB(drift.low)}, ${dB(drift.high)}); bass ${[...bass]} (top midi ${bassTop}); melody ${[...melody]}`);
     // The drift's event rate is the engine's (0.05 + 0.3 x complexity) per
     // pulse, so at Energy 0 every texture is sparse; the bed's long attack and
     // release are what carry it across. At v0.0.315 the rain sounded about
@@ -318,8 +372,21 @@ test('Far Rain: the rain is continuous as shipped and after any Energy commit; b
     const energy = label === 'as shipped' ? null : Number(label.replace('Energy ', ''));
     const floor = energy === null ? 0.85 : energy >= 0.2 ? 0.75 : 0.3;
     if (share < floor) faults.push(`${label}: rain sounds only ${(100 * share).toFixed(0)}% of the time (floor ${100 * floor}%)`);
-    // Steady, not a storm: overlapping beds sum, so the depth is the level swing.
-    if (overlap > 6) faults.push(`${label}: ${overlap.toFixed(1)} rain beds at once`);
+    // Gaps filled, not a storm. "Beds deep" counts every bed for its whole
+    // 12 s release, so it is printed but not judged: a bed with a 10 s swell
+    // and a 12 s fall can only be chained without a dip by overlapping several,
+    // and the Drifting rain at Energy 1 is ~15 deep on its own (v0.0.316,
+    // hand-ticked). Until v0.0.317 this read `overlap > 6`, a limit set on a
+    // real-timer run that dropped notes whenever the 25 ms ticker missed its
+    // 1 ms step — 5.6 to 6.1 at Energy 1 for one fixed seed. What is judged is
+    // the level: Continuous must lift the lowest level (no gap below -30 dB,
+    // where the Drifting rain falls to -55 dB or silence below Energy 0.5) and
+    // must not raise the highest above the Drifting rain's by more than 1 dB.
+    if ((energy === null || energy <= 0.22) && level.low < -30) faults.push(`${label}: the rain dips to ${dB(level.low)} dB (a gap)`);
+    if (level.high > drift.high + 1) faults.push(`${label}: the rain peaks at ${dB(level.high)} dB, ${dB(level.high - drift.high)} dB over the Drifting rain (a storm)`);
+    // The owner: Energy 0 and 4% were "more energetic than the default 22%".
+    if (energy === null) shippedHigh = level.high;
+    else if (energy <= 0.04 && level.high > shippedHigh) faults.push(`${label}: the rain peaks at ${dB(level.high)} dB, over the ${dB(shippedHigh)} dB it peaks at as shipped`);
     for (const v of bass) if (v !== 'sub') faults.push(`${label}: the bass sounded ${v}`);
     for (const v of melody) if (v !== params.tracks.melody.voice) faults.push(`${label}: the melody wandered onto ${v}`);
     if (bassTop > 55) faults.push(`${label}: the bass reached midi ${bassTop}`);
