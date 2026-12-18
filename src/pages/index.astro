@@ -711,7 +711,7 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-tempo-ui" class="rules-dials" role="group" aria-labelledby="genre-rules-tempo-label"></div>
           <span class="genre-rules-label" id="genre-rules-metres-label">Time signatures — the metres this genre draws from, and how often</span>
           <div id="genre-rules-metres-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-metres-label"></div>
-          <span class="genre-rules-label" id="genre-rules-modes-label">Modes — the scales it draws from, and how often. Where a mode would turn a written chord diminished, the genre plays its own stand-in</span>
+          <span class="genre-rules-label" id="genre-rules-modes-label">Modes — the scales it draws from, and how often. Where a mode would turn a written chord diminished, the genre plays its stand-in, or else the chord a third below</span>
           <div id="genre-rules-modes-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-modes-label"></div>
           <!-- Rebuild rule (2026-12-15): each section's finer rules, behind its own "more". -->
           <div id="genre-rules-modes-more" class="rules-more-slot"></div>
@@ -20100,7 +20100,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       }
       {
         const slot = document.getElementById('genre-rules-info');
-        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove a section\u2019s every rule and it stops ruling. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, Apply makes it a New genre of your own, and Save genre keeps it.');
+        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove a section\u2019s every rule and it stops ruling. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, Apply makes it a New genre of your own, and Save genre keeps it.');
       }
       {
         const slot = document.getElementById('genre-rules-save-info');
@@ -21571,8 +21571,50 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         return `Loop rule: ${how}. Edit it in the Chord editor; Save genre keeps it.`;
       }
 
+      /**
+       * v0.0.319 (added-mode dim): what the modes on the panel do to the loops
+       * on the panel, in words — "In dorian, vi falls on a diminished chord,
+       * so it plays as IV." The compiler steers such a chord a third down when
+       * no stand-in names it (genre-compiler.js steerNumeral); this is where
+       * a person who adds a mode is told, and can write a stand-in instead.
+       * Read from the working model, so it follows every edit before Apply.
+       */
+      function renderDiminishedWords() {
+        const box = document.getElementById('genre-rules-modes-dim');
+        const m = rulesModel;
+        if (!box || !m) return;
+        const standIns = {};
+        for (const entry of m.modeNumerals || []) {
+          if (!isPlainObject(standIns[entry.mode])) standIns[entry.mode] = {};
+          standIns[entry.mode][entry.from] = entry.to;
+        }
+        const words = genreCompiler && typeof genreCompiler.diminishedChordWords === 'function'
+          ? genreCompiler.diminishedChordWords({
+            essence: {
+              modes: (m.modes || []).map((r) => ({ value: r.value, weight: r.weight })),
+              chordLanguage: {
+                progressionGrammar: (m.progressionGrammar || [])
+                  .filter((row) => row.chords.length)
+                  .map((row) => ({ value: row.chords.join(' '), weight: row.weight })),
+                substitutionRules: (m.substitutionRules || []).map((r) => ({ from: r.from, to: r.to, prob: r.prob })),
+                modeNumerals: standIns,
+              },
+            },
+          })
+          : [];
+        box.textContent = words.join(' ');
+        box.hidden = !words.length;
+      }
+
       /** v0.0.178: the essence sections of the panel. */
       function renderEssenceRules() {
+        // The diminished-chord words follow every edit on the panel; a
+        // control's own listener has updated the model by the time this runs.
+        const rulesPanel = document.getElementById('genre-rules');
+        if (rulesPanel && !rulesPanel.dataset.dimWords) {
+          rulesPanel.dataset.dimWords = '1';
+          rulesPanel.addEventListener('change', () => renderDiminishedWords());
+        }
         const m = rulesModel;
         const tempo = document.getElementById('genre-rules-tempo-ui');
         if (tempo) {
@@ -21605,6 +21647,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const slot = key === 'modes' ? document.getElementById('genre-rules-modes-more') : null;
           if (slot) {
             slot.innerHTML = '';
+            // v0.0.319: a mode that puts a written chord on its diminished
+            // degree, said in words where the modes are (renderDiminishedWords).
+            const dim = document.createElement('p');
+            dim.id = 'genre-rules-modes-dim';
+            dim.className = 'hint rules-dim-words';
+            slot.append(dim);
+            renderDiminishedWords();
             const n = m.modeNumerals.length;
             rulesFold(slot, 'standins', `Stand-ins: ${n ? `${n} chord${n === 1 ? '' : 's'} played differently in a mode` : 'none'}`, renderStandIns);
           }
