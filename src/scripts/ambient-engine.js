@@ -1562,6 +1562,22 @@ export function seededWalkDraw(seed, key, position) {
   return h / 4294967296;
 }
 
+/**
+ * 2026-12-18: a small seeded generator (mulberry32) for a stream of draws that
+ * must stay out of the piece's own rng — the bass groove's (bassRng in
+ * createEngine). Pure: the same seed gives the same stream.
+ */
+function seededStream(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export const DEFAULT_PARAMS = Object.freeze({
   speed: 1,
   // v14: straight by default. The dial is global; per-track overrides are a
@@ -6200,6 +6216,21 @@ export function createEngine(initialParams, options = {}) {
   // the next build is not a re-draw.
   let grooveRedrawRng = null;
   let grooveRedraws = 0;
+  // 2026-12-18: the bass GROOVE's own stream — every draw the groove makes
+  // (its build, its bar-by-bar development, its rule's Chance and Pool, its
+  // velocity jitter) comes from here, never from the piece's rng. Seeded by
+  // ONE draw of the piece's rng the first time a performance's groove needs
+  // it (bassStream), so a fixed-seed piece still plays the same bass and a
+  // piece with no generated bass draws nothing extra. Before it, a re-draw
+  // that fired changed how many draws the new groove's notes took from the
+  // piece's rng, which shifted every later pad voicing, chord and melody
+  // note: a bass-only change re-shuffled the whole piece from that bar on
+  // (TODO, 2026-12-15).
+  let bassRng = null;
+  function bassStream() {
+    if (!bassRng) bassRng = seededStream(Math.floor(rng() * 4294967296));
+    return bassRng;
+  }
   let grooveSectionMoment = false;
   let groovePiecePending = true;
   // The line's lay-back: ONE constant every bass note of the section shares
@@ -6797,8 +6828,8 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /** Per-note velocity jitter: ±15 % of the note's own velocity at Dynamics 1. */
-  function velocityJitter(track) {
-    return 1 + dialAmount(track, 'dynamics') * between(-0.15, 0.15, rng);
+  function velocityJitter(track, from = rng) {
+    return 1 + dialAmount(track, 'dynamics') * between(-0.15, 0.15, from);
   }
 
   const TIMING_SPREAD = DIAL_TIMING_SPREAD; // seconds of humanisation at Timing half-width 1
@@ -10410,7 +10441,7 @@ export function createEngine(initialParams, options = {}) {
       lowLane: percussionLowBeats(),
       densityScale: trackDensity('bass'),
       timingVary: spreadAmount('bass', 'timing'),
-      rng: grooveRedrawRng || rng,
+      rng: grooveRedrawRng || bassStream(),
       choice: grooveChoiceForBuild(),
     });
     grooveRedrawRng = null;
@@ -10456,7 +10487,7 @@ export function createEngine(initialParams, options = {}) {
       entry = pool[(at + 1) % pool.length];
     } else {
       const total = pool.reduce((sum, row) => sum + row.weight, 0);
-      let at = rng() * total;
+      let at = bassStream()() * total;
       entry = pool[pool.length - 1];
       for (const row of pool) {
         at -= row.weight;
@@ -10482,7 +10513,7 @@ export function createEngine(initialParams, options = {}) {
     if (!rule || rule.chance === null || rule.chance <= 0) return;
     const due = rule.when === 'bar' || (rule.when === 'section' && section) || (rule.when === 'piece' && piece);
     if (!due) return;
-    if (rule.chance < 1 && rng() >= rule.chance) return;
+    if (rule.chance < 1 && bassStream()() >= rule.chance) return;
     const drawn = drawGroovePool(rule);
     // A draw of the groove already playing is no change: the line is not
     // restated (its other draws re-rolled) for landing where it stood.
@@ -10563,11 +10594,11 @@ export function createEngine(initialParams, options = {}) {
     const groove = ensureBassGroove();
     // The groove is stated, then developed — the same relationship the melody
     // has with its motif. randomness 0 states it every bar and draws nothing.
-    const op = bassGrooveOp(bassGrooveBar, trackRandomness('bass'), rng,
+    const op = bassGrooveOp(bassGrooveBar, trackRandomness('bass'), bassStream(),
       bassGrooveOpLast, sectionIntensity());
     bassGrooveOpLast = op;
     const shape = op === 'state' ? groove
-      : developBassGroove(groove, op, { starts: bar.starts, rng });
+      : developBassGroove(groove, op, { starts: bar.starts, rng: bassStream() });
     const pocket = bassPocketFor();
     return {
       manual: false,
@@ -10585,7 +10616,7 @@ export function createEngine(initialParams, options = {}) {
             : step.accent ? BASS_VELOCITIES.accent
               : step.fill ? BASS_VELOCITIES.fill
                 : step.tone === 'root' ? BASS_VELOCITIES.pulse : BASS_VELOCITIES.offbeat)
-          * velocityJitter('bass')
+          * velocityJitter('bass', bassStream())
           // The calm floor: quieter as Energy falls below its lower knot.
           * bassCalmScale(params.complexity),
           0.05, 1,
@@ -12877,6 +12908,8 @@ export function createEngine(initialParams, options = {}) {
       grooveDirty = false;
       grooveRedrawRng = null;
       grooveRedraws = 0;
+      // A new performance seeds the groove's own stream afresh (bassStream).
+      bassRng = null;
       grooveSectionMoment = false;
       groovePiecePending = true;
       monoNotes.clear();

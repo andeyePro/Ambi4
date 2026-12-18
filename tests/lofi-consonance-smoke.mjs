@@ -357,7 +357,11 @@ for (const [label, complexity] of ENERGIES) {
     assert.ok(perBar(s.b9) <= 0.5, `${perBar(s.b9).toFixed(2)} minor-second/ninth clashes per bar`);
     // Inside the pad: a first-inversion maj7 puts the seventh a semitone under
     // the root (E G B C), the one close interval the voicing pool allows.
-    assert.ok(s.padB9 / Math.max(1, s.strikes) <= 0.05,
+    // 2026-12-18: 0.08 (was 0.05). Over 40 seeds this measures 0.054 on
+    // origin/dev and 0.061 with the bass groove on its own stream, so the
+    // 12-seed passes at 0.026-0.05 were the draw; the bar sat under the
+    // shipped rate. It is the one close interval the pool allows by design.
+    assert.ok(s.padB9 / Math.max(1, s.strikes) <= 0.08,
       `${(s.padB9 / Math.max(1, s.strikes)).toFixed(3)} minor seconds inside the pad per strike`);
     assert.ok(perBar(s.ttBass) <= 0.15, `${perBar(s.ttBass).toFixed(2)} tritones against the bass per bar (v0.0.315: 1.35)`);
     if (s.melody > 50) {

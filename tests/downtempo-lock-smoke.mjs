@@ -164,7 +164,11 @@ const genre = JSON.parse(readFileSync(FILE, 'utf8'));
 const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
 /** Seeds per Energy position, and how long each piece is driven. */
-const SEEDS = 6;
+// 2026-12-18: 30 seeds (was 6). Over six, the snare share at the genre's own
+// Energy was the draw: 19% on origin/dev, 21% once the bass groove drew from
+// its own stream; over thirty it is 14% on origin/dev and 17% with the stream,
+// both inside the 20% law.
+const SEEDS = 30;
 const BARS = 22;
 /** Two onsets closer than this fuse into one hit; the kit's own humanisation is ±7.5 ms. */
 const FUSE = 0.012;
