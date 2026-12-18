@@ -365,7 +365,7 @@ The six most valuable things to tell the orchestrator:
 - [ ] Sleep timer and "Schedule start" both live behind the one clock icon by Play, in the Timers popover (one popover since v0.0.40; the tab-open warning appears only under Schedule start). Esc closes it, countdown chips show when armed.
 - [ ] Melody defaults to Auto and Bass to Off at the engine's defaults (a genre draw overrides defaults anyway, so a fresh visit follows its genre); click a track's lamp to change its state.
 - [ ] Tracks list: per-track Level knob (drag it sideways to make a min-max drifting range — a plain click does nothing; double-click resets). A Randomness dial per track; the Random button and Hold toggle are gone.
-- [ ] Step sequencers at the top of Melody/Bass/Arp/Percussion editors (Auto/Manual): click cells on/off, drag vertically for the velocity band, [ ] or , . for probability. Percussion has three lanes; the Arp lane length follows its rate.
+- [ ] Step sequencers at the top of Melody/Bass/Arp/Percussion editors (no Auto/Manual switch — his item 79): while the app writes a line only its chosen steps show, outlined; the first edit makes the line yours from the bar it just played, filled, and Undo gives it back. Click cells on/off, drag vertically for the velocity band, [ ] or , . for probability. Percussion has three lanes; the Arp lane length follows its rate.
 - [ ] Voice editors open when a track row gains focus; only applicable knobs show per voice (e.g. Wash shows no oscillator section).
 - [ ] Heat check: leave it playing 10 min - the machine should run much cooler than the previous build (30 fps visuals, no glow blur).
 
@@ -561,7 +561,7 @@ Paid features hidden until launch
 
 Block editor (sequencer panels) (not in this build: blocks.js is not in the repo)
 - [ ] Melody / Bass / Arp / Percussion Edit panels: one small button to the
-      right of Auto/Manual — the blocks icon.
+      right of the sequencer's title — the blocks icon.
 - [ ] Click the blocks icon: the step grid is replaced by the block canvas
       (palette on the left, one row per lane). Percussion shows High at the TOP,
       as everywhere else.
@@ -1385,7 +1385,7 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       layer… with a Strip button greyed until a layer is chosen), ONE Write…
       picker, and Musical typing below. No text boxes, no Zero buttons, no
       Fit chords, no Re-fit.
-- [ ] Strip a layer → Notes → Strip: the melodic grids empty and go Manual,
+- [ ] Strip a layer → Notes → Strip: the melodic grids empty and become yours (filled, nothing lit),
       the drums and chords keep playing (what Zero notes did). Voices,
       Chords, Rhythms and FX strip their one layer each.
 - [ ] Write → Melody: exactly the melody row opens (box, "onto", picker,
@@ -1417,9 +1417,8 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       and Re-fit re-lands the take on your kit.
 - [ ] Blank slate, then Write → Melody onto Texture, C6 E6 G6: the texture
       switches on, plays exactly those three notes from the next bar, and its
-      editor shows the grid (Manual). A texture with no grid shows Add a step
-      grid instead, and adding one changes nothing heard until a step is set
-      and Manual chosen.
+      editor shows the grid, filled. A texture with no grid shows Add a step
+      grid instead, and adding one changes nothing heard until a step is set.
 - [ ] Reload: Create reopens on the last Write choice.
 - [ ] Automated: page-boot's Create block (visible-control count at first
       open, Melody shows exactly its row, Strip → Notes at the ENGINE) and

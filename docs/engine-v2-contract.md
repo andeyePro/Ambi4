@@ -651,6 +651,12 @@ interlinks, sleep/alarm, hardening) preserved.
 
 Generalise: pulsed tracks `melody`, `bass`, `arp`, `percussion` each get
 `tracks[track].sequencer = { mode: 'auto'|'manual', steps }`:
+- (his item 79, built 2026-12-18) The page has NO Auto/Manual switch any more: the field
+  stays, as data. 'auto' is a line the app writes — the grid draws only what it
+  chose, its stored steps being inert — and the first edit of a step writes
+  'manual' with the steps seeded from the app's last whole bar (on where it
+  played, default band, chance 1, no pins), so editing one step keeps the
+  app's other choices. Old links and stored setups load unchanged.
 - melody/bass/arp: `steps: Step[20]` single lane, `Step = { on, prob 0–1, vmin, vmax }`;
   in 'manual' the step grid gates WHEN notes sound (metre-length prefix as v6 mapping);
   PITCHES stay generative (scale/chord-aware — the engine picks them as now), so manual
