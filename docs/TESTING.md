@@ -424,7 +424,7 @@ Sequencer 2.0 (Edit panel of melody / bass / arp / percussion)
 
 New dials
 - [ ] (Advanced → Sound → more) Reprise lives on Advanced and still works on its own.
-- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle.
+- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle. In 6/8 the two dotted beats stay exactly where they were (only the eighth after each beat shifts), and a mono melody's notes still join end to end.
 - [ ] Every tuned track's Edit panel has a Dissonance dial (0 = strict to the chord). Push melody's up and it should stray.
 
 Everything else
