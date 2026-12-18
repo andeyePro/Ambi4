@@ -4980,8 +4980,17 @@ const floorAutoThreshold = (name) => AUTO_THRESHOLDS[name];
  */
 export function autoActiveTracks(intensity = 0.5, complexity = 0.5,
   tracks = TRACK_ORDER, thresholdFor = floorAutoThreshold) {
-  const energy = 0.55 * clamp(Number(intensity) || 0, 0, 1) + 0.45 * clamp(Number(complexity) || 0, 0, 1);
+  const energy = ladderEnergy(intensity, complexity);
   return tracks.filter((name) => energy >= thresholdFor(name));
+}
+
+/**
+ * The energy the auto ladder reads: section intensity and complexity blended.
+ * Exported (fromClaude 50) so the genre compiler can ask how high a drawn
+ * piece's arc ever climbs without a second copy of the blend.
+ */
+export function ladderEnergy(intensity = 0.5, complexity = 0.5) {
+  return 0.55 * clamp(Number(intensity) || 0, 0, 1) + 0.45 * clamp(Number(complexity) || 0, 0, 1);
 }
 
 // -- the silence floor (v14) ------------------------------------------------
