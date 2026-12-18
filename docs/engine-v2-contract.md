@@ -677,6 +677,8 @@ Generalise: pulsed tracks `melody`, `bass`, `arp`, `percussion` each get
 
 ## v6 amendment 2 — per-track randomisation targets
 
+> *History, not the current contract: `vary.*` and the Randomise row are what shipped in v6; the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" below, and `vary.*` is only read (never written) now.*
+
 `tracks[track].vary = { voice, volume, pitch, timing, pan }` — each 0–1 or null
 (default null = "follow this track's `randomness`"); an explicit number overrides the
 macro for that aspect. Sanitiser: clamp/null per field, deep-merge.
@@ -868,6 +870,8 @@ drops) the class definition harmlessly.
   The editor renders ONLY applicable controls; inapplicable = hidden (not greyed).
 
 ## v8 clarification — spec-critic rulings (2026-07-25, binding)
+
+> *History, not the current contract: a dated ruling; where it names `vary.*` (e.g. vary.voice wander) read the spread dials of the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" instead, and where it names the Randomise row read the dials themselves.*
 
 Headlines: controls schema uniform
 true|false|string[] per section (adsr/sends always true); gain chain
@@ -2099,6 +2103,8 @@ runtime-add coverage.
 
 # v24 — bass craft pass (the second failed verdict)
 
+> *History, not the current contract: a dated record; where it names `vary.timing` or the Randomise row, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" says what a track stores now (`tracks[t].timing`, the Timing dial).*
+
 The v14 groove rework (anchor pulse + syncopation cells + per-section
 development) answered the FIRST verdict, "it's a rhythm instrument, not a
 low-pitch random". It failed the second: "still definitely the weakest link".
@@ -3310,6 +3316,8 @@ sine so a laptop speaker can carry it; fromClaude 21 asks him to bless the shape
 
 ## The voice rule — the first Now / Chance / Pool (v0.0.195)
 
+> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
+
 Module ownership: **the engine** (`sanitiseVoiceRule`; `tracks[t].voiceRule =
 { chance, when, pool, order }`, sparse — present only when set, so every stored
 piece reads back byte-equal; `chance` 0..1 or null = follow Randomness at the
@@ -3336,6 +3344,8 @@ for every rule test.
 
 ## The rule primitive (v0.0.196)
 
+> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
+
 Module ownership: **the page** (`src/scripts/rule-control.js`, pure DOM,
 imported beside knob.js and optional like it: `createRule(host, spec)` mounts
 one rule as three layers — Now, Chance with its When, Pool — with
@@ -3357,6 +3367,8 @@ blocks) mounts on this module and nothing else.
 
 ## A spread dial prints its live value (v0.0.198)
 
+> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
+
 Module ownership: **knob.js** (`setLive(v)` in range mode also writes "now
 X" into a `.knob-live` span nested in the label — nested so the readout stays
 `children[2]` and the click-to-type input `children[3]` — and puts "now X"
@@ -3366,6 +3378,8 @@ Gated by `tests/knob-gesture.mjs`. The page already feeds every spread dial
 changed there.
 
 ## The recipe (v0.0.199)
+
+> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
 
 Module ownership: **recipe.js** (pure; `RECIPE_FIELDS` in canonical order,
 `recipeFromParams`, `recipeToText` / `recipeFromText` round-trip) and **the
@@ -3379,6 +3393,8 @@ and never leave. Every later rule flips its row there in the same commit.
 
 ## The auto ladder per track (v0.0.200)
 
+> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
+
 Module ownership: **the engine** (`tracks[t].autoThreshold`, 0..1, sparse —
 unset means the registry's constant, so nothing stored moves;
 `autoThresholdFor` reads the param first; `getResolved` reports the
@@ -3390,6 +3406,8 @@ through buildRulesModel → readGenreRulesForm → diffRuleOverrides → Apply;
 Gated by `tests/auto-ladder-smoke.mjs` and page-boot.
 
 ## The bass groove as a rule (v0.0.203)
+
+> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
 
 Module ownership: **the engine** (`sanitiseGrooveRule`; `tracks.bass.grooveRule
 = { now, chance, when, pool, order }`, bass only and sparse — absent, every
