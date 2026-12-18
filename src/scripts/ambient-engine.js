@@ -10709,9 +10709,17 @@ export function createEngine(initialParams, options = {}) {
     // pad's top voice gains its octave above, its level rising with the dial
     // (energyTopOpen) and mirrored across the field. Deterministic, no draw:
     // no stream moves. A mono pad has room for one note, so it has none.
+    // v0.0.319: the doubled voice is the highest one whose octave above
+    // makes no minor ninth with the voicing (a first-inversion maj7, E G B C,
+    // doubled on its C put a second B-C clash on every strike: Lofi's pad
+    // measured 0.18 per strike at full Energy against its 0.08 bar). A
+    // voicing where every voice would clash is not doubled.
     const open = energyTopOpen(params.complexity);
-    if (open > 0 && midis.length && !isMono('pad')) {
-      const top = midis.length - 1;
+    const minorSecond = (a, b) => a !== b && ((Math.max(a, b) - Math.min(a, b)) % 12) === 1;
+    const clashFree = (index) => midis.every((m, j) => j === index || !minorSecond(midis[index] + 12, m));
+    let top = midis.length - 1;
+    while (top >= 0 && !clashFree(top)) top -= 1;
+    if (open > 0 && top >= 0 && !isMono('pad')) {
       const spread = midis.length > 1 ? 0.25 : 0;
       playNote('pad', {
         midi: midis[top] + 12,

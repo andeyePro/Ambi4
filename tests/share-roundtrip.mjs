@@ -628,7 +628,10 @@ if (!PIN_PATHS.length) failures.push('pins: SHARE_PIN_PATHS not found in index.a
         if (KIT.test(path)) continue;
         if (!PIN_PATHS.some((pin) => path === pin || path.startsWith(`${pin}.`))) unpinned.add(`${path} (${genre.slug})`);
       }
-      const kit = JSON.stringify(compiled.tracks?.percussion ?? null);
+      // The kit is what is NOT pinned under tracks.percussion (its rung is).
+      const perc = compiled.tracks?.percussion ? { ...compiled.tracks.percussion } : null;
+      if (perc) for (const pin of PIN_PATHS) if (pin.startsWith('tracks.percussion.')) delete perc[pin.slice('tracks.percussion.'.length)];
+      const kit = JSON.stringify(perc);
       const metre = compiled.timeSignature ?? '4/4';
       if (kitByMetre.has(metre) && kitByMetre.get(metre) !== kit) kitNotMetre.add(genre.slug);
       kitByMetre.set(metre, kit);
