@@ -320,6 +320,16 @@ Patch = {
   its index and reason, and `setParams` emits `routing-refused`. A cycle through
   a source is unspellable rather than handled — a destination's track part
   cannot contain a dot, so no destination can name `lfo.1` or `macro.1`.
+  The page SAYS it when a share link arrives (2026-12-18): the shared-preset
+  note gains one sentence counting the link's connections that cannot work
+  here, per reason — sources this version does not have (named, so a newer
+  build's `lfo.2` is visible), addresses it cannot read, edges past the cap,
+  and edges naming a track the piece does not have (kept, inert) — e.g.
+  "3 of this link's 5 modulation connections cannot work here: …". Read from
+  the link's own list with `routingRefusals()` before the merge, the inert
+  count from the engine's live tracks after the boot push
+  (`routingArrivalNote` in `index.astro`); a link whose every connection
+  arrives says nothing about them. Held by `tests/routing-link-page.mjs`.
 - Sampling (v0.0.167, routing phase 4's engine half): `params.sampling` — a sparse
   map keyed like the walks (`'track:param'`, the `'@global'` pseudo-track included)
   saying WHEN that spread's walk advances. Honoured values: `chord` (a bar that

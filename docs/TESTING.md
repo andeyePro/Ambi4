@@ -138,6 +138,7 @@ npm run build && node tests/share-roundtrip.mjs  # a page-minted link opened on 
 npm run build && node tests/hostile-link.mjs     # a page-minted link (and a stored setup) with every scalar set to junk: page and engine agree, nothing NaN, nothing junk saved
 npm run build && node tests/hostile-prefs.mjs    # corrupt stored presets (and layout, hidden, genre, genres, voices): the page boots, lists and saves only well-formed entries, a loaded preset agrees with the engine
 npm run build && node tests/hostile-structure.mjs # a page-minted link (and a stored setup) with every STRUCTURE (step lists, rules, motif, custom structure, routing, …) and list entry set to junk: boots, editors open, page and engine agree, the Save is what the engine keeps
+npm run build && node tests/routing-link-page.mjs # a link whose modulation connections cannot all work here: the engine keeps what it can, the share note counts the rest per reason
 npm run build && node tests/tutorial-smoke.mjs   # the guided tour
 npm run build && node tests/page-boot.mjs        # the built page in jsdom (above)
 ```
@@ -391,6 +392,7 @@ Simple tab
 - [ ] Processor dial under the transport (Eco/Low/Med/Full) with a readout of the tier and note cap. Set Eco while playing: the machine should quieten down; the voice editor's scope drops to the static OFFLINE trace instead of the live one.
 - [ ] (v0.0.249) A fresh Processor dial reads as the span Eco – Full and the status says "Auto (…)": that span IS Auto. Drag it sideways to narrow it (say Low – Med): the status reads "Low–Med (low)" or "(med)", the small live pointer sits on the tier in force, and under load it never leaves the span. Narrow it to nothing (one tier): it pins, exactly as picking a tier always did. Double-click goes back to Eco – Full. Reload: the span you left is still there. Load a share link or preset: your span is NOT replaced — it belongs to this device, not to the piece.
 - [ ] (v0.0.249, D10) Open a share link carrying more modulation connections (routing edges) than the tier in force is budgeted for (Eco 4, Low 8, Med 16, Full 32): a sentence under the genre picker says how many, and which tier's budget they exceed — no popup. Pin Full and it goes away if the count is 32 or fewer. There is no socket UI yet, so a link or preset is the only way in.
+- [ ] (2026-12-18, the graph's error states) Open a share link carrying a modulation connection this version cannot honour (hand-edit a link's routing to name a source like lfo.2, or a track the piece lacks): the shared-preset note adds one sentence saying how many of the link's connections cannot work here and why, naming the unknown source. A link whose connections all arrive says nothing about them.
 
 Tracks (Advanced)
 - [ ] Order everywhere is pad, arp, melody, bass, texture, percussion.
