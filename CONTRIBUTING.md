@@ -136,7 +136,7 @@ maintainer runs them.
 ## Licensing — what you are agreeing to
 
 Ambi4 is licensed under **AGPL-3.0**, with one additional permission under
-section 7 recorded at the top of `LICENSE`: **the audio you make with Ambi4 is
+section 7 recorded in `LICENSE-AUDIO.md`: **the audio you make with Ambi4 is
 yours.** Output is not a covered work, so nothing about the AGPL reaches the
 music a user generates, records or sells.
 

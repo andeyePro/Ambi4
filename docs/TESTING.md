@@ -336,10 +336,10 @@ Worst-first within each section: if a step fails, note it and keep going.
 
 ## 11. Playlists + routes
 
-- [ ] `/playlists/` — single page, playlists grouped by genre, service pill selector (YouTube / Spotify / Deezer / SoundCloud / Apple).
-- [ ] Most services show "Not on X yet" — EXPECTED until playlist ids are supplied. Apple pills/embeds carry the lapsed-subscription note.
+- [ ] `/playlists/` — parked: shows only entries with at least one live streaming link (none today, so just the parked note), carries `noindex`, and no page links to it. Once an entry has a link, the page groups by genre with a service pill selector (YouTube / Spotify / Deezer / SoundCloud / Apple).
 - [ ] Old URLs all redirect: `/generator/` → `/`; `/ambient/eno/`, `/classical/mozart/`, `/instrumental/xander/` → `/playlists/`.
-- [ ] Playlists is not in the header nav (the page is reachable at /playlists/ only); the nav's Generator link takes you back to `/`.
+- [ ] Playlists is not in the header nav nor on the 404 page (the page is reachable at /playlists/ only); the nav's Generator link takes you back to `/`.
+- [ ] Every page's head has the favicon (`/logo/ambi4-mark.svg`) and Open Graph/Twitter preview tags whose image is `https://ambi4.work/logo/ambi4-card.png`.
 - [ ] Junk URL (e.g. `/nope/`) → proper 404 page.
 
 ## 12. iPhone Safari

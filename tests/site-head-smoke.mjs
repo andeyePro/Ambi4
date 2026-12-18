@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+/**
+ * The built site's head, footer and parked pages — what a link preview, a
+ * browser tab and a search engine see. Run after `npm run build`:
+ *
+ *   node tests/site-head-smoke.mjs
+ *
+ * Asserts, on the BUILT HTML in dist/:
+ *  - every page links the favicon and carries Open Graph + Twitter preview
+ *    tags whose image is an absolute URL to a file that exists in dist/;
+ *  - the footer puts a separator before the build stamp (it rendered as
+ *    "AGPL-3.0 sourcev0.0.318" in a text extraction);
+ *  - /playlists/ is noindex, shows no placeholder entry and no Apple Music
+ *    link, and no other page links to it;
+ *  - the logo design-review page is not shipped.
+ */
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = join(ROOT, 'dist');
+
+let failures = 0;
+const check = (ok, msg) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`);
+  if (!ok) failures++;
+};
+
+if (!existsSync(join(DIST, 'index.html'))) {
+  console.log('FAIL dist/index.html missing — run `npm run build` first');
+  process.exit(1);
+}
+
+const htmlFiles = [];
+(function walk(dir) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) walk(full);
+    else if (name.endsWith('.html')) htmlFiles.push(full);
+  }
+})(DIST);
+
+const SITE = 'https://ambi4.work';
+const pages = htmlFiles
+  .map((file) => ({ file, rel: relative(DIST, file), doc: new JSDOM(readFileSync(file, 'utf8')).window.document }))
+  // Astro's redirect stubs are meta-refresh pages with no layout.
+  .filter(({ doc }) => !doc.querySelector('meta[http-equiv="refresh"]'));
+
+check(pages.some((p) => p.rel === 'index.html'), 'the generator page is among the built pages');
+
+for (const { rel, doc } of pages) {
+  const meta = (sel) => doc.querySelector(sel)?.getAttribute('content') ?? '';
+  const icon = doc.querySelector('link[rel="icon"]')?.getAttribute('href') ?? '';
+  check(icon && existsSync(join(DIST, icon)), `${rel}: favicon linked and present (${icon || 'none'})`);
+  for (const tag of ['og:title', 'og:description', 'og:image', 'og:url']) {
+    check(meta(`meta[property="${tag}"]`) !== '', `${rel}: ${tag} set`);
+  }
+  for (const tag of ['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image']) {
+    check(meta(`meta[name="${tag}"]`) !== '', `${rel}: ${tag} set`);
+  }
+  const img = meta('meta[property="og:image"]');
+  check(img.startsWith(`${SITE}/`) && existsSync(join(DIST, img.slice(SITE.length))), `${rel}: og:image is absolute and exists (${img})`);
+
+  const stamp = doc.querySelector('.site-footer .build-stamp');
+  if (stamp) {
+    const before = stamp.parentElement?.textContent.replace(/\s+/g, ' ') ?? '';
+    check(/·\s*v\d/.test(before), `${rel}: a separator precedes the footer build stamp`);
+  }
+}
+
+const playlists = pages.find((p) => p.rel === 'playlists/index.html');
+check(!!playlists, 'the parked /playlists/ page still builds');
+if (playlists) {
+  const { doc } = playlists;
+  check(/noindex/.test(doc.querySelector('meta[name="robots"]')?.getAttribute('content') ?? ''), '/playlists/ is noindex');
+  check(!/music\.apple\.com/.test(doc.documentElement.outerHTML), '/playlists/ carries no Apple Music link');
+  check(!/Placeholder entry/i.test(doc.body.textContent), '/playlists/ shows no placeholder entry');
+}
+for (const { rel, doc } of pages) {
+  if (rel === 'playlists/index.html') continue;
+  const linked = [...doc.querySelectorAll('a[href]')].some((a) => /^\/playlists\/?$/.test(a.getAttribute('href')));
+  check(!linked, `${rel}: does not link to the parked /playlists/`);
+}
+
+check(!existsSync(join(DIST, 'logo', 'preview.html')), 'the logo design-review page is not shipped');
+
+console.log(failures ? `\n${failures} failure(s)` : '\nall good');
+process.exit(failures ? 1 : 0);

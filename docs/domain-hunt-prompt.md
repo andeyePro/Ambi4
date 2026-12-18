@@ -6,7 +6,7 @@ CONTEXT
 The product generates music algorithmically in the browser across many genres
 (not only ambient), with a synthesiser-style dial interface, patchable
 modulation, and shareable presets. The current name Ambi4 is under review
-because "Ambi" implies ambient-only and may clash with existing marks.
+because "Ambi" implies ambient-only.
 
 WHAT I WANT
 Short, pronounceable, memorable .com domains. Hard requirements:
