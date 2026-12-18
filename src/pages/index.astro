@@ -2658,6 +2658,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // present only while above 0.
         if (typeof t.drive === 'number' && Number.isFinite(t.drive) && t.drive > 0) t.drive = clamp(t.drive, 0, 1);
         else delete t.drive;
+        // 2026-12-18: the texture's Continuous switch — sparse, as the engine
+        // stores it: present only while on, and only on the texture.
+        if (id === 'texture' && t.continuous === true) t.continuous = true;
+        else delete t.continuous;
         // v0.0.275 (D8): the Randomise row dissolved into dials of their own.
         // A stored or shared tree from before this build carries `vary`; it
         // is folded into the new fields HERE, on every load, forever — old
@@ -3857,6 +3861,14 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         engineCaps.drive = isPlainObject(probed) && probed.drive === 0.5
           && isPlainObject(probed.tracks) && probed.tracks[TRACK_IDS[0]]?.drive === 0.5;
       }
+      // 2026-12-18: the texture's Continuous switch. An engine that keeps the
+      // flag is one whose texture fills its gaps; one that drops it gets no
+      // switch rather than a switch that does nothing.
+      {
+        const probed = probeParams({ tracks: { texture: { continuous: true } } });
+        engineCaps.textureContinuous = isPlainObject(probed) && isPlainObject(probed.tracks)
+          && probed.tracks.texture?.continuous === true;
+      }
 
       const { prefs, consentPrompt } = await loadPrefsModule();
 
@@ -4739,6 +4751,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             // stored one — so a load without it says 0 out loud, or the last
             // piece's saturation would ride along under this one.
             t.drive = typeof t.drive === 'number' && t.drive > 0 ? t.drive : 0;
+            // 2026-12-18: the texture's Continuous switch is sparse in the
+            // engine too (absent keeps a stored one), so a load says false
+            // out loud, or Far Rain's rain bed rode along under the next piece.
+            if (t === p.tracks.texture) t.continuous = t.continuous === true;
             // v0.0.275: Passing notes is sparse in the engine too — absent
             // keeps a stored one — so a load without it says null (off).
             if (t.passingNotes === undefined) t.passingNotes = null;
@@ -9832,6 +9848,44 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         'Poly plays as many notes at once as the part asks for. Mono plays one at a time — each new note ends the one before it, the way a voice or a wind instrument does, which is what turns a generative line into something singable.';
       const GLIDE_HINT =
         'How far each note slides into the next one. Off is a clean step; higher slurs between pitches. Mono only.';
+
+      // ---- 2026-12-18: the texture's Drifts | Continuous --------------------
+      // Energy decides how often the generated texture strikes, so a drifting
+      // texture comes and goes, and at the bottom of Energy it was silent more
+      // than half the time — Far Rain's rain stopped and started. Continuous
+      // is the texture as a BED: it never leaves a gap, and low Energy makes
+      // it quieter instead. The same segmented pair as Poly | Mono.
+      const TEXTURE_FLOW_HINT =
+        'Drifts lets Energy decide how often the texture sounds, so it comes and goes, and at low Energy it is often silent. Continuous keeps it sounding at every Energy, like rain that never stops: lower Energy makes it quieter instead of sparser.';
+      function buildTextureFlow(container, track) {
+        if (!engineCaps.textureContinuous || !isPlainObject(settings.tracks[track])) return;
+        const group = document.createElement('div');
+        group.className = 'segmented voice-mode texture-flow';
+        group.setAttribute('role', 'radiogroup');
+        group.setAttribute('aria-label', `${TRACK_LABELS[track]} flow`);
+        for (const [value, text] of [['drifts', 'Drifts'], ['continuous', 'Continuous']]) {
+          const input = document.createElement('input');
+          input.type = 'radio';
+          input.name = `texture-flow-${track}`;
+          input.id = `texture-flow-${track}-${value}`;
+          input.value = value;
+          input.checked = (settings.tracks[track].continuous === true) === (value === 'continuous');
+          const label = document.createElement('label');
+          label.htmlFor = input.id;
+          label.textContent = text;
+          input.addEventListener('change', () => {
+            if (!input.checked) return;
+            const on = value === 'continuous';
+            if (on) settings.tracks[track].continuous = true;
+            else delete settings.tracks[track].continuous;
+            engine.setParams({ tracks: { [track]: { continuous: on } } });
+            persistSettings();
+          });
+          group.append(input, label);
+        }
+        container.append(group);
+        describe(group, TEXTURE_FLOW_HINT);
+      }
 
       function buildMonoGlide(container, track, knobs) {
         if (!engineCaps.mono[track] && !engineCaps.glide[track]) return;
@@ -15813,6 +15867,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // state lamp rather than among the patch dials — and only on the
         // melodic tracks: a kit has no pitch to slur between.
         if (TUNED_TRACKS.includes(track)) buildMonoGlide(extrasBox, track, ed.knobs);
+        // The texture's Drifts | Continuous, beside them for the same reason.
+        if (track === 'texture') buildTextureFlow(extrasBox, track);
         buildVoiceChance(container, track, ed.knobs);
         // The melody's motif as a rule, on the same primitive as its voice.
         if (track === 'melody') ed.motifRule = buildMotifRule(container, ed.knobs);

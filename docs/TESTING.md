@@ -220,7 +220,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | keyboard-only-drive | every flow by keyboard alone, asking after each action where focus is NOW: transport, a typed dial value, editors, the chord-loop box, structure, the grid, Create, Add track, presets, the tour, pins and layouts, Timers, full screen — in Chromium, Firefox and WebKit (Option+Tab, Safari's full keyboard access) |
 | a11y-drive | names, dial valuetext vs engine, contrast in both themes, focus-visible, duplicate ids, live regions, reduced motion, zoom 2 |
 | live-click-drive | the engine's output tapped by an AudioWorklet: largest sample step for every action while sounding; ~100 s |
-| finish-outro-render-drive | Finish pressed mid-chord on Far Rain, Ambient and Lofi Beats, and Stop on Far Rain, with a meter on EVERY note: no sounding note falls more than 30 dB in 100 ms until the piece has ended (the 50 ms cancel is ~130), the closing bar within a bar of the press, finished 8.6 s after it; ~2 min |
+| finish-outro-render-drive | Finish pressed mid-chord on Far Rain, Ambient and Lofi Beats, Stop on Far Rain, and Play pressed in Far Rain's ending (the outro's notes must fade, not cut), with a meter on EVERY note: no sounding note falls more than 30 dB in 100 ms until the piece has ended (the 50 ms cancel is ~130), the closing bar within a bar of the press, finished 8.6 s after it; ~2 min |
 | long-render-drive | the real page and engine rendered OFFLINE for eight minutes (Far Rain, Lofi Beats, Synthwave; Energy 0-100 and Change Never/Often typed into the dials mid-play): no lone step in the output that no track accounts for, none in any track outside a drum's noise burst, and a canary step that must be found; ~50 s |
 | genre-measure-drive | every stock genre, 48 bars: notes per bar per track, silence, out-of-scale notes, loudness per bar, chord-loop adherence; ~12 min |
 | undo-everywhere-drive | 72 actions, each diffed at the page store and the engine before, after ⌘Z and after ⇧⌘Z; a no-change gesture leaves no entry; ~9 min |
@@ -239,7 +239,7 @@ gestures; its header says how the page is put on an offline clock and what
 that cannot see — an audio-thread underrun on a busy Mac, or a context
 glitch, exists only on a real device; the nearest measure from here is a
 real-time worklet tap like `live-click-drive`'s plus the engine's
-`getStats().late`), `onset-render` (onset steps, slur chains, cancels, sums),
+`getStats().late`), `onset-render` (onset steps, slur chains, cancels, the mono hand-over crossfade, sums),
 `wash-sweep-render` (the wash holds its band), `call-breath-render` (the call
 is a rising whistle, alone). `wash-saw-render` is the Node one — it renders the
 shipped wash and coloured-noise voices through its own small offline graph
@@ -741,6 +741,10 @@ Mono + Glide (Advanced → any tuned track → Edit)
 - [ ] Mono off on Melody with Randomness up: overlapping notes are audible again
       (a wash rather than a line).
 - [ ] Both survive a reload, and both travel in a saved preset.
+- [ ] (2026-12-18) The Texture's editor also has a Drifts | Continuous pair. Far
+      Rain opens on Continuous: its rain never stops, at Energy 0 as at 22 %, and
+      is quieter at 0. Switch it to Drifts at Energy 0: the rain comes and goes.
+      Load another preset after Far Rain: its texture is back on Drifts.
 
 Reverb tail (Advanced) — only if this build's engine ships it
 - [ ] (Advanced → Sound → more) A "Reverb tail" dial appears beside Swing, reading in seconds (Room →

@@ -3185,7 +3185,7 @@
     "slug": "far-rain",
     "name": "Far Rain",
     "oneLiner": "Steady rain heard from indoors, far off and continuous, over one low held chord.",
-    "rationale": "Built on the noise-sculpting voice rather than a sample, so the weather can be dialled rather than looped. Distance is what the preset is about, and distance does three measurable things to rain: it takes the top off (air absorbs high frequencies over distance), it blurs the drops into a bed (no single drop is near enough to be heard as an event), and it evens the level out (a shower a street away does not come and go). So the band sits low and dark under a low lowpass, the droplets are few and soft, the gusts and swell are shallow, the bed's attack and release are long enough that one wash runs into the next, the texture is denser than any other preset's and joins at every Energy, and nearly all of it goes to a long reverb: that is what turns noise in the room into weather outside it. Broadband, gently varying noise is well evidenced as a calming, sleep-friendly stimulus, the same family as the rain recordings people already choose for that reason. A single quiet pad drone underneath gives it something to sit on; the bass, if Energy brings it in, is held to the dark sub and never wanders onto a brighter voice, and neither does the melody.",
+    "rationale": "Built on the noise-sculpting voice rather than a sample, so the weather can be dialled rather than looped. Distance is what the preset is about, and distance does three measurable things to rain: it takes the top off (air absorbs high frequencies over distance), it blurs the drops into a bed (no single drop is near enough to be heard as an event), and it evens the level out (a shower a street away does not come and go). So the band sits low and dark under a low lowpass, the droplets are few and soft, the gusts and swell are shallow, the bed's attack and release are long enough that one wash runs into the next, the texture is denser than any other preset's, joins at every Energy and is set Continuous (it never leaves a gap; low Energy makes the rain quieter, not patchier), and nearly all of it goes to a long reverb: that is what turns noise in the room into weather outside it. Broadband, gently varying noise is well evidenced as a calming, sleep-friendly stimulus, the same family as the rain recordings people already choose for that reason. A single quiet pad drone underneath gives it something to sit on; the bass, if Energy brings it in, is held to the dark sub and never wanders onto a brighter voice, and neither does the melody.",
     "params": {
       "bpm": 58,
       "root": "D",
@@ -3274,6 +3274,7 @@
             "octaveWander"
           ],
           "density": 2,
+          "continuous": true,
           "autoThreshold": 0
         },
         "percussion": {

@@ -5472,8 +5472,12 @@ test('v24 bass contour: ghosts are genuinely quiet after shaping, and the anchor
 
 test('v24 bass articulation: a rendered bar carries several distinct note lengths',
   () => hiddenTab(async () => {
+    // 2026-12-18: seed 8801 (was 8803). The groove draws from its own stream
+    // now (bassStream), and 8803's draws a sparse groove: 5 bars of four
+    // notes to judge. 8801, 8802, 8805 and 8806 all pass; 8807 and 8808 are
+    // sparse too. A precondition, not the law, is what moved.
     const log = await soloRun('bass', { randomness: 0.2, vary: { timing: 0, volume: 0, voice: 0 } },
-      { seconds: 60, seed: 8803, complexity: 0.7 });
+      { seconds: 60, seed: 8801, complexity: 0.7 });
     const byBar = log.byBar('bass');
     const spreads = [...byBar.values()]
       .filter((notes) => notes.length >= 4)
@@ -5825,12 +5829,17 @@ test('randomness 0 is a full hold on its own: consecutive bars are byte-identica
     // Rhythm and dynamics only — pitch is deliberately excluded: harmony keeps
     // advancing underneath a frozen groove (ruling 5), so the chord root can
     // legitimately change bar to bar even while the groove itself is held.
-    const signature = (notes) => notes
-      .map((n) => `${n.offset.toFixed(3)}:${n.velocity.toFixed(4)}:${n.duration.toFixed(4)}`)
-      .join(',');
-    const signatures = new Set(bars.map((bar) => signature(byBar.get(bar))));
-    assert.equal(signatures.size, 1,
-      `randomness 0 did not freeze the bass groove's rhythm: ${[...signatures].length} distinct bars`);
+    // Compared with a tolerance, not as toFixed strings: an onset sitting on
+    // a rounding boundary (0.3875) printed 0.387 in some bars and 0.388 in
+    // others from float noise in the bar time alone (2026-12-18, when the
+    // groove's own stream drew one that does).
+    const same = (a, b) => a.length === b.length && a.every((n, i) =>
+      Math.abs(n.offset - b[i].offset) < 1e-6 && Math.abs(n.velocity - b[i].velocity) < 1e-9
+      && Math.abs(n.duration - b[i].duration) < 1e-6);
+    const first = byBar.get(bars[0]);
+    const differ = bars.filter((bar) => !same(byBar.get(bar), first));
+    assert.equal(differ.length, 0,
+      `randomness 0 did not freeze the bass groove's rhythm: bars ${differ.join(', ')} differ from bar ${bars[0]}`);
   }));
 
 test("getResolved() reports the shape and values the v14 live-readout contract promises", () => hiddenTab(async () => {

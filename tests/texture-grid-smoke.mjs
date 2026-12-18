@@ -223,13 +223,19 @@ if (process.env.TEXTURE_GRID_FREEZE) {
 // plays IV instead. With the steer switched off (consonantDegree returning its
 // target) all six reproduce the digests before it to the byte: c42423e9...,
 // e4fdc994..., 36411c2c... (the b9-drop in voiceHookChord alone moves none).
+// All six RE-TAKEN 2026-12-18 (engine leftovers) on purpose: the bass groove
+// draws from its own stream (ambient-engine.js bassStream), seeded by one draw
+// of the piece's rng at the groove's first bar, so the whole stream moves.
+// With the stream switched off (bassStream returning the piece's rng) all six
+// reproduce the digests before it to the byte (330853ef..., 16410af5...,
+// 201c5546..., d2527479..., 9fc2a29f..., 482bbc5a...).
 const FROZEN = Object.freeze({
-  '0.8:9091': '330853ef7c7bbc3a9858cfce',
-  '0.8:31': '16410af5550bce9c35cbf7bf',
-  '0.8:4242': '201c5546ef7027ffcad7ddec',
-  '0.45:9091': 'd2527479e079c57f0fa11c91',
-  '0.45:31': '9fc2a29ffa87fe1dc6466f33',
-  '0.45:4242': '482bbc5add3257416c9c2e0f',
+  '0.8:9091': 'a17690a0b0b928aba884c192',
+  '0.8:31': 'ea9ba3dcd08a3369d00af310',
+  '0.8:4242': 'e567d65d66e9475a929bb4e5',
+  '0.45:9091': '6e4bed31532f4c4a0116c310',
+  '0.45:31': '55c1cc2dc1d0d6239fc2b607',
+  '0.45:4242': 'a86ab0066b875dbfd37dbeaf',
 });
 
 const tests = [];

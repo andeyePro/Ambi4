@@ -142,6 +142,10 @@ when (ctx time), pan -1..1, kind }`:
   repeat coming round, a Jam chord change) releases over 3 s, and `stop()` releases every
   note over its own 0.5 s fade. (2026-12-15: the 50 ms default on a sustained chord is
   a cut — the owner heard Far Rain's chord "cut out abruptly" at Finish's closing bar.)
+  2026-12-18: a mono track's re-struck note leaves over MONO_HANDOVER_FADE (0.5 s, 16 dB
+  per 100 ms: a crossfade under the new note's attack), and Play pressed during an ending
+  ends the outro's sounding notes over Stop's 0.5 s fade. The 50 ms default is left to a
+  context about to be suspended, the power budget's steal and a released live key.
 - Pure module: no import-time AudioContext, no other imports.
 
 ## Engine events + analysers (for visualiser)
@@ -325,7 +329,9 @@ Patch = {
   `voicing` (the chord struck on its span), `breath` (the half-bar re-attack),
   `cover`, `closing`. Bass: `groove-root` / `groove-fifth` / `groove-octave` (a
   groove step, by the tone it asked for — the fifth is a perfect fifth, interval
-  7), `approach` (the last off-beat of a bar that turns to a known next chord,
+  7, wherever the mode has one; where it does not, as on a pentatonic chord
+  built on the mode's fifth, the chord's own fifth, else the octave, so the
+  groove never leaves the mode), `approach` (the last off-beat of a bar that turns to a known next chord,
   re-pitched to the tone nearest that chord's root), `owed-root` (the root an
   emptied pattern still owes), `step` (a hand-sequenced step), `cover`, `closing`.
   Melody: `motif` (a cell note as this bar develops it), `lean` (one a dissonance
@@ -583,6 +589,9 @@ interlinks, sleep/alarm, hardening) preserved.
   stands on its current bar (no new section, so no Auto track joins or leaves), the chord
   loop is not mutated or recalled, and an 'auto' chord length repeats each slot's first
   length. A new seed, Now or structure from the player still lands. tests/energy-change-smoke.mjs.
+  2026-12-18: a track ADDED while the piece is held (addTrack) is born held (randomness 0,
+  hold on); it used to arrive at the default randomness, which un-held the whole piece.
+  tests/engine-leftovers-smoke.mjs.
 - v0.0.316, Change reaches the bass: every 16 groove bars the bass groove may be re-drawn,
   chance 0 at randomness ≤ 0.15 rising to 0.6 at 0.85 (bassRedrawChance); none under a rule
   with its own Chance. Before this a one-section structure never re-drew it at any Change.
@@ -591,6 +600,14 @@ interlinks, sleep/alarm, hardening) preserved.
   every later draw of the piece, so a bass-only change re-shuffled pad voicings and chords
   (Lofi Beats' pad semitones per strike 0.026 -> 0.056 on fixed seeds). A check that does
   not fire now moves nothing; one that fires changes the stream from that bar on.
+  2026-12-18: one that fires no longer moves anything but the bass. Every draw the GROOVE
+  makes (its build, its bar-by-bar development, its rule's Chance and Pool, its velocity
+  jitter) comes from the groove's own stream (bassStream, a mulberry32 seeded by ONE draw
+  of the piece's rng the first time a performance's groove needs it), so a new groove
+  taking more or fewer draws than the old one leaves the pad, chords, melody, texture, arp
+  and kit note for note. Every fixed-seed stream with a generated bass moved once with
+  this (audio-reference 15 of 24, re-frozen in that commit); one without draws nothing
+  extra. A manual bass grid still draws from the piece's rng.
 - v0.0.316, the bass's calm floor: below complexity 0.15 (Energy 9%) the groove plays 'held'
   and its velocities scale from 0.6× at 0 to 1× at the threshold (bassCalmScale). No stock
   genre or preset sits below it, so their sound is unchanged.
@@ -948,7 +965,8 @@ tones limited to fifth/octave, off strong beats only.
 
 ## Mono + legato (engine + voices)
 Params: tracks[t].mono bool, tracks[t].glide 0-1 (maps ~0.02-0.12 s). Mono = max one
-sounding note per track (previous note released at new onset). Legato: overlapping/
+sounding note per track (previous note released at new onset, over MONO_HANDOVER_FADE —
+0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut). Legato: overlapping/
 abutting mono notes retarget pitch (setTargetAtTime) without envelope retrigger.
 Defaults: melody mono:true glide:0.3; bass mono:true glide:0.15; all others mono:false.
 No UI exposure this iteration. Node counts must not rise materially.
@@ -2093,7 +2111,8 @@ into a change) is unchanged and still property-tested.
    (anchor/pulse/offbeat), so every pulse in a bar was one length. On the shipped
    mono bass a note that reaches the next onset is SLURRED into it and anything
    shorter is re-struck and cancelled at that onset (`releaseMono` →
-   `cancel(at)`, a 50 ms fade from the new note's onset) — so a bar whose steps
+   `cancel(at)`, a 50 ms fade from the new note's onset; since 2026-12-18 a 0.5 s
+   crossfade, MONO_HANDOVER_FADE) — so a bar whose steps
    share one gate has exactly one articulation, whatever that gate is.
 4. **The 0.1 s duration floor swamped the gate.** `Math.max(0.1, span * gate)`
    is longer than a clipped sixteenth at anything above a slow tempo, so every
@@ -2473,7 +2492,20 @@ most people associate with Lofi Beats."
   bass's Sub is patched to a 160 Hz lowpass. `tests/genre-fidelity-smoke.mjs`
   measures the rain's coverage and depth at every Energy. The drift's event
   rate is still the engine's own law, so at Energy 0 the rain sounds about
-  half the time rather than all of it.
+  half the time rather than all of it. 2026-12-18: no longer — the texture is
+  marked `continuous` (below), so it sounds all of the time at every Energy
+  (100 % coverage at 0, 4 and 22 % in tests/engine-leftovers-smoke.mjs, against
+  36-57 % before) and is quieter, not patchier, at low Energy.
+- **`tracks.texture.continuous`** (boolean, sparse: stored only when true; a sent
+  false clears it, absence inherits; texture only). The texture editor's
+  Drifts | Continuous pair, beside Poly | Mono. A generated texture strikes each
+  pulse with a chance Energy scales, so a drifting one comes and goes; a
+  continuous one also plays every pulse that would start with none of its notes
+  left sounding (that note starts on the pulse), and below TEXTURE_CALM_BELOW
+  (complexity 0.3, Energy 22 %) every note's velocity is scaled down to 0.55x at
+  complexity 0 (textureCalmScale). Every draw is made exactly as for a drifting
+  texture, so a piece without the flag is byte-identical. A written texture grid
+  ignores it. Carried in the recipe (Texture continuous).
 
 ## Genre voicing (all twelve), and bass restraint
 
