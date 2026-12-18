@@ -3126,6 +3126,39 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
     const SHARE_VERSION_KEY = 'v';
 
     /**
+     * The share note's sentence for a link's modulation connections that
+     * cannot work here (the modulation graph's error states, the arrival
+     * half): `refused` is routingRefusals' answer for the link's own list,
+     * `total` how many edges it carried, `unplaced` how many the engine kept
+     * that name a track this piece does not have. Empty when every
+     * connection arrived. Counts per reason, and names an unknown source,
+     * because "a newer build's lfo.2" is the case a listener can act on.
+     */
+    function routingArrivalNote(refused, total, unplaced = 0) {
+      const list = Array.isArray(refused) ? refused : [];
+      if (list.some((r) => r && r.reason === 'not-a-list')) {
+        return ' This link\u2019s modulation connections could not be read, so none of them is connected.';
+      }
+      const count = (reason) => list.filter((r) => r && r.reason === reason).length;
+      const unknown = list.filter((r) => r && r.reason === 'unknown-source');
+      const names = [...new Set(unknown.map((r) => (typeof r.source === 'string' ? r.source.slice(0, 24) : '')).filter(Boolean))];
+      const parts = [];
+      if (unknown.length) {
+        parts.push(`${unknown.length} ${unknown.length === 1 ? 'names a source' : 'name sources'} this version does not have${names.length ? ` (${names.join(', ')})` : ''}`);
+      }
+      const bad = count('bad-destination') + count('malformed');
+      if (bad) parts.push(`${bad} ${bad === 1 ? 'is' : 'are'} not a dial address this version can read`);
+      const over = count('over-cap');
+      if (over) parts.push(`${over} ${over === 1 ? 'is' : 'are'} past the limit of 64`);
+      const ghost = Math.max(0, Math.floor(Number(unplaced) || 0));
+      if (ghost) parts.push(`${ghost} ${ghost === 1 ? 'names a track' : 'name tracks'} this piece does not have`);
+      const lost = list.length + ghost;
+      if (!lost) return '';
+      const of = Math.max(lost, Math.floor(Number(total) || 0));
+      return ` ${lost} of this link\u2019s ${of} modulation connection${of === 1 ? '' : 's'} cannot work here: ${parts.join('; ')}.`;
+    }
+
+    /**
      * The lowest schema that can carry these settings without losing anything.
      *
      * Read from the EFFECTIVE params, never from the payload's own shape: all
@@ -4145,6 +4178,12 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       // the sender saw when they copied it (both ends hash the same payload).
       // A /[slug] factory route has a real name of its own and gets none.
       let arrivedShareName = '';
+      // Modulation-graph error state: the routing edges the arriving link
+      // carried, and the ones the engine's sanitiser will refuse (an unknown
+      // source such as a newer build's lfo.2, an address it cannot read, past
+      // the cap). Read from the LINK before the merge, because the refusal is
+      // silent downstream — the boot push never says what it dropped.
+      let arrivedRouting = { total: 0, refused: [] };
       {
         let saved = null;
         try {
@@ -4221,6 +4260,14 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const ownDrafts = isPlainObject(settings.voiceDrafts) ? structuredClone(settings.voiceDrafts) : null;
           try {
             const clone = structuredClone(expandSharedParams(sharedParams));
+            try {
+              if (clone.routing !== undefined && typeof engineModule.routingRefusals === 'function') {
+                arrivedRouting = {
+                  total: Array.isArray(clone.routing) ? clone.routing.length : 0,
+                  refused: engineModule.routingRefusals(clone.routing),
+                };
+              }
+            } catch {}
             migrateLegacyArpSteps(clone);
             foldVaryLikeEngine(clone, DEFAULTS);
             // v0.0.183: voices of someone's own named in the link join this visit.
@@ -28559,11 +28606,29 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const baseNote = shareBaseMissing
           ? ' The style this was built from could not be rebuilt here, so only the sender’s own changes are loaded.'
           : '';
+        // Modulation-graph error state: a connection the link carries that
+        // cannot work here is SAID, not dropped in silence. Refused ones never
+        // reach the engine; an edge naming a track this piece lacks is kept
+        // but inert (v0.0.170), so it is counted against the engine's own
+        // live tracks after the boot push.
+        let unplaced = 0;
+        try {
+          const live = engine.getParams();
+          const tracks = isPlainObject(live.tracks) ? live.tracks : {};
+          const routedHere = Array.isArray(live.routing) ? live.routing : [];
+          if (arrivedRouting.total) {
+            unplaced = routedHere.filter((edge) => {
+              const track = String(edge.destination).split(':')[0];
+              return track !== '@global' && !(track in tracks);
+            }).length;
+          }
+        } catch {}
+        const routingNote = routingArrivalNote(arrivedRouting.refused, arrivedRouting.total, unplaced);
         shareNote.textContent = (routePreset
           ? `Loaded the ${routePreset.name} preset — Save to keep it.`
           : arrivedShareName
             ? `Loaded ${arrivedShareName} — this link's name. Save to keep it.`
-            : 'Loaded shared preset — Save to keep it.') + madeNote + newerNote + baseNote;
+            : 'Loaded shared preset — Save to keep it.') + madeNote + newerNote + baseNote + routingNote;
         shareNote.hidden = false;
       }
       // v29: a link announces itself by name in the Share row too, and offers
