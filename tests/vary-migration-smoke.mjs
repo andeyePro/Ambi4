@@ -314,29 +314,12 @@ function sketchbookMigrated() {
  * (ambient-engine.js scheduleBass, fifthAbove). With fifthAbove returning
  * root + 7 both reproduce the digests before it.
  *
- * Re-taken 2026-12-18 (sweep/cancels), preset:deep-focus and preset:push, on
- * purpose: both play a MANUAL bass grid, whose draws (each step's Chance, the
- * fifth, the velocity, the pocket) now come from the bass's own stream
- * (planBassManual, bassStream) so editing the grid moves only the bass. With
- * planBassManual drawing from the piece's rng again both reproduce the
- * digests before it.
- *
- * Re-taken 2026-12-18 (swing, fromClaude 55), eleven shipped configs and the
- * sketchbook piece, on purpose: preset:first-light, preset:sketchbook and
- * genre:acid-jazz, bossa, cinematic, deep-house, downtempo, lofi-beats,
- * new-age, soul-groove and synthwave play a mono melody under swing, and a
- * trimmed note is now held to its SWUNG gap (ambient-engine.js, heldBeats)
- * instead of the straight one. Checked by switching that one line back to
- * the straight gap: every digest here reproduces the one before it. The
- * pulse-paired swing of fromClaude 53 (same commit) moves none of them: no
- * config here plays a compound metre with swing inside the window.
- */
-/**
- * Re-taken for fromClaude 54 (the bass folds into BASS_RANGE), with this
- * suite's own --print: the pieces whose bass passed G3 in the rendered bars
- * moved — First light, Push, Sketchbook, Night shift and the hand link — and
- * nothing else. The previous digests were reproduced exactly by the
- * pre-fix engine (AMBI4_SRC at origin/dev's src) before re-freezing.
+ * Re-taken 2026-12-18 (genre loudness, fromClaude 47), the ten hidden
+ * genres, on purpose and by their own data alone: each genre's per-track
+ * Levels were scaled by one factor so its median level sits within a few
+ * decibels of the public genres' (the graph digest records track gains; no
+ * note moves, audio-reference is unchanged). Synthwave, Techno Tools and
+ * every preset do not move.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'fd159f58c2a7a9df8868eda13722614f2634a345525d06ab8fa483dc6ee965b9',
@@ -351,17 +334,17 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:breathe': '45f02b9253095834a481cb990ec389ef21d968a81d231cedcc54413116c6d866',
   'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
   'preset:dawn-song': '97470ec851945941648aab1bf16808a05d2e9a74c073e38c78837d2867d2825f',
-  'genre:acid-jazz': 'dc11b575c6f4f88f7c4011ed4af37d2502c3902ebe3a206714a4f2610c5084fa',
-  'genre:ambient': 'b370b3e81a6182d5424dba0821474b3460d87bb7a98e8932661306327ad82674',
-  'genre:bossa': 'a27653cfdd17647976d384e29fbefd7ffd9cd8645a1f345fa5d75b1e9a7c9c2c',
-  'genre:cinematic': '8c1d49a4d654b2b9951abbf731e8edbdd8b556f0dcae402e1ceabe11183d54ea',
-  'genre:deep-house': '7b673446d76e3935b6e49932ab4ed5f0dd3fc9befb9eb42780335958c2e291c4',
-  'genre:downtempo': 'd6ea6f4eac90859acf737c8a642eba9bf797987987eebdd35d117158296f3720',
-  'genre:lofi-beats': '819407800cd7941fffa7749115eb9350cd397633eadca640e5ee2363b97f417a',
-  'genre:minimalism': '76fbf0a7974870e1aef54a8a768de76f5d17dc23e2e8322518cabd2f63d6e132',
-  'genre:new-age': '17b6ef1067c6d769d42ece519a251d17249de344e83d1df40d66eb579c1271c7',
-  'genre:soul-groove': 'd24c10a4cb05beb2a6e62a88eac10bdbbecdcb46f6bcbaa3a98226f62d2e33f1',
-  'genre:synthwave': '5d358d5424e493d593a296aaaf5255c17c6d27a820e05594674d05ef60348d39',
+  'genre:acid-jazz': 'ca1389edb7e10317b0763e5e61780c9e7e5f2876e8508fba0eaadd81e5a46751',
+  'genre:ambient': 'b0bf207705bc6f89476993af302d56035b1bbbd57b8cac27abbad5ce20fc1571',
+  'genre:bossa': '3e8f9b3e0e9b8eabbf436796a77306f3299025291c3725dd3163653fd5b56fc5',
+  'genre:cinematic': '33d8630b085995cd45fb1a219af77506b58fe45a0a7731059c2e641d3c1788f8',
+  'genre:deep-house': 'b516faa7045b59ebaefff2af7726587bdb81ef5e313fd1aa20b3adb762ebaaa7',
+  'genre:downtempo': '3d444d18843dd72e19a2aab7a342430f29b9128fa0a9b848aeede2cafb6bf789',
+  'genre:lofi-beats': '16d9a242add46dde0edd9a933fee883bb0361c47d7ba26175c03769ec510e794',
+  'genre:minimalism': '6d1aa8afb6bd64ca9740a8724868e0cc6278fec766bac03aef35a2a1e9bc082b',
+  'genre:new-age': '35fff5ef02ea3a96c01d08ea5ae785c0efd49e69b6f7ee119bddd54ef8f09462',
+  'genre:soul-groove': '5961df30a3d56aca6239bcfd68e768822dc038013beed591628f8c164d05ac45',
+  'genre:synthwave': '0d078221707960292cde0dd16c8a505cb02f8b674e50a7eb149bbc125a641543',
   'genre:techno-tools': 'c9f723cabd9218597e3f1ca6cd90ea72c6838b4f9fd72a4446f1a9f08c9c6323',
 });
 
