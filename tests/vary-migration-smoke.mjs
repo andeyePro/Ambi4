@@ -331,15 +331,22 @@ function sketchbookMigrated() {
  * pulse-paired swing of fromClaude 53 (same commit) moves none of them: no
  * config here plays a compound metre with swing inside the window.
  */
+/**
+ * Re-taken for fromClaude 54 (the bass folds into BASS_RANGE), with this
+ * suite's own --print: the pieces whose bass passed G3 in the rendered bars
+ * moved — First light, Push, Sketchbook, Night shift and the hand link — and
+ * nothing else. The previous digests were reproduced exactly by the
+ * pre-fix engine (AMBI4_SRC at origin/dev's src) before re-freezing.
+ */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'fd159f58c2a7a9df8868eda13722614f2634a345525d06ab8fa483dc6ee965b9',
   'preset:open-plan': '277ecdf33e9e6f85a5a8d6d99e34723923f65d12b0504511bbe41cbf6688c698',
   'preset:glass-office': 'b32284e253a13bc7f258a494e1d0ce40774d6817e8d3b86fa26fc6eb5dcb6753',
   'preset:long-read': 'e944770f69c9dca67e69af8494d556316bd716af8956d9075975ed9b92ced67b',
-  'preset:first-light': 'f596cc27706bffc4d9144ecbdb8f295cb4c0b659a45f9e24c6bb1e22e9cae988',
-  'preset:push': 'a586969143b7054ef92bc82965c71ab218fd55ec595cbb77832c0cb228ac0d2e',
-  'preset:sketchbook': '14defeae7e63f1c3b01ab1a94aa7ed7142e934520534b144a9f5b1205f0940cc',
-  'preset:night-shift': '7bf47b7dee7a849a068604b7d58c8b70b73d65f02436d85a855c71519630bcfe',
+  'preset:first-light': 'a01f3ebcc73f6ba7bc87aff4e226da09bfd9fab854e882afa076a8496e6e9ecd',
+  'preset:push': '463867996fc145bff05cdc424496f092e6d9a3af29f892e14e07be331abbb99c',
+  'preset:sketchbook': 'c76d0c411111bc1eae300526f845094e32fa7af21b4b3e3fb680989907bfcef3',
+  'preset:night-shift': '8761a8c0ebc1a58c9411e030c15dd8557b2827b5adc1efa173d9c77fe86e5981',
   'preset:wind-down': 'aafc9ad50733f54d4109cbb3ef45706d9ea8673b19ff4753f3fbb74da3a2122e',
   'preset:breathe': '45f02b9253095834a481cb990ec389ef21d968a81d231cedcc54413116c6d866',
   'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
@@ -360,9 +367,9 @@ const FROZEN_SHIPPED = Object.freeze({
 
 const FROZEN = {
   // fromClaude 55: re-taken; a trimmed mono melody note now spans its swung gap.
-  sketchbook: '14defeae7e63f1c3b01ab1a94aa7ed7142e934520534b144a9f5b1205f0940cc',
+  sketchbook: 'c76d0c411111bc1eae300526f845094e32fa7af21b4b3e3fb680989907bfcef3',
   // v0.0.317: re-taken; its walk met a diminished chord (see FROZEN_SHIPPED).
-  hand: '1fde7e31f0acafa068450499c6327736b9a46a63c711c5e7148e2326efa964ca',
+  hand: '60c90cd61fa4a8bc6a656b558997fd5636b8c280b443bf65b9cd477ac434c89a',
 };
 
 // ---------------------------------------------------------------------------
