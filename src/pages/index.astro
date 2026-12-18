@@ -11264,6 +11264,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         'step to the next one · G paints the step into the selected probability group ' +
         '(Esc drops the selection). ' +
         'Hover a lit step (or read its label) and it says what the app plays there and why. ' +
+        'There is no Auto or Manual: an outlined step is one the app chose, and the first ' +
+        'edit makes the line yours starting from the bar it just played (filled steps are ' +
+        'yours; Undo gives it back). ' +
         'Pointer: drag a cell vertically for the velocity band, grab the fat handle at ' +
         'the band top for its loudest edge, drag sideways across cells to tie them into ' +
         'one long note, and drag the thin bar under a step for its probability. The dots ' +
@@ -11367,29 +11370,14 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         title.textContent = 'Step sequencer';
         titleBox.append(title);
         infoButton(titleBox, 'the step sequencer', SEQ_LEGEND);
-        const modeGroup = document.createElement('div');
-        modeGroup.className = 'segmented';
-        modeGroup.setAttribute('role', 'radiogroup');
-        modeGroup.setAttribute('aria-label', `${label} sequencer mode`);
-        const modeRadios = [];
-        for (const m of ['auto', 'manual']) {
-          const input = document.createElement('input');
-          input.type = 'radio';
-          input.name = `seq-mode-${track}`;
-          input.id = `seq-mode-${track}-${m}`;
-          input.value = m;
-          input.checked = current().mode === m;
-          const lab = document.createElement('label');
-          lab.htmlFor = input.id;
-          lab.textContent = m === 'auto' ? 'Auto' : 'Manual';
-          input.addEventListener('change', () => {
-            if (!input.checked) return;
-            current().mode = m;
-            commitSequencer(track);
-          });
-          modeGroup.append(input, lab);
-          modeRadios.push(input);
-        }
+        // His item 79 (2026-07-29) and 69.3: no Auto/Manual switch — there is
+        // no mode, only data. A sequencer whose stored mode is 'auto' is the
+        // APP's: the grid draws only what the app chose (outlined), because
+        // the stored steps are inert there and drawing them would show a
+        // pattern nobody hears. The first edit takes the line over starting
+        // from what the app just played (takeOver below) and the stored mode
+        // turns 'manual', which is how old links and setups already say it.
+        const owned = () => current().mode === 'manual';
 
         // -- v13/v16 editor entries: blocks now, JS later -------------------
         const editors = document.createElement('div');
@@ -11418,7 +11406,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           describe(codeButton, 'JS editor coming.');
           editors.append(codeButton);
         }
-        head.append(titleBox, modeGroup, editors);
+        head.append(titleBox, editors);
 
         // -- v14 multi-sequencer tab strip + per-sequencer weight -----------
         const tabsRow = document.createElement('div');
@@ -11698,6 +11686,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           // the app is doing" is not a sighted-only promise.
           const notes = chosenNotesAt(lane, i);
           const notePart = notes ? `, the app plays ${notes}` : '';
+          if (!owned()) {
+            // The app's line: its stored steps are not what plays, so the
+            // label says what the app chose here and how to take it over.
+            const picked = (chosen.get(lane.key ?? '') || chosen.get('') || new Set()).has(i);
+            const what = notes ? `the app plays ${notes}` : picked ? 'the app plays here' : 'the app leaves this empty';
+            return `${lanePart}step ${i + 1}: ${what}; edit it to make the line yours`;
+          }
           return (
             `${lanePart}step ${i + 1}: ${s.on ? 'on' : 'off'}, ` +
             `velocity ${Math.round(s.vmin * 100)} to ${Math.round(s.vmax * 100)}%, ` +
@@ -11725,8 +11720,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           const lane = lanes[li];
           const s = laneSteps(lane)[i];
           const ref = cellRefs[li][i];
-          ref.cell.classList.toggle('seq-cell-on', s.on);
-          ref.cell.classList.toggle('seq-cell-tie', s.tie === true);
+          const mine = owned();
+          ref.cell.classList.toggle('seq-cell-on', mine && s.on);
+          ref.cell.classList.toggle('seq-cell-tie', mine && s.tie === true);
           // role=gridcell + a label stating on/off/velocity/probability is
           // the valid pattern here: aria-selected implies row/grid
           // *selection* (not toggle state) and aria-pressed is only valid
@@ -11745,7 +11741,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             const gate = stepGate(s);
             ref.band.style.right = 'auto';
             ref.band.style.width = `calc((100% - 4px) * ${Math.min(gate, 1)})`;
-            ref.cell.classList.toggle('seq-cell-legato', s.on && gate > 1);
+            ref.cell.classList.toggle('seq-cell-legato', mine && s.on && gate > 1);
           }
           // The fat grab handle rides the band's loud edge; ≥10 px tall (CSS)
           // so the velocity top is reachable without pixel-hunting.
@@ -11762,7 +11758,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             ref.probFill.style.width = `${s.prob * 100}%`;
             ref.probFill.classList.remove('seq-prob-fill-range');
           }
-          const grouped = Number.isFinite(s.group);
+          const grouped = mine && Number.isFinite(s.group);
           const selected = grouped && activeGroup && activeGroup.lane === li && activeGroup.id === s.group;
           // v0.0.145: one dot per group slot. The dot for the group this step is
           // in is filled in that group's colour; the rest are empty, and the
@@ -11870,7 +11866,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           let i = 0;
           while (i < visible) {
             let span = 1;
-            while (i + span < visible && lane[i + span - 1].tie === true) span += 1;
+            while (owned() && i + span < visible && lane[i + span - 1].tie === true) span += 1;
             const head = refs[i];
             if (head) {
               for (const el of rowsOf(head)) {
@@ -12019,7 +12015,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           if (!ref) return;
           const s = laneSteps(lanes[li])[i];
           let label = ref.cell.querySelector('.seq-pin');
-          if (Number.isFinite(s.midi)) {
+          if (owned() && Number.isFinite(s.midi)) {
             if (!label) {
               label = document.createElement('span');
               label.className = 'seq-pin';
@@ -12086,6 +12082,66 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           });
           input.addEventListener('blur', () => done(true));
         }
+
+        /**
+         * The first edit of the app's line takes it over (his item 79: keep
+         * all the app's ideas and change just one of them). The steps become
+         * the app's last whole bar — on where it played, off where it did
+         * not, at the default band and full chance — so the bar after the
+         * edit sounds like the one before it bar the edit itself; the
+         * pitches stay the app's to choose unless a step is pinned. Fields
+         * are written in place (null, not delete: the engine's merge law), so
+         * a handler already holding a step object edits the seeded one.
+         */
+        function takeOver({ commit = false } = {}) {
+          const seq = current();
+          if (!seq || seq.mode === 'manual') return;
+          const played = lastBarChosen.size ? lastBarChosen : chosen;
+          const n = stepsPerBarFor(track);
+          lanes.forEach((lane) => {
+            const set = played.get(lane.key ?? '') || played.get('') || null;
+            const steps = laneSteps(lane);
+            for (let i = 0; i < steps.length; i++) {
+              const s = steps[i];
+              s.on = i < n && !!set && set.has(i);
+              s.prob = 1;
+              s.vmin = 0.5;
+              s.vmax = 0.9;
+              for (const k of ['tie', 'gate', 'midi', 'group']) if (s[k] != null) s[k] = null;
+            }
+          });
+          seq.mode = 'manual';
+          root.classList.remove('seq-app');
+          activeGroup = null;
+          for (let li = 0; li < cellRefs.length; li++) {
+            for (let i = 0; i < cellRefs[li].length; i++) if (cellRefs[li][i]) updateCell(li, i);
+            applyTieSpans(li);
+            rebuildDotRow(li);
+          }
+          repaintDots();
+          if (commit) commitSequencer(track);
+        }
+        // Capture phase, so the seed lands BEFORE the handler that edits.
+        // Only gestures that change a step take over: arrows that only move
+        // focus, tab and lane operations, and the resolution buttons do not.
+        const TAKE_KEYS = new Set(['Enter', ' ', 't', 'T', 'g', 'G', 'p', 'P', '-', '_', '=', '+',
+          '[', ']', ',', '.', '{', '}', '<', '>']);
+        root.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          if (e.target.closest && e.target.closest('.seq-cell, .seq-prob') && !e.target.closest('input')) takeOver();
+        }, true);
+        root.addEventListener('click', (e) => {
+          if (e.target.closest && e.target.closest('.seq-dot, .seq-mass-action')) takeOver();
+        }, true);
+        root.addEventListener('keydown', (e) => {
+          if (!e.target.closest || !e.target.closest('.seq-cell') || e.target.closest('input')) return;
+          if (e.ctrlKey || e.metaKey) return;
+          const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+          const edits = TAKE_KEYS.has(e.key) || (vertical && (e.shiftKey || e.altKey || lanes.length === 1));
+          // P opens the note box, whose Escape commits nothing: send the
+          // takeover itself so the engine is never left behind the page.
+          if (edits) takeOver({ commit: e.key === 'p' || e.key === 'P' });
+        }, true);
 
         function wireCell(li, i, cell, probEl, bandTop, dot) {
           const getStep = () => laneSteps(lanes[li])[i];
@@ -13114,7 +13170,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           cellRefs = lanes.map(() => []);
           laneNameButtons = [];
           addLaneButton.disabled = lanes.length >= PERC_MAX_LANES;
-          for (const radio of modeRadios) radio.checked = radio.value === current().mode;
+          root.classList.toggle('seq-app', !owned());
           renderTabs();
           syncResolutionUI();
           for (let i = 0; i < n; i++) {
@@ -13247,6 +13303,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
          */
         const chosen = new Map(); // laneKey -> Set of step indices
         let chosenBar = -1;
+        let lastBarChosen = new Map(); // the bar before chosenBar, whole
 
         /**
          * v0.0.75 — the other half of step 1: the app's chosen PITCHES.
@@ -13373,6 +13430,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         /** One scheduled note, in this grid's coordinates. */
         function noteChosen(step, laneKey, bar, midi, role = null, source = null, development = null) {
           if (bar !== chosenBar) {
+            lastBarChosen = new Map([...chosen].map(([k, v]) => [k, new Set(v)]));
             chosen.clear();
             chosenPitch.clear();
             chosenRole.clear();
@@ -16181,7 +16239,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           addGrid.className = 'secondary-button';
           addGrid.id = `seq-add-grid-${track}`;
           addGrid.textContent = 'Add a step grid';
-          describe(addGrid, `${TRACK_LABELS[track] || track} drifts over the chords and scale with no grid. Add one to place its notes yourself: set steps, choose Manual, and it plays exactly those. Create \u2192 Write \u2192 Melody onto ${TRACK_LABELS[track] || track} writes one for you.`);
+          describe(addGrid, `${TRACK_LABELS[track] || track} drifts over the chords and scale with no grid. Add one to place its notes yourself: the first step you set makes it play exactly the grid. Create \u2192 Write \u2192 Melody onto ${TRACK_LABELS[track] || track} writes one for you.`);
           addGrid.addEventListener('click', () => {
             const t = settings.tracks[track];
             const blankStep = () => ({ on: false, prob: 1, vmin: 0.6, vmax: 0.8 });
@@ -28366,7 +28424,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         {
           tab: 'advanced',
           target: '#voice-edit-toggle-percussion',
-          text: 'Edit opens a track\'s panel: its head\'s button undoes your edits, the step sequencer sits on top, then the sound\'s dials. Pan and Timing take a sideways spread, each note landing inside it; a dial at Auto follows the track\'s Randomness. \u00d72 / \u00f72 set what a cell is worth; Triplets fits three in two. Drag across cells to tie them. An outlined cell is the app\'s step, not yours; on a tuned track a line in it shows the pitch. Hover a cell for note names.',
+          text: 'Edit opens a track\'s panel: its head\'s button undoes your edits, the step sequencer on top, then the sound\'s dials. Pan and Timing take a spread each note lands inside; a dial at Auto follows the track\'s Randomness. \u00d72 / \u00f72 set a cell\'s worth; Triplets fits three in two. Drag across cells to tie. An outlined cell is the app\'s step: edit any step and the line is yours from what it just played. On a tuned track a line shows the pitch; hover for note names.',
         },
         {
           tab: 'advanced',
@@ -32360,6 +32418,15 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        under the pointer. */
     .seq-cell-chosen {
       box-shadow: inset 0 0 0 2px var(--accent-warm, #c98a4b);
+    }
+
+    /* His item 79: no Auto/Manual switch. While the app writes a line its
+       stored steps are inert, so their bands and chance bars are not drawn —
+       only what the app chose shows, until an edit makes the line yours. */
+    .seq-app .seq-band,
+    .seq-app .seq-band-top,
+    .seq-app .seq-prob-fill {
+      visibility: hidden;
     }
 
     /* v0.0.75: where the app's chosen notes sit in pitch. A tick per note,

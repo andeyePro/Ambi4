@@ -108,13 +108,11 @@ export default async function drive(page) {
   // this also proves the ladder is symmetric rather than drifting.
   await press('÷2');
   await press('÷2');
-  const before5 = await page.evaluate(() => {
-    const live = window.__ambi4Engine.getParams().tracks.bass;
-    const steps = Array.isArray(live.sequencer.steps)
-      ? live.sequencer.steps
-      : Object.values(live.sequencer.steps)[0];
-    return steps[5]?.on === true;
-  });
+  // His item 79: the flip is relative to what the grid SHOWS (a line the app
+  // writes shows none of its inert stored steps as on; the edit seeds from
+  // what it played), so the before-state is read off the cell.
+  const before5 = await page.evaluate(() =>
+    document.getElementById('voice-editor-bass').querySelectorAll('.seq-cell')[5]?.classList.contains('seq-cell-on') === true);
   const edited = await page.evaluate(() => {
     const editor = document.getElementById('voice-editor-bass');
     const cell = editor.querySelectorAll('.seq-cell')[5];
