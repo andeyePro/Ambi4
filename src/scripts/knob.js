@@ -51,7 +51,7 @@
  * — the owner's v0.0.59 review put double-click reset back after v0.0.56 took
  * it out. The plan's D1/D2 (2026-07-27: no double-click anywhere, for people
  * with motor-control difficulty; centre tap = default) is the open question in
- * fromClaude 10; until he rules, this is the contract and the tour says the
+ * open question 10; until he rules, this is the contract and the tour says the
  * same. A tap outside the hub does nothing at all — it used to toggle range
  * mode, which is now what a horizontal drag expresses.
  *

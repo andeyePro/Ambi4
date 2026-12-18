@@ -12,7 +12,10 @@
  *    "AGPL-3.0 sourcev0.0.318" in a text extraction);
  *  - /playlists/ is noindex, shows no placeholder entry and no Apple Music
  *    link, and no other page links to it;
- *  - the logo design-review page is not shipped.
+ *  - the logo design-review page is not shipped;
+ *  - no page ships an HTML comment: the templates' comments are notes to
+ *    whoever edits them, and Astro copies them into view-source unless the
+ *    build strips them (astro.config.mjs).
  */
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -85,6 +88,14 @@ for (const { rel, doc } of pages) {
 }
 
 check(!existsSync(join(DIST, 'logo', 'preview.html')), 'the logo design-review page is not shipped');
+
+// Editors' notes stay in the source. <script> and <style> bodies are skipped:
+// "<!--" is not a comment there.
+for (const file of htmlFiles) {
+  const html = readFileSync(file, 'utf8').replace(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>/gi, '');
+  const n = (html.match(/<!--/g) ?? []).length;
+  check(n === 0, `${relative(DIST, file)}: ships no HTML comment (${n} found)`);
+}
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall good');
 process.exit(failures ? 1 : 0);
