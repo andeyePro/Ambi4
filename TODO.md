@@ -46,6 +46,7 @@ History audit: brain2 `Ambi4-history-audit-2026-07-27`. UX brief: brain2
 - [ ] fromClaude 37 and 42 (a link arrival kept out of your stored setup until you touch a control; 1 bpm per Tempo press) are built on proto/fc-37-42-v0316, off dev until he answers.
 - [ ] Firefox is no longer installed on the Mac test account (Playwright wants firefox-1466), so firefox-drive, the Firefox leg of keyboard-only-drive and the Firefox engine sweep cannot run; reinstalling changes the test account, so it waits for his yes.
 - [ ] Power-budget voice stealing and the live-key release still use the 50 ms cancel; the manual bass step grid still draws from the piece's stream.
+- [ ] Share links built on a genre carry its seed, not its drawn chords, key and tempo, so a later compiler redraws them: v0.0.226 links play different chords on v0.0.317 (Lofi none of 40 seeds kept; most genres 25-34 of 40). Stamp the compiler version and pin the drawn chords, key and tempo in new links (the owner's rule: the same inputs must give the same music).
 
 ## Jam, 2026-12-11 (v0.0.314)
 
