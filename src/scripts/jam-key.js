@@ -13,8 +13,11 @@
  *  - Over the last WINDOW_BARS bars, each candidate (12 tonics x the modes
  *    below) is scored by how much of the line's weight lies inside its scale,
  *    how much of its scale the line uses, and how much of the line's held and
- *    cadence weight sits on its tonic. That last term is what separates
- *    relative major from minor, which share every note.
+ *    cadence weight sits on its tonic triad (the tonic fully, its third and
+ *    fifth half each). That last term is what separates relative major from
+ *    minor, which share every note, and a major line resting on its fifth
+ *    from the mixolydian of that fifth. Equal readings go to the plainer key:
+ *    the one with fewer accidentals against major or minor on its tonic.
  *  - Strong hysteresis: a change is proposed only when the last OUTSIDE_BARS
  *    sounding bars (empty bars count neither way) have had OUTSIDE_SHARE of
  *    their weight outside the current key at SUSTAIN bar lines in a row, AND
@@ -60,11 +63,21 @@ export const KEY = Object.freeze({
   STRONG: 1.5,          // weight multiplier for a note on a strong beat
   CADENCE: 1,           // weight (beats) given to the last note of each bar
   W_COVER: 0.06,        // score weight: share of the scale the line uses
-  W_TONIC: 0.2,         // score weight: share of held/cadence weight on the tonic
+  W_TONIC: 0.2,         // score weight: share of held/cadence weight on the tonic triad
+  TRIAD: 0.5,           // ...its third and fifth counting this much of the tonic
   W_STAY: 0.01,         // score weight: keeping the current mode (tie-break only)
+  W_PLAIN: 0.005,       // score cost per accidental against the plain major/minor (tie-break only)
 });
 
 const MODE_NAMES = Object.keys(KEY_MODES);
+
+// Accidentals each mode carries against the plain major or minor key on its
+// own tonic (the fewer of the two): ionian, aeolian and the pentatonics 0,
+// mixolydian and dorian 1, locrian 2. Of two readings that fit a
+// line equally and are equally centred, the plainer one is the key.
+const ALTERED = Object.freeze(Object.fromEntries(MODE_NAMES.map((m) => [m,
+  Math.min(...[KEY_MODES.ionian, KEY_MODES.aeolian].map((base) =>
+    KEY_MODES[m].filter((iv) => !base.includes(iv)).length))])));
 const pcOf = (x) => ((Math.round(Number(x)) % 12) + 12) % 12;
 
 /**
@@ -105,16 +118,32 @@ export function createKeyFollower(opts = {}) {
     return inside / total;
   }
 
+  // Tonic evidence is the tonic TRIAD's held weight, the tonic counting
+  // fully and its third and fifth half each. The tonic alone named the note
+  // the line rests on, so an F major line cadencing on C read as C
+  // mixolydian (the same seven notes); the triad weighs F and A against E and
+  // G, which is where F major and C mixolydian actually differ.
+  function triadWeight(held, t, m) {
+    const ivs = KEY_MODES[m];
+    const third = ivs.includes(4) ? 4 : (ivs.includes(3) ? 3 : null);
+    const fifth = ivs.includes(7) ? 7 : null;
+    let w = held[t];
+    if (third !== null) w += KEY.TRIAD * held[(t + third) % 12];
+    if (fifth !== null) w += KEY.TRIAD * held[(t + fifth) % 12];
+    return w;
+  }
+
   function score(prof, held, heldTotal, total, t, m) {
     const set = inSet(t, m);
     const notes = KEY_MODES[m];
     const used = notes.filter((iv) => prof[(t + iv) % 12] > total * 0.02).length;
-    const tonic = held[t] / Math.max(1e-9, heldTotal);
+    const tonic = triadWeight(held, t, m) / Math.max(1e-9, heldTotal);
     let inside = 0;
     for (let p = 0; p < 12; p += 1) if (set[p]) inside += prof[p];
     return inside / total
       + KEY.W_COVER * (used / notes.length)
       + KEY.W_TONIC * tonic
+      - KEY.W_PLAIN * ALTERED[m]
       + (m === mode ? KEY.W_STAY : 0);
   }
 
