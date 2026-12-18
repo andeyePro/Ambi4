@@ -7193,7 +7193,8 @@ try {
           await waitUntil(() => engine.getParams().genre === keep);
           if (listed().includes(gone)) failures.push(`hide: hidden ${gone} is still in the genre list once another genre plays`);
           const genreEntry = genreSelect.querySelector('option[value="hidden"]');
-          if (!genreEntry || genreEntry.textContent !== 'Hidden: 1 preset…') failures.push(`hide: the genre list has no "Hidden: 1 preset…" entry (${JSON.stringify(genreEntry?.textContent)})`);
+          // A hidden stock GENRE is a genre, not a preset (TODO, 2026-12-18).
+          if (!genreEntry || genreEntry.textContent !== 'Hidden: 1 genre…') failures.push(`hide: the genre list has no "Hidden: 1 genre…" entry (${JSON.stringify(genreEntry?.textContent)})`);
           doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: ']', bubbles: true, cancelable: true }));
           await settle(250);
           if (engine.getParams().genre === gone) failures.push(`hide: "]" from ${keep} stepped onto hidden ${gone}`);
