@@ -217,7 +217,8 @@ test('quavers at 96 against a band at 90 pull the tempo toward 96, at most 3 % a
     assert.equal(r.bars[i].bar, r.bars[i - 1].bar + 1, `the bar count reset at ${i}`);
     const gap = r.bars[i].time - r.bars[i - 1].time;
     const want = (4 * 60) / r.bars[i - 1].bpm;
-    assert.ok(Math.abs(gap - want) < 0.02, `bar ${i} lasted ${gap.toFixed(4)} s, not ${want.toFixed(4)}: the grid broke`);
+    // Within Follow my tempo's phase nudge (at most 20 ms a bar, 2026-12-18).
+    assert.ok(Math.abs(gap - want) <= 0.02 + 1e-6, `bar ${i} lasted ${gap.toFixed(4)} s, not ${want.toFixed(4)}: the grid broke`);
   }
   const told = r.jams.filter((e) => typeof e.bpm === 'number');
   assert.ok(told.length >= 1, 'no jam event carried bpm');

@@ -781,8 +781,12 @@ function createRig(ctx, destination, note) {
       // nothing steps.
       const r = cancelRamp;
       if (!r || from + span >= r.t1 - 1e-6) return;
-      const t = Math.max(from, r.t0);
-      const v = t >= r.t1 ? SILENCE : r.v0 * Math.pow(SILENCE / r.v0, (t - r.t0) / (r.t1 - r.t0));
+      // Re-aimed from `from` even when that is BEFORE the first fade begins
+      // (a mono note queued with its release at the next onset, taken back
+      // by Jam before it has sounded): the gain there is still v0, held.
+      const t = from;
+      const v = t <= r.t0 ? r.v0
+        : t >= r.t1 ? SILENCE : r.v0 * Math.pow(SILENCE / r.v0, (t - r.t0) / (r.t1 - r.t0));
       if (typeof out.gain.cancelAndHoldAtTime === 'function') {
         out.gain.cancelAndHoldAtTime(t);
       } else {
