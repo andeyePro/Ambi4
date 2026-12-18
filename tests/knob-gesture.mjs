@@ -323,7 +323,7 @@ test('a double-click resets the spread too', () => {
   assert.equal(last(seen), 60, 'the reset must collapse a span, not just move it');
 });
 
-test('fromClaude 39: a resetTarget asked at reset time wins over the default', () => {
+test('open question 39: a resetTarget asked at reset time wins over the default', () => {
   let target = 45;
   const { el, seen } = makeKnob({ value: 20, defaultValue: 60, resetTarget: () => target });
   el.dispatch('dblclick', {});
@@ -336,7 +336,7 @@ test('fromClaude 39: a resetTarget asked at reset time wins over the default', (
   assert.equal(last(seen), 60, 'a null target falls back to the declared default');
 });
 
-test('fromClaude 39: a resetTarget that throws still resets to the default', () => {
+test('open question 39: a resetTarget that throws still resets to the default', () => {
   const { el, seen } = makeKnob({ value: 20, defaultValue: 60, resetTarget: () => { throw new Error('x'); } });
   el.dispatch('dblclick', {});
   assert.equal(last(seen), 60);

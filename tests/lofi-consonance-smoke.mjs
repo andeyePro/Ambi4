@@ -361,7 +361,14 @@ for (const [label, complexity] of ENERGIES) {
     // origin/dev and 0.061 with the bass groove on its own stream, so the
     // 12-seed passes at 0.026-0.05 were the draw; the bar sat under the
     // shipped rate. It is the one close interval the pool allows by design.
-    assert.ok(s.padB9 / Math.max(1, s.strikes) <= 0.08,
+    // v0.0.319: 0.10 at Energy 100 only. Energy's top now keeps the melody
+    // in every bar (owner item 80), and its extra notes draw from the piece's
+    // stream, so the pad draws different voicings: switching that one clause
+    // off gives 0.060 over these 12 seeds, on gives 0.093; over 100 seeds
+    // 0.055 against 0.078. The added interval is the pool's allowed one (the
+    // octave double itself skips any minor ninth). Owner to hear it.
+    const padB9Bar = label === 'Energy 100' ? 0.10 : 0.08;
+    assert.ok(s.padB9 / Math.max(1, s.strikes) <= padB9Bar,
       `${(s.padB9 / Math.max(1, s.strikes)).toFixed(3)} minor seconds inside the pad per strike`);
     assert.ok(perBar(s.ttBass) <= 0.15, `${perBar(s.ttBass).toFixed(2)} tritones against the bass per bar (v0.0.315: 1.35)`);
     if (s.melody > 50) {

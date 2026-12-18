@@ -20,7 +20,7 @@
  * off-scale note on a track whose Dissonance cannot reach above zero, a
  * chord loop the engine kept (harmony.seed survived) yet never visits, a
  * genre whose median level sits more than LOUDNESS_SPREAD_DB from the two
- * public genres' (fromClaude 47: switching genre must not jump the volume) —
+ * public genres' (open question 47: switching genre must not jump the volume) —
  * and returns everything else as numbers, so the taste questions (too sparse, too
  * loud, too quiet for too long) are reported with evidence for the owner to
  * rule on, never decided here. (`findings` in the result carries both kinds,
@@ -358,7 +358,7 @@ export default async function drive(page) {
   const faults = [];
   for (const r of results) for (const f of r.findings || []) if (f.kind === 'fault') faults.push(`${r.genre}/${r.seed}: ${f.what}${f.sample ? ' ' + JSON.stringify(f.sample) : ''}`);
 
-  // Loudness ACROSS genres (fromClaude 47). The genres used to sit in two
+  // Loudness ACROSS genres (open question 47). The genres used to sit in two
   // groups about ten decibels apart, so switching genre was also a jump in
   // volume. Each genre's median bar level (the mean of its two seeds) must now
   // sit within LOUDNESS_SPREAD_DB of the two public genres' (Synthdrive and

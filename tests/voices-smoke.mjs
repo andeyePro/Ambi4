@@ -1075,7 +1075,7 @@ test('audit: a legato takeover carries a voice\'s parallel layers, not just its 
   }
 });
 
-test('fromClaude 49: a slurred note takes its OWN velocity\'s level, by a ramp, on every voice that slurs', () => {
+test('open question 49: a slurred note takes its OWN velocity\'s level, by a ramp, on every voice that slurs', () => {
   // New Age seed 1001 played 19 dB apart on two runs: glide() re-held the
   // level of the note that BEGAN the slur, so a 0.25 approach note slurred
   // over a 0.92 downbeat held the whole chain 22.6 dB down. Compared here:

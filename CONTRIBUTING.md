@@ -38,7 +38,7 @@ stand-in for that mode in `chordLanguage.modeNumerals` (`{ "lydian": { "IV":
 levelled with the rest: its per-track Levels (the Rules panel's Level dials)
 also set how loud it plays, and `tests/genre-measure-drive.mjs` fails a genre
 whose median sits more than 4 dB from the two public genres', so switching
-genre is not a jump in volume (fromClaude 47). Scale every Level by the same
+genre is not a jump in volume (open question 47). Scale every Level by the same
 factor to move it without changing its balance. A genre must be
 rebuildable by hand (the owner's rule, 2026-12-15: open a blank Ambi4, enter
 the rules in the Rules panel, get probabilistically the same music), so a new

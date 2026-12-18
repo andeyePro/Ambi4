@@ -7,7 +7,7 @@
  * to v0.0.318 the line placed its chord root at octave 2 WITHOUT folding and
  * its fifth above that, so a high degree in a high key — the key of B worst —
  * reached past G3: 501 of 7,819 bass notes (6.4 %) across the stock genres ×
- * 12 roots on origin/dev 1e93678, up to MIDI 64 (fromClaude 54). The root now
+ * 12 roots on origin/dev 1e93678, up to MIDI 64 (open question 54). The root now
  * folds into the range and a fifth that would leave it is taken an octave
  * down, below the root.
  *

@@ -270,7 +270,7 @@ export const SWING_UNIT = 0.5;
  * two swung eighths keeps its place in the figure instead of colliding with
  * them. Pair starts (the downbeats) never move.
  *
- * `origin` and `span` (fromClaude 53): the pairs are counted from `origin` —
+ * `origin` and `span` (open question 53): the pairs are counted from `origin` —
  * the start of the pulse `beat` falls in — so a pulse onset never moves, and a
  * pair that would run past `span` beats from it (the third eighth of a 6/8
  * dotted crotchet, a 7/16 pulse shorter than a pair) has no partner to swing
@@ -961,7 +961,7 @@ export function sequencerStepsPerBar(timeSignature) {
 export const SEQUENCER_STEP_BEATS = 0.25;
 
 /**
- * v0.0.131 — the editing RESOLUTION his item 89 asked for: "the ability to
+ * v0.0.131 — the editing RESOLUTION owner item 89 asked for: "the ability to
  * choose the editing resolution, so you can input whole notes, semi-brieves,
  * quavers, semi-quavers, demi-semi-quavers, triplets… a x2 /2 controller could
  * easily control all eventualities other than triplets."
@@ -4986,7 +4986,7 @@ export function autoActiveTracks(intensity = 0.5, complexity = 0.5,
 
 /**
  * The energy the auto ladder reads: section intensity and complexity blended.
- * Exported (fromClaude 50) so the genre compiler can ask how high a drawn
+ * Exported (open question 50) so the genre compiler can ask how high a drawn
  * piece's arc ever climbs without a second copy of the blend.
  */
 export function ladderEnergy(intensity = 0.5, complexity = 0.5) {
@@ -10861,7 +10861,7 @@ export function createEngine(initialParams, options = {}) {
   const swung = (beat, track = null) => {
     const amount = track === null ? bar.swing : bar.swings[track] ?? bar.swing;
     if (!(amount > 0) || !Number.isFinite(beat)) return beat;
-    // fromClaude 53: the pairs count from each PULSE's own start, not from
+    // open question 53: the pairs count from each PULSE's own start, not from
     // each whole beat. Counted from the beat, a pulse that does not sit on a
     // whole beat was itself swung (6/8's second dotted crotchet at 1.75 at
     // Swing 1; 9/8, 7/16 and 11/16 the same). A beat on or past the barline is
@@ -11212,7 +11212,7 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /**
-   * A chord degree's bass root: octave 2, FOLDED into BASS_RANGE (fromClaude
+   * A chord degree's bass root: octave 2, FOLDED into BASS_RANGE (open question
    * 54). Unfolded, a high degree in a high key — B's V, F#3 — put the root and
    * its fifth past G3: 501 of 7,819 bass notes across the stock genres × 12
    * roots, tests/bass-range-smoke.mjs.
@@ -11256,7 +11256,7 @@ export function createEngine(initialParams, options = {}) {
       }
       return octave;
     };
-    // fromClaude 54: the root is folded into BASS_RANGE (bassRoot), and a
+    // open question 54: the root is folded into BASS_RANGE (bassRoot), and a
     // fifth that would pass the top of the range is taken an octave down —
     // the same pitch class, below the root. A pinned grid pitch is never moved.
     const tonesAt = (beat) => {
@@ -12631,7 +12631,7 @@ export function createEngine(initialParams, options = {}) {
           )
           : Infinity;
         const at = time + (swung(note.beat, 'melody') - from) * bar.secPerBeat + (note.nudge ?? 0);
-        // fromClaude 55: a trimmed note's length is measured AFTER swing, as
+        // open question 55: a trimmed note's length is measured AFTER swing, as
         // the bass's is. Trimmed to the straight gap, the long half of a swung
         // pair left a hole and the short half ran into the next note.
         const heldBeats = gap === Infinity ? note.duration

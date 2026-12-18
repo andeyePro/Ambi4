@@ -1,5 +1,5 @@
 /**
- * No Auto/Manual switch above the step sequencer (his item 79, 2026-07-29:
+ * No Auto/Manual switch above the step sequencer (owner item 79, 2026-07-29:
  * "neither a nor b … everything is visible and everything is editable"; his
  * 69.3: "the auto|manual above the step sequencer should be gone as you should
  * see exactly what was chosen").

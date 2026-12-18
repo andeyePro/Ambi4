@@ -877,7 +877,7 @@ test('v27: no two genres share the same pad/bass/melody line-up', () => {
 });
 
 // A genre's Levels carry its overall loudness as well as its balance
-// (fromClaude 47: the stock genres are levelled to within a few decibels of
+// (open question 47: the stock genres are levelled to within a few decibels of
 // each other by scaling every Level in a genre by one factor), so the mix
 // rules below are RELATIVE to the genre's own loudest track, which that
 // scaling leaves alone.

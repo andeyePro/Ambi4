@@ -321,25 +321,25 @@ function sketchbookMigrated() {
  * planBassManual drawing from the piece's rng again both reproduce the
  * digests before it.
  *
- * Re-taken 2026-12-18 (swing, fromClaude 55), eleven shipped configs and the
+ * Re-taken 2026-12-18 (swing, open question 55), eleven shipped configs and the
  * sketchbook piece, on purpose: preset:first-light, preset:sketchbook and
  * genre:acid-jazz, bossa, cinematic, deep-house, downtempo, lofi-beats,
  * new-age, soul-groove and synthwave play a mono melody under swing, and a
  * trimmed note is now held to its SWUNG gap (ambient-engine.js, heldBeats)
  * instead of the straight one. Checked by switching that one line back to
  * the straight gap: every digest here reproduces the one before it. The
- * pulse-paired swing of fromClaude 53 (same commit) moves none of them: no
+ * pulse-paired swing of open question 53 (same commit) moves none of them: no
  * config here plays a compound metre with swing inside the window.
  */
 /**
- * Re-taken for fromClaude 54 (the bass folds into BASS_RANGE), with this
+ * Re-taken for open question 54 (the bass folds into BASS_RANGE), with this
  * suite's own --print: the pieces whose bass passed G3 in the rendered bars
  * moved — First light, Push, Sketchbook, Night shift and the hand link — and
  * nothing else. The previous digests were reproduced exactly by the
  * pre-fix engine (AMBI4_SRC at origin/dev's src) before re-freezing.
  */
 /**
- * Re-taken 2026-12-18 (genre loudness, fromClaude 47), the ten hidden
+ * Re-taken 2026-12-18 (genre loudness, open question 47), the ten hidden
  * genres, on purpose and by their own data alone: each genre's per-track
  * Levels were scaled by one factor so its median level sits within a few
  * decibels of the public genres' (the graph digest records track gains; no
@@ -374,7 +374,7 @@ const FROZEN_SHIPPED = Object.freeze({
 });
 
 const FROZEN = {
-  // fromClaude 55: re-taken; a trimmed mono melody note now spans its swung gap.
+  // open question 55: re-taken; a trimmed mono melody note now spans its swung gap.
   sketchbook: '7ad6e5e8eca164913768f4e40015cdb725160630b7be9b41ff4c66d261fe32d2',
   // v0.0.317: re-taken; its walk met a diminished chord (see FROZEN_SHIPPED).
   hand: '60c90cd61fa4a8bc6a656b558997fd5636b8c280b443bf65b9cd477ac434c89a',

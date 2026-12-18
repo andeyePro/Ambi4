@@ -57,7 +57,7 @@
  *   instrumentation.perTrack     → params.tracks[*].state/voice/level/randomness
  *                                  (an Auto track with no rung of its own that
  *                                  the drawn arc never reaches gets one it can:
- *                                  reachAutoTracks, fromClaude 50; no draw)
+ *                                  reachAutoTracks, open question 50; no draw)
  *   instrumentation.reverbTail   → params.reverbTail
  *   essence.process.arpPhase     → params.arp.phase (v0.0.217; sparse, no draw)
  *   essence.process.arpAdditive  → params.arp.additive (v0.0.228; sparse, no draw)
@@ -1197,7 +1197,7 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
 }
 
 /**
- * fromClaude 50 (2026-12-18): a track the genre puts on Auto gets in.
+ * open question 50 (2026-12-18): a track the genre puts on Auto gets in.
  *
  * The auto ladder compares each section's energy (ladderEnergy: intensity and
  * complexity blended) with a track's rung, and a genre's complexity is its

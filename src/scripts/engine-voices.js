@@ -52,7 +52,7 @@ const SILENCE = 1e-4;
 /** How long cancel() takes to fade a note out. Short, but not a click. */
 const CANCEL_FADE = 0.05;
 /**
- * fromClaude 49: the shortest ramp a slur takes to a NEW level (the slurred
+ * open question 49: the shortest ramp a slur takes to a NEW level (the slurred
  * note's own velocity), so a quiet-to-loud slur swells rather than steps, and
  * the velocity floor that keeps the (v'/v)^2 scale finite for a v=0 note.
  */
@@ -628,7 +628,7 @@ function createRig(ctx, destination, note) {
       if (!(holdLevel > SILENCE * 2) || !Number.isFinite(freq) || freq <= 0) return;
       // `velocity` is the one this level was struck for: every sustaining
       // voice holds level(base, v) x sustain, so a slurred note of another
-      // velocity holds this level x (v'/v)^2 (fromClaude 49, see glide()).
+      // velocity holds this level x (v'/v)^2 (open question 49, see glide()).
       held = {
         freq, amp, level: holdLevel, release: Math.max(release, 0.01), until,
         velocity: Math.max(velOf(note), SLUR_VELOCITY_FLOOR),
@@ -742,7 +742,7 @@ function createRig(ctx, destination, note) {
     // until the sources stopped — a held note ending in a hard cut
     // (tests/onset-render.mjs, short slur: nine voices red).
     //
-    // fromClaude 49 (2026-12-18): the slurred note arrives at ITS OWN level.
+    // open question 49 (2026-12-18): the slurred note arrives at ITS OWN level.
     // `held.level` was the level of the note that BEGAN the chain, so a quiet
     // approach note (0.25) slurred over a downbeat (0.92) held every note
     // after it 22.6 dB down until the chain broke — New Age seed 1001 played
@@ -882,7 +882,7 @@ function takeOver(ctx, note, freq) {
     when: timeOf(ctx, note),
     duration: durOf(note, 1),
     glide: typeof from.glide === 'number' ? from.glide : 0.05,
-    // fromClaude 49: the new note's own velocity, which the engine books.
+    // open question 49: the new note's own velocity, which the engine books.
     velocity: velOf(note),
   });
 }

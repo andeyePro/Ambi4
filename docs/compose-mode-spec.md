@@ -5,7 +5,7 @@ the project's private notes) and his standing rulings. This is the spec the TODO
 "spec before build" item asked for.
 
 **Status corrected 2026-07-31** (the audit found this file still saying nothing
-was built): the owner reviewed it in his item 96 and MOST of it has shipped.
+was built): the owner reviewed it in owner item 96 and MOST of it has shipped.
 Built: the Create door itself, rebuilt to his 103 (v0.0.85/89/90) — Blank slate
 that empties everything including FX, the Zero buttons, guided start,
 tap-a-rhythm with raw-take retention and Re-fit (v0.0.87/107), typed chords
@@ -48,7 +48,7 @@ not here.
 
 ## The governing rule it inherits
 
-The everything-editable ruling (his item 79) is the spine of the mode: *"all
+The everything-editable ruling (owner item 79) is the spine of the mode: *"all
 of the data required to produce what you hear is visible, and if you edit
 that, what you hear will change… the app isn't doing anything in secret,
 EVERYTHING can be edited."* In compose terms:
