@@ -1265,6 +1265,7 @@ const VOICES: Record<string, [string, string][]> = {
     // instant a shared link lands (see § v29 share names).
     import WORDLIST from '../data/wordlist.json';
     import { shareNameFor, wordPoolFrom } from '../scripts/share-name.js';
+    import { version as APP_VERSION } from '../../package.json';
     // Follow my chords: pure arithmetic over held notes, no imports of its own.
     import { followDegree } from '../scripts/chord-follow.js';
     import { whyWords } from '../scripts/note-words.js';
@@ -3241,6 +3242,64 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
     // link is always compact (v0.0.190: the whole setup has nowhere to hold
     // the genre, so the size race never trades it away).
     const SHARE_GENRE_KEY = 'g';
+    // v0.0.319 (owner's rule: the same inputs must give the same music). A
+    // compact link names its origin, and the RECEIVER's compiler rebuilds the
+    // base from it — so a v0.0.226 link opened on v0.0.317, whose genre files
+    // had moved on, drew different chords from the same seed and played them
+    // under the same name. A link now carries what its base DREW:
+    //   c  the build that minted it (package version): which compiler drew
+    //      the base, for any later build that needs to know;
+    //   k  the base's value at each SHARE_PIN_PATHS path, as a list in that
+    //      order (positional: the path names would treble its length), laid
+    //      over the receiver's rebuilt base BEFORE the diff, so the diff
+    //      lands on the base the sender had. null means the sender's base had
+    //      nothing there; a list shorter than the paths pins only what it
+    //      reaches. APPEND-ONLY: a path is never removed or reordered, or
+    //      every link already minted would pin the wrong field.
+    // The paths are every compiled field that moves with the seed (measured
+    // with tests/fixtures/genre-equivalence.mjs's compile over 300 seeds of
+    // every stock genre; tests/share-pin.mjs re-measures it), plus the key's
+    // root. The kit also moves with the seed, but only through the metre, so
+    // it is rebuilt for the pinned metre (baseFromOrigin) rather than carried:
+    // a kit is 3-8 KB, the pins about 300 bytes. Links without `k` (every one
+    // minted before this) rebuild exactly as they always did, and an older
+    // build reads past `c` and `k` and plays the link as it always has.
+    const SHARE_COMPILER_KEY = 'c';
+    const SHARE_PINS_KEY = 'k';
+    const SHARE_PIN_PATHS = Object.freeze([
+      'root', 'mode', 'timeSignature', 'bpm', 'swing', 'structure',
+      'harmony.rhythm', 'harmony.seed', 'repetition', 'complexity', 'tracks.melody.motif',
+    ]);
+    const pinAt = (tree, path) => path.split('.').reduce((node, key) => (isPlainObject(node) && Object.hasOwn(node, key) ? node[key] : undefined), tree);
+    /** The pins of a base: its value at every pin path, null where it has none. */
+    function sharePinsOf(base) {
+      return SHARE_PIN_PATHS.map((path) => {
+        const value = pinAt(base, path);
+        return value === undefined ? null : structuredClone(value);
+      });
+    }
+    /**
+     * A link's pins laid over a rebuilt base (a copy). Only the known paths
+     * are read, so a pin cannot write anywhere else; the values are as
+     * untrusted as the diff's and take the same normalise and sanitise.
+     */
+    function applySharePins(base, pins) {
+      if (!Array.isArray(pins)) return base;
+      const out = structuredClone(base);
+      for (const [index, path] of SHARE_PIN_PATHS.entries()) {
+        if (index >= pins.length || pins[index] === undefined) continue;
+        const keys = path.split('.');
+        let node = out;
+        for (const key of keys.slice(0, -1)) {
+          if (!isPlainObject(node[key])) node[key] = {};
+          node = node[key];
+        }
+        const last = keys[keys.length - 1];
+        if (pins[index] === null) delete node[last];
+        else node[last] = structuredClone(pins[index]);
+      }
+      return out;
+    }
 
     const isCompactShare = (parsed) =>
       isPlainObject(parsed) && isPlainObject(parsed[SHARE_ORIGIN_KEY]) && SHARE_DIFF_KEY in parsed;
@@ -4097,7 +4156,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           USER_GENRES.push({ ...structuredClone(carried), transient: true });
           registerGenreTable();
         }
-        try { base = baseFromOrigin(payload[SHARE_ORIGIN_KEY], carried); } catch { base = null; }
+        const pins = Array.isArray(payload[SHARE_PINS_KEY]) ? payload[SHARE_PINS_KEY] : null;
+        try { base = baseFromOrigin(payload[SHARE_ORIGIN_KEY], carried, pins); } catch { base = null; }
         if (joins && !base) {
           USER_GENRES = USER_GENRES.filter((genre) => genre.slug !== carried.slug);
           registerGenreTable();
@@ -4109,6 +4169,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           delete base.ui;
           base.origin = { ...payload[SHARE_ORIGIN_KEY] };
         }
+        // v0.0.319: what the sender's base drew, over whatever this build drew.
+        if (pins) base = applySharePins(base, pins);
         // A diff is a partial over its base: a legacy vary in it folds under
         // the fields it sends, as the engine folds a partial (a copy, so the
         // payload itself is never rewritten).
@@ -26623,6 +26685,9 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const compact = {
           [SHARE_ORIGIN_KEY]: originSnapshot(),
           [SHARE_DIFF_KEY]: diffTree(base, paramsSnapshot()),
+          // v0.0.319: the minting build, and what its base drew.
+          [SHARE_COMPILER_KEY]: APP_VERSION,
+          [SHARE_PINS_KEY]: sharePinsOf(base),
         };
         // v0.0.181: a genre of the person's own rides along as data.
         const carried = currentCarriedGenre();
@@ -27597,20 +27662,32 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         return o.kind === 'genre' && isUserGenreSlug(o.id) ? genreBySlug(o.id) : null;
       }
 
-      function baseFromOrigin(origin, carried = null) {
+      function baseFromOrigin(origin, carried = null, pins = null) {
         const o = isPlainObject(origin) && typeof origin.kind === 'string'
           ? { ...origin }
           : { kind: 'unknown' };
         if (o.kind === 'genre' && typeof o.id === 'string' && Number.isFinite(o.seed)) {
-          const genre = GENRE_BY_SLUG.get(o.id) || carriedGenreFor(o.id, carried);
+          const stock = GENRE_BY_SLUG.get(o.id) || carriedGenreFor(o.id, carried);
           // Origins stamped `kit: 1` were compiled with the genre's own
           // Energy shaping the kit (compileGenreShaped); rebuilding them any
           // other way would put the whole kit into every diff. Links minted
           // before the stamp rebuild exactly as they always did.
-          const compiled = !genre ? null
+          const compileFrom = (genre) => (!genre ? null
             : Number.isFinite(o.kitAt) ? compileGenreParams(genre, o.seed, { kitComplexity: o.kitAt })
             : o.kit === 1 ? compileGenreShapedLegacy(genre, o.seed)
-            : compileGenreParams(genre, o.seed);
+            : compileGenreParams(genre, o.seed));
+          let compiled = compileFrom(stock);
+          // v0.0.319: a pinned metre this build did not draw. The kit and the
+          // percussion density are functions of the metre, so the base is
+          // compiled again with the metre held to the pinned one — one rng
+          // call either way, so every other draw is the one it was.
+          const pinnedMetre = Array.isArray(pins) ? pins[SHARE_PIN_PATHS.indexOf('timeSignature')] : null;
+          const metre = typeof pinnedMetre === 'string' ? pinnedMetre : null;
+          if (compiled && metre && compiled.timeSignature !== metre && typeof genreCompiler?.applyGenreOverrides === 'function') {
+            const held = genreCompiler.applyGenreOverrides(stock, { timeSignatures: [{ value: metre, weight: 1 }] });
+            const again = held && held.essence?.timeSignatures?.[0]?.value === metre ? compileFrom(held) : null;
+            if (again && again.timeSignature === metre) compiled = again;
+          }
           if (!compiled) return null;
           // Rebuilt through the SAME pipeline a genre takes when it is
           // applied — deepMerge onto DEFAULTS, then normaliseV6Tracks. Skip
