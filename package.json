@@ -1,7 +1,7 @@
 {
   "name": "ambi4work",
   "type": "module",
-  "version": "0.0.317",
+  "version": "0.0.318",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
@@ -18,7 +18,7 @@
   "overrides": {
     "sharp": "^0.35.0",
     "jsdom": {
-      "undici": "^7.30.0"
+      "undici": "^7.30.1"
     }
   }
 }
