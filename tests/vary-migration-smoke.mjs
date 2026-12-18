@@ -313,6 +313,13 @@ function sketchbookMigrated() {
  * mode, so its groove-fifth now plays the octave instead of an off-mode D
  * (ambient-engine.js scheduleBass, fifthAbove). With fifthAbove returning
  * root + 7 both reproduce the digests before it.
+ *
+ * Re-taken 2026-12-18 (genre loudness, fromClaude 47), the ten hidden
+ * genres, on purpose and by their own data alone: each genre's per-track
+ * Levels were scaled by one factor so its median level sits within a few
+ * decibels of the public genres' (the graph digest records track gains; no
+ * note moves, audio-reference is unchanged). Synthwave, Techno Tools and
+ * every preset do not move.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'b749a807083936cbfe4886e762848e3445c2cc325b423512cab88554e71ebe7c',
@@ -327,16 +334,16 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:breathe': '45f02b9253095834a481cb990ec389ef21d968a81d231cedcc54413116c6d866',
   'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
   'preset:dawn-song': '97470ec851945941648aab1bf16808a05d2e9a74c073e38c78837d2867d2825f',
-  'genre:acid-jazz': '72aec88836827686150d946b5ce31c9c807150afb98b62dcaec1f9b89a6ff38e',
-  'genre:ambient': 'b370b3e81a6182d5424dba0821474b3460d87bb7a98e8932661306327ad82674',
-  'genre:bossa': '8405fa6ef70b0e8f9fa7521f5d312256a01aec4933dcc99f7ee20d3c030b02c0',
-  'genre:cinematic': 'd90af8ad7025077b3f79bcf4494cd19286f9c6bbca7157f89457915e21ca0b05',
-  'genre:deep-house': '06ec3d1f6cec6fa2b3186671bd2983023022416478558e5a95801f81aee9ca7e',
-  'genre:downtempo': '1878bf400233b0263cc6bd87da2397d38d66ce92f48ce6d6f0ee64db5b7a9526',
-  'genre:lofi-beats': '9821ecc4db21480e13d1965d05a206397734903c8bb9dac69ff747d7420556e3',
-  'genre:minimalism': '76fbf0a7974870e1aef54a8a768de76f5d17dc23e2e8322518cabd2f63d6e132',
-  'genre:new-age': 'b61b5a20693678d2f19c44089546afa01f96fc7e276903578e55c0e88436fbfe',
-  'genre:soul-groove': '30c49430e365b47ba94a2355025ef68b886b04a67c795a80edddd7ca1af06520',
+  'genre:acid-jazz': 'ca1389edb7e10317b0763e5e61780c9e7e5f2876e8508fba0eaadd81e5a46751',
+  'genre:ambient': 'b0bf207705bc6f89476993af302d56035b1bbbd57b8cac27abbad5ce20fc1571',
+  'genre:bossa': '3e8f9b3e0e9b8eabbf436796a77306f3299025291c3725dd3163653fd5b56fc5',
+  'genre:cinematic': '33d8630b085995cd45fb1a219af77506b58fe45a0a7731059c2e641d3c1788f8',
+  'genre:deep-house': 'b516faa7045b59ebaefff2af7726587bdb81ef5e313fd1aa20b3adb762ebaaa7',
+  'genre:downtempo': '3d444d18843dd72e19a2aab7a342430f29b9128fa0a9b848aeede2cafb6bf789',
+  'genre:lofi-beats': '16d9a242add46dde0edd9a933fee883bb0361c47d7ba26175c03769ec510e794',
+  'genre:minimalism': '6d1aa8afb6bd64ca9740a8724868e0cc6278fec766bac03aef35a2a1e9bc082b',
+  'genre:new-age': '35fff5ef02ea3a96c01d08ea5ae785c0efd49e69b6f7ee119bddd54ef8f09462',
+  'genre:soul-groove': '5961df30a3d56aca6239bcfd68e768822dc038013beed591628f8c164d05ac45',
   'genre:synthwave': '0d078221707960292cde0dd16c8a505cb02f8b674e50a7eb149bbc125a641543',
   'genre:techno-tools': 'c9f723cabd9218597e3f1ca6cd90ea72c6838b4f9fd72a4446f1a9f08c9c6323',
 });
