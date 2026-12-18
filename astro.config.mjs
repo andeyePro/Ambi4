@@ -20,6 +20,10 @@ export default defineConfig({
             // Jam (v0.0.314) made the engine import chord-follow.js, which the
             // page also imports statically: the same trap, the same cure.
             if (path.endsWith('/src/scripts/chord-follow.js')) return 'chord-follow';
+            // v0.0.319: the genre compiler (loaded dynamically) now imports
+            // energy-map.js for complexityFromEnergy, which the page imports
+            // statically too: the same trap again.
+            if (path.endsWith('/src/scripts/energy-map.js')) return 'energy-map';
             return undefined;
           },
         },
