@@ -10689,13 +10689,35 @@ export function createEngine(initialParams, options = {}) {
     //
     // Chord length in beats: the tones are those of the chord in force at the
     // step's own beat; with one chord a bar every beat answers the same.
+    //
+    // 2026-12-18: the perfect fifth only where the MODE has it. Measured over
+    // every stock genre (six compile seeds each) and every preset, three play
+    // seeds, 150 s: 28 of 12,900 groove-fifths were off the scale, all in the
+    // two pentatonic presets (First Light 16 of 142, Wind Down 12 of 72), on
+    // a chord whose root has no fifth in the mode. Where root + 7 is off the
+    // scale the line takes the chord's own fifth (a diminished triad's flat
+    // one, an augmented triad's sharp one) and, where the chord has neither,
+    // the octave: a bass at Dissonance 0 never plays a note outside the mode.
+    const inMode = (midi) => {
+      const pc = ((midi - rootPc) % 12 + 12) % 12;
+      return scale().some((step) => ((step % 12) + 12) % 12 === pc);
+    };
+    const fifthAbove = (beat, root, octave) => {
+      if (inMode(root + 7)) return root + 7;
+      const chord = new Set(withChordAt(beat, () => chordMidis(3, 7)).map((m) => ((m % 12) + 12) % 12));
+      for (const alt of [root + 6, root + 8]) {
+        if (inMode(alt) && chord.has(((alt % 12) + 12) % 12)) return alt;
+      }
+      return octave;
+    };
     const tonesAt = (beat) => {
       const root = scaleDegreeToMidi(chordAtBeat(beat).degree, scale(), rootPc, 2);
+      const octave = root + 12 <= BASS_RANGE.high ? root + 12
+        : root - 12 >= BASS_RANGE.low ? root - 12 : root;
       return {
         root,
-        fifth: root + 7,
-        octave: root + 12 <= BASS_RANGE.high ? root + 12
-          : root - 12 >= BASS_RANGE.low ? root - 12 : root,
+        fifth: fifthAbove(beat, root, octave),
+        octave,
       };
     };
     const { root } = tonesAt(0);

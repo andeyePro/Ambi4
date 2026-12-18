@@ -306,6 +306,13 @@ function sketchbookMigrated() {
  * its texture is marked continuous (tracks.texture.continuous), so the rain
  * plays every pulse that would otherwise open a gap. With the flag removed
  * from the preset the old digest (fda29d0e...) reproduces.
+ *
+ * Re-taken 2026-12-18 (engine leftovers), preset:wind-down and
+ * genre:downtempo, on purpose: both play a minor pentatonic, and a chord on
+ * the mode's fifth (G in C minor pentatonic) has no perfect fifth in the
+ * mode, so its groove-fifth now plays the octave instead of an off-mode D
+ * (ambient-engine.js scheduleBass, fifthAbove). With fifthAbove returning
+ * root + 7 both reproduce the digests before it.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'b749a807083936cbfe4886e762848e3445c2cc325b423512cab88554e71ebe7c',
@@ -316,7 +323,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:push': 'a586969143b7054ef92bc82965c71ab218fd55ec595cbb77832c0cb228ac0d2e',
   'preset:sketchbook': '8458a82f936ee4a8fcc06d467f09d3267300b5696505f8c258f81d3a2950f20b',
   'preset:night-shift': '7bf47b7dee7a849a068604b7d58c8b70b73d65f02436d85a855c71519630bcfe',
-  'preset:wind-down': 'd4051445be90773546775858413212ff160f8c42e278acdd313e954cc241fccb',
+  'preset:wind-down': 'aafc9ad50733f54d4109cbb3ef45706d9ea8673b19ff4753f3fbb74da3a2122e',
   'preset:breathe': '45f02b9253095834a481cb990ec389ef21d968a81d231cedcc54413116c6d866',
   'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
   'preset:dawn-song': '97470ec851945941648aab1bf16808a05d2e9a74c073e38c78837d2867d2825f',
@@ -325,7 +332,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'genre:bossa': '8405fa6ef70b0e8f9fa7521f5d312256a01aec4933dcc99f7ee20d3c030b02c0',
   'genre:cinematic': 'd90af8ad7025077b3f79bcf4494cd19286f9c6bbca7157f89457915e21ca0b05',
   'genre:deep-house': '06ec3d1f6cec6fa2b3186671bd2983023022416478558e5a95801f81aee9ca7e',
-  'genre:downtempo': '687cbe62712ba08cfacda6afac4228968c0614ac24226e4a29794aef2aa991b6',
+  'genre:downtempo': '1878bf400233b0263cc6bd87da2397d38d66ce92f48ce6d6f0ee64db5b7a9526',
   'genre:lofi-beats': '9821ecc4db21480e13d1965d05a206397734903c8bb9dac69ff747d7420556e3',
   'genre:minimalism': '76fbf0a7974870e1aef54a8a768de76f5d17dc23e2e8322518cabd2f63d6e132',
   'genre:new-age': 'b61b5a20693678d2f19c44089546afa01f96fc7e276903578e55c0e88436fbfe',

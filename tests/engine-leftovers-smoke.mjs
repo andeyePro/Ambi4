@@ -393,6 +393,27 @@ test('4: Continuous is sparse, texture-only, and a sent false clears it', () => 
   assert.equal('continuous' in off.tracks.texture, false, 'false clears');
 });
 
+// ---------------------------------------------------------------------------
+// 5 — the groove-fifth never leaves the mode
+// ---------------------------------------------------------------------------
+
+for (const slug of ['first-light', 'wind-down']) {
+  test(`5: ${slug} — no bass groove note off the mode at Dissonance 0`, async () => {
+    const out = [];
+    let fifths = 0;
+    for (const seed of [5, 7, 9]) {
+      await play(presetParams(slug), { seed, seconds: 150, onNote: (n) => {
+        if (n.track !== 'bass' || !String(n.source).startsWith('groove') && n.source !== 'approach') return;
+        if (n.source === 'groove-fifth') fifths += 1;
+        if (n.role === 'outside') out.push(`${n.source} ${n.midi} (interval ${n.interval})`);
+      } });
+      release();
+    }
+    assert.ok(fifths > 10, `only ${fifths} groove-fifths: nothing measured`);
+    assert.equal(out.length, 0, `${out.length} bass groove notes off the mode: ${out.slice(0, 4).join(', ')}`);
+  });
+}
+
 let failures = 0;
 for (const [name, fn] of tests) {
   try {
