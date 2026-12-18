@@ -142,7 +142,7 @@ when (ctx time), pan -1..1, kind }`:
   repeat coming round, a Jam chord change) releases over 3 s, and `stop()` releases every
   note over its own 0.5 s fade. (2026-12-15: the 50 ms default on a sustained chord is
   a cut — the owner heard Far Rain's chord "cut out abruptly" at Finish's closing bar.)
-  2026-12-18: a mono track's re-struck note leaves over MONO_HANDOVER_FADE (0.3 s, ~27 dB
+  2026-12-18: a mono track's re-struck note leaves over MONO_HANDOVER_FADE (0.5 s, 16 dB
   per 100 ms: a crossfade under the new note's attack), and Play pressed during an ending
   ends the outro's sounding notes over Stop's 0.5 s fade. The 50 ms default is left to a
   context about to be suspended, the power budget's steal and a released live key.
@@ -966,7 +966,7 @@ tones limited to fifth/octave, off strong beats only.
 ## Mono + legato (engine + voices)
 Params: tracks[t].mono bool, tracks[t].glide 0-1 (maps ~0.02-0.12 s). Mono = max one
 sounding note per track (previous note released at new onset, over MONO_HANDOVER_FADE —
-0.3 s since 2026-12-18, a crossfade rather than the 50 ms cut). Legato: overlapping/
+0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut). Legato: overlapping/
 abutting mono notes retarget pitch (setTargetAtTime) without envelope retrigger.
 Defaults: melody mono:true glide:0.3; bass mono:true glide:0.15; all others mono:false.
 No UI exposure this iteration. Node counts must not rise materially.
@@ -2048,7 +2048,7 @@ into a change) is unchanged and still property-tested.
    (anchor/pulse/offbeat), so every pulse in a bar was one length. On the shipped
    mono bass a note that reaches the next onset is SLURRED into it and anything
    shorter is re-struck and cancelled at that onset (`releaseMono` →
-   `cancel(at)`, a 50 ms fade from the new note's onset; since 2026-12-18 a 0.3 s
+   `cancel(at)`, a 50 ms fade from the new note's onset; since 2026-12-18 a 0.5 s
    crossfade, MONO_HANDOVER_FADE) — so a bar whose steps
    share one gate has exactly one articulation, whatever that gate is.
 4. **The 0.1 s duration floor swamped the gate.** `Math.max(0.1, span * gate)`
