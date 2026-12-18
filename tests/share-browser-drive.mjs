@@ -229,7 +229,7 @@ export default async function drive(page) {
   const presetListed = await page.evaluate(() => [...document.querySelectorAll('#preset-load option')].map((o) => o.textContent));
   check('the saved preset is listed after the reload', presetListed.includes('probe A'), true);
   // The stored setup as it stands. Arriving on a link must leave it alone:
-  // the arrival note says "Save to keep it", and the boot comment says
+  // the arrival note says nothing is stored until Save, and the boot comment says
   // nothing is persisted — so the person's own setup must still be there
   // when they come back without the link.
   const storedGenerator = () => page.evaluate(() => localStorage.getItem('ambi4:generator'));
