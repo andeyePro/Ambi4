@@ -3309,9 +3309,14 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
     // build reads past `c` and `k` and plays the link as it always has.
     const SHARE_COMPILER_KEY = 'c';
     const SHARE_PINS_KEY = 'k';
+    // The five autoThreshold paths (v0.0.319, integration): the compiler
+    // writes an Auto track's rung when the drawn arc never reaches it
+    // (reachAutoTracks), so a rung moves with the drawn structure too.
     const SHARE_PIN_PATHS = Object.freeze([
       'root', 'mode', 'timeSignature', 'bpm', 'swing', 'structure',
       'harmony.rhythm', 'harmony.seed', 'repetition', 'complexity', 'tracks.melody.motif',
+      'tracks.bass.autoThreshold', 'tracks.melody.autoThreshold', 'tracks.texture.autoThreshold',
+      'tracks.arp.autoThreshold', 'tracks.percussion.autoThreshold',
     ]);
     const pinAt = (tree, path) => path.split('.').reduce((node, key) => (isPlainObject(node) && Object.hasOwn(node, key) ? node[key] : undefined), tree);
     /** The pins of a base: its value at every pin path, null where it has none. */
@@ -3334,9 +3339,15 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const keys = path.split('.');
         let node = out;
         for (const key of keys.slice(0, -1)) {
-          if (!isPlainObject(node[key])) node[key] = {};
+          // A null pin removes; it never creates the branch it would remove
+          // from (an absent track must stay absent).
+          if (!isPlainObject(node[key])) {
+            if (pins[index] === null) { node = null; break; }
+            node[key] = {};
+          }
           node = node[key];
         }
+        if (node === null) continue;
         const last = keys[keys.length - 1];
         if (pins[index] === null) delete node[last];
         else node[last] = structuredClone(pins[index]);
