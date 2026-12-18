@@ -740,6 +740,10 @@ Mono + Glide (Advanced → any tuned track → Edit)
 - [ ] Mono off on Melody with Randomness up: overlapping notes are audible again
       (a wash rather than a line).
 - [ ] Both survive a reload, and both travel in a saved preset.
+- [ ] (2026-12-18) The Texture's editor also has a Drifts | Continuous pair. Far
+      Rain opens on Continuous: its rain never stops, at Energy 0 as at 22 %, and
+      is quieter at 0. Switch it to Drifts at Energy 0: the rain comes and goes.
+      Load another preset after Far Rain: its texture is back on Drifts.
 
 Reverb tail (Advanced) — only if this build's engine ships it
 - [ ] (Advanced → Sound → more) A "Reverb tail" dial appears beside Swing, reading in seconds (Room →

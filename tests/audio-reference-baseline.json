@@ -916,59 +916,59 @@
       "bars": [
         {
           "bar": 6,
-          "notes": 5,
-          "tracks": "pad,texture",
-          "hash": "4ce1228b801df87491a337d4c9d769c082bed57f8696c6ab27e4b76d62081898",
-          "digest": "pad:0.000:50:0.443:4.138;pad:0.000:55:0.443:4.138;pad:0.001:60:0.447:4.138;texture:0.244:89:0.601:3.884;texture:1.197:93:0.479:4.455"
+          "notes": 2,
+          "tracks": "texture",
+          "hash": "a3593f5759d16ec6c9e8b5be2b21ba89cb9c7801d9db69087b6f0e3fbba159fb",
+          "digest": "texture:0.000:93:0.401:3.375;texture:2.993:93:0.556:5.849"
         },
         {
           "bar": 7,
-          "notes": 6,
-          "tracks": "pad",
-          "hash": "c2df854223e5fd2904e2ecbfac96ad45dcd023a57fd8b71a39fac912aae2a584",
-          "digest": "pad:0.000:57:0.490:4.138;pad:0.001:62:0.489:4.138;pad:0.002:53:0.482:4.138;pad:1.999:57:0.343:2.069;pad:2.001:62:0.342:2.069;pad:2.002:53:0.337:2.069"
+          "notes": 5,
+          "tracks": "pad,texture",
+          "hash": "93f4e2867c41ce848385b5999c908cf2977ad09abd00b5a3b78c7f42edc8a843",
+          "digest": "pad:0.000:53:0.491:8.276;pad:0.000:57:0.491:8.276;pad:0.000:62:0.488:8.276;texture:0.240:93:0.520:4.831;texture:1.730:96:0.368:3.575"
         },
         {
           "bar": 8,
-          "notes": 3,
-          "tracks": "pad",
-          "hash": "6d61cfeb71dc9e25de7f0397c3b46ede723b1f3b6689bd8de908985c9f8feea4",
-          "digest": "pad:0.000:50:0.531:4.138;pad:0.000:55:0.541:4.138;pad:0.000:60:0.536:4.138"
+          "notes": 1,
+          "tracks": "texture",
+          "hash": "01b970a6032216e70e4d0338719f37b7b239f81ffbcee8a34a94778288509113",
+          "digest": "texture:0.998:93:0.513:5.946"
         },
         {
           "bar": 9,
-          "notes": 3,
-          "tracks": "pad",
-          "hash": "0177d7cc695ba83d422287fc5e8ee34f31e972880952fa4da197e322147bb799",
-          "digest": "pad:0.000:62:0.486:4.138;pad:0.000:67:0.483:4.138;pad:0.002:57:0.484:4.138"
+          "notes": 4,
+          "tracks": "pad,texture",
+          "hash": "98249d4a017dc5038c491b1428ff7ed780db45a41540a5709073d52e84160235",
+          "digest": "pad:0.000:60:0.489:8.276;pad:0.000:65:0.490:8.276;pad:0.001:69:0.490:8.276;texture:2.006:86:0.482:3.368"
         },
         {
           "bar": 10,
-          "notes": 3,
-          "tracks": "pad",
-          "hash": "1ec57a314577cb4e72475536491eabd886ec5603c261275015358b51a2f5ec64",
-          "digest": "pad:0.000:55:0.439:8.276;pad:0.000:65:0.445:8.276;pad:0.001:60:0.448:8.276"
+          "notes": 1,
+          "tracks": "texture",
+          "hash": "556174f729e6bbe5715c12ce4892365ca5d62235dd2d95d0a3c1a3879d7b30b7",
+          "digest": "texture:0.868:89:0.546:5.998"
         },
         {
           "bar": 11,
-          "notes": 1,
-          "tracks": "texture",
-          "hash": "7a72f578f1c9d246f2cc0b7c8f9ee18938a49175e9d2cc1d19c0e52871d3c309",
-          "digest": "texture:2.126:96:0.504:4.710"
+          "notes": 4,
+          "tracks": "pad,texture",
+          "hash": "ee7a6ae3a4a39d99c12e2e103fe79c3b0662421423ef3788b28ef203aaa89548",
+          "digest": "pad:0.000:57:0.489:8.276;pad:0.000:62:0.494:8.276;pad:0.000:67:0.487:8.276;texture:0.123:86:0.600:4.126"
         },
         {
           "bar": 12,
-          "notes": 4,
-          "tracks": "pad,texture",
-          "hash": "4fb2ad0e502029f2cc7b10036903313a558400628d5dfadd4957e9bc0e2f6450",
-          "digest": "pad:0.000:50:0.551:4.138;pad:0.000:60:0.544:4.138;pad:0.001:55:0.546:4.138;texture:3.533:96:0.315:4.882"
+          "notes": 2,
+          "tracks": "texture",
+          "hash": "1d633df8f01c092ebf1ef8e2e85d4df4725e786cde6fcfb04caedf1475887cc9",
+          "digest": "texture:0.000:86:0.435:4.028;texture:1.272:96:0.555:5.875"
         },
         {
           "bar": 13,
-          "notes": 7,
+          "notes": 5,
           "tracks": "pad,texture",
-          "hash": "8fd4e595e032d20907675a5a0ffb441856717aaf8c88924e9e1e66faa5fbd928",
-          "digest": "pad:0.000:62:0.494:8.276;pad:0.001:53:0.488:8.276;pad:0.001:57:0.501:8.276;pad:1.999:62:0.345:6.207;pad:2.001:53:0.342:6.207;pad:2.001:57:0.351:6.207;texture:0.338:91:0.583:4.191"
+          "hash": "39d225782d231ed1f8e84877bf5f03f1c5ef4f30bb21e0ebd360c9d191bbf94a",
+          "digest": "pad:0.000:60:0.500:8.276;pad:0.000:65:0.484:8.276;pad:0.002:55:0.501:8.276;texture:1.793:96:0.412:5.738;texture:3.778:86:0.301:3.840"
         }
       ]
     },

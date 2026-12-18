@@ -2410,7 +2410,20 @@ most people associate with Lofi Beats."
   bass's Sub is patched to a 160 Hz lowpass. `tests/genre-fidelity-smoke.mjs`
   measures the rain's coverage and depth at every Energy. The drift's event
   rate is still the engine's own law, so at Energy 0 the rain sounds about
-  half the time rather than all of it.
+  half the time rather than all of it. 2026-12-18: no longer — the texture is
+  marked `continuous` (below), so it sounds all of the time at every Energy
+  (100 % coverage at 0, 4 and 22 % in tests/engine-leftovers-smoke.mjs, against
+  36-57 % before) and is quieter, not patchier, at low Energy.
+- **`tracks.texture.continuous`** (boolean, sparse: stored only when true; a sent
+  false clears it, absence inherits; texture only). The texture editor's
+  Drifts | Continuous pair, beside Poly | Mono. A generated texture strikes each
+  pulse with a chance Energy scales, so a drifting one comes and goes; a
+  continuous one also plays every pulse that would start with none of its notes
+  left sounding (that note starts on the pulse), and below TEXTURE_CALM_BELOW
+  (complexity 0.3, Energy 22 %) every note's velocity is scaled down to 0.55x at
+  complexity 0 (textureCalmScale). Every draw is made exactly as for a drifting
+  texture, so a piece without the flag is byte-identical. A written texture grid
+  ignores it. Carried in the recipe (Texture continuous).
 
 ## Genre voicing (all twelve), and bass restraint
 
