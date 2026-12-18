@@ -8,7 +8,7 @@
  *    re-struck over (releaseMono) and every note still sounding when Play is
  *    pressed during an ending went through the voices' 50 ms cancel: a cut.
  *    Every cancel the engine sends either path now carries a fade, the mono
- *    hand-over's MONO_HANDOVER_FADE (a crossfade, ~27 dB per 100 ms) and
+ *    hand-over's MONO_HANDOVER_FADE (a crossfade, 16 dB per 100 ms) and
  *    Play-during-ending's Stop fade. The render itself is
  *    tests/onset-render.mjs's (mono hand-over row) and
  *    tests/finish-outro-render-drive.mjs's (Finish then Play).
@@ -227,9 +227,10 @@ for (const [track, family] of Object.entries(voicesModule.VOICES)) {
 const { MONO_HANDOVER_FADE } = engineModule;
 
 test('1: a mono hand-over crossfades the old note (no 50 ms cut)', async () => {
-  // -80 dB over the fade must be no faster than the finish-outro drive's
-  // 30 dB per 100 ms.
-  const slowest = 80 / 300;
+  // The finish-outro drive allows a sounding note 30 dB per 100 ms, and the
+  // fade stacks on the voice's own decay: 0.3 s (27 dB) measured 33-36 dB on
+  // Lofi's sub bass in that drive, 0.5 s (16 dB) passes. So 0.5 s at least.
+  const slowest = 0.5;
   cancels.length = 0;
   const params = genreParams('synthwave');
   assert.equal(params.tracks.bass.mono, true, 'Synthwave ships a mono bass');

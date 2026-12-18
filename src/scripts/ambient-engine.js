@@ -5171,12 +5171,14 @@ const PAD_RELEASE = 3;
  * Play is pressed during an ending take to go. Both went through the voices'
  * 50 ms cancel — no click, but the old note stopped dead under the new one,
  * the "nothing may stop instantaneously while it is sounding" rule. The
- * hand-over is a short exponential crossfade: −80 dB over 0.3 s is ~27 dB per
- * 100 ms, inside the 30 dB per 100 ms the finish-outro drive allows a sounding
- * note, and the old note is ~16 dB down 60 ms in, under the new note's attack,
- * so the line still reads as one note at a time.
+ * hand-over is a short exponential crossfade: −80 dB over 0.5 s is 16 dB per
+ * 100 ms, and the old note is ~16 dB down 100 ms in, under the new note's
+ * attack, so the line still reads as one note at a time. 0.3 s (27 dB per
+ * 100 ms) was tried first and measured too fast: the fade stacks on the
+ * voice's own decay, and Lofi's sub bass fell 33-36 dB per 100 ms in the
+ * finish-outro drive, over its 30 dB law. At 0.5 s the same notes pass.
  */
-export const MONO_HANDOVER_FADE = 0.3;
+export const MONO_HANDOVER_FADE = 0.5;
 const FADE_IN = 1.2;         // start() fade
 const FINISH_FADE = 8;       // finish() default outro fade
 const FINISH_FADE_RANGE = [1, 30];

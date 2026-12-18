@@ -23,7 +23,7 @@
 // 2026-12-18: the engine's MONO_HANDOVER_FADE (ambient-engine.js), the fade a
 // mono track's re-struck note leaves over. tests/engine-leftovers-smoke.mjs
 // holds this literal to the engine's export, so the two cannot drift.
-const MONO_HANDOVER_FADE = 0.3;
+const MONO_HANDOVER_FADE = 0.5;
 
 const PROBE = async (moduleUrl, targets, handoverFade) => {
   const mod = await import(moduleUrl);
