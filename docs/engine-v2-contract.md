@@ -338,7 +338,10 @@ Patch = {
   per-note resolution path exists — an accepted token played as bar would be a
   lying control. Supplying the map replaces it; absent inherits. Shaped drifts
   (rise/fall/swell/cycle/step) gate their phase counters the same way. The tiny
-  sampling dial (D4) is the UI half, pending the phase-3 gesture ruling.
+  sampling dial (D4) is the UI half, shipped v0.0.319: the bottom-left bay of
+  a spread dial. The page states the whole map on every load (`{}` when it has
+  none), since an absent map is inherited and a preset loaded after a
+  chord-sampled piece otherwise kept its sampling.
 - Note roles (v0.0.239): every pitched 'note' event carries `role` — `root`,
   `third`, `fifth`, `sixth`, `seventh`, `ninth`, `eleventh` for a chord tone of
   the harmony frame's full stack, `passing` for a scale tone outside it, `outside`
@@ -385,8 +388,9 @@ Patch = {
   first fire is always absolute, since there is nothing yet to step from; the
   deterministic rules make no rng draw. Inert on a continuous shape. Supplying
   the map replaces it; absent inherits; a removed track takes its keys with it.
-  `STEP_RULES` exports the six tokens. No control yet: the fourth-bay selector
-  waits on the same phase-3 gesture ruling as sampling. It has always ridden a
+  `STEP_RULES` exports the six tokens. Its control shipped v0.0.319: the
+  bottom-right bay of a spread dial, shown only while the track's shape is
+  Step; a load states the map like sampling's. It has always ridden a
   share link (the page's settings carry the map whole, like sampling), but
   until v0.0.314 nothing stamped it, so a v0.0.230-or-older build played the
   rule as a fresh draw in silence; a link carrying one is now stamped schema 3,
