@@ -1562,6 +1562,22 @@ export function seededWalkDraw(seed, key, position) {
   return h / 4294967296;
 }
 
+/**
+ * 2026-12-18: a small seeded generator (mulberry32) for a stream of draws that
+ * must stay out of the piece's own rng — the bass groove's (bassRng in
+ * createEngine). Pure: the same seed gives the same stream.
+ */
+function seededStream(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export const DEFAULT_PARAMS = Object.freeze({
   speed: 1,
   // v14: straight by default. The dial is global; per-track overrides are a
@@ -2754,6 +2770,14 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
       partial && 'voiceRule' in partial ? partial.voiceRule : undefined, baseTrack.voiceRule
     );
     if (rule) track.voiceRule = rule;
+    // 2026-12-18: the texture's Continuous switch — sparse (stored only when
+    // on), texture only: the generated texture is the one with a drift to
+    // keep going. A sent false clears it; absence inherits.
+    if (name === 'texture') {
+      const continuous = partial && 'continuous' in partial
+        ? partial.continuous === true : baseTrack.continuous === true;
+      if (continuous) track.continuous = true;
+    }
     // v0.0.203: the bass groove rule — sparse the same way, bass only.
     if (name === 'bass') {
       const groove = sanitiseGrooveRule(
@@ -4374,6 +4398,26 @@ export function bassCalmScale(complexity) {
 }
 
 /**
+ * 2026-12-18: a CONTINUOUS texture (tracks.texture.continuous, the texture
+ * editor's "Continuous" switch): a bed — Far Rain's rain — rather than drifting
+ * notes that come and go. Energy decides how often the generated texture
+ * strikes, and at Energy 0-4 % a drifting one sounded under half the time
+ * (42-62 % of the time on Far Rain); a continuous one never leaves a gap,
+ * and below TEXTURE_CALM_BELOW it is QUIETER instead, its velocity scaled
+ * from TEXTURE_CALM_FLOOR at complexity 0 up to 1 at the threshold (0.3 is
+ * Far Rain's own complexity, Energy 22 %).
+ */
+export const TEXTURE_CALM_BELOW = 0.3;
+const TEXTURE_CALM_FLOOR = 0.55;
+
+/** A continuous texture's velocity scale at this complexity: 1 at and above the threshold. */
+export function textureCalmScale(complexity) {
+  const c = clamp(Number.isFinite(Number(complexity)) ? Number(complexity) : 1, 0, 1);
+  if (c >= TEXTURE_CALM_BELOW) return 1;
+  return TEXTURE_CALM_FLOOR + (1 - TEXTURE_CALM_FLOOR) * (c / TEXTURE_CALM_BELOW);
+}
+
+/**
  * What each role of note is played at. The gaps between these are the contour:
  * an accent nobody can hear is not an accent, and a ghost note is a bassist's
  * quietest gesture — felt through the fingers, barely present in the mix.
@@ -5121,6 +5165,20 @@ const FADE_OUT = 0.5;        // stop() fade — the master's AND every sounding 
 // cuts out abruptly" early in Finish's fade. −80 dB over 3 s is ~2.7 dB per
 // 100 ms: a release, heard as the old chord giving way to the new one.
 const PAD_RELEASE = 3;
+/**
+ * 2026-12-18: how long a MONO track's note takes to leave when the next one
+ * re-strikes over it (releaseMono), and how long the notes still sounding when
+ * Play is pressed during an ending take to go. Both went through the voices'
+ * 50 ms cancel — no click, but the old note stopped dead under the new one,
+ * the "nothing may stop instantaneously while it is sounding" rule. The
+ * hand-over is a short exponential crossfade: −80 dB over 0.5 s is 16 dB per
+ * 100 ms, and the old note is ~16 dB down 100 ms in, under the new note's
+ * attack, so the line still reads as one note at a time. 0.3 s (27 dB per
+ * 100 ms) was tried first and measured too fast: the fade stacks on the
+ * voice's own decay, and Lofi's sub bass fell 33-36 dB per 100 ms in the
+ * finish-outro drive, over its 30 dB law. At 0.5 s the same notes pass.
+ */
+export const MONO_HANDOVER_FADE = 0.5;
 const FADE_IN = 1.2;         // start() fade
 const FINISH_FADE = 8;       // finish() default outro fade
 const FINISH_FADE_RANGE = [1, 30];
@@ -6202,6 +6260,21 @@ export function createEngine(initialParams, options = {}) {
   // the next build is not a re-draw.
   let grooveRedrawRng = null;
   let grooveRedraws = 0;
+  // 2026-12-18: the bass GROOVE's own stream — every draw the groove makes
+  // (its build, its bar-by-bar development, its rule's Chance and Pool, its
+  // velocity jitter) comes from here, never from the piece's rng. Seeded by
+  // ONE draw of the piece's rng the first time a performance's groove needs
+  // it (bassStream), so a fixed-seed piece still plays the same bass and a
+  // piece with no generated bass draws nothing extra. Before it, a re-draw
+  // that fired changed how many draws the new groove's notes took from the
+  // piece's rng, which shifted every later pad voicing, chord and melody
+  // note: a bass-only change re-shuffled the whole piece from that bar on
+  // (TODO, 2026-12-15).
+  let bassRng = null;
+  function bassStream() {
+    if (!bassRng) bassRng = seededStream(Math.floor(rng() * 4294967296));
+    return bassRng;
+  }
   let grooveSectionMoment = false;
   let groovePiecePending = true;
   // The line's lay-back: ONE constant every bass note of the section shares
@@ -6215,6 +6288,10 @@ export function createEngine(initialParams, options = {}) {
   let melodyShift = 0;         // the bar's octave transposition into the register band
   let responder = null;        // the instrument answering the melody this bar (v14)
   let texturePlan = [];
+  // 2026-12-18: ctx time the continuous texture's notes sound until (the
+  // latest end of any it has planned): a pulse starting with nothing left
+  // sounding is owed a note.
+  let textureCoverEnd = 0;
   let arpPlan = null;
   let percussionPlan = [];
   // v23: one realised plan per user track, in creation order — `{ kit, events }`,
@@ -6799,8 +6876,8 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /** Per-note velocity jitter: ±15 % of the note's own velocity at Dynamics 1. */
-  function velocityJitter(track) {
-    return 1 + dialAmount(track, 'dynamics') * between(-0.15, 0.15, rng);
+  function velocityJitter(track, from = rng) {
+    return 1 + dialAmount(track, 'dynamics') * between(-0.15, 0.15, from);
   }
 
   const TIMING_SPREAD = DIAL_TIMING_SPREAD; // seconds of humanisation at Timing half-width 1
@@ -8085,9 +8162,14 @@ export function createEngine(initialParams, options = {}) {
     // the theme always has a var to define and a consumer never meets a track
     // with no colour at all.
     if (spec.colourToken !== undefined) entry.colourToken = spec.colourToken;
+    // 2026-12-18: a track added while the whole piece is held (Change at
+    // Never, pieceHeld) is born held too. It used to arrive with the default
+    // randomness, which un-held the piece: one added track and the structure,
+    // the chord loop and every other track's frozen loop were moving again.
+    const held = pieceHeld() ? { randomness: 0, hold: true } : {};
     setParams({
       userTracks: [...params.userTracks, entry],
-      tracks: { [entry.id]: openingGrid(entry.family) },
+      tracks: { [entry.id]: { ...openingGrid(entry.family), ...held } },
     });
     return trackViews().find((view) => view.id === entry.id) ?? null;
   }
@@ -8290,7 +8372,8 @@ export function createEngine(initialParams, options = {}) {
     }
     if (previous.handle) {
       try {
-        previous.handle.cancel(at);
+        // A crossfade, not the 50 ms cut (MONO_HANDOVER_FADE).
+        previous.handle.cancel(at, MONO_HANDOVER_FADE);
       } catch {
         // A note that will not cancel is still just one note.
       }
@@ -10792,7 +10875,7 @@ export function createEngine(initialParams, options = {}) {
       lowLane: percussionLowBeats(),
       densityScale: trackDensity('bass'),
       timingVary: spreadAmount('bass', 'timing'),
-      rng: grooveRedrawRng || rng,
+      rng: grooveRedrawRng || bassStream(),
       choice: grooveChoiceForBuild(),
     });
     grooveRedrawRng = null;
@@ -10838,7 +10921,7 @@ export function createEngine(initialParams, options = {}) {
       entry = pool[(at + 1) % pool.length];
     } else {
       const total = pool.reduce((sum, row) => sum + row.weight, 0);
-      let at = rng() * total;
+      let at = bassStream()() * total;
       entry = pool[pool.length - 1];
       for (const row of pool) {
         at -= row.weight;
@@ -10864,7 +10947,7 @@ export function createEngine(initialParams, options = {}) {
     if (!rule || rule.chance === null || rule.chance <= 0) return;
     const due = rule.when === 'bar' || (rule.when === 'section' && section) || (rule.when === 'piece' && piece);
     if (!due) return;
-    if (rule.chance < 1 && rng() >= rule.chance) return;
+    if (rule.chance < 1 && bassStream()() >= rule.chance) return;
     const drawn = drawGroovePool(rule);
     // A draw of the groove already playing is no change: the line is not
     // restated (its other draws re-rolled) for landing where it stood.
@@ -10945,11 +11028,11 @@ export function createEngine(initialParams, options = {}) {
     const groove = ensureBassGroove();
     // The groove is stated, then developed — the same relationship the melody
     // has with its motif. randomness 0 states it every bar and draws nothing.
-    const op = bassGrooveOp(bassGrooveBar, trackRandomness('bass'), rng,
+    const op = bassGrooveOp(bassGrooveBar, trackRandomness('bass'), bassStream(),
       bassGrooveOpLast, sectionIntensity());
     bassGrooveOpLast = op;
     const shape = op === 'state' ? groove
-      : developBassGroove(groove, op, { starts: bar.starts, rng });
+      : developBassGroove(groove, op, { starts: bar.starts, rng: bassStream() });
     const pocket = bassPocketFor();
     return {
       manual: false,
@@ -10967,7 +11050,7 @@ export function createEngine(initialParams, options = {}) {
             : step.accent ? BASS_VELOCITIES.accent
               : step.fill ? BASS_VELOCITIES.fill
                 : step.tone === 'root' ? BASS_VELOCITIES.pulse : BASS_VELOCITIES.offbeat)
-          * velocityJitter('bass')
+          * velocityJitter('bass', bassStream())
           // The calm floor: quieter as Energy falls below its lower knot.
           * bassCalmScale(params.complexity),
           0.05, 1,
@@ -11008,13 +11091,35 @@ export function createEngine(initialParams, options = {}) {
     //
     // Chord length in beats: the tones are those of the chord in force at the
     // step's own beat; with one chord a bar every beat answers the same.
+    //
+    // 2026-12-18: the perfect fifth only where the MODE has it. Measured over
+    // every stock genre (six compile seeds each) and every preset, three play
+    // seeds, 150 s: 28 of 12,900 groove-fifths were off the scale, all in the
+    // two pentatonic presets (First Light 16 of 142, Wind Down 12 of 72), on
+    // a chord whose root has no fifth in the mode. Where root + 7 is off the
+    // scale the line takes the chord's own fifth (a diminished triad's flat
+    // one, an augmented triad's sharp one) and, where the chord has neither,
+    // the octave: a bass at Dissonance 0 never plays a note outside the mode.
+    const inMode = (midi) => {
+      const pc = ((midi - rootPc) % 12 + 12) % 12;
+      return scale().some((step) => ((step % 12) + 12) % 12 === pc);
+    };
+    const fifthAbove = (beat, root, octave) => {
+      if (inMode(root + 7)) return root + 7;
+      const chord = new Set(withChordAt(beat, () => chordMidis(3, 7)).map((m) => ((m % 12) + 12) % 12));
+      for (const alt of [root + 6, root + 8]) {
+        if (inMode(alt) && chord.has(((alt % 12) + 12) % 12)) return alt;
+      }
+      return octave;
+    };
     const tonesAt = (beat) => {
       const root = scaleDegreeToMidi(chordAtBeat(beat).degree, scale(), rootPc, 2);
+      const octave = root + 12 <= BASS_RANGE.high ? root + 12
+        : root - 12 >= BASS_RANGE.low ? root - 12 : root;
       return {
         root,
-        fifth: root + 7,
-        octave: root + 12 <= BASS_RANGE.high ? root + 12
-          : root - 12 >= BASS_RANGE.low ? root - 12 : root,
+        fifth: fifthAbove(beat, root, octave),
+        octave,
       };
     };
     const { root } = tonesAt(0);
@@ -11449,21 +11554,40 @@ export function createEngine(initialParams, options = {}) {
     const chance = clamp(
       (0.05 + params.complexity * 0.3) * (0.5 + intensity) * trackDensity('texture'), 0, 1,
     );
+    // 2026-12-18: a continuous texture (TEXTURE_CALM_BELOW) plays every pulse
+    // that would otherwise start with nothing of it left sounding, and is
+    // quieter, not sparser, at low Energy. Every draw below is made exactly as
+    // for a drifting one; only which pulses sound, where an owed note starts
+    // and how loud it is differ.
+    const continuous = params.tracks.texture.continuous === true;
+    const calm = continuous ? textureCalmScale(params.complexity) : 1;
     const events = [];
     for (let index = 0; index < bar.pulses.length; index++) {
-      if (rng() >= chance) continue;
+      const drawn = rng() < chance;
+      const pulseAt = currentBarTime + (bar.starts[index] ?? 0) * bar.secPerBeat;
+      const owed = continuous && !drawn
+        && textureCoverEnd < pulseAt + bar.pulses[index] * bar.secPerBeat;
+      if (!drawn && !owed) continue;
       const stray = dissonanceDraw('texture');
-      events.push({
+      const event = {
         pulse: index,
         degree: Math.floor(rng() * bar.scale.length * 2) + (stray && !stray.chromatic ? stray.dir : 0),
         bend: stray && stray.chromatic ? stray.dir : 0,
         offset: rng() * bar.pulses[index],
         duration: between(3, 6, rng),
-        velocity: between(0.3, 0.6, rng) * velocityJitter('texture'),
+        velocity: between(0.3, 0.6, rng) * velocityJitter('texture') * calm,
         pan: between(-0.8, 0.8, rng) + panSpread('texture'),
         octave: octaveWander('texture'),
         nudge: timingNudge('texture'),
-      });
+      };
+      if (continuous) {
+        // A note that would start after the bed has stopped starts on its
+        // pulse instead, so no gap opens before it.
+        if (owed || textureCoverEnd < pulseAt + event.offset * bar.secPerBeat) event.offset = 0;
+        textureCoverEnd = Math.max(textureCoverEnd,
+          pulseAt + event.offset * bar.secPerBeat + event.duration);
+      }
+      events.push(event);
     }
     return events;
   }
@@ -13164,13 +13288,16 @@ export function createEngine(initialParams, options = {}) {
 
   async function start() {
     // Play during an ending cancels it and begins again from the top. This is
-    // a fast stop, so the outro's sounding tails must be cancelled too — they
+    // a fast stop, so the outro's sounding tails must be ended too — they
     // would otherwise carry (in a possibly stale key) into the fresh start.
+    // 2026-12-18: ended over Stop's own fade (FADE_OUT), not the voices'
+    // 50 ms cancel, which cut the outro's sounding chord dead under the
+    // press; they are gone well inside the new piece's FADE_IN.
     if (finishRequest) {
       settleFinish();
       isRunning = false;
       stopScheduler();
-      cancelLiveNotes();
+      cancelLiveNotes(FADE_OUT);
     }
     // Play on a paused engine is unpause: the piece is still there, and
     // starting it over is what stop() is for.
@@ -13232,6 +13359,7 @@ export function createEngine(initialParams, options = {}) {
       arpAdditiveBar = null;
       arpPlan = null;
       percussionPlan = [];
+      textureCoverEnd = 0;
       // A new performance starts a new kit bank (2026-11-06 hunt): after Stop
       // then Play, 7 of 10 restarts opened on a pattern from the last one,
       // which a fresh engine never does.
@@ -13263,6 +13391,8 @@ export function createEngine(initialParams, options = {}) {
       grooveDirty = false;
       grooveRedrawRng = null;
       grooveRedraws = 0;
+      // A new performance seeds the groove's own stream afresh (bassStream).
+      bassRng = null;
       grooveSectionMoment = false;
       groovePiecePending = true;
       monoNotes.clear();

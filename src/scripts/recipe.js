@@ -90,6 +90,10 @@ function trackFields(track) {
     rows.push({ path: `tracks.${track}.sequencers`, label: `${label} sequencers`, kind: 'sequencers' });
     rows.push({ path: `tracks.${track}.sequencerAdvance`, label: `${label} sequencer advance`, kind: 'enum' });
   }
+  // 2026-12-18: the texture's Continuous switch (sparse: present only when on).
+  if (track === 'texture') {
+    rows.push({ path: 'tracks.texture.continuous', label: 'Texture continuous', kind: 'json' });
+  }
   if (track === 'percussion') {
     // The kit's tab rules (ambient-engine.js sanitiseTabRule): which tab plays
     // when, and the one-bar fills that always hand back.
