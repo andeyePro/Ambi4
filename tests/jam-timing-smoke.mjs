@@ -222,11 +222,21 @@ const heard = (n) => n.sources.some((s) => typeof s.startedAt === 'number'
   && (typeof s.stoppedAt !== 'number' || s.stoppedAt - s.startedAt > 0.02));
 const heardIn = (r, track, from, to) => r.notes.filter((n) => n.track === track && heard(n)
   && n.time >= from - 1e-6 && n.time < to - 1e-6);
-/** A source of `track` begun before `at` and stopped there by a decision made after it began: a cut. */
-const cutAt = (r, track, at) => r.notes.filter((n) => n.track === track).flatMap((n) => n.sources)
+/**
+ * A source of `track` begun before `at` and stopped there by a decision made
+ * after it began AND after the player struck (`struck`): a cut Jam made.
+ * The second clause matters since the mono hand-over fades over
+ * MONO_HANDOVER_FADE (0.5 s): a re-strike scheduled a lookahead before the
+ * player touched a key releases the note it replaces over that fade, and when
+ * the fade happens to end within 0.1 s of the change it looked like a cut
+ * (v0.0.317's merge). A stop decided before the player played is the piece's
+ * own hand-over, faded, not Jam's answer to him.
+ */
+const cutAt = (r, track, at, struck) => r.notes.filter((n) => n.track === track).flatMap((n) => n.sources)
   .filter((s) => typeof s.startedAt === 'number' && s.startedAt < at - 1e-6
     && typeof s.stoppedAt === 'number' && s.stoppedAt >= at - 1e-6 && s.stoppedAt < at + 0.1
-    && typeof s.stopCalledAt === 'number' && s.stopCalledAt > s.startedAt + 1e-6);
+    && typeof s.stopCalledAt === 'number' && s.stopCalledAt > s.startedAt + 1e-6
+    && s.stopCalledAt >= struck - 1e-6);
 
 /** Jam on from the start; `midis` struck at `on`, let go at `off`. */
 function player(midis, on, off, track = 'melody') {
@@ -273,8 +283,8 @@ test('visible: a chord struck 50 ms before the barline moves pad and bass on the
   assert.ok(bassAfter.every(chordTone(tones)), `bass ${bassAfter.map((n) => n.midi)} after the next beat is not on degree ${d}`);
   assert.ok(heardIn(jam, 'pad', L + 0.05, L + BEAT - 0.05).length === 0, 'the pad moved between the barline and the beat');
   // Released, never cut.
-  assert.equal(cutAt(jam, 'pad', L + BEAT).length, 0, 'the old pad was cut at the beat instead of released');
-  assert.equal(cutAt(jam, 'bass', L + BEAT).length, 0, 'the old bass note was cut at the beat');
+  assert.equal(cutAt(jam, 'pad', L + BEAT, L - 0.05).length, 0, 'the old pad was cut at the beat instead of released');
+  assert.equal(cutAt(jam, 'bass', L + BEAT, L - 0.05).length, 0, 'the old bass note was cut at the beat');
   const told = jam.jams.find((e) => e.degree === d);
   assert.ok(told, 'no jam event for the chord');
   assert.ok(Math.abs(told.time - (L + BEAT)) < 1e-6, `the jam event says ${told.time}, not the beat it landed on`);
@@ -308,7 +318,7 @@ for (const hidden of [false, true]) {
     const moved = heardIn(jam, 'bass', change, L);
     assert.ok(moved.length >= 1, 'no bass between the next beat and the barline');
     assert.ok(moved.every(chordTone(tones)), `bass ${moved.map((n) => n.midi)} after the next beat is not on degree ${d}`);
-    assert.equal(cutAt(jam, 'bass', change).length, 0, 'the bass note sounding at the change was cut, not released');
+    assert.equal(cutAt(jam, 'bass', change, struck).length, 0, 'the bass note sounding at the change was cut, not released');
     // The pad: as the reference until the barline, the player's chord from it.
     const padIn = (r) => heardIn(r, 'pad', L - BAR + 0.06, L - 0.06).map((n) => n.midi);
     assert.deepEqual(padIn(jam), padIn(reference), 'the pad changed mid-bar');
