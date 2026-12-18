@@ -9308,8 +9308,12 @@ export function createEngine(initialParams, options = {}) {
         entry.end = from + CANCEL_TAIL;
       }
     }
+    // A mono record that has not begun by `from` (the next bar's note, booked
+    // early in a hidden tab) is no note to slur from: a note played at `from`
+    // would glide onto a rig that starts later, silent until then.
     const mono = monoNotes.get(track);
-    if (mono && (!liveNotes.has(mono.entry) || mono.entry.until <= from + 1e-6)) monoNotes.delete(track);
+    if (mono && (!liveNotes.has(mono.entry) || mono.entry.until <= from + 1e-6
+      || mono.entry.when > from + 1e-6)) monoNotes.delete(track);
     return { sounding, queued };
   }
 

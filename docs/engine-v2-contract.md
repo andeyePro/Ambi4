@@ -1536,7 +1536,11 @@ space, so users sculpt real-world impressions themselves:
       the released note when more than the release is left of it. The pad
       strikes the new chord (`chordMidis`) with as many notes and as loud as
       the one it replaced, ringing as long. Notes Jam sends this way carry
-      `source: 'jam'`. Melody, arp and texture read the chord at each pulse,
+      `source: 'jam'`. In a hidden tab the next bar's bass is already booked
+      when the bass moves mid-bar; the moved note starts a voice of its own
+      rather than slurring onto that later note (it glided onto a rig that
+      began at the barline, silent until then, before 2026-12-18).
+      Melody, arp and texture read the chord at each pulse,
       so they follow from the next one; in a hidden tab what they had
       already scheduled (up to 2.5 s) keeps the old chord.
     - None of it under an explicit Follow my chords, under chord length in
@@ -1634,7 +1638,11 @@ space, so users sculpt real-world impressions themselves:
     barline is fed there with its length so far, and not again. The follower
     is read once per barline; its hysteresis lives in the module (four
     sounding bars at least 6 % outside the key, held two barlines, a
-    candidate that fits 95 %). A change it proposes is queued and applied at
+    candidate that fits 95 %). The tonic is heard from the tonic TRIAD's
+    held weight (tonic fully, third and fifth half each), so an F major line
+    resting on C reads as F major, not C mixolydian; two equal readings go to
+    the plainer key, fewer accidentals against major or minor on its tonic
+    (C D Eb F G Bb is C aeolian, not C dorian). A change it proposes is queued and applied at
     the next SECTION boundary (the start of a block in a block structure, the
     A/B turn in build; the next barline in drone and waves, which have no
     sections) through `setParams({ root, mode })`, the user's own key change,
