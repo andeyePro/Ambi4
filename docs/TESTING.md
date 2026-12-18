@@ -80,6 +80,13 @@ It also asserts the placement rules, which are markup `astro build` cannot see:
   it, and the tour panel's Keyboard shortcuts button opens it too. The guards
   are checked the same way: a digit or letter typed into a text field, a
   Ctrl/⌘ chord, and any key while musical typing is on change nothing.
+- Tempo step (fromClaude 42) — ArrowUp/Down, a wheel notch each way and
+  PgUp/PgDn on both Tempo dials move the readout AND the engine's bpm by
+  exactly 1 (10 for a page).
+- An arrived link keeps your setup (fromClaude 37) — a second boot on a `#p=`
+  link over a stored setup: a tab switch leaves the stored bpm and reverb the
+  person's own and records only the tab; a control touched (Chord length
+  re-chosen) then stores the link's.
 - Hide (Factory, edited and your own, step 3) — "Hide this voice" in the pad
   editor's "more" fold hides Glass: it stays listed and playing at the ENGINE
   while in play, persists under prefs `hidden`, leaves the picker once Warm is
@@ -91,13 +98,6 @@ It also asserts the placement rules, which are markup `astro build` cannot see:
   closes the empty view. Genres: the ☆ panel's "Hide <genre>" hides the one in
   play (still listed while it plays), it leaves the list once another plays,
   `]` does not step onto it, and the genre list's "Hidden…" view unhides it.
-- Tempo step (fromClaude 42) — ArrowUp/Down, a wheel notch each way and
-  PgUp/PgDn on both Tempo dials move the readout AND the engine's bpm by
-  exactly 1 (10 for a page).
-- An arrived link keeps your setup (fromClaude 37) — a second boot on a `#p=`
-  link over a stored setup: a tab switch leaves the stored bpm and reverb the
-  person's own and records only the tab; a control touched (Chord length
-  re-chosen) then stores the link's.
 - Fresh install — this harness boots with empty storage and no consent, which is
   every first-time visitor: nothing is persisted before consent is granted, every
   track row builds a randomness control, and no dial read-out comes up NaN
