@@ -2463,6 +2463,23 @@ most people associate with Lofi Beats."
     lists what a genre can still write diminished; it is a test gate, not a
     compile-time throw, because a person's Rules-panel mode is theirs to pick
     and the page reads a throwing compile as "this genre will not play".
+  - *A mode a person adds (v0.0.319, added-mode dim)* — the map only names
+    the modes a genre's author thought of, so a mode added in the Rules panel
+    (dorian on Lofi Beats: vi7 is Am7b5) compiled straight onto the
+    diminished chord. Now a numeral the drawn mode's map does NOT name, landing
+    on a diminished chord, is steered as the walk is (`consonantDegree`, the
+    chord a third below, then the neighbours), numeral only, suffix kept, no
+    draw (`steerNumeral`). A numeral the map names is the person's answer and
+    plays as the map says, a diminished chord included. Degree 0 is never
+    moved, nor a chord in a mode with no consonant degree (the octatonic
+    `diminished` scale). `genreChordFaults` reports what each fault plays as
+    (`playsAs`, `standIn`), and `diminishedChordWords(genre)` says it in a
+    line per mode and numeral, which the Rules panel shows under the modes
+    ("In dorian, vi falls on a diminished chord, so it plays as IV. A stand-in
+    can choose another."). Every stock genre's `genreChordFaults` stays empty,
+    so no stock genre compiles differently. `tests/added-mode-dim-smoke.mjs`
+    (every genre x every mode it could be given) and
+    `tests/added-mode-dim-page.mjs` (the panel's words, the engine's seed).
   - *The mutation and the walk* — `mutateHook` and `buildHook`'s walk take the
     `scale` and steer a diminished TARGET, with no draw, to the chord a third
     below it (the one it is the upper three notes of: vii°→V, aeolian ii°→VII,

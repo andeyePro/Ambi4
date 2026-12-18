@@ -1095,6 +1095,10 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       II plays as iv" and "in phrygian, v plays as vii"). Progressions' "more"
       names the loop rule. Syncopation cells' "more" shows the bass
       articulation (even) and the Pocket dial (0–6 ms).
+- [ ] Pick Lofi Beats, open Rules, change its one mode to dorian: under the
+      modes it says "In dorian, vi falls on a diminished chord, so it plays as
+      IV." Apply: the chord strip shows no m7b5 (no Am7b5 in C). Add a stand-in
+      "in dorian, vi plays as ii": the line goes; Apply plays ii there.
 - [ ] Pick "New genre, from blank" (under More in the genre list): nothing
       that plays changes, the panel opens titled "a new genre, from blank",
       holding one I IV V I loop, ionian, 4/4, one kit pattern, the bass even

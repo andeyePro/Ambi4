@@ -3751,9 +3751,11 @@ export function diminishedDegree(degree, scale) {
  * nearest neighbours. Degree 0 is never redirected away from (a person who
  * picks locrian picked its tonic), nor is anything in a scale with no
  * consonant degree left to go to. Without a `scale` the walk is unguarded,
- * as it always was.
+ * as it always was. Exported for the genre compiler, which steers a WRITTEN
+ * loop the same way when a mode a person added puts a numeral on the
+ * diminished degree (genre-compiler.js steerNumeral); `current` -1 there.
  */
-function consonantDegree(target, current, scale) {
+export function consonantDegree(target, current, scale) {
   if (!Array.isArray(scale) || target === 0 || !diminishedDegree(target, scale)) return target;
   const n = scale.length;
   for (const step of [-2, 1, -1, 2, -3, 3]) {
