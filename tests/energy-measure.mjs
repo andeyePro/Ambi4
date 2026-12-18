@@ -2,8 +2,8 @@
  * Energy-dial measurement suite — run with:
  *   node tests/energy-measure.mjs
  *
- * The four tests the psychologist consult asks for in section D of
- * docs-private/psychologist-consult-2026-07-28.md, run against the same
+ * The four tests the psychologist consult asks for (section D of
+ * the consult notes of 2026-07-28, kept privately), run against the same
  * minimal AudioContext mock the other engine suites use:
  *
  *   D1  monotonicity and step size across the Energy sweep — and tempo NOT

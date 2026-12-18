@@ -1972,7 +1972,7 @@ params.userTracks = [{ id, label, family, voiceSet, colourToken, manifest? }]
   levels and sequencer grids and the arrangement arrives wrong; refusing loses
   the whole preset over one track.
   THIS IS A USER DECISION — recorded here as a recommendation, not a ruling.
-  The alternatives, if Martin picks differently: drop-with-notice (safest
+  The alternatives, if the owner picks differently: drop-with-notice (safest
   sonically, loses arrangement) or refuse (never silently wrong, worst UX).
 - Size: a manifest is ~200-600 bytes per track; six of them stay well inside
   the few-KB share-link budget the fragment already carries losslessly.
@@ -2166,7 +2166,7 @@ generative passes, and any code seam for a user voice body (v10 stands).
 
 ## v23 cross-reference (chair)
 The window-3 build MUST clear the seven hard blockers in
-docs-private/window3-addtrack-premortem.md (frozen tables vs instance layer;
+the window-3 add-track pre-mortem (frozen tables vs instance layer;
 one-shot graph build; voiceFor unknown-id throw; unguarded page listeners on
 build-time rows; sanitiser dropping unknown track/patch keys; no generator for
 user tracks — resolved by v23's every-user-track-is-sequenced rule; getStats
@@ -3431,9 +3431,9 @@ scheduled note recorded: the grid path and the typed path each schedule a bass
 and a melody note within one bar of the transport starting, with the pitches
 entered). Ruling 7 (bar 0 is pad alone, a forced-on track waits its turn)
 still governs every generated track and every stored piece; whether it should
-also hold for a hand-written line inside a genre is asked in fromClaude. The Blank slate bass
+also hold for a hand-written line inside a genre is an open question for the owner. The Blank slate bass
 opens on one oscillator with the filter open (his 117), a triangle rather than a
-sine so a laptop speaker can carry it; fromClaude 21 asks him to bless the shape.
+sine so a laptop speaker can carry it; open question 21 asks him to bless the shape.
 
 ## The voice rule — the first Now / Chance / Pool (v0.0.195)
 

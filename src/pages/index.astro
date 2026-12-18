@@ -67,7 +67,7 @@ const TRACKS: [string, string][] = getTracks().map(
   (track) => [track.id, track.label] as [string, string]
 );
 
-// v0.0.50 (psychologist consult, docs-private/psychologist-consult-2026-07-28.md):
+// v0.0.50 (psychologist consult, 2026-07-28):
 // Simple asks three plain questions — how much energy, how much change, how
 // loud — so it gets exactly three dials. Energy is a genuine macro over tempo
 // AND complexity (tempo is the dominant arousal cue; an Energy dial that
@@ -18354,7 +18354,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               // composite static preview of every selected track's current
               // patch, overlaid on the shared graticule, rather than the
               // blank/detached canvas this used to leave behind.
-              // Owner ruling (fromMartin 22, supersedes the v19 stopped-state
+              // Owner ruling (owner item 22, supersedes the v19 stopped-state
               // composite here): the front scope stays DARK until Play — the
               // live trace is kept as a surprise. Editor scopes keep their
               // static previews; only this front composite is retired.
@@ -27367,7 +27367,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         presetName.value = preset.name;
       });
 
-      // ---- blank slate (owner request, fromMartin 25) ---------------------
+      // ---- blank slate (owner request, owner item 25) ---------------------
       // Everything silent and empty: every track off, every sequencer lane
       // cleared and pinned to Manual (so nothing auto-composes back in), no
       // arp steps, no genre, zero swing/complexity/repetition. What plays
@@ -27479,7 +27479,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             // 65 Hz sine is below what a laptop or phone speaker can make, so
             // a blank bass line "did nothing" on exactly the machines he
             // tries it on, and a triangle's odd harmonics are what a small
-            // speaker can carry. fromClaude 21 asks him to bless the shape.
+            // speaker can carry. open question 21 asks him to bless the shape.
             const init = track === 'percussion'
               ? { sends: { reverb: 0, delay: 0 } }
               : track === 'bass'
@@ -28439,8 +28439,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         const body = anonymous
           ? `ANONYMOUS SUBMISSION — do not credit the sender.\n\n${payload}`
           : payload;
-        // The contact form's param contract v1 (brain2 coordination.md,
-        // 2026-07-23): `source` is REQUIRED and is the calling site's
+        // The contact form's param contract v1 (agreed with the form's
+        // maintainers, 2026-07-23): `source` is REQUIRED and is the calling site's
         // hostname, recorded with every submission. Without it a submission
         // arrives with no idea which andeye site sent it.
         // A HARD CEILING on the URL. The previous version had none, and a

@@ -1,7 +1,44 @@
 import { defineConfig } from 'astro/config';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+
+// The templates carry long HTML comments that are notes to whoever edits them
+// (which version moved a button, and why). Astro copies an HTML comment into
+// the page as written, so every one of them was readable in view-source. This
+// drops them from the built pages; the source keeps them. <script> and <style>
+// bodies are passed through untouched, since "<!--" means nothing there.
+// tests/site-head-smoke.mjs holds it.
+export const stripHtmlComments = (html) =>
+  html
+    .split(/(<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>)/gi)
+    .map((part, i) => (i % 2 ? part : part.replace(/<!--[\s\S]*?-->/g, '')))
+    .join('');
+
+const stripComments = {
+  name: 'ambi4-strip-html-comments',
+  hooks: {
+    'astro:build:done': async ({ dir }) => {
+      const root = fileURLToPath(dir);
+      const walk = async (d) => {
+        for (const entry of await readdir(d, { withFileTypes: true })) {
+          const full = join(d, entry.name);
+          if (entry.isDirectory()) await walk(full);
+          else if (entry.name.endsWith('.html')) {
+            const html = await readFile(full, 'utf8');
+            const out = stripHtmlComments(html);
+            if (out !== html) await writeFile(full, out);
+          }
+        }
+      };
+      await walk(root);
+    },
+  },
+};
 
 export default defineConfig({
   site: 'https://ambi4.work',
+  integrations: [stripComments],
   // v0.0.275: spread-dials.js (the dissolved Randomise row's table and
   // decode shim) is imported statically by the page AND by the engine, which
   // the page loads dynamically. Left to itself Rollup puts a shared module

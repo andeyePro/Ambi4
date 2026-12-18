@@ -20,8 +20,8 @@ Swell, v0.0.72), and the refusal-with-a-reason for the one dial ruled to stay
 single (v0.0.102). NOT built: sources (envelopes, LFOs, macros) driving
 arbitrary destinations, one slot per destination, patch sockets on the dials —
 the "rest of the patching system" TODO item, which also owns Energy's
-filter-openness axis. The UX brief this serves is in brain2,
-`Ambi4-UX-philosophy`.
+filter-openness axis. The UX brief this serves is kept in the
+project's private notes.
 
 Goal, in the owner's words: simple and unintimidating to start, every last
 nuance reachable later, and *all dials working exactly the same way*.
@@ -700,7 +700,7 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    `note` is refused at the sanitiser until per-note resolution exists (the
    bar-cadenced caches make it structurally later), so no stored token can
    lie. **UI SHIPPED v0.0.319** on the existing gesture model (the chair's
-   call: the open phase-3 ruling, fromClaude 3, is about the BIG dial's reset,
+   call: the open phase-3 ruling, open question 3, is about the BIG dial's reset,
    and the tiny dial's own tap-to-inherit is D4's either way). When phase 3
    raises the mobile `--knob-size`, the bays grow with it (they are 20% of the
    face). A load (preset, link, Back, undo) now states both maps to the
