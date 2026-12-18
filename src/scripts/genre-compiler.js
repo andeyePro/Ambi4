@@ -52,6 +52,9 @@
  *                                  through, no draw — the engine sanitises it)
  *   grooveGrammar                → the kit grid and the bass's params — below
  *   instrumentation.perTrack     → params.tracks[*].state/voice/level/randomness
+ *                                  (an Auto track with no rung of its own that
+ *                                  the drawn arc never reaches gets one it can:
+ *                                  reachAutoTracks, fromClaude 50; no draw)
  *   instrumentation.reverbTail   → params.reverbTail
  *   essence.process.arpPhase     → params.arp.phase (v0.0.217; sparse, no draw)
  *   essence.process.arpAdditive  → params.arp.additive (v0.0.228; sparse, no draw)
@@ -147,6 +150,7 @@
  */
 
 import {
+  AUTO_THRESHOLDS,
   BASS_POCKET,
   HARMONY_RHYTHMS,
   HOOK_MAX_CHORDS,
@@ -160,9 +164,13 @@ import {
   TRACK_STATES,
   TUNED_TRACKS,
   diminishedDegree,
+  ladderEnergy,
+  resolveStructure,
   sanitiseParams,
+  sectionAtBar,
   sequencerStepsPerBar,
 } from './ambient-engine.js';
+import { complexityFromEnergy } from './energy-map.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const round3 = (v) => Math.round(v * 1000) / 1000;
@@ -1096,7 +1104,63 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
     if (name === 'percussion' && kit) track.sequencers = kit;
     if (Object.keys(track).length) tracks[name] = track;
   }
+  reachAutoTracks(tracks, perTrack, partial.structure, partial.complexity);
   if (Object.keys(tracks).length) partial.tracks = tracks;
 
   return sanitiseParams(partial);
+}
+
+/**
+ * fromClaude 50 (2026-12-18): a track the genre puts on Auto gets in.
+ *
+ * The auto ladder compares each section's energy (ladderEnergy: intensity and
+ * complexity blended) with a track's rung, and a genre's complexity is its
+ * CHORD COLOUR. So a genre of plain triads sat low on the ladder whatever it
+ * asked for: Minimalism's Auto percussion never entered in 96 bars (rung 0.6,
+ * its arc tops out at 0.54), and under a Drone — one flat section that never
+ * builds — Bossa's and Deep House's Auto arp never played a note. The lamp
+ * said Auto and nothing ever came.
+ *
+ * The rule, generic and drawless: where the drawn arc never climbs to an Auto
+ * track's rung, that track joins over the TOP QUARTER of this piece's own
+ * swing — the crest of a wave, the top of a build, the loudest block — and,
+ * under a flat drone, from its entry bar. Never at a rung the piece would
+ * still reach with Energy at zero: the calm end stays calm. It is written as
+ * the track's own autoThreshold, so the lamp shows where it joins, and Energy
+ * turned down takes it out again exactly as before. A rung the genre wrote itself
+ * (perTrack.autoThreshold, the rules' "Joins at" dial) is the genre's word
+ * and is left alone; so is a track that can already reach its rung.
+ */
+const AUTO_REACH_SHARE = 0.25;
+const AUTO_REACH_BARS = 256; // longer than any preset's cycle
+
+function reachAutoTracks(tracks, perTrack, structure, complexity) {
+  if (!Number.isFinite(complexity)) return;
+  const arc = resolveStructure(structure ?? 'auto', complexity);
+  const calm = complexityFromEnergy(0);
+  let low = Infinity;
+  let peak = -Infinity;
+  let calmPeak = -Infinity;
+  for (let bar = 0; bar < AUTO_REACH_BARS; bar++) {
+    const intensity = sectionAtBar(arc, bar).intensity;
+    const energy = ladderEnergy(intensity, complexity);
+    if (energy < low) low = energy;
+    if (energy > peak) peak = energy;
+    calmPeak = Math.max(calmPeak, ladderEnergy(intensity, calm));
+  }
+  if (!Number.isFinite(peak)) return;
+  // Floored to the thousandth so the engine's >= comparison holds at the crest;
+  // the calm bound is a thousandth ABOVE what Energy zero reaches.
+  const reach = Math.max(
+    Math.floor((peak - AUTO_REACH_SHARE * (peak - low)) * 1000) / 1000,
+    Math.floor(calmPeak * 1000) / 1000 + 0.001,
+  );
+  if (reach > peak) return; // a genre already at the calm end: nothing to reach
+  for (const name of TRACK_ORDER) {
+    const spec = isObject(perTrack[name]) ? perTrack[name] : null;
+    if (!spec || spec.state !== 'auto' || spec.autoThreshold !== undefined) continue;
+    const rung = AUTO_THRESHOLDS[name];
+    if (!Number.isFinite(rung) || rung <= peak) continue;
+    tracks[name] = { ...(tracks[name] || {}), autoThreshold: Math.max(0, reach) };
+  }
 }
