@@ -3,7 +3,7 @@
  * plus the v7 dual-range addendum).
  *
  * export function createKnob(container, { label, min, max, value, step?, marks?,
- *   format?, onInput, onReset?, allowRange?, rangeDefault?, defaultValue?, ghostValue? }) =>
+ *   format?, parse?, editFormat?, onInput, onReset?, allowRange?, rangeDefault?, defaultValue?, ghostValue? }) =>
  *   { el, set(value), setGhost(value), destroy() }
  *
  * 270° sweep (-135°..+135°) with a tick ring (minor ticks plus major marks at
@@ -277,11 +277,22 @@ export function createKnob(container, options) {
   // `parse` is format's inverse (display number → internal); a dial without
   // one keeps the old identity behaviour, which is right for linear dials.
   const parse = typeof opts.parse === 'function' ? opts.parse : null;
-  const parsed = (n) => {
+  // Rebuild rule (2026-12-18): what the typing box OFFERS must type back as
+  // the same value, in this dial or the same dial anywhere else. With
+  // `editFormat` (optional, format's shape) the box offers that text WITH its
+  // unit, at a precision the readout rounds away ("1.5 ms" under a "2 ms"
+  // readout), and a number may be typed with a unit ("0.4 s", "400 ms").
+  // `parse` is handed, as its second argument, `{ unit, shown }`: the unit
+  // typed after the number, if any, and the box's own text for that end — so
+  // a readout that switches unit ("10 ms", "0.5 s") reads a bare number in
+  // the unit it showed.
+  const editFormat = typeof opts.editFormat === 'function' ? opts.editFormat : null;
+  let editShown = null;
+  const parsed = (n, end = 0, unit = '') => {
     if (!Number.isFinite(n)) return NaN;
     if (!parse) return n;
     try {
-      const mapped = Number(parse(n));
+      const mapped = Number(parse(n, { unit: unit || '', shown: editShown ? editShown[end] : '' }));
       return Number.isFinite(mapped) ? mapped : NaN;
     } catch {
       return NaN;
@@ -938,13 +949,37 @@ export function createKnob(container, options) {
   function applyTypedValue(raw) {
     const text = String(raw == null ? '' : raw).trim();
     if (!text) return; // empty commit: leave the value unchanged
+    // "a-b" (or "a to b") opens a span on a single dial too, as the header
+    // promises — before 2026-12-18 it did so only on a dial already spread,
+    // and a single dial silently kept its value.
+    // A number may carry a unit ("0.4 s", "62%"): the unit goes to parse.
+    const NUM = '(-?[\\d.]+)\\s*([a-zA-Z\u00b5%\u00d7]*)';
+    const spanMatch = new RegExp(`^${NUM}\\s*to\\s*${NUM}$`, 'i').exec(text)
+      || new RegExp(`^${NUM}\\s*-\\s*${NUM}$`).exec(text);
+    const lone = new RegExp(`^${NUM}$`).exec(text);
+    const loneValue = (end) => (lone ? parsed(Number(lone[1]), end, lone[2]) : parsed(Number(text), end));
+    if (mode !== 'range' && spanMatch && allowRange) {
+      const a = quantise(parsed(Number(spanMatch[1]), 0, spanMatch[2]));
+      const b = quantise(parsed(Number(spanMatch[3]), 1, spanMatch[4]));
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return;
+      if (a === b) {
+        commit(a, true);
+        return;
+      }
+      mode = 'range';
+      value = Math.min(a, b);
+      valueMax = Math.max(a, b);
+      activeThumb = 'min';
+      dragRaw = value;
+      updateView();
+      emit();
+      return;
+    }
     if (mode === 'range') {
-      const toMatch = /^(-?[\d.]+)\s*to\s*(-?[\d.]+)$/i.exec(text);
-      const dashMatch = !toMatch && /^(-?[\d.]+)\s*-\s*(-?[\d.]+)$/.exec(text);
-      const m = toMatch || dashMatch;
+      const m = spanMatch;
       if (m) {
-        const a = quantise(parsed(Number(m[1])));
-        const b = quantise(parsed(Number(m[2])));
+        const a = quantise(parsed(Number(m[1]), 0, m[2]));
+        const b = quantise(parsed(Number(m[3]), 1, m[4]));
         if (!Number.isFinite(a) || !Number.isFinite(b)) return;
         const lo = Math.min(a, b);
         const hi = Math.max(a, b);
@@ -960,13 +995,13 @@ export function createKnob(container, options) {
       // A lone number in range mode sets the ACTIVE thumb only — the same
       // target PgUp/PgDn/Home/End would hit — via the existing per-thumb
       // commit/commitMax clamp path.
-      const single = parsed(Number(text));
+      const single = loneValue(activeThumb === 'max' ? 1 : 0);
       if (!Number.isFinite(single)) return;
       if (activeThumb === 'max') commitMax(single, true);
       else commit(single, true);
       return;
     }
-    const single = parsed(Number(text));
+    const single = loneValue(0);
     if (!Number.isFinite(single)) return; // unparsable: silently discarded
     commit(single, true);
   }
@@ -1008,15 +1043,26 @@ export function createKnob(container, options) {
     input.style.background = 'none';
     input.style.padding = '0 2px';
     input.style.outline = 'none';
-    const display = (v) => {
+    const boxText = (v) => {
+      if (editFormat) {
+        try {
+          return String(editFormat(v));
+        } catch {}
+      }
+      return String(fmt(v));
+    };
+    editShown = mode === 'range' ? [boxText(value), boxText(valueMax)] : [boxText(value), boxText(value)];
+    const display = (v, end) => {
+      // With editFormat the box offers its text whole, unit and all.
+      if (editFormat) return editShown[end];
       if (!parse || !format) return String(v);
       // Show the number the user would type back: strip the unit suffix
       // from the formatted readout ("94 bpm" → "94", "62%" → "62").
-      const text = String(fmt(v));
+      const text = editShown[end];
       const numeric = /-?[\d.]+/.exec(text);
       return numeric ? numeric[0] : String(v);
     };
-    input.value = mode === 'range' ? `${display(value)}-${display(valueMax)}` : display(value);
+    input.value = mode === 'range' ? `${display(value, 0)}-${display(valueMax, 1)}` : display(value, 0);
 
     function commitEdit() {
       const raw = input.value;

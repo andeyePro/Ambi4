@@ -220,6 +220,13 @@ it.
   `<button>`; click, Enter or Space swaps it for a number field in the dial's
   own units (`knob.js` v14). No work needed. Its accessible name is
   "<dial name>: <readout>, type a value", not the bare number (2026-11-06).
+  Whatever the box offers types back as the same value (the rebuild rule,
+  2026-12-18, held by `tests/rebuild-drive.mjs`): a dial whose readout
+  switches unit (seconds that read "8 ms") offers the number WITH its unit
+  (`editFormat`), takes a typed unit ("0.2 s", "400 ms") and reads a bare one
+  in the unit it showed; "a-b" spreads a single dial as well as a spread one;
+  and a span typed with equal ends is stored as a number, which the engine
+  does not walk.
 
 ### 2.2 Walks show their live Now
 
