@@ -186,6 +186,20 @@ release without moving, no timing requirement of any kind.
 Users arriving from other synths will still double-click to reset; the muted
 grey default state is what teaches them they no longer need to.
 
+**Reset target follows the setup's origin (fromClaude 39, built on
+proto/fc-39).** "The default" a reset restores is not always the app's. On a
+setup with an origin (a genre, with its seed, or a factory preset), Tempo
+(both views), Swing and Reverb tail go back to THAT origin's value, read at the
+moment of the reset from the same rebuild a share link's diff is taken against
+(`originResetValue` in index.astro; edited genre Rules count as the genre's
+draw), and a line under the dials says where it went: "Tempo back to the
+genre's 89 bpm". With no origin (Blank, or one that cannot be rebuilt) it is
+the app default, as before. The knob asks through an optional `resetTarget`
+function (knob.js), so nothing is rebuilt when a Next or a preset load moves
+the origin. A reset while playing commits through the same path as a drag, so
+it lands on the beat or bar and ramps like any other move. Held by the
+"fromClaude 39" block in `tests/page-boot.mjs`.
+
 ### D9 — Range possible almost everywhere
 
 *Status: decided. `rangeable` is a column of the parameter registry
@@ -227,6 +241,24 @@ it.
   in the unit it showed; "a-b" spreads a single dial as well as a spread one;
   and a span typed with equal ends is stored as a number, which the engine
   does not walk.
+- **A collapsed span reads as one value (fc-38).** A span whose two ends
+  print the same text (Cutoff, Reverb, Delay and Randomness open that way in an
+  editor) shows the one value, "900 Hz", as the row above it does, not
+  "900 Hz – 900 Hz"; aria-valuetext says "900 Hz (range collapsed)". The span
+  is still there: a sideways drag or Shift+Right opens it and both ends show.
+- **A typed number into a span whose ends agree sets both (fc-40).** Cutoff,
+  Reverb and Delay open in an editor as a span with both ends on one value; a
+  lone typed number there is that one value, so typing 220 into 440-440 gives
+  220 at both ends, not a 220-440 sweep. The box opens on the one number. In
+  an open span a lone number still moves the end last worked, and "a-b" still
+  sets both ends.
+- **One press, one shown unit (fc-42).** An arrow key or a wheel notch never
+  "does nothing": a press that would leave the readout printing the same text
+  keeps going until it moves (`nudge` in `knob.js`). A log-mapped dial
+  declares `unitStep` in its displayed units instead, so one press on Tempo
+  is one bpm and Page Up/Down ten, where 0.001 of its log scale was about
+  0.2 bpm and four or five presses passed before the readout or the engine
+  moved.
 
 ### 2.2 Walks show their live Now
 
@@ -702,7 +734,9 @@ this programme, not a parallel one.
   deleting double-click would remove the only reset. Shipped since: Shift+Left
   and Shift+Right narrow and widen the spread and open one from a single value,
   and Backspace/Delete resets to the default (`knob.js` `onKeyDown`, held by
-  `tests/knob-gesture.mjs`). Still open, and filed in TODO as a decision: a
+  `tests/knob-gesture.mjs`); on Tempo, Swing and Reverb tail that default is
+  the setup's origin's value when it has one, and the reset says so (D2,
+  fromClaude 39). Still open, and filed in TODO as a decision: a
   dual-thumb aria contract — `role="slider"` with one `aria-valuenow` is wrong
   for two thumbs, and the fix (two focusable elements) changes every panel's
   tab order.

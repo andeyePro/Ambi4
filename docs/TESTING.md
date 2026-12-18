@@ -625,6 +625,18 @@ Alignment
       not wrap, and the dials either side of it do not move.
 - [ ] On the kit tabs (Percussion → Edit → High), an overridden dial takes a
       coloured ring WITHOUT shifting down relative to its neighbours.
+- [ ] Open a voice editor: Cutoff, Reverb, Delay and Randomness read ONE
+      value ("1900 Hz"), never "1900 Hz – 1900 Hz" (fromClaude 38). Click
+      Cutoff's number, type 220, Enter: it reads 220 Hz, one value, not a
+      220–1900 sweep (fromClaude 40). Drag it sideways and both ends show.
+- [ ] Focus Tempo (Simple, then Advanced) and press ArrowUp once: the readout
+      moves one bpm at once; Page Up ten; one wheel notch one (fromClaude 42).
+      page-boot asserts the same at the ENGINE for both dials.
+- [ ] Pick a genre that draws a tempo other than 60, turn Tempo, then
+      Backspace (or double-click): it goes back to the genre's bpm, not 60,
+      and the line under the dials says "Tempo back to the genre's N bpm".
+      Same for Swing and Reverb tail; on Blank it is the app default
+      (fromClaude 39).
 
 Track colour on dials
 - [ ] Every dial belonging to a track wears that track's colour on its ring —
