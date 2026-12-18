@@ -334,6 +334,65 @@ test('3: a track added while the piece is NOT held keeps the default randomness'
   assert.equal(track.hold, false);
 });
 
+// ---------------------------------------------------------------------------
+// 4 — a continuous texture never leaves a gap; low Energy is quieter
+// ---------------------------------------------------------------------------
+
+/** Share of [from, to) s the texture has a note sounding, its mean velocity. */
+async function textureCoverage(params0, energy, seed, continuous) {
+  const params = structuredClone(params0);
+  params.complexity = complexityFromEnergy(energy);
+  if (continuous !== undefined) params.tracks.texture.continuous = continuous;
+  const spans = [];
+  let velocity = 0;
+  await play(params, { seed, seconds: 120, onNote: (n) => {
+    if (n.track !== 'texture') return;
+    spans.push([n.time, n.time + n.duration]);
+    velocity += n.velocity;
+  } });
+  release();
+  spans.sort((a, b) => a[0] - b[0]);
+  const from = 20, to = 115;
+  let covered = 0, reach = from;
+  for (const [a, b] of spans) {
+    const s = Math.max(a, reach), e = Math.min(b, to);
+    if (e > s) { covered += e - s; reach = e; }
+  }
+  return { coverage: covered / (to - from), velocity: velocity / Math.max(1, spans.length) };
+}
+
+test('4: Far Rain\'s rain (Continuous) sounds all the time at Energy 0 and 4 %, quieter than at 22 %', async () => {
+  const preset = presetParams('far-rain');
+  const rows = {};
+  for (const energy of [0, 0.04, 0.22]) {
+    rows[energy] = [];
+    for (const seed of [5, 7, 9]) rows[energy].push(await textureCoverage(preset, energy, seed));
+  }
+  const show = (e) => rows[e].map((r) => `${(r.coverage * 100).toFixed(0)}%/${r.velocity.toFixed(2)}`).join(' ');
+  console.log(`     Far Rain texture coverage/velocity: E0 ${show(0)} | E4% ${show(0.04)} | E22% ${show(0.22)}`);
+  for (const energy of [0, 0.04, 0.22]) {
+    for (const r of rows[energy]) assert.ok(r.coverage >= 0.97, `Energy ${energy}: the rain sounds only ${(r.coverage * 100).toFixed(0)}% of the time`);
+  }
+  const mean = (e) => rows[e].reduce((sum, r) => sum + r.velocity, 0) / rows[e].length;
+  assert.ok(mean(0) < mean(0.22) * 0.8, `the rain is not quieter at Energy 0 (${mean(0).toFixed(2)}) than at 22% (${mean(0.22).toFixed(2)})`);
+  // The switch is what does it: the same rain, Drifting, is patchy.
+  const drifting = await textureCoverage(preset, 0, 5, false);
+  assert.ok(drifting.coverage < 0.8, `a drifting texture was already continuous (${(drifting.coverage * 100).toFixed(0)}%) — this proves nothing`);
+  assert.equal(preset.tracks.texture.continuous, true, 'Far Rain marks its texture Continuous');
+});
+
+test('4: Continuous is sparse, texture-only, and a sent false clears it', () => {
+  const { sanitiseParams } = engineModule;
+  const on = sanitiseParams({ tracks: { texture: { continuous: true }, pad: { continuous: true } } });
+  assert.equal(on.tracks.texture.continuous, true);
+  assert.equal('continuous' in on.tracks.pad, false, 'only the texture takes it');
+  assert.equal('continuous' in sanitiseParams({}).tracks.texture, false, 'absent by default');
+  const kept = sanitiseParams({ tracks: { texture: { level: 0.5 } } }, on);
+  assert.equal(kept.tracks.texture.continuous, true, 'absence inherits');
+  const off = sanitiseParams({ tracks: { texture: { continuous: false } } }, on);
+  assert.equal('continuous' in off.tracks.texture, false, 'false clears');
+});
+
 let failures = 0;
 for (const [name, fn] of tests) {
   try {

@@ -301,6 +301,11 @@ function sketchbookMigrated() {
  * nine without one — a bass off, manual or held out of the window — do not).
  * Checked by switching the stream off (bassStream returning the piece's
  * rng): every digest here reproduces the one before it.
+ *
+ * Re-taken 2026-12-18 (engine leftovers), preset:far-rain alone, on purpose:
+ * its texture is marked continuous (tracks.texture.continuous), so the rain
+ * plays every pulse that would otherwise open a gap. With the flag removed
+ * from the preset the old digest (fda29d0e...) reproduces.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'b749a807083936cbfe4886e762848e3445c2cc325b423512cab88554e71ebe7c',
@@ -313,7 +318,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:night-shift': '7bf47b7dee7a849a068604b7d58c8b70b73d65f02436d85a855c71519630bcfe',
   'preset:wind-down': 'd4051445be90773546775858413212ff160f8c42e278acdd313e954cc241fccb',
   'preset:breathe': '45f02b9253095834a481cb990ec389ef21d968a81d231cedcc54413116c6d866',
-  'preset:far-rain': 'fda29d0e08b8ff7d77b60a8bf11fab26593cd8d8c6b7c723945995a083399a0a',
+  'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
   'preset:dawn-song': '97470ec851945941648aab1bf16808a05d2e9a74c073e38c78837d2867d2825f',
   'genre:acid-jazz': '72aec88836827686150d946b5ce31c9c807150afb98b62dcaec1f9b89a6ff38e',
   'genre:ambient': 'b370b3e81a6182d5424dba0821474b3460d87bb7a98e8932661306327ad82674',

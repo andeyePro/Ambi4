@@ -2770,6 +2770,14 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
       partial && 'voiceRule' in partial ? partial.voiceRule : undefined, baseTrack.voiceRule
     );
     if (rule) track.voiceRule = rule;
+    // 2026-12-18: the texture's Continuous switch — sparse (stored only when
+    // on), texture only: the generated texture is the one with a drift to
+    // keep going. A sent false clears it; absence inherits.
+    if (name === 'texture') {
+      const continuous = partial && 'continuous' in partial
+        ? partial.continuous === true : baseTrack.continuous === true;
+      if (continuous) track.continuous = true;
+    }
     // v0.0.203: the bass groove rule — sparse the same way, bass only.
     if (name === 'bass') {
       const groove = sanitiseGrooveRule(
@@ -4387,6 +4395,26 @@ export function bassCalmScale(complexity) {
   const c = clamp(Number.isFinite(Number(complexity)) ? Number(complexity) : 1, 0, 1);
   if (c >= BASS_CALM_BELOW) return 1;
   return BASS_CALM_FLOOR + (1 - BASS_CALM_FLOOR) * (c / BASS_CALM_BELOW);
+}
+
+/**
+ * 2026-12-18: a CONTINUOUS texture (tracks.texture.continuous, the texture
+ * editor's "Continuous" switch): a bed — Far Rain's rain — rather than drifting
+ * notes that come and go. Energy decides how often the generated texture
+ * strikes, and at Energy 0-4 % a drifting one sounded under half the time
+ * (42-62 % of the time on Far Rain); a continuous one never leaves a gap,
+ * and below TEXTURE_CALM_BELOW it is QUIETER instead, its velocity scaled
+ * from TEXTURE_CALM_FLOOR at complexity 0 up to 1 at the threshold (0.3 is
+ * Far Rain's own complexity, Energy 22 %).
+ */
+export const TEXTURE_CALM_BELOW = 0.3;
+const TEXTURE_CALM_FLOOR = 0.55;
+
+/** A continuous texture's velocity scale at this complexity: 1 at and above the threshold. */
+export function textureCalmScale(complexity) {
+  const c = clamp(Number.isFinite(Number(complexity)) ? Number(complexity) : 1, 0, 1);
+  if (c >= TEXTURE_CALM_BELOW) return 1;
+  return TEXTURE_CALM_FLOOR + (1 - TEXTURE_CALM_FLOOR) * (c / TEXTURE_CALM_BELOW);
 }
 
 /**
@@ -6244,6 +6272,10 @@ export function createEngine(initialParams, options = {}) {
   let melodyShift = 0;         // the bar's octave transposition into the register band
   let responder = null;        // the instrument answering the melody this bar (v14)
   let texturePlan = [];
+  // 2026-12-18: ctx time the continuous texture's notes sound until (the
+  // latest end of any it has planned): a pulse starting with nothing left
+  // sounding is owed a note.
+  let textureCoverEnd = 0;
   let arpPlan = null;
   let percussionPlan = [];
   // v23: one realised plan per user track, in creation order — `{ kit, events }`,
@@ -11098,21 +11130,40 @@ export function createEngine(initialParams, options = {}) {
     const chance = clamp(
       (0.05 + params.complexity * 0.3) * (0.5 + intensity) * trackDensity('texture'), 0, 1,
     );
+    // 2026-12-18: a continuous texture (TEXTURE_CALM_BELOW) plays every pulse
+    // that would otherwise start with nothing of it left sounding, and is
+    // quieter, not sparser, at low Energy. Every draw below is made exactly as
+    // for a drifting one; only which pulses sound, where an owed note starts
+    // and how loud it is differ.
+    const continuous = params.tracks.texture.continuous === true;
+    const calm = continuous ? textureCalmScale(params.complexity) : 1;
     const events = [];
     for (let index = 0; index < bar.pulses.length; index++) {
-      if (rng() >= chance) continue;
+      const drawn = rng() < chance;
+      const pulseAt = currentBarTime + (bar.starts[index] ?? 0) * bar.secPerBeat;
+      const owed = continuous && !drawn
+        && textureCoverEnd < pulseAt + bar.pulses[index] * bar.secPerBeat;
+      if (!drawn && !owed) continue;
       const stray = dissonanceDraw('texture');
-      events.push({
+      const event = {
         pulse: index,
         degree: Math.floor(rng() * bar.scale.length * 2) + (stray && !stray.chromatic ? stray.dir : 0),
         bend: stray && stray.chromatic ? stray.dir : 0,
         offset: rng() * bar.pulses[index],
         duration: between(3, 6, rng),
-        velocity: between(0.3, 0.6, rng) * velocityJitter('texture'),
+        velocity: between(0.3, 0.6, rng) * velocityJitter('texture') * calm,
         pan: between(-0.8, 0.8, rng) + panSpread('texture'),
         octave: octaveWander('texture'),
         nudge: timingNudge('texture'),
-      });
+      };
+      if (continuous) {
+        // A note that would start after the bed has stopped starts on its
+        // pulse instead, so no gap opens before it.
+        if (owed || textureCoverEnd < pulseAt + event.offset * bar.secPerBeat) event.offset = 0;
+        textureCoverEnd = Math.max(textureCoverEnd,
+          pulseAt + event.offset * bar.secPerBeat + event.duration);
+      }
+      events.push(event);
     }
     return events;
   }
@@ -12877,6 +12928,7 @@ export function createEngine(initialParams, options = {}) {
       arpAdditiveBar = null;
       arpPlan = null;
       percussionPlan = [];
+      textureCoverEnd = 0;
       // A new performance starts a new kit bank (2026-11-06 hunt): after Stop
       // then Play, 7 of 10 restarts opened on a pattern from the last one,
       // which a fresh engine never does.
