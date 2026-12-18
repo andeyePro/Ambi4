@@ -407,6 +407,7 @@ Sequencer 2.0 (Edit panel of melody / bass / arp / percussion)
 - [ ] Press Help me start: a question about the feel, then one about the genre, each with "Something else" last. Answering seeds that genre's voices, names the instrument its writers start with, and starts nothing playing. "Something else" twice offers every listed genre plus a no-genre way in; pressing the button again puts the questions away.
 - [ ] Every Write row that writes notes has an instrument picker beside it (MIDI file, Melody, Words, Beat — the beat one lists KITS, the note ones list tuned tracks). Choose Write → Words, point it at **Bass** and press Sing it: the bass grid fills, the bass comes on, the melody is untouched, and the line under the buttons starts "Bass sings…". The kit is not in the melody/words pickers — it has no note names to type or sing.
 - [ ] Create → Write → **Words**: paste two lines of a lyric and press Sing it. One note per syllable lands on the melody grid, the stressed syllables on the beats, the pitches drawn from the chord sequence (type the chords first to hear that); a poem that scans in threes moves the metre to 6/8 and the line under the buttons says so. Every note is an ordinary pinned step — drag one and it stays where you put it.
+- [ ] Words with accents: an accented letter folds to its plain one instead of being dropped, so "café" is read as cafe, not caf (its syllables are still guessed, as for any English word).
 - [ ] Create → Write → **Beat**: `K H s H KH H S H` writes eight steps onto the kit — kicks on 1 and 5, hats on the odd steps and on 5 (the KH token), a QUIET snare on 3 and a hard one on 7. A line longer than a bar becomes tabs played In turn; `|` starts a new bar; letters that name no drum are reported and change nothing.
 - [ ] Import a MIDI file you have to hand (Create → Write → MIDI file → Import a MIDI file, picking an instrument): its notes appear as pinned steps on that grid, longer files become tabs played In turn, and the line under the buttons says how many notes landed plus anything that could not fit (chords sharing a step, bars past eight, a different time signature).
 - [ ] Under a melodic grid, press ÷2: the cells double in number, the readout names the note value (semiquavers → demi-semiquavers), and a step you draw on the fine grid sounds where you drew it. ×2 walks back up; the pair stops at crotchets and at hemi-demi-semiquavers.
@@ -643,6 +644,7 @@ Factory, edited and user (v0.0.206)
 - [ ] Each picker reads in headings: Edited (only when something is), User (saved voices), Stock.
 - [ ] Move any dial: the picker reads "<voice> · edited" under Edited, the row shows ↺ Factory, the genre reads "Synthwave · edited" with ↺ Back to factory beside it.
 - [ ] ↺ Factory on the row puts that voice back at once (two changes or fewer); with three or more it asks, counts them, and "Show them" lists each.
+- [ ] On a User voice (one you saved), edit a dial: the row's button reads ↺ Last save and the editor's head ↺ Back to last save, and both put back your save, not the genre's sound.
 - [ ] Pick another genre, or pick the same voice under Stock: the leave-guard asks first (below); Move on plays the factory sound, and your edit waits under Edited — pick it to hear it again.
 - [ ] ↺ Back to factory beside the genre: the same genre, same seed, every voice and rule as shipped.
 
@@ -1854,6 +1856,8 @@ Voices
 - [ ] Edit Warm on the pad, pick Glass, Move on, then raise the pad's Voice
       chance until it wanders back onto Warm: it plays the FACTORY Warm; the
       edit waits under Edited until you pick it.
+- [ ] Add track "Bass", then "Lead" twice: Bass and the second Lead are refused under
+      the box (a built-in track has it / you already have it), and no row is added.
 - [ ] Add track "Lead", edit its voice, remove the track, Add track "Lead"
       again: its picker shows no "· edited" draft.
 - [ ] Pick a genre, then "No genre", then another genre: no leave-guard for
