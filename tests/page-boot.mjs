@@ -5652,11 +5652,22 @@ try {
                     const rootSel = doc.getElementById('root');
                     const modeSel = doc.getElementById('mode');
                     const newRoot = rootSel.value === 'G' ? 'D' : 'G';
+                    const keyBefore = { root: rootSel.value, mode: modeSel.value };
                     engineRef.setParams({ root: newRoot, mode: 'ionian' });
                     heardFn({ following: false, key: newRoot, mode: 'ionian' });
                     if (rootSel.value !== newRoot || modeSel.value !== 'ionian') failures.push(`Jam follow: a key change to ${newRoot} ionian left the pickers at ${rootSel.value} ${modeSel.value}`);
                     if ((status?.textContent || '') !== `Jam: moved to ${newRoot} major`) failures.push(`Jam follow: the status line says ${JSON.stringify(status?.textContent)}, not Jam: moved to ${newRoot} major`);
                     if (engineRef.getParams().root !== newRoot) failures.push('Jam follow: the engine and the key picker disagree');
+                    // One undoable step, like the tempo: cmd-Z puts the key
+                    // back, pickers and engine both (2026-12-18: untested
+                    // until now — TODO, Jam 2026-12-11).
+                    await pause(400);
+                    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true }));
+                    await pause(20);
+                    if (rootSel.value !== keyBefore.root || modeSel.value !== keyBefore.mode) failures.push(`Jam follow: undo after Jam's key change shows ${rootSel.value} ${modeSel.value}, not ${keyBefore.root} ${keyBefore.mode}`);
+                    const pAfter = engineRef.getParams();
+                    if (pAfter.root !== keyBefore.root || pAfter.mode !== keyBefore.mode) failures.push(`Jam follow: undo after Jam's key change left the engine at ${pAfter.root} ${pAfter.mode}, not ${keyBefore.root} ${keyBefore.mode}`);
+                    await pause(20);
                   }
                   tBox.checked = false;
                   tBox.dispatchEvent(new window.Event('change', { bubbles: true }));

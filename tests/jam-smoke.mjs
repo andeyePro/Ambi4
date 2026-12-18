@@ -5,8 +5,9 @@
  *
  * The engine law behind the Jam toggle (engine.setJam / getJam): with Jam on,
  * the notes a player strikes through engine.noteOn name a chord (the same
- * mapper as Follow my chords, src/scripts/chord-follow.js) and the pad and
- * bass play it from the NEXT barline, not before; a chord span still running
+ * mapper as Follow my chords, src/scripts/chord-follow.js) and the pad
+ * plays it from the NEXT barline, not before (the bass from the next beat:
+ * tests/jam-timing-smoke.mjs); a chord span still running
  * is ended there by releasing the old pad (PAD_RELEASE, 3 s), never a hard stop; two bars
  * of silence and the band returns to its own loop; the player's velocity and
  * density lift or thin the section intensity, eased and bounded; and Jam off
@@ -221,7 +222,7 @@ test('setJam is a boolean, off by default, and getJam reports it', () => {
   assert.equal(engine.setJam(false).on, false);
 });
 
-test('a struck chord is followed from the next barline, held through the window, and two silent bars return the loop', async () => {
+test('a struck chord: the bass follows on the next beat, the pad from the next barline, held through the window; two silent bars return the loop', async () => {
   const reference = await run(10);
   const playing = new Set(reference.chords.filter((c) => c.bar >= 3 && c.bar <= 6).map((c) => c.degree));
   const d = [1, 2, 3, 4, 5, 6].find((x) => !playing.has(x));
@@ -249,7 +250,13 @@ test('a struck chord is followed from the next barline, held through the window,
   assert.ok(tones.triad.has(pc(bass4[0].midi)), `the bass's downbeat ${bass4[0].midi} is not a chord tone of ${d}`);
   // Returned: last onset at 3.5 bars, so bar 6 (two silent bars on) is the loop's.
   assert.equal(byBar(jam.chords, 6).jam.following, false, 'still following after two silent bars');
-  assert.deepEqual(jam.jams.map((e) => [e.following, e.bar]), [[true, 4], [false, 6]]);
+  // The bass heard it first: struck mid-bar 3, it moved on the next beat
+  // (2026-12-18, jamLate), the pad at the barline.
+  assert.deepEqual(jam.jams.map((e) => [e.following, e.bar, e.bass === true]), [[true, 3, true], [false, 6, false]]);
+  assert.ok(jam.jams[0].time > playAt && jam.jams[0].time <= playAt + 0.5 + 0.2, `the bass moved at ${jam.jams[0].time}, not the beat after ${playAt}`);
+  const movedBass = jam.notes.filter((n) => n.track === 'bass' && n.source === 'jam');
+  assert.ok(movedBass.length >= 1 && movedBass.every((n) => tones.triad.has(pc(n.midi)) && n.time >= jam.jams[0].time - 1e-6),
+    `the bass after the move is not degree ${d}: ${movedBass.map((n) => `${n.midi}@${n.time.toFixed(2)}`)}`);
   assert.equal(jam.jams[0].name, NAMES[d], 'the band named the wrong chord');
   assert.equal(jam.jams[1].name, null);
 });

@@ -495,7 +495,7 @@ const VOICES: Record<string, [string, string][]> = {
             <span id="follow-chords-info"></span>
             <!-- Jam: the band follows you. While on, what you play (any of the
                  three keyboards) names the band's chord from the next bar line
-                 and its energy builds or thins with you; two quiet bars and it
+                 (the bass's from the next beat) and its energy builds or thins with you; two quiet bars and it
                  goes back to its own chords. Off by default; only live while
                  Keys is. The status line says what it heard. -->
             <button
@@ -504,7 +504,7 @@ const VOICES: Record<string, [string, string][]> = {
               class="secondary-button"
               aria-pressed="false"
               aria-describedby="jam-note"
-              title="Jam: the band follows you. It plays the chord you play from the next bar, and builds or thins with how hard and how much you play."
+              title="Jam: the band follows you. It plays the chord you play from the next bar, the bass from the next beat, and builds or thins with how hard and how much you play."
               disabled
             >Jam</button>
             <span id="jam-info"></span>
@@ -526,7 +526,7 @@ const VOICES: Record<string, [string, string][]> = {
             </label>
             <!-- Jam's follow switches, shown only while Jam is on, off by
                  default and kept between visits. -->
-            <label id="jam-tempo-wrap" class="jam-listen" hidden title="The band moves toward your pace, a little each bar.">
+            <label id="jam-tempo-wrap" class="jam-listen" hidden title="The band moves toward your pace, and its beat toward where you play it, a little each bar.">
               <input type="checkbox" id="jam-tempo" role="switch" />
               <span>Follow my tempo</span>
             </label>
@@ -537,7 +537,7 @@ const VOICES: Record<string, [string, string][]> = {
           </div>
           <p id="jam-note" class="visually-hidden">
             Jam: the band follows you. Play, and it moves to your chord at the next
-            bar line and builds or thins with how hard and how much you play; stop
+            bar line, the bass at the next beat, and builds or thins with how hard and how much you play; stop
             for two bars and it goes back to its own chords.
           </p>
           <p class="hint play-along-latency" id="play-along-latency" aria-live="polite">Press Keys to play; the delay from key to ear is measured the moment you do.</p>
@@ -24549,7 +24549,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             infoButton(
               jamInfo,
               'Jam',
-              'Jam makes the band play along with you, the way bandmates would. While it is on, it listens to what you play \u2014 on the computer keys, the on-screen keys or a MIDI keyboard \u2014 chords or single notes: the notes you hold and the ones you played in the last bar name a chord of the piece\u2019s key, and pad, bass, arpeggio and melody play that chord from the next bar line, never in the middle of a bar. Notes outside the key count against a chord rather than forcing one. How hard and how much you play moves the band too: loud, busy playing builds it up, soft and sparse playing thins it out, a little each bar and never far; the Energy dial\u2019s live mark shows where it has gone. Stop for two bars and the band goes back to its own chords. The line beside the button says what it heard, such as Following you: Dm7. Once Jam is on, Listens for chooses what it hears: Auto tells chords from a single line by itself; Chords waits for chords; A melody suits a wind or solo instrument, where the band harmonises your line, changes chord only when the line asks, and the line reads Harmonising you: Dm7. A wind controller such as an Aerophone also sends breath (as breath, expression or aftertouch: whichever it sends; a keyboard\u2019s expression pedal counts too): the band follows your breath, swelling as you blow harder, and a bent note is heard as well. Two more switches appear under it, both off until you turn them on: Follow my tempo moves the band toward your pace, a little each bar, and the Tempo dial shows where it has got to; Follow my key changes key at the next section when your line sits clearly in another key for several bars, and the line says so once, such as Jam: moved to G major. Turning the Tempo dial or the key yourself still works, and the band follows you from there; Undo takes back a change Jam made. It only works while Keys is on; Follow my chords, if it is also on, wins while you hold notes.'
+              'Jam makes the band play along with you, the way bandmates would. While it is on, it listens to what you play \u2014 on the computer keys, the on-screen keys or a MIDI keyboard \u2014 chords or single notes: the notes you hold and the ones you played in the last bar name a chord of the piece\u2019s key, and pad, bass, arpeggio and melody play that chord from the next bar line. Change chord in the middle of a bar and the bass goes with you on the next beat, as a bassist would; the pad and the rest wait for the bar line. A chord played a moment before the bar line still counts for that bar: if the band had already planned it, the chord changes on the next beat, the old one fading out rather than stopping. Notes outside the key count against a chord rather than forcing one. How hard and how much you play moves the band too: loud, busy playing builds it up, soft and sparse playing thins it out, a little each bar and never far; the Energy dial\u2019s live mark shows where it has gone. Stop for two bars and the band goes back to its own chords. The line beside the button says what it heard, such as Following you: Dm7. Once Jam is on, Listens for chooses what it hears: Auto tells chords from a single line by itself; Chords waits for chords; A melody suits a wind or solo instrument, where the band harmonises your line, changes chord only when the line asks, and the line reads Harmonising you: Dm7. A wind controller such as an Aerophone also sends breath (as breath, expression or aftertouch: whichever it sends; a keyboard\u2019s expression pedal counts too): the band follows your breath, swelling as you blow harder, and a bent note is heard as well. Two more switches appear under it, both off until you turn them on: Follow my tempo moves the band toward your pace, a little each bar, and the Tempo dial shows where it has got to; it also leans the band\u2019s beat toward where you play it, if you sit a touch behind or ahead, by at most a fiftieth of a second a bar; Follow my key changes key at the next section when your line sits clearly in another key for several bars, and the line says so once, such as Jam: moved to G major. Turning the Tempo dial or the key yourself still works, and the band follows you from there; Undo takes back a change Jam made. It only works while Keys is on; Follow my chords, if it is also on, wins while you hold notes.'
             );
           }
           const typingInfo = document.getElementById('musical-typing-info');
