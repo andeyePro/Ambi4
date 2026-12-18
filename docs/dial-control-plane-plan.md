@@ -53,7 +53,7 @@ Disclosure is a global level plus in-place expand: Simple shows Now,
 Advanced adds Chance, Expert adds Pool, and any control opens a layer in
 place the way a spread opens on a dial. Chance 0 means yours: Next keeps a
 held rule and redraws the rest. Blank slate is every rule at Now zeroed,
-Chance 0, Pool empty (his item 96).
+Chance 0, Pool empty (owner item 96).
 
 **Shipped first (v0.0.195): the voice rule.** `tracks[t].voiceRule` — the
 picker is Now, the Randomise row's Voice knob is Chance (with When and Pool…
@@ -186,7 +186,7 @@ release without moving, no timing requirement of any kind.
 Users arriving from other synths will still double-click to reset; the muted
 grey default state is what teaches them they no longer need to.
 
-**Reset target follows the setup's origin (fromClaude 39, built on
+**Reset target follows the setup's origin (open question 39, built on
 proto/fc-39).** "The default" a reset restores is not always the app's. On a
 setup with an origin (a genre, with its seed, or a factory preset), Tempo
 (both views), Swing and Reverb tail go back to THAT origin's value, read at the
@@ -198,7 +198,7 @@ the app default, as before. The knob asks through an optional `resetTarget`
 function (knob.js), so nothing is rebuilt when a Next or a preset load moves
 the origin. A reset while playing commits through the same path as a drag, so
 it lands on the beat or bar and ramps like any other move. Held by the
-"fromClaude 39" block in `tests/page-boot.mjs`.
+"open question 39" block in `tests/page-boot.mjs`.
 
 ### D9 — Range possible almost everywhere
 
@@ -770,7 +770,7 @@ this programme, not a parallel one.
   and Backspace/Delete resets to the default (`knob.js` `onKeyDown`, held by
   `tests/knob-gesture.mjs`); on Tempo, Swing and Reverb tail that default is
   the setup's origin's value when it has one, and the reset says so (D2,
-  fromClaude 39). Still open, and filed in TODO as a decision: a
+  open question 39). Still open, and filed in TODO as a decision: a
   dual-thumb aria contract — `role="slider"` with one `aria-valuenow` is wrong
   for two thumbs, and the fix (two focusable elements) changes every panel's
   tab order.

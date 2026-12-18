@@ -270,7 +270,7 @@ test('unset: the melody follows the registry constant exactly as before v0.0.198
 }));
 
 // --------------------------------------------------------------------------
-// fromClaude 50 (2026-12-18): a track a genre puts on Auto gets in
+// open question 50 (2026-12-18): a track a genre puts on Auto gets in
 // --------------------------------------------------------------------------
 // The ladder's energy blends section intensity with complexity, and a genre's
 // complexity is its CHORD COLOUR — so Minimalism's plain triads kept its Auto
@@ -292,7 +292,7 @@ const arcEnergies = (params, complexity = params.complexity) => {
     (_, bar) => engineModule.ladderEnergy(engineModule.sectionAtBar(arc, bar).intensity, complexity));
 };
 
-test('fromClaude 50: every Auto track a stock genre leaves at the floor rung joins somewhere in its drawn arc', () => {
+test('open question 50: every Auto track a stock genre leaves at the floor rung joins somewhere in its drawn arc', () => {
   const never = [];
   let checked = 0;
   for (const genre of stockGenres) {
@@ -315,7 +315,7 @@ test('fromClaude 50: every Auto track a stock genre leaves at the floor rung joi
     `an Auto track never joins: ${never.slice(0, 6).join('; ')}${never.length > 6 ? ' …' : ''}`);
 });
 
-test('fromClaude 50: the lowered rung only reaches the top quarter of the swing, and Energy down takes it out again', () => {
+test('open question 50: the lowered rung only reaches the top quarter of the swing, and Energy down takes it out again', () => {
   const minimalism = stockGenres.find((g) => g.slug === 'minimalism');
   let lowered = 0;
   for (let seed = 1; seed <= 20; seed++) {
@@ -360,13 +360,13 @@ const playGenre = async (slug, want, bars) => {
   return { notes, seed, params };
 };
 
-test('fromClaude 50: Minimalism\'s Auto percussion plays inside 96 bars', () => hiddenTab(async () => {
+test('open question 50: Minimalism\'s Auto percussion plays inside 96 bars', () => hiddenTab(async () => {
   const { notes, seed, params } = await playGenre('minimalism', (p) => p.structure === 'build', 96);
   assert.ok((notes.percussion || 0) > 0,
     `minimalism#${seed} (${params.structure}): no percussion note in 96 bars (${JSON.stringify(notes)})`);
 }));
 
-test('fromClaude 50: under a Drone, Deep House\'s Auto arp plays inside 48 bars', () => hiddenTab(async () => {
+test('open question 50: under a Drone, Deep House\'s Auto arp plays inside 48 bars', () => hiddenTab(async () => {
   const { notes, seed } = await playGenre('deep-house', (p) => p.structure === 'drone', 48);
   assert.ok((notes.arp || 0) > 0, `deep-house#${seed} (drone): no arp note in 48 bars (${JSON.stringify(notes)})`);
 }));

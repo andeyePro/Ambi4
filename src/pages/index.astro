@@ -76,7 +76,7 @@ const TRACKS: [string, string][] = getTracks().map(
 // is how a macro teaches itself.
 // [param id, label, low end-mark, mid end-mark, high end-mark]
 const SIMPLE_PANEL_DIALS: [string, string, string, string | null, string][] = [
-  // v0.0.83 (his item 90): Simple lost every tempo control when v0.0.71
+  // v0.0.83 (owner item 90): Simple lost every tempo control when v0.0.71
   // separated Energy from tempo — three dials remained and none moved bpm.
   ['speed', 'Tempo', 'Slow', null, 'Fast'],
   ['energy', 'Energy', 'Calm', null, 'Lively'],
@@ -7081,7 +7081,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         return dial;
       }
 
-      // ---- fromClaude 39: a reset goes back to where the setup came from --
+      // ---- open question 39: a reset goes back to where the setup came from --
       // Backspace or a double-click on Tempo used to send a genre that drew
       // 89 bpm to the app's 60, and Reverb tail to the shipped 4 s where the
       // genre drew 2.8, without a word. On a setup with an origin (a genre or
@@ -7162,7 +7162,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
       describeDial(speedDial, dialHint('Fast', 'Slow', null, 'An arrow key or a wheel notch moves it one bpm. Double-click or Backspace: back to the genre\u2019s or preset\u2019s tempo.', 'Vary the tempo'));
 
-      // v0.0.83 (his item 90): the Simple tab gets Tempo back. Two views of
+      // v0.0.83 (owner item 90): the Simple tab gets Tempo back. Two views of
       // the one bpm; this one lands its change on the next BEAT (v0.0.57's
       // rule: a beginner needs to hear that the thing they just dragged did
       // something), where the Advanced view lands on the barline.
@@ -11543,7 +11543,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         title.textContent = 'Step sequencer';
         titleBox.append(title);
         infoButton(titleBox, 'the step sequencer', SEQ_LEGEND);
-        // His item 79 (2026-07-29) and 69.3: no Auto/Manual switch — there is
+        // Owner item 79 (2026-07-29) and 69.3: no Auto/Manual switch — there is
         // no mode, only data. A sequencer whose stored mode is 'auto' is the
         // APP's: the grid draws only what the app chose (outlined), because
         // the stored steps are inert there and drawing them would show a
@@ -11681,7 +11681,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         describe(massActions[1], 'Every second step on, the rest off — the quickest pulse.');
         describe(massActions[2], 'Turn every step in this lane off.');
 
-        // v0.0.131 (his item 89): the editing resolution, as the ×2 / ÷2
+        // v0.0.131 (owner item 89): the editing resolution, as the ×2 / ÷2
         // controller he asked for — "whole notes, semi-brieves, quavers,
         // semi-quavers, demi-semi-quavers". ÷2 halves the slot (finer grid),
         // ×2 doubles it. The readout names the note value, because that is
@@ -12257,7 +12257,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         }
 
         /**
-         * The first edit of the app's line takes it over (his item 79: keep
+         * The first edit of the app's line takes it over (owner item 79: keep
          * all the app's ideas and change just one of them). The steps become
          * the app's last whole bar — on where it played, off where it did
          * not, at the default band and full chance — so the bar after the
@@ -20331,7 +20331,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // New…: a starting patch reads by its own name while it is what plays.
         const started = startedVoice.get(track);
         const fromNew = Boolean(edited && started && started.voice === sounding && sounding === chosen && !blended);
-        // v0.0.100 (his item 91): a pure wander SAYS it is one. He read
+        // v0.0.100 (owner item 91): a pure wander SAYS it is one. He read
         // "Texture: Call" in Synthwave as a setting, because the sounding
         // voice was labelled exactly like a chosen one — the generator's
         // gentle anti-monotony wander was indistinguishable from his own
@@ -22043,7 +22043,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             // v0.0.198: the auto ladder (owner ruling 2026-09-25 — every such
             // decision is a visible, editable rule). No override shows the
             // registry's own floor value; editing it writes the perTrack
-            // override. fromClaude 50: unset, the compiler may lower it for a
+            // override. open question 50: unset, the compiler may lower it for a
             // piece whose arc never climbs that high (the hint says so, and
             // the lamp shows the live value).
             rulesSpanDial(row, `essence.perTrack.${id}.autoThreshold`, spanOf(spec.autoThreshold ?? autoThresholdFloor(id)), (pair) => { spec.autoThreshold = pair[0]; }, {
@@ -24215,7 +24215,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
       let playAlongOn = false;
       let playAlongOctave = 4;
-      // v0.0.87 (his item 96): tap-a-rhythm — while on, Space is a tap on
+      // v0.0.87 (owner item 96): tap-a-rhythm — while on, Space is a tap on
       // the selected track, and Capture writes the taps into its grid.
       let tapMode = false;
       // keyboard event.code → { track, midi }. 2026-11-06 (play-along hunt):
@@ -25339,7 +25339,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
       // v0.0.40: one clock, one popover holding both timers, plus the
       // play-along keyboard as a third peer icon.
-      // ---- v0.0.85: the Create doors (his item 96) -----------------------
+      // ---- v0.0.85: the Create doors (owner item 96) -----------------------
       {
         const createBlank = document.getElementById('create-blank');
         const createSeed = document.getElementById('create-seed');
@@ -25526,7 +25526,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               ' Voices are seeded; nothing plays until you switch an instrument on.';
           }
         });
-        // Guided start, the fuller flow (his item 96): "ask if people want to
+        // Guided start, the fuller flow (owner item 96): "ask if people want to
         // produce a certain genre (possibly giving them a genre tree, with
         // other as final answer with most) then let them know which
         // instruments composers in that genre most commonly start with. That
@@ -25640,7 +25640,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // v0.0.109 schema), a dash holds the note through the next beat, a
         // dot rests it. One bar per write — the grid's own span — and the
         // writer says what it wrote and what it dropped.
-        // v0.0.134 (his item 96: "MIDI file import is a compose option IMHO,
+        // v0.0.134 (owner item 96: "MIDI file import is a compose option IMHO,
         // the assumption is that the user composed the MIDI in another app").
         // The file's notes land as PINNED steps on the chosen track's grid, at
         // the track's own resolution, chained bar by bar — the same machinery
@@ -26649,7 +26649,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           chords?.scrollIntoView({ block: 'center', behavior: 'smooth' });
         });
 
-        // Tap a rhythm (his item 96, and 89's "space bar or button"): one
+        // Tap a rhythm (owner item 96, and 89's "space bar or button"): one
         // press points the keys at the kit, arms them and arms Capture, so
         // every Space tap sounds AND lands in the drum grid at its current
         // resolution. Press again to stop; Capture reports what it wrote.
@@ -26786,7 +26786,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       }
 
       setupPopover('timers-toggle', 'timers-popover');
-      // v0.0.84 (his item 95): closing the popover no longer disarms the
+      // v0.0.84 (owner item 95): closing the popover no longer disarms the
       // keys — the popover toggles keyboard-playing and its close is just a
       // close. The old worry (stray keystrokes making noise with nothing on
       // screen to explain why) is answered by the icon: it stays pressed and
@@ -30272,7 +30272,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
     .popover {
       position: absolute;
       top: calc(100% + 8px);
-      /* v0.0.84 (his item 95): anchored icons sit at the page's right edge,
+      /* v0.0.84 (owner item 95): anchored icons sit at the page's right edge,
          so a popover growing rightward left the screen. Right-aligned to the
          anchor, growing left. */
       left: auto;
@@ -32620,7 +32620,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       box-shadow: inset 0 0 0 2px var(--accent-warm, #c98a4b);
     }
 
-    /* His item 79: no Auto/Manual switch. While the app writes a line its
+    /* Owner item 79: no Auto/Manual switch. While the app writes a line its
        stored steps are inert, so their bands and chance bars are not drawn —
        only what the app chose shows, until an edit makes the line yours. */
     .seq-app .seq-band,

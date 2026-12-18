@@ -701,7 +701,7 @@ interlinks, sleep/alarm, hardening) preserved.
 
 Generalise: pulsed tracks `melody`, `bass`, `arp`, `percussion` each get
 `tracks[track].sequencer = { mode: 'auto'|'manual', steps }`:
-- (his item 79, built 2026-12-18) The page has NO Auto/Manual switch any more: the field
+- (owner item 79, built 2026-12-18) The page has NO Auto/Manual switch any more: the field
   stays, as data. 'auto' is a line the app writes — the grid draws only what it
   chose, its stored steps being inert — and the first edit of a step writes
   'manual' with the steps seeded from the app's last whole bar (on where it
@@ -1028,7 +1028,7 @@ Params: tracks[t].mono bool, tracks[t].glide 0-1 (maps ~0.02-0.12 s). Mono = max
 sounding note per track (previous note released at new onset, over MONO_HANDOVER_FADE —
 0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut). Legato: overlapping/
 abutting mono notes retarget pitch (setTargetAtTime) without envelope retrigger.
-The slurred note holds ITS OWN velocity's level (fromClaude 49, 2026-12-18):
+The slurred note holds ITS OWN velocity's level (open question 49, 2026-12-18):
 glide() scales the held level by (v_new / v_held)^2, the level() law, and
 re-holds each declared parallel layer at its own `at(v)`, reaching it by a ramp
 of at least 20 ms from the level the envelope has (cancelAndHoldAtTime) — never
@@ -1204,7 +1204,7 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   override param reserved); delays off-beat subdivision onsets musically
   (classic 50-75% range mapping); sequencers, arp and percussion all honour it.
   The eighth pairs are counted from each PULSE's own start, never from the
-  whole beat (fromClaude 53): a pulse onset, and the barline, never move, in
+  whole beat (open question 53): a pulse onset, and the barline, never move, in
   any metre. Up to v0.0.318 they were counted from the beat, so in 6/8, 9/8,
   7/16 and 11/16 the main pulse itself was swung (6/8's second dotted crotchet
   at 1.75 at swing 1). A pair that would run past its pulse's end (the third
@@ -1213,7 +1213,7 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   does nothing in 7/16 and 11/16. In a metre of whole-beat pulses (4/4, 3/4,
   2/2...) the arithmetic is exactly the old one. A note's LENGTH follows the
   swung grid too: the bass spans to the swung next onset, and a trimmed mono
-  melody note is measured from its swung onset to its swung end (fromClaude
+  melody note is measured from its swung onset to its swung end (open question
   55; up to v0.0.318 it was trimmed to the straight gap, so the long half of
   a pair left a hole and the short half ran into the next note).
 - Kit editor (percussion per-instrument overrides): selector tabs
@@ -2252,7 +2252,7 @@ into a change) is unchanged and still property-tested.
   it, still voicing the root, and the run's last note is what the approach logic
   re-pitches towards the chord ahead.
 - **Register**: `BASS_RANGE` = MIDI 28–55 (E1–G3), and every generated bass
-  note is inside it (fromClaude 54). The chord root (octave 2) is FOLDED into
+  note is inside it (open question 54). The chord root (octave 2) is FOLDED into
   the range by octaves — until this change it was placed unfolded, so a high
   degree in a high key (B's V, F#3, plus its fifth) reached past G3: 501 of
   7,819 bass notes across the stock genres × 12 roots. The fifth (the mode's,
@@ -2891,7 +2891,7 @@ Module ownership: **the engine** (`src/scripts/ambient-engine.js`), exported as
 `STEP_RESOLUTIONS`, `STEP_RESOLUTIONS_TRIPLET`, `ALL_STEP_RESOLUTIONS`,
 `laneSlotsFor`, `stepsPerBarAt`, `isTripletResolution`, `nearestResolution`.
 
-His item 89: "the ability to choose the editing resolution, so you can input
+Owner item 89: "the ability to choose the editing resolution, so you can input
 whole notes, semi-brieves, quavers, semi-quavers, demi-semi-quavers, triplets,
 etc. I was thinking a x2 /2 controller could easily control all eventualities
 other than triplets."
@@ -3526,7 +3526,7 @@ through buildRulesModel → readGenreRulesForm → diffRuleOverrides → Apply;
 (`tracks.<t>.autoThreshold`, so the secret-layers table names the ladder).
 Gated by `tests/auto-ladder-smoke.mjs` and page-boot.
 
-**A genre's Auto track gets in (fromClaude 50, 2026-12-18).** The ladder's
+**A genre's Auto track gets in (open question 50, 2026-12-18).** The ladder's
 energy (`ladderEnergy`: 0.55 x section intensity + 0.45 x complexity) reads a
 genre's complexity, which is its chord colour, so a genre of plain triads sat
 low whatever it asked for: Minimalism's Auto percussion never entered in 96
@@ -3838,7 +3838,7 @@ over every Bossa V7.
 - Texture (67–108) and user tracks (24–108) fold the same way. Pinned pitches
   are never folded: a stated note plays as stated.
 - Bass folds its chord root into `BASS_RANGE` and picks its fifth and octave
-  pop inside it (fromClaude 54); the pad voices upward from octave 3.
+  pop inside it (open question 54); the pad voices upward from octave 3.
 - Gated by `tests/arp-range-smoke.mjs`: every stock genre at Complexity 0.95,
   six seeds each — every arp note's pitch class inside its chord, none out of
   range, none struck twice. Red on v0.0.220 (870 foreign notes, all on 96).

@@ -83,7 +83,7 @@
  * `defaultValue` collapses a scalar `value` on reset (and vice versa) exactly
  * like the initial-value case already did.
  *
- * `resetTarget` (function, optional; fromClaude 39): asked at the moment of
+ * `resetTarget` (function, optional; open question 39): asked at the moment of
  * every reset, it may return a number | {min,max} that wins over
  * `defaultValue` for that reset, or null to keep `defaultValue`. It is how a
  * dial whose right "back to" moves with the setup (Tempo back to the genre's
@@ -295,7 +295,7 @@ export function createKnob(container, options) {
   const step = Number.isFinite(opts.step) && opts.step > 0 ? opts.step : null;
   const keyStep = step || range / 200;
   const wheelStep = step || range / 100;
-  // fc-42 (fromClaude 42, option a): `unitStep` is a per-press size in the
+  // fc-42 (open question 42, option a): `unitStep` is a per-press size in the
   // units the READOUT prints (1 on Tempo, i.e. one bpm), for a log-mapped dial
   // whose internal step is a sliver of its scale. 0.001 of Tempo's log scale
   // is about 0.2 bpm, which rounds away: four or five presses went by before
@@ -1166,7 +1166,7 @@ export function createKnob(container, options) {
           ? `${fmt(value)} (range collapsed)`
           : `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`
       );
-      // fc-38 (fromClaude 38, option a): ends that READ the same show the
+      // fc-38 (open question 38, option a): ends that READ the same show the
       // one value, as the row above them does. "900 Hz – 900 Hz" on a fresh
       // editor told nobody anything the dial's own pointer did not, while the
       // engine held one value. The span is still there (the arc, the max
@@ -1287,7 +1287,7 @@ export function createKnob(container, options) {
       }
       const single = loneValue(activeThumb === 'max' && !endsAgree() ? 1 : 0);
       if (!Number.isFinite(single)) return;
-      // fc-40 (fromClaude 40, option a): a span whose ends agree is one value
+      // fc-40 (open question 40, option a): a span whose ends agree is one value
       // as far as anyone can see, so a typed number is that one value — both
       // ends move. Typing 220 into a collapsed 440 Hz Cutoff used to move the
       // active end alone and leave a 220-440 sweep nobody asked for.

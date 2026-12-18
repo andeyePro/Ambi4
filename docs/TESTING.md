@@ -128,7 +128,7 @@ node tests/power-smoke.mjs         # the governor
 node tests/prefs-smoke.mjs         # consent + persistence
 node tests/share-name-smoke.mjs    # three-word link names
 node tests/energy-measure.mjs      # the Energy dial's own measurements (D5: the ladder at 0 / default / max, filters open at the top)
-node tests/energy-clauses-smoke.mjs # his item-80 description, clause by clause: filters close at the floor, pad doubles and every instrument stays in at the top
+node tests/energy-clauses-smoke.mjs # owner item-80 description, clause by clause: filters close at the floor, pad doubles and every instrument stays in at the top
 node tests/saturation-smoke.mjs    # opt-in Drive: no nodes at 0, the curve, the law, the ramps
 node tests/texture-grid-smoke.mjs  # texture's opt-in grid: gridless = dev's stream, a manual grid plays exactly its steps
 node tests/content-check.mjs       # playlist frontmatter against the schema
@@ -370,7 +370,7 @@ The six most valuable things to tell the orchestrator:
 - [ ] Sleep timer and "Schedule start" both live behind the one clock icon by Play, in the Timers popover (one popover since v0.0.40; the tab-open warning appears only under Schedule start). Esc closes it, countdown chips show when armed.
 - [ ] Melody defaults to Auto and Bass to Off at the engine's defaults (a genre draw overrides defaults anyway, so a fresh visit follows its genre); click a track's lamp to change its state.
 - [ ] Tracks list: per-track Level knob (drag it sideways to make a min-max drifting range — a plain click does nothing; double-click resets). A Randomness dial per track; the Random button and Hold toggle are gone.
-- [ ] Step sequencers at the top of Melody/Bass/Arp/Percussion editors (no Auto/Manual switch — his item 79): while the app writes a line only its chosen steps show, outlined; the first edit makes the line yours from the bar it just played, filled, and Undo gives it back. Click cells on/off, drag vertically for the velocity band, [ ] or , . for probability. Percussion has three lanes; the Arp lane length follows its rate.
+- [ ] Step sequencers at the top of Melody/Bass/Arp/Percussion editors (no Auto/Manual switch — owner item 79): while the app writes a line only its chosen steps show, outlined; the first edit makes the line yours from the bar it just played, filled, and Undo gives it back. Click cells on/off, drag vertically for the velocity band, [ ] or , . for probability. Percussion has three lanes; the Arp lane length follows its rate.
 - [ ] Voice editors open when a track row gains focus; only applicable knobs show per voice (e.g. Wash shows no oscillator section).
 - [ ] Heat check: leave it playing 10 min - the machine should run much cooler than the previous build (30 fps visuals, no glow blur).
 
@@ -641,17 +641,17 @@ Alignment
 - [ ] On the kit tabs (Percussion → Edit → High), an overridden dial takes a
       coloured ring WITHOUT shifting down relative to its neighbours.
 - [ ] Open a voice editor: Cutoff, Reverb, Delay and Randomness read ONE
-      value ("1900 Hz"), never "1900 Hz – 1900 Hz" (fromClaude 38). Click
+      value ("1900 Hz"), never "1900 Hz – 1900 Hz" (open question 38). Click
       Cutoff's number, type 220, Enter: it reads 220 Hz, one value, not a
-      220–1900 sweep (fromClaude 40). Drag it sideways and both ends show.
+      220–1900 sweep (open question 40). Drag it sideways and both ends show.
 - [ ] Focus Tempo (Simple, then Advanced) and press ArrowUp once: the readout
-      moves one bpm at once; Page Up ten; one wheel notch one (fromClaude 42).
+      moves one bpm at once; Page Up ten; one wheel notch one (open question 42).
       page-boot asserts the same at the ENGINE for both dials.
 - [ ] Pick a genre that draws a tempo other than 60, turn Tempo, then
       Backspace (or double-click): it goes back to the genre's bpm, not 60,
       and the line under the dials says "Tempo back to the genre's N bpm".
       Same for Swing and Reverb tail; on Blank it is the app default
-      (fromClaude 39).
+      (open question 39).
 
 Track colour on dials
 - [ ] Every dial belonging to a track wears that track's colour on its ring —

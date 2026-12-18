@@ -1143,7 +1143,7 @@ try {
     }
   })();
 
-  // fromClaude 39 — a reset goes back to where the setup came from. On
+  // open question 39 — a reset goes back to where the setup came from. On
   // v0.0.312 Backspace on Simple's Tempo sent the engine to the app's 60 bpm
   // where the genre drew (say) 89, and Reverb tail to the shipped value where
   // the genre drew 2.8 s, and nothing was said. Genre pinned (a fresh visit
@@ -1275,7 +1275,7 @@ try {
     // 4 s; jsdom's Auto sits at Low). A 2.8 s tail spread to 2-3.6 s reached
     // the engine as {min:2, max:2} — the governor's documented clip, not a
     // dial dropping its range. So the sweep pins the Processor to Full and
-    // starts every dial from its own default (Backspace). Since fromClaude 39
+    // starts every dial from its own default (Backspace). Since open question 39
     // Tempo, Swing and Reverb tail's default IS the genre's draw; under Full
     // even Cinematic's 5 s spreads to a span the engine receives.
     const gov = window.__ambi4Governor;

@@ -2,14 +2,14 @@
  * Swing against the metre's own pulses — run with:
  *   node tests/swing-pulse-smoke.mjs
  *
- *  1. fromClaude 53: swing paired eighths from every whole BEAT, so in a
+ *  1. open question 53: swing paired eighths from every whole BEAT, so in a
  *     metre whose pulses do not sit on whole beats the main pulse itself was
  *     swung — 6/8's second dotted crotchet at 1.75 instead of 1.5 at Swing 1,
  *     and 9/8, 7/16 and 11/16 the same. A pulse onset (and the barline) must
  *     never move; the eighths inside a pulse still swing.
  *     The barline is a pulse onset too: the bass's last note in a 7/8 or
  *     9/8 bar was held to a swung barline, past the next downbeat.
- *  2. fromClaude 55: a mono melody note was trimmed to the STRAIGHT gap to the
+ *  2. open question 55: a mono melody note was trimmed to the STRAIGHT gap to the
  *     next note, so under swing the long half of a pair left a hole and the
  *     short half ran into the next note. It is measured after swing now, as
  *     the bass's is.
