@@ -5121,6 +5121,18 @@ const FADE_OUT = 0.5;        // stop() fade — the master's AND every sounding 
 // cuts out abruptly" early in Finish's fade. −80 dB over 3 s is ~2.7 dB per
 // 100 ms: a release, heard as the old chord giving way to the new one.
 const PAD_RELEASE = 3;
+/**
+ * 2026-12-18: how long a MONO track's note takes to leave when the next one
+ * re-strikes over it (releaseMono), and how long the notes still sounding when
+ * Play is pressed during an ending take to go. Both went through the voices'
+ * 50 ms cancel — no click, but the old note stopped dead under the new one,
+ * the "nothing may stop instantaneously while it is sounding" rule. The
+ * hand-over is a short exponential crossfade: −80 dB over 0.3 s is ~27 dB per
+ * 100 ms, inside the 30 dB per 100 ms the finish-outro drive allows a sounding
+ * note, and the old note is ~16 dB down 60 ms in, under the new note's attack,
+ * so the line still reads as one note at a time.
+ */
+export const MONO_HANDOVER_FADE = 0.3;
 const FADE_IN = 1.2;         // start() fade
 const FINISH_FADE = 8;       // finish() default outro fade
 const FINISH_FADE_RANGE = [1, 30];
@@ -8071,9 +8083,14 @@ export function createEngine(initialParams, options = {}) {
     // the theme always has a var to define and a consumer never meets a track
     // with no colour at all.
     if (spec.colourToken !== undefined) entry.colourToken = spec.colourToken;
+    // 2026-12-18: a track added while the whole piece is held (Change at
+    // Never, pieceHeld) is born held too. It used to arrive with the default
+    // randomness, which un-held the piece: one added track and the structure,
+    // the chord loop and every other track's frozen loop were moving again.
+    const held = pieceHeld() ? { randomness: 0, hold: true } : {};
     setParams({
       userTracks: [...params.userTracks, entry],
-      tracks: { [entry.id]: openingGrid(entry.family) },
+      tracks: { [entry.id]: { ...openingGrid(entry.family), ...held } },
     });
     return trackViews().find((view) => view.id === entry.id) ?? null;
   }
@@ -8276,7 +8293,8 @@ export function createEngine(initialParams, options = {}) {
     }
     if (previous.handle) {
       try {
-        previous.handle.cancel(at);
+        // A crossfade, not the 50 ms cut (MONO_HANDOVER_FADE).
+        previous.handle.cancel(at, MONO_HANDOVER_FADE);
       } catch {
         // A note that will not cancel is still just one note.
       }
@@ -12757,13 +12775,16 @@ export function createEngine(initialParams, options = {}) {
 
   async function start() {
     // Play during an ending cancels it and begins again from the top. This is
-    // a fast stop, so the outro's sounding tails must be cancelled too — they
+    // a fast stop, so the outro's sounding tails must be ended too — they
     // would otherwise carry (in a possibly stale key) into the fresh start.
+    // 2026-12-18: ended over Stop's own fade (FADE_OUT), not the voices'
+    // 50 ms cancel, which cut the outro's sounding chord dead under the
+    // press; they are gone well inside the new piece's FADE_IN.
     if (finishRequest) {
       settleFinish();
       isRunning = false;
       stopScheduler();
-      cancelLiveNotes();
+      cancelLiveNotes(FADE_OUT);
     }
     // Play on a paused engine is unpause: the piece is still there, and
     // starting it over is what stop() is for.

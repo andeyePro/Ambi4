@@ -251,6 +251,12 @@ const CONFIGS = [
   // Stop pressed while the closing bar is still releasing the old chord: the
   // release must give way to Stop's own fade, not run on past the suspend.
   { name: 'Far Rain, Finish then Stop in the release', preset: 'far-rain', kind: 'finish-stop', play: 11000 },
+  // 2026-12-18: Play pressed during the ending (the lock screen's play, or the
+  // engine's start()) begins the piece again from the top. The outro's notes
+  // still sounding used to go in the voices' 50 ms cancel; they now leave
+  // over Stop's own fade, so the same law holds for every note struck before
+  // the press, and each is silent 0.7 s after it.
+  { name: 'Far Rain, Finish then Play in the release', preset: 'far-rain', kind: 'finish-play', play: 11000 },
 ];
 
 export default async function drive(page) {
@@ -330,19 +336,28 @@ export default async function drive(page) {
     if (config.kind === 'stop') {
       await page.waitForTimeout(150);
       await page.click('#toggle-play'); // Stop (the key reads Stop during an ending)
-    } else if (config.kind === 'finish-stop') {
+    } else if (config.kind === 'finish-stop' || config.kind === 'finish-play') {
       // 0.8 s into the closing bar: the old chord is mid-release.
       await page.waitForFunction((t0) => {
         const m = window.__noteMeter;
         const closing = m.log.find((e) => e.kind === 'bar' && e.time >= t0);
         return closing && m.ctx.currentTime >= closing.time + 0.8;
       }, pressAt, { timeout: 15000, polling: 20 }).catch(() => {});
-      await page.click('#toggle-play'); // Stop
+      if (config.kind === 'finish-play') {
+        // Play during the ending: the toggle reads Stop here, so through the
+        // engine itself, as the lock screen's play does.
+        await page.evaluate(() => { window.__ambi4Engine.start(); });
+      } else {
+        await page.click('#toggle-play'); // Stop
+      }
     }
     const stops = config.kind !== 'finish';
     const stopAt = stops ? await page.evaluate(NOW) : null;
-    // Wait for the ending, then a margin.
-    await page.waitForFunction(() => (window.__noteMeter.log || []).some((e) => e.kind === 'state' && e.running === false), null, { timeout: 30000 }).catch(() => {});
+    // Wait for the ending, then a margin. A Play in the ending has no ending
+    // to wait for: the piece is playing again.
+    if (config.kind !== 'finish-play') {
+      await page.waitForFunction(() => (window.__noteMeter.log || []).some((e) => e.kind === 'state' && e.running === false), null, { timeout: 30000 }).catch(() => {});
+    }
     await page.waitForTimeout(1500);
     const m = await page.evaluate(ANALYSE, [stops ? stopAt : pressAt, stops ? 'stop' : 'finish', MAX_DROP_DB, WINDOW_BLOCKS, FLOOR_DB]);
     // A MONO track's hand-over (the note in progress released at the next
@@ -351,7 +366,11 @@ export default async function drive(page) {
     // Told by timing, not by the recorded cancel: a slurred note's handle is
     // the rig's own, which the meter does not wrap.
     const handover = (n) => pinned.mono[n.track] && n.at !== null && m.notes.some((o) => o !== n && o.track === n.track && o.when !== null && o.when > n.when && o.when >= n.at - 0.03 && o.when <= n.at + 0.1);
-    const offenders = m.notes.filter((n) => n.drop > MAX_DROP_DB && !handover(n));
+    // After a Play in the ending the law is on the OUTRO's notes, the ones
+    // struck before the press; the new piece's are a new performance.
+    const judged = config.kind === 'finish-play'
+      ? m.notes.filter((n) => n.when !== null && n.when < stopAt) : m.notes;
+    const offenders = judged.filter((n) => n.drop > MAX_DROP_DB && !handover(n));
     runs.push({ config: config.name, pinned, midChord, ...m, notes: undefined, noteCount: m.notes.length, offenders, worstNotes: [...m.notes].sort((a, b) => b.drop - a.drop).slice(0, 6) });
     check(`${config.name}: notes were metered`, m.notes.length > 0, m.notes.length);
     check(`${config.name}: no sounding note falls more than ${MAX_DROP_DB} dB in 100 ms before the piece has ended`, offenders.length === 0,
@@ -367,7 +386,7 @@ export default async function drive(page) {
       check(`${config.name}: stopped`, m.endAt !== null, m.endAt);
       // Silent before the suspend (FADE_OUT + 0.2 s), or the suspend freezes
       // the note mid-fade and the next Play resumes it.
-      const loud = m.notes.filter((n) => n.tailDb !== null && n.tailDb > -60);
+      const loud = judged.filter((n) => n.tailDb !== null && n.tailDb > -60);
       check(`${config.name}: every note is ≥ 60 dB below its peak 0.7 s after Stop`, loud.length === 0,
         loud.map((n) => `${n.track}/${n.id} midi ${n.midi} struck ${n.when}: ${n.tailDb} dB, cancels ${JSON.stringify(n.cancels)}`));
     }
