@@ -30,7 +30,41 @@
  * Pinned: Ambient (g:ambient) with pad/bass/melody ON and the rest OFF, so the
  * control stretch is sustained material and a percussive hit cannot be
  * mistaken for a click.
+ *
+ * WAITS (2026-12-18): every wait between actions is on the ENGINE's state —
+ * a bar boundary counted from its 'bar' events, a track's first note from
+ * its 'note' events, the output's own RMS read off the analyser, a param or
+ * a DOM state reached — never a fixed sleep. Timed sleeps tuned on an idle
+ * Mac were what made this drive FLAKY under load: the control stretch began
+ * 2.5 s after Play whether or not the fade-in had arrived (the "-40 dBFS"
+ * failure), and the three late tracks got 7 s to enter whether or not their
+ * staged turn had come. The measurement windows themselves (lead, settle)
+ * stay timed: they are how much signal is recorded, not a guess at when
+ * something has happened.
  */
+
+/** Counters the waits read: bars seen, and the last note per track. */
+const WATCH = () => {
+  if (window.__clickWatch) return true;
+  const engine = window.__ambi4Engine;
+  if (!engine || typeof engine.on !== 'function') return false;
+  const w = { bars: 0, notes: {} };
+  engine.on('bar', () => { w.bars += 1; });
+  engine.on('note', (ev) => { if (ev && ev.track) w.notes[ev.track] = (w.notes[ev.track] || 0) + 1; });
+  window.__clickWatch = w;
+  return true;
+};
+
+/** Is the output sounding right now: RMS over 0.02 (−34 dBFS), off the engine's own analyser. */
+const SOUNDING = () => {
+  const a = window.__ambi4Engine && window.__ambi4Engine.getOutputAnalyser();
+  if (!a) return false;
+  const buf = new Float32Array(a.fftSize);
+  a.getFloatTimeDomainData(buf);
+  let ss = 0;
+  for (const v of buf) ss += v * v;
+  return Math.sqrt(ss / buf.length) > 0.02;
+};
 
 const TAP = async () => {
   const engine = window.__ambi4Engine;
@@ -48,7 +82,7 @@ const TAP = async () => {
   // queue, so the stream is whole; `frame` lets the main thread prove it.
   const code = `
     class Tap extends AudioWorkletProcessor {
-      constructor() { super(); this.on = false;
+      constructor() { super(); this.on = false; this.prev = null;
         this.port.onmessage = (e) => {
           if (e.data === 'start') { this.on = true; this.port.postMessage({ type: 'start', frame: currentFrame }); }
           else if (e.data === 'stop') { this.on = false; this.port.postMessage({ type: 'stop', frame: currentFrame }); }
@@ -56,11 +90,22 @@ const TAP = async () => {
         }; }
       process(inputs) {
         const ch = inputs[0];
+        const n = ch && ch.length ? ch[0].length : 128;
+        // 2026-12-18: Chromium's currentFrame now and then repeats the previous
+        // quantum's value (seen as "expected X got X-128, then expected X got
+        // X+128" — every sample present). Time does not run backwards, so a
+        // frame at or before the last one seen is that last one plus a
+        // quantum. Tracked whether recording or not: when the repeat fell on
+        // a recording's FIRST block nothing before it was known, and the
+        // pair read as a lost buffer (the drive's FLAKY rows). A real skip —
+        // a frame past last + n — is still reported as one.
+        let frame = currentFrame;
+        if (this.prev !== null && frame <= this.prev) frame = this.prev + n;
+        this.prev = frame;
         if (this.on) {
-          const n = ch && ch.length ? ch[0].length : 128;
           const mono = new Float32Array(n);
           if (ch && ch.length) for (const c of ch) for (let i = 0; i < n; i++) mono[i] += c[i] / ch.length;
-          this.port.postMessage({ type: 'data', frame: currentFrame, data: mono }, [mono.buffer]);
+          this.port.postMessage({ type: 'data', frame, data: mono }, [mono.buffer]);
         }
         return true;
       }
@@ -256,6 +301,20 @@ export default async function drive(page) {
 
   const results = [];
   const rows = [];
+  // ---- engine-state waits (see WAITS above) ---------------------------------
+  const until = (fn, arg, what, timeout = 30000) => page.waitForFunction(fn, arg, { timeout, polling: 50 })
+    .then(() => true, () => { errors.push(`wait timed out: ${what}`); return false; });
+  const bars = () => page.evaluate(() => window.__clickWatch.bars);
+  /** Until the engine has crossed `n` more barlines. */
+  const waitBars = async (n, what) => {
+    const from = await bars();
+    return until(([f, k]) => window.__clickWatch.bars >= f + k, [from, n], `${n} bar(s): ${what}`);
+  };
+  /** Until the output is sounding: RMS over −34 dBFS, as read by the analyser. */
+  const waitSounding = (what) => until(SOUNDING, null, `output sounding: ${what}`);
+  /** Until each named track has played at least one note since `since`. */
+  const waitNotes = (ids, since, what) => until(([t, s]) => t.every((id) => (window.__clickWatch.notes[id] || 0) > (s[id] || 0)), [ids, since], `notes from ${ids.join('/')}: ${what}`);
+  const notesNow = () => page.evaluate(() => ({ ...window.__clickWatch.notes }));
   const check = (name, got, want) => {
     const ok = typeof want === 'function' ? want(got) : JSON.stringify(got) === JSON.stringify(want);
     results.push({ name, ok, got, want: typeof want === 'function' ? '(predicate)' : want });
@@ -267,7 +326,7 @@ export default async function drive(page) {
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
-  await page.waitForTimeout(300);
+  await until(WATCH, null, 'the engine takes listeners');
 
   // Pin the setup: a sustained genre, three tracks on, the rest off.
   const pinned = await page.evaluate(() => {
@@ -277,7 +336,7 @@ export default async function drive(page) {
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     return opt.value;
   });
-  await page.waitForTimeout(400);
+  await until((v) => window.__ambi4Engine.getParams().genre === v.slice(2), pinned, `the engine on ${pinned}`);
   await page.evaluate(() => {
     const e = window.__ambi4Engine;
     e.setParams({ bpm: 70, complexity: 0.5, volume: 0.8, reverbTail: 2, drive: 0,
@@ -285,7 +344,7 @@ export default async function drive(page) {
   });
   // The track rows live on the Advanced tab; a dial in a hidden panel takes no drag.
   await page.click('#tab-advanced');
-  await page.waitForTimeout(300);
+  await until(() => !document.getElementById('panel-advanced').hidden, null, 'the Advanced panel shown');
   // The page's lamps mirror engine state through their own path; set them so
   // the lamp click below starts from a known state.
   await page.evaluate(() => {
@@ -302,7 +361,12 @@ export default async function drive(page) {
   check('tracks pinned: pad/bass/melody on, rest off', [states.pad, states.bass, states.melody, states.texture, states.arp, states.percussion], ['on', 'on', 'on', 'off', 'off', 'off']);
 
   await page.click('#toggle-play');
-  await page.waitForTimeout(2500);
+  // Running, past its first barline, and AUDIBLE — the control stretch below
+  // measures the piece, so it starts once the fade-in has arrived rather
+  // than 2.5 s after the press.
+  await until(() => window.__ambi4Engine.running, null, 'the engine running after Play');
+  await waitBars(2, 'after Play');
+  await waitSounding('after Play');
   const tapped = await page.evaluate(TAP);
   check('the output is tapped', tapped.ok, true);
   const SR = tapped.sr;
@@ -355,12 +419,16 @@ export default async function drive(page) {
 
   // The ending, while the level is still healthy: Finish (outro) mid-note,
   // then Stop mid-outro, then Play again for the rest of the sweep.
-  await page.waitForTimeout(1200);
+  await waitBars(1, 'after the resume');
+  await waitSounding('before Finish');
   const finishM = await measure('Finish (outro) mid-note', async () => { await page.click('#toggle-play'); return null; }, { settle: 2000 });
   const stopM = await measure('Stop mid-outro', async () => { await page.click('#toggle-play'); return null; }, { settle: 800 });
+  await until(() => !window.__ambi4Engine.running, null, 'the engine stopped');
   check('stopped: the engine is not running', await page.evaluate(() => window.__ambi4Engine.running), false);
   await page.click('#toggle-play');
-  await page.waitForTimeout(2500);
+  await until(() => window.__ambi4Engine.running, null, 'the engine running after the restart');
+  await waitBars(2, 'after the restart');
+  await waitSounding('after the restart');
   const retapped = await page.evaluate(TAP);
   check('the output is tapped again after the restart', retapped.ok, true);
   rows.push({ name: 'retap after restart', ...retapped });
@@ -368,7 +436,7 @@ export default async function drive(page) {
 
   // ---- mix dials (Simple tab) ----------------------------------------------------
   await page.click('#tab-simple').catch(() => {});
-  await page.waitForTimeout(200);
+  await until(() => !document.getElementById('panel-simple').hidden, null, 'the Simple panel shown');
   const volDown = await measure('master Volume drag (down)', () => drag('Volume', 0, 60, '#panel-simple'));
   const volUp = await measure('master Volume drag (up)', () => drag('Volume', 0, -60, '#panel-simple'));
   rows.push({ name: 'engine volume after drags', volume: await engineVal('p.volume') });
@@ -378,14 +446,15 @@ export default async function drive(page) {
   // sustained lineup is restored so the rest of the sweep measures the same
   // material as the control.
   await page.evaluate(() => window.__ambi4Engine.setParams({ tracks: { pad: { state: 'on' }, bass: { state: 'on' }, melody: { state: 'on' }, texture: { state: 'off' }, arp: { state: 'off' }, percussion: { state: 'off' } } }));
-  await page.waitForTimeout(1500);
+  await waitBars(1, 'the sustained line-up restored');
+  await waitSounding('the sustained line-up restored');
   const tempoM = await measure('Tempo drag', () => drag('Tempo', 0, -50, '#panel-simple'), { settle: 2500 });
   rows.push({ name: 'engine bpm after Tempo drag', bpm: await engineVal('p.bpm') });
   const volRestore = await measure('Volume set back to 0.8 (setParams)', () => page.evaluate(() => { window.__ambi4Engine.setParams({ volume: 0.8 }); return null; }));
 
   // ---- Drive and Reverb tail (Advanced, behind the Sound "more") -------------------
   await page.click('#tab-advanced').catch(() => {});
-  await page.waitForTimeout(300);
+  await until(() => !document.getElementById('panel-advanced').hidden, null, 'the Advanced panel shown again');
   const driveOn = await measure('Drive on (drag up)', () => drag('Drive', 0, -50, '#panel-advanced'));
   rows.push({ name: 'engine drive after drag', drive: await engineVal('p.drive') });
   const driveOff = await measure('Drive off (drag down to 0)', () => drag('Drive', 0, 120, '#panel-advanced'));
@@ -417,7 +486,11 @@ export default async function drive(page) {
     const lamp = document.getElementById('track-lamp-pad');
     for (let i = 0; i < 3 && !/state: On/.test(lamp.getAttribute('aria-label') || ''); i++) { lamp.click(); await new Promise((r) => setTimeout(r, 120)); }
   });
-  await page.waitForTimeout(1500);
+  await until(() => window.__ambi4Engine.getParams().tracks.pad.state === 'on', null, 'the pad On in the engine');
+  {
+    const since = await notesNow();
+    await waitNotes(['pad'], since, 'the pad sounding before the mute');
+  }
   const muteM = await measure('mute pad (lamp → Off)', () => lampProbe(1), { settle: 3000 });
   check('lamp: one press took the pad from On to Off in the engine', rows[rows.length - 1].extra.engine, 'off');
   const unmuteM = await measure('unmute pad (lamp → Auto → On)', () => lampProbe(2), { settle: 2500 });
@@ -431,15 +504,19 @@ export default async function drive(page) {
     });
     check(`Level drag on ${id} reached the engine`, rows[rows.length - 1].extra.engine !== before, true);
     await page.evaluate(([id, v]) => window.__ambi4Engine.setParams({ tracks: { [id]: { level: v } } }), [id, before]);
-    await page.waitForTimeout(400);
+    await until(([i, v]) => JSON.stringify(window.__ambi4Engine.getParams().tracks[i].level) === JSON.stringify(v), [id, before], `${id} level restored`);
   }
 
   // v0.0.296: the three tracks the pinned line-up keeps off had never had
   // their Level dial dragged while sounding. On for this stretch, given two
   // bars to enter (the arp and percussion wait their staged turn), then
   // dragged exactly as the others; off again afterwards.
-  await page.evaluate(() => window.__ambi4Engine.setParams({ tracks: { texture: { state: 'on' }, arp: { state: 'on' }, percussion: { state: 'on' } } }));
-  await page.waitForTimeout(7000);
+  {
+    const since = await notesNow();
+    await page.evaluate(() => window.__ambi4Engine.setParams({ tracks: { texture: { state: 'on' }, arp: { state: 'on' }, percussion: { state: 'on' } } }));
+    // Until each has actually entered (its staged turn), not a 7 s guess.
+    await waitNotes(['texture', 'arp', 'percussion'], since, 'the three late tracks entering');
+  }
   for (const id of ['texture', 'arp', 'percussion']) {
     const before = await engineVal(`p.tracks.${id}.level`);
     await measure(`Level dial drag: ${id}`, async () => {
@@ -448,10 +525,10 @@ export default async function drive(page) {
     });
     check(`Level drag on ${id} reached the engine`, rows[rows.length - 1].extra.engine !== before, true);
     await page.evaluate(([id, v]) => window.__ambi4Engine.setParams({ tracks: { [id]: { level: v } } }), [id, before]);
-    await page.waitForTimeout(400);
+    await until(([i, v]) => JSON.stringify(window.__ambi4Engine.getParams().tracks[i].level) === JSON.stringify(v), [id, before], `${id} level restored`);
   }
   await page.evaluate(() => window.__ambi4Engine.setParams({ tracks: { texture: { state: 'off' }, arp: { state: 'off' }, percussion: { state: 'off' } } }));
-  await page.waitForTimeout(1500);
+  await waitBars(1, 'the three late tracks off again');
 
   const genreM = await measure('genre switch while playing', () => page.evaluate(() => {
     const sel = document.getElementById('genre-select');
@@ -506,7 +583,9 @@ export default async function drive(page) {
   // reachable — Pause is disabled from Finish until the piece has stopped, so
   // the outro's fade and a pause fade never meet. Held here so it stays so.
   await page.click('#toggle-play');
-  await page.waitForTimeout(1200);
+  // The outro has begun when the context button offers Stop (Play → Finish →
+  // Stop); Pause is then read, not waited for.
+  await until(() => /Stop/.test(document.querySelector('#toggle-play .play-toggle-label')?.textContent || ''), null, 'the outro begun (the button offers Stop)');
   check('Pause is disabled during the outro (its fade and a pause fade never meet)', await page.evaluate(() => document.getElementById('pause-toggle').disabled), true);
 
   await page.click('#toggle-play');
