@@ -5339,7 +5339,7 @@ const floorMix = (name) => TRACK_MIX[name];
  * genre (the highest compiles to 0.825, lofi-beats) sounds exactly as before.
  * 0.85 rather than the 0.75 the rhythm axes use is that margin. It is the track's
  * shared tone stage, not a voice's Cutoff dial: no user-visible dial is
- * scaled behind its back (that axis waits on the patch sockets, fromClaude 2),
+ * scaled behind its back (that axis waits on the patch sockets, open question 2),
  * and the value is reported as `tone` in getResolved().tracks so it can be
  * read rather than taken on trust. Pure arithmetic; exported for the tests.
  */
@@ -7472,7 +7472,7 @@ export function createEngine(initialParams, options = {}) {
     // somebody just typed after Blank slate, and two silent bars read as "it
     // does not work". Every generated track — and every stored piece, whose
     // sequencers carry no `hand` — waits exactly as before. Whether this
-    // should also hold inside a genre is asked in fromClaude (his ruling 7).
+    // should also hold inside a genre is an open question for the owner (his ruling 7).
     if (state === 'on' && isHandWritten(name)) return true;
     if (currentBarNumber < stageIndexOf(name)) return false;
     if (state === 'on') return true;
