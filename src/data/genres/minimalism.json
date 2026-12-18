@@ -77,10 +77,5 @@
     "densityBias": 1.35,
     "process": { "arpPhase": 1.5 }
   },
-  "fallbackLists": null,
-  "defiance": [
-    { "param": "swing", "label": "Grid to swung", "range": [0, 0.6] },
-    { "param": "harmony.rhythm", "label": "Frozen to churning", "range": [8, 1] },
-    { "param": "tracks.arp.randomness", "label": "Locked to loose", "range": [0, 1] }
-  ]
+  "fallbackLists": null
 }

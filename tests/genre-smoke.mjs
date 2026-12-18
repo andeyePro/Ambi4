@@ -3,7 +3,7 @@
  *   node tests/genre-smoke.mjs
  *
  * Covers the compiler as a pure module (the draws, the chord grammar, the
- * groove grammar, the kit masks, the defiance overlay) and then drives the real
+ * groove grammar, the kit masks) and then drives the real
  * engine with every compiled genre against a minimal AudioContext mock, which
  * is the only assertion that proves a genre actually SOUNDS: params that
  * sanitise cleanly can still compile to a silent piece.
@@ -268,7 +268,9 @@ test('v0.0.178 the chord-rule overrides keep their v0.0.161 semantics after the 
   const genre = GENRES.find((g) => g.slug === 'synthwave');
   const edited = applyGenreOverrides(genre, { progressionGrammar: [], substitutionRules: [], syncopationCells: ['x-'] });
   assert.deepEqual(edited.essence.chordLanguage.progressionGrammar, [], 'an empty list is a ruling');
-  assert.deepEqual(edited.fallbackLists.progressions, [], 'rewriting the chord rules empties the fallback pool');
+  // Rebuild gaps (v0.0.317): the legacy loop list is no longer read, so an
+  // emptied grammar is "no loop" without touching it.
+  assert.ok(!('progressions' in (edited.fallbackLists || {})), 'the retired loop list is not written');
   assert.deepEqual(edited.essence.chordLanguage.substitutionRules, []);
   assert.deepEqual(edited.essence.grooveGrammar.syncopationCells, ['x-']);
   assert.deepEqual(edited.essence.grooveGrammar.anchorPatterns, genre.essence.grooveGrammar.anchorPatterns, 'untouched keys stay');
@@ -911,80 +913,25 @@ test('ambient compiles its bass off and its percussion beatless', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 4. The defiance dials
+// 4. The defiance dials, retired (rebuild gaps, v0.0.317)
 // ---------------------------------------------------------------------------
+// Every genre declared "defy me" dials and compileGenre took their positions,
+// but nothing in the app ever passed one, so they never moved a note — and a
+// field the app cannot show or enter breaks the rebuild rule. Removed, with
+// the compiler's overlay; a stored genre that still carries the field
+// compiles exactly as one without it.
 
-test('every dial of every genre reaches both of its endpoints', () => {
-  const read = (params, path) => path.split('.').reduce(
-    (node, key) => (node === undefined || node === null ? undefined : node[key]), params,
-  );
+test('no genre declares defiance dials, and a stale one changes nothing', () => {
   for (const genre of GENRES) {
-    for (const dial of genre.defiance) {
-      const low = compileGenre(genre, { rng: seededRng(9), defiance: { [dial.param]: 0 } });
-      const high = compileGenre(genre, { rng: seededRng(9), defiance: { [dial.param]: 1 } });
-      const first = dial.range[0];
-      const last = dial.range[dial.range.length - 1];
-      if (typeof first === 'string') {
-        assert.equal(read(low, dial.param), first, `${genre.slug}: ${dial.param} at 0`);
-        assert.equal(read(high, dial.param), last, `${genre.slug}: ${dial.param} at 1`);
-        continue;
-      }
-      assert.equal(read(low, dial.param), first, `${genre.slug}: ${dial.param} at 0`);
-      assert.equal(read(high, dial.param), last, `${genre.slug}: ${dial.param} at 1`);
-      const middle = read(
-        compileGenre(genre, { rng: seededRng(9), defiance: { [dial.param]: 0.5 } }),
-        dial.param,
-      );
-      assert.ok(middle >= Math.min(first, last) && middle <= Math.max(first, last),
-        `${genre.slug}: ${dial.param} midpoint ${middle} left its range`);
-    }
+    assert.ok(!('defiance' in genre), `${genre.slug} still declares defiance dials`);
+    const stale = structuredClone(genre);
+    stale.defiance = [{ param: 'bpm', label: 'x', range: [20, 220] }];
+    assert.equal(
+      JSON.stringify(compileGenre(stale, { rng: seededRng(9), defiance: { bpm: 1 } })),
+      JSON.stringify(compileGenre(genre, { rng: seededRng(9) })),
+      `${genre.slug}: a stale defiance field or position moved the compile`,
+    );
   }
-});
-
-test('a numeric dial on an enumerated param snaps to a value the engine takes', () => {
-  const genre = bySlug('minimalism');   // harmony.rhythm, 8 → 1
-  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
-    const params = compileGenre(genre, { rng: seededRng(19), defiance: { 'harmony.rhythm': t } });
-    assert.ok(HARMONY_RHYTHMS.includes(params.harmony.rhythm),
-      `position ${t} compiled harmony.rhythm ${params.harmony.rhythm}`);
-  }
-  assert.equal(compileGenre(genre, { rng: seededRng(19), defiance: { 'harmony.rhythm': 0 } })
-    .harmony.rhythm, 8);
-  assert.equal(compileGenre(genre, { rng: seededRng(19), defiance: { 'harmony.rhythm': 1 } })
-    .harmony.rhythm, 1);
-});
-
-test('the defiance overlay lands last, clamps its positions and ignores strangers', () => {
-  const genre = bySlug('ambient');
-  const plain = compileGenre(genre, { rng: seededRng(77) });
-  const defied = compileGenre(genre, { rng: seededRng(77), defiance: { bpm: 1 } });
-  assert.equal(defied.bpm, 108, 'the dial beats the genre\'s own bpm draw');
-  assert.ok(plain.bpm <= 62, 'the undefied draw stays inside the genre band');
-  // Everything the dial does not name is untouched, so an overlay is surgical.
-  assert.equal(JSON.stringify({ ...defied, bpm: plain.bpm }), JSON.stringify(plain));
-
-  const over = compileGenre(genre, { rng: seededRng(77), defiance: { bpm: 4 } });
-  assert.equal(over.bpm, 108, 'a position past 1 clamps to the defiant end');
-  const under = compileGenre(genre, { rng: seededRng(77), defiance: { bpm: -3 } });
-  assert.equal(under.bpm, 62, 'a position below 0 clamps to the genre\'s own end');
-
-  const stranger = compileGenre(genre, {
-    rng: seededRng(77),
-    defiance: { 'tracks.melody.level': 1, volume: 0, nonsense: 1, bpm: null },
-  });
-  assert.equal(JSON.stringify(stranger), JSON.stringify(plain),
-    'a key that names no dial of this genre changes nothing');
-});
-
-test('a patch-path dial reaches into the genre\'s own patch bank', () => {
-  const genre = bySlug('techno-tools');
-  const dirty = compileGenre(genre, {
-    rng: seededRng(5), defiance: { 'patches.bass.acid.source.fold': 1 },
-  });
-  assert.equal(dirty.patches.bass.acid.source.fold, 0.7);
-  // The rest of the patch survives the overlay untouched.
-  assert.equal(dirty.patches.bass.acid.filter.cutoff, 520);
-  assert.equal(dirty.patches.bass.acid.adsr.decay, 0.12);
 });
 
 // ---------------------------------------------------------------------------

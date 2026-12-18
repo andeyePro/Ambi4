@@ -82,10 +82,5 @@
         "high": "x-xx-xx-x-xx-xx-"
       }
     ]
-  },
-  "defiance": [
-    { "param": "swing", "label": "Straight to deep shuffle", "range": [0, 0.8] },
-    { "param": "tracks.bass.dissonance", "label": "Clean to gnarly", "range": [0, 0.8] },
-    { "param": "bpm", "label": "Haze to sprint", "range": [70, 150] }
-  ]
+  }
 }

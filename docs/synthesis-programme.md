@@ -50,11 +50,13 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `energyArc` (weighted) | structure draw | no |
 | `dissonanceRange` [lo, hi] | dissonance band | no |
 | `densityBias` | density multiplier | no |
-| `process.arpPhase` | the arp's phase copy, % slower (v0.0.217; Minimalism) | as a dial (arp Phase), yes; as part of the genre, no |
-| `process.arpAdditive` | the arp's additive process, `{ every, mode }` (v0.0.228; no stock genre) | as a dial (arp Additive + Shape), yes; as part of the genre, no |
-| `fallbackLists.progressions[]`, `.grooves[]` | the recognisable core | grooves yes; progressions folded into the grammar rows' weights (v0.0.317) and read only by a genre with no grammar row |
-| `defiance[]` | the genre's own "defy me" dials | no |
-| name, slug, cluster, one-liner | identity | no |
+| `process.arpPhase` | the arp's phase copy, % slower (v0.0.217; Minimalism) | yes — Rules, Line-up "more", Arp process (v0.0.317) |
+| `process.arpAdditive` | the arp's additive process, `{ every, mode }` (v0.0.228; no stock genre) | yes — the same fold (v0.0.317) |
+| `fallbackLists.grooves[]` | the recognisable core | yes |
+| `fallbackLists.progressions[]` | retired (v0.0.317): folded into the grammar rows' weights, no longer read | – |
+| `fallbackLists.motifs[]`, `perTrack.*.densityScale` | the melody's opening cells; a track's share of the density | yes — Line-up "more", Opening cells; the Line-up row's Share (v0.0.317) |
+| `defiance[]` | retired (v0.0.317): the "defy me" dials nothing ever moved | – |
+| name, slug, cluster, one-liner | identity | cluster yes (Mood, beside Save genre; v0.0.317) |
 
 Nothing lets a human **name and keep** a genre of their own: the picker holds
 the twelve built-in slugs, a share link carries `origin (slug + seed) + diff`,
@@ -241,7 +243,7 @@ waits.
 | 11 ✓ v0.0.179 | Rules panel, essence II: energy arc, extension bias, dissonance, density, per-track instrumentation and the current patches captured into the genre | as 10 | – |
 | 12 ✓ v0.0.180 | "Save as my genre": named, per device, in the picker, favourites-aware | a drive saves, reloads, picks it, and the same seed compiles to the same setup | – |
 | 13 ✓ v0.0.181 | a user genre travels in a link whole, as data, under `g` (stamped at least 2); the SETUP is the diff against a draw of it *(corrected 2026-11-06)* | sharelink-drive round trip; a size assertion | – |
-| 14 blocked | defiance dial authoring (param, label, range) | the drive asserts the dial moves the engine's stored param inside the authored range | fromClaude 11/12 only if the dial needs a routing address; the executor checks first |
+| 14 dropped v0.0.317 | defiance dial authoring (param, label, range) — retired with the field: nothing ever moved a dial, and every input must be one a person can enter | – | – |
 | 15 ✓ v0.0.184 | engine lesson chapters, five of them | tutorial-smoke extended to chapters; a drive checks every "turn this" step moves the stored value | 4, 5, 6 |
 | 16 ✓ v0.0.185 | the sound-in-mind finder | the render suite proves every row by measurement; one row is broken on purpose to prove the suite bites | 4, 5, 6 |
 | 17 ✓ v0.0.251 | Plucked string: a Karplus–Strong kernel (`src/scripts/pluck-kernel.js`: noise excitation darkened by brightness and velocity and combed by position; a one-pole loop filter with its corner in harmonics of the note; a loss solved from the damping dial's T60, 8 s to 0.2 s; a first-order allpass for the fractional delay, solved with the loop filter's own phase delay so the fundamental is exact) run in an AudioWorkletProcessor built from the kernel's source text and loaded from a Blob URL, once per AudioContext. A new opt-in voice, Plucked string, on melody and arp (`physical`, category plucked), with registry rows `patch.pluck.damping`, `.brightness`, `.position`; both editors draw the section on those two voices only; the editor chip says String, not Modal. No worklet (or the first note while it loads): the nylon subtractive pluck under the same dials, never a throw. The voice wander skips an `optIn` voice | pluck-smoke on the pure kernel: the period within ±5 cents at 110, 440 and 880 Hz over 81 dial corners (worst 2.1) and at E6, above the old F4 floor; RMS at 1 s falls at every damping step; the measured T60 within 25 % of the solved one; the centroid rises with brightness; a middle pluck cancels the 2nd harmonic; every pluck peaks between 0.62 and 0.95; same seed, same samples; the worklet source evaluated in a stand-in scope plays the kernel from the exact start frame. voices-smoke: the fallback honours every dial, a ready worklet builds the node with the dials as its options, a failed addModule falls back. engine-smoke: the wander never lands on it (red without the guard). Frozen reference unchanged | – |
