@@ -1101,6 +1101,18 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
 - [ ] Share it and decode the link's genre (page-boot does): no madeFrom,
       no defiance, no motif list — only what the panel held, and patches
       only for the voices playing.
+- [ ] The whole rebuild, scripted (`npm run build && node tests/rebuild-drive.mjs`):
+      Synthdrive and Machine Tools read off one browser through the UI and
+      typed into a blank one, every value; it prints each field that could
+      not be read or entered, and whether the saved genre compiles and plays
+      the same. By hand, the same is true of these, which it found broken:
+      a Rules percent dial (Swing, Colour, Level…) takes the number its box
+      shows ("5" is 5%, not 100%); a seconds dial reading "8 ms" offers
+      "8 ms" in its box and takes "10" as 10 ms, "0.2 s" as 0.2 s; "5-20"
+      typed into a dial that is not spread spreads it; "1" on a percent dial
+      is 1%; and after Apply on a new genre each voice its line-up names reads
+      as itself, not "· edited" (the sound playing before is parked under
+      Edited, not carried into the new genre).
 
 A voice of your own (v0.0.182–183)
 - [ ] Edit a track, move a dial, press "more" under the dials, type a name in
