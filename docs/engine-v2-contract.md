@@ -598,6 +598,14 @@ interlinks, sleep/alarm, hardening) preserved.
   every later draw of the piece, so a bass-only change re-shuffled pad voicings and chords
   (Lofi Beats' pad semitones per strike 0.026 -> 0.056 on fixed seeds). A check that does
   not fire now moves nothing; one that fires changes the stream from that bar on.
+  2026-12-18: one that fires no longer moves anything but the bass. Every draw the GROOVE
+  makes (its build, its bar-by-bar development, its rule's Chance and Pool, its velocity
+  jitter) comes from the groove's own stream (bassStream, a mulberry32 seeded by ONE draw
+  of the piece's rng the first time a performance's groove needs it), so a new groove
+  taking more or fewer draws than the old one leaves the pad, chords, melody, texture, arp
+  and kit note for note. Every fixed-seed stream with a generated bass moved once with
+  this (audio-reference 15 of 24, re-frozen in that commit); one without draws nothing
+  extra. A manual bass grid still draws from the piece's rng.
 - v0.0.316, the bass's calm floor: below complexity 0.15 (Energy 9%) the groove plays 'held'
   and its velocities scale from 0.6× at 0 to 1× at the threshold (bassCalmScale). No stock
   genre or preset sits below it, so their sound is unchanged.

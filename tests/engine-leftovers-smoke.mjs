@@ -263,6 +263,40 @@ test('1: Play during an ending fades the outro\'s sounding notes (no 50 ms cut)'
 });
 
 // ---------------------------------------------------------------------------
+// 2 — a bass re-draw changes only the bass
+// ---------------------------------------------------------------------------
+
+test('2: a Change re-draw of the bass groove leaves every other track note for note', async () => {
+  const run = async (redraw, seed) => {
+    const params = atChange(genreParams('synthwave'), 1);
+    params.structure = 'drone';
+    // Off: a groove rule that holds (Chance 0) spends no draw and skips the
+    // engine's re-draw law; nothing else about the piece reads it.
+    if (!redraw) params.tracks.bass.grooveRule = { chance: 0 };
+    const notes = { bass: [], rest: [] };
+    const grooves = new Set();
+    await play(params, {
+      seed,
+      seconds: 200,
+      onNote: (n) => (n.track === 'bass' ? notes.bass : notes.rest).push(`${n.track}:${n.midi}@${n.time.toFixed(4)}:${n.velocity.toFixed(4)}:${n.duration.toFixed(4)}`),
+      onBar: (r) => grooves.add(JSON.stringify(r.tracks.bass && r.tracks.bass.groove)),
+    });
+    release();
+    return { ...notes, grooves: grooves.size };
+  };
+  let fired = 0;
+  for (const seed of [11, 13]) {
+    const on = await run(true, seed);
+    const off = await run(false, seed);
+    if (on.grooves > off.grooves) fired += 1;
+    const firstDiff = on.rest.findIndex((x, i) => x !== off.rest[i]);
+    assert.ok(on.rest.length === off.rest.length && firstDiff === -1,
+      `seed ${seed}: the re-draw moved the OTHER tracks (${on.rest.length} vs ${off.rest.length} notes; first difference ${on.rest[firstDiff]} vs ${off.rest[firstDiff]})`);
+  }
+  assert.ok(fired > 0, 'no re-draw fired in either run, so nothing was proved');
+});
+
+// ---------------------------------------------------------------------------
 // 3 — Never holds an added track too
 // ---------------------------------------------------------------------------
 

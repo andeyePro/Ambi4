@@ -357,7 +357,10 @@ test('beats 2: the pad voices EACH chord, only its tones, and lets go as the nex
 }));
 
 test('beats 2: bass, melody and arp are each judged against the chord of THEIR half-bar', () => hiddenTab(async () => {
-  const { chords, notes } = await play(fixture({ beats: 2 }));
+  // 2026-12-18: seed 7. The bass groove draws from its own stream now, and
+  // seed 11's calm groove plays one held note a bar: 11 from its entry at
+  // bar 1, one short of the BARS this asks for.
+  const { chords, notes } = await play(fixture({ beats: 2 }), BARS, 7);
   const of = (track) => notes.filter((n) => n.track === track);
   // Bass: every note is the root or the fifth of the chord in force, and the
   // note that lands with a chord change is its root at least most of the time.
@@ -436,9 +439,14 @@ test('beats as long as the bar is one chord a bar — note for note what rhythm 
 // consonantDegree). The steer makes no draw and only moves a target that WAS
 // diminished: with it switched off the old digest (4f9ae896…) reproduces to
 // the byte, so the only notes that moved are the m7b5 this fixture played.
+// 2026-12-18 (engine leftovers): both re-frozen on purpose. The bass groove
+// draws from its own stream now (ambient-engine.js bassStream), seeded by one
+// draw of the piece's rng at its first bar, so a stream with a generated bass
+// moves. With the stream switched off (bassStream returning the piece's rng)
+// both old digests (33239588…, cb20ac59…) reproduce to the byte.
 const TODAY = {
-  strict: '33239588cad673ddec4300fa97467c9d91cbc74f7d6e83d7abebe69896379211',
-  loose: 'cb20ac59bc82ece3cc9a8848460f595b21efdc37e301adebbab1a07515a84b97',
+  strict: '1642db615ddd557c4cb37f1f4089e24bef0e39c566d63199bae03ac95a713338',
+  loose: '944480db573b5e0e9be64134d6240626e61cf2c14b131258204cab52d42d774a',
 };
 
 function loose() {
@@ -498,7 +506,10 @@ test('beats 2: the last off-beat bass note before beat 3 leans to the option nea
   // Complexity and seed chosen so the groove HAS an off-beat (beat 1.75)
   // before the change; at complexity 0 it plays only on the beat, where the
   // law is that nothing is touched.
-  for (const [complexity, seed] of [[0.5, 11], [0.9, 11]]) {
+  // 2026-12-18: seeds 3 and 11, since the groove draws from its own stream
+  // (ambient-engine.js bassStream): seed 11 at 0.5 now draws a groove with no
+  // off-beat before beat 3; seed 3 at 0.5 and seed 11 at 0.9 have one.
+  for (const [complexity, seed] of [[0.5, 3], [0.9, 11]]) {
     const params = fixture({ beats: 2 });
     params.complexity = complexity;
     const { chords, notes, barStarts } = await play(params, BARS, seed);
