@@ -1,7 +1,7 @@
 # Compose/create mode — spec, first draft (2026-07-29)
 
-Drafted from the owner's two in-chat briefs of 2026-07-29 (verbatim in the
-brain2 Q&A archive) and his standing rulings. This is the spec the TODO's
+Drafted from the owner's two in-chat briefs of 2026-07-29 (kept verbatim in
+the project's private notes) and his standing rulings. This is the spec the TODO's
 "spec before build" item asked for.
 
 **Status corrected 2026-07-31** (the audit found this file still saying nothing
@@ -32,10 +32,10 @@ and the shipped Create door disagree, the door is what he reviewed.
 | Start with words | SHIPPED | Write: Words, v0.0.148 |
 | Start with ANY track | SHIPPED | Melody, Words, MIDI file onto any tuned/sequenced track (v0.0.152); Beat onto any kit (v0.0.153); Chords START the pad (typed chords and Fit chords switch it on after Blank slate); a MIDI file is hand-written and enters at once. Texture (v0.0.262): an OPT-IN step grid — absent is today's drift to the draw (texture stays out of SEQUENCED_TRACKS, the draw-order list; tests/texture-grid-smoke.mjs pins the gridless stream to dev's digests), a Manual grid plays exactly its steps. Write: Melody targets it and starts it; its editor shows the grid, or Add a step grid when it has none |
 | Guided start | SHIPPED | Help me start, v0.0.135 |
-| Authored-versus-generated seam | BLOCKED | fromClaude 18 (what a hand-edited step does); staged entry of a typed line inside a genre is fromClaude 19 |
+| Authored-versus-generated seam | BLOCKED | open question 18 (what a hand-edited step does); staged entry of a typed line inside a genre is open question 19 |
 | Simple and Advanced both | SHIPPED | the Create door, his 96 |
 | MIDI-file import | SHIPPED | v0.0.134, compose side per his 96 |
-| Recipe sheet | BLOCKED | fromClaude 22 |
+| Recipe sheet | BLOCKED | open question 22 |
 
 ## What it is
 

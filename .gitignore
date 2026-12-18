@@ -1,5 +1,9 @@
 # Astro
 node_modules/
+# ...and the same two as symlinks, which is how a git worktree borrows them
+# (a trailing slash matches a directory only)
+node_modules
+.vibe
 dist/
 .astro/
 

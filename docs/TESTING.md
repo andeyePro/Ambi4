@@ -258,7 +258,7 @@ checks — a bogus selector, an ambiguous one, an unknown tab, a duplicate targe
 empty copy, a brand name, a US spelling and a step that sends a newcomer back to
 Simple all have to be caught, or the gate is not a gate.
 
-Tester: Martin, Mac (Chrome or Safari) + iPhone Safari. URL: https://ambi4.work (deploys from main ~2 min after push — check the commit you expect is live before starting). Start with device volume MODEST — new voices are untested at loud levels.
+Tester: the owner, Mac (Chrome or Safari) + iPhone Safari. URL: https://ambi4.work (deploys from main ~2 min after push — check the commit you expect is live before starting). Start with device volume MODEST — new voices are untested at loud levels.
 
 Worst-first within each section: if a step fails, note it and keep going.
 
@@ -340,6 +340,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 - [ ] Old URLs all redirect: `/generator/` → `/`; `/ambient/eno/`, `/classical/mozart/`, `/instrumental/xander/` → `/playlists/`.
 - [ ] Playlists is not in the header nav nor on the 404 page (the page is reachable at /playlists/ only); the nav's Generator link takes you back to `/`.
 - [ ] Every page's head has the favicon (`/logo/ambi4-mark.svg`) and Open Graph/Twitter preview tags whose image is `https://ambi4.work/logo/ambi4-card.png`.
+- [ ] View source on any page: no `<!-- -->` comments (the templates' notes to editors are stripped at build, `astro.config.mjs`; `tests/site-head-smoke.mjs` holds it).
 - [ ] Junk URL (e.g. `/nope/`) → proper 404 page.
 
 ## 12. iPhone Safari
@@ -1018,7 +1019,7 @@ The ruling and the sequence are in `docs/synthesis-programme.md`. Every item
 below was gated in Node (page-boot, voices-smoke, genre-smoke, the new
 patch-words, sound-finder and registry suites); the browser drives for each are
 written and parked in `tests/pending/` until the Mac bridge key is restored
-(fromClaude 13). Nothing here changes a stock voice's sound at its defaults —
+(open question 13). Nothing here changes a stock voice's sound at its defaults —
 the maths says bit-identical, and your ear is the check the maths cannot be.
 
 Every dial says what you will hear (v0.0.172)
@@ -1298,7 +1299,7 @@ Automated
 He tried Blank slate, typed a melody, and got nothing. The bass-walk harness
 found four reasons, all of them now closed on the Node gate
 (`tests/blank-slate-sounds.mjs`); the browser drive is owed to the bridge key
-(fromClaude 13).
+(open question 13).
 
 - [ ] Create → Blank slate. Every track reads Off. Edit the Bass row and tap
       four steps: the row flips to On by itself, the tip says "Bass switched
@@ -1323,7 +1324,7 @@ found four reasons, all of them now closed on the Node gate
 His report: "when I try to stop Melody's Organ Stab – there is no way – it
 just picks an instrument from that dropdown and plays it then picks another".
 Gated at the engine by `tests/voice-rule-smoke.mjs`; the browser drive is
-owed to the bridge key (fromClaude 13).
+owed to the bridge key (open question 13).
 
 - [ ] Synthwave, Advanced, open the Melody editor: the Voice rule's Chance
       slot holds the Voice chance knob, with an "each bar / each section / each
@@ -1351,7 +1352,7 @@ owed to the bridge key (fromClaude 13).
       voice-rule-page (the built page in jsdom: the knob to Hold, 8 bars on
       Keys, Next keeps it, the Pool editor, When, "· drawn", a pick holds,
       Blank slate zeroes). Browser drives: blank-slate-first-minute-drive
-      and voice-rule-drive (parked for fromClaude 13, promoted to `tests/`
+      and voice-rule-drive (parked for open question 13, promoted to `tests/`
       on 2026-11-05).
 
 ## v0.0.196 delta — the rule primitive (2026-09-25)

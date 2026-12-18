@@ -3,8 +3,8 @@
 Status: **decided 2026-09-25 by the build (chair + planner), open to the owner's
 veto. Built the same day, v0.0.172 to v0.0.185: units 1 to 6, 8 to 13, 15 and
 16 of § 5 shipped; unit 7 deferred with reasons in TODO; unit 14 blocked on
-fromClaude 12 (the dial address grammar). The browser gate on every one of
-those versions is owed to fromClaude 13 (the Mac test bridge key); every
+open question 12 (the dial address grammar). The browser gate on every one of
+those versions is owed to open question 13 (the Mac test bridge key); every
 unit's browser proof is written and parked in tests/pending.** The brief, in the
 owner's words: everything the author could do in code when writing the stock
 genres and their voices must be doable by a human, intuitively, accessibly and
@@ -17,7 +17,7 @@ This document (a) states what "creating a genre in code" and "creating a voice
 in code" consisted of, so parity can be measured rather than felt, (b) rules on
 every synthesis method, with the reason, (c) states the disclosure rule that
 keeps breadth out of a beginner's way, (d) designs the learning layer, and (e)
-sequences the build. The UX brief it serves is in brain2, `Ambi4-UX-philosophy`;
+sequences the build. The UX brief it serves is kept in the project's private notes;
 the dial and modulation plan is `docs/dial-control-plane-plan.md`; the param
 contract is `docs/engine-v2-contract.md`.
 
@@ -258,6 +258,6 @@ is the proof that the defaults equal the old literals. The genre units (10 to
 14) do not depend on the engine units and can interleave with them.
 
 The modulation graph's visible half (sockets, the sampling dial, phase 3
-gestures) stays where the dial plan left it: blocked on fromClaude 10, 11 and
+gestures) stays where the dial plan left it: blocked on open question 10, 11 and
 12. Nothing above depends on those answers; the address grammar they settle
 will name the new rows exactly as it names the old ones.

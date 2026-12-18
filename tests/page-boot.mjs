@@ -3959,7 +3959,7 @@ try {
     } else if (!activeTracks) {
       // every track off — no composite preview possible, nothing to assert
     } else {
-      // Owner ruling (fromMartin 22): the front scope stays DARK until Play —
+      // Owner ruling (owner item 22): the front scope stays DARK until Play —
       // the composite stopped-state preview is retired; assert the inverse.
       await new Promise((r) => setTimeout(r, 300));
       const got = traceColorCount(frontCanvas.getContext('2d'));
@@ -8058,7 +8058,7 @@ try {
     }
   })();
 
-  // ---- v27 blank slate (fromMartin 25) --------------------------------------
+  // ---- v27 blank slate (owner item 25) --------------------------------------
   // Clicking Blank slate must leave every track OFF — the "all you" state.
   // Runs LAST: it rewrites the whole params object, so it must follow every
   // boot-state and fresh-visit-genre assertion.

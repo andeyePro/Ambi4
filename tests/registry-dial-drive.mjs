@@ -54,11 +54,11 @@
  */
 const DEPARTURES = {
   'source.octave': {
-    ruling: 'the dial ships ±1 while the row takes ±2 — held pending the owner (fromClaude 11)',
+    ruling: 'the dial ships ±1 while the row takes ±2 — held pending the owner (open question 11)',
     dial: [-1, 1],
   },
   'filter.q': {
-    ruling: 'the row says log and Resonance is drawn linear — held pending the owner (fromClaude 10/28)',
+    ruling: 'the row says log and Resonance is drawn linear — held pending the owner (open question 10/28)',
     curve: 'linear',
   },
 };
