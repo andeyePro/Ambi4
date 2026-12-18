@@ -2,8 +2,7 @@
  * Genre compiler (v26) — src/data/genres/[slug].json → engine params.
  *
  * The genre files are GENERATIVE RULES, not presets: weighted enums, a chord
- * grammar with substitution rules, a groove grammar and a set of genre-defying
- * dials. This module is the one place that turns those rules into a params
+ * grammar with substitution rules and a groove grammar. This module is the one place that turns those rules into a params
  * object the engine already understands, so the engine never has to parse — or
  * ship — a note of genre data. It is pure: no DOM, no audio, no module state,
  * deterministic under the `rng` it is handed, and safe to import in Node.
@@ -70,7 +69,14 @@
  *                                  opening ideas, the way fallbackLists.grooves
  *                                  is its own kit. A perTrack.melody.motif (a
  *                                  person's Now) wins; the draw is still made.
- *   defiance                     → whatever each dial names, applied LAST
+ *
+ * Every one of these is a field the Rules panel shows and a person can enter
+ * (src/scripts/genre-fields.js; tests/genre-rebuild-coverage.mjs). v0.0.317
+ * (rebuild gaps) removed the two the app could not: the genre-defying dials
+ * (`defiance`, which nothing ever handed a position, so they never moved a
+ * note) and the legacy `fallbackLists.progressions` read — a stored genre
+ * that still carries the list has it folded into weighted rows when it is
+ * loaded (genre-fields.js foldLegacyGenre), the same draw to the byte.
  *
  * THE PROGRESSION, AND WHAT SURVIVES THE TRIP. `expandProgression` is the real
  * thing: it draws a seed from the grammar's rows by their stated weight (a row
@@ -294,15 +300,16 @@ export function progressionRow(entry) {
  * The seed pool: the grammar's rows, each at its own weight (a seed written on
  * two rows sums, first row's place kept; a weight of 0 or less is not drawn).
  *
- * v0.0.317: `fallbackLists.progressions` is read ONLY when the genre has no
- * usable progressionGrammar row. Until then a seed the genre also named there
- * silently weighed double — Synthwave's two anchor loops drew at 2/7 each, not
- * the 1/5 its five visible rows implied — and nothing a person could enter in
- * the app said so. The three genres that carried the list now write those
- * weights on their rows; the compiled draws are byte-identical
- * (tests/genre-rebuild-coverage.mjs).
+ * v0.0.317: the grammar is the ONLY pool. A seed a genre also named in the
+ * old `fallbackLists.progressions` list silently weighed double — Synthwave's
+ * two anchor loops drew at 2/7 each, not the 1/5 its five visible rows
+ * implied — and nothing a person could enter in the app said so. The three
+ * genres that carried the list write those weights on their rows; the list
+ * is no longer read at all (rebuild gaps), and a stored genre that still has
+ * one is folded into rows on load (genre-fields.js foldLegacyGenre). The
+ * compiled draws are byte-identical (tests/genre-rebuild-coverage.mjs).
  */
-function seedPool(grammar, fallback) {
+function seedPool(grammar) {
   const add = (weights, rows) => {
     for (const entry of Array.isArray(rows) ? rows : []) {
       const row = progressionRow(entry);
@@ -311,8 +318,7 @@ function seedPool(grammar, fallback) {
     }
     return weights;
   };
-  let weights = add(new Map(), grammar);
-  if (!weights.size) weights = add(new Map(), fallback);
+  const weights = add(new Map(), grammar);
   return [...weights].map(([value, weight]) => ({ value, weight }));
 }
 
@@ -362,7 +368,7 @@ function modeNumeral(token, map) {
 
 /**
  * Every chord a genre can WRITE that the engine would stack as diminished:
- * each mode it lists, each seed (grammar and fallback list), each token as
+ * each mode it lists, each seed of the grammar, each token as
  * every substitution rule that can fire on it may leave it, after the mode's
  * numeral map. `[{ mode, seed, token, chord }]`, empty for a clean genre.
  * tests/genre-half-dim-smoke.mjs holds every shipped genre to empty, which is
@@ -374,7 +380,6 @@ export function genreChordFaults(genreJson) {
   const genre = isObject(genreJson) ? genreJson : {};
   const essence = isObject(genre.essence) ? genre.essence : {};
   const language = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
-  const fallback = isObject(genre.fallbackLists) ? genre.fallbackLists.progressions : null;
   const rules = (Array.isArray(language.substitutionRules) ? language.substitutionRules : [])
     .filter((rule) => isObject(rule) && typeof rule.from === 'string' && typeof rule.to === 'string');
   /** What one token can come out of substituteToken as. */
@@ -398,7 +403,7 @@ export function genreChordFaults(genreJson) {
     const scale = SCALES[mode];
     if (!scale) continue;
     const map = isObject(language.modeNumerals) ? language.modeNumerals[mode] : null;
-    for (const { value: seed } of seedPool(language.progressionGrammar, fallback)) {
+    for (const { value: seed } of seedPool(language.progressionGrammar)) {
       for (const token of String(seed).split(/\s+/).filter(Boolean)) {
         for (const written of outcomes(token)) {
           const played = modeNumeral(written, map);
@@ -426,8 +431,7 @@ export function expandProgression(genreJson, rng = Math.random, mode = null) {
   const genre = isObject(genreJson) ? genreJson : {};
   const essence = isObject(genre.essence) ? genre.essence : {};
   const language = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
-  const fallback = isObject(genre.fallbackLists) ? genre.fallbackLists.progressions : null;
-  const seed = weightedPick(seedPool(language.progressionGrammar, fallback), rng) ?? 'I';
+  const seed = weightedPick(seedPool(language.progressionGrammar), rng) ?? 'I';
   const rules = (Array.isArray(language.substitutionRules) ? language.substitutionRules : [])
     .filter(isObject);
   const numerals = isObject(language.modeNumerals) && typeof mode === 'string'
@@ -749,72 +753,6 @@ function pocketToTiming(pocketMs) {
   return round3(clamp((lo + hi) / 2 / 1000 / BASS_POCKET, 0, 1));
 }
 
-// -- the defiance dials -----------------------------------------------------
-
-/**
- * Params whose numbers are an ENUM rather than a range: an interpolated dial
- * position has to land on one of them or the sanitiser drops it back to the
- * stored value. Only the harmonic rhythm is one today.
- */
-const SNAP_TO = Object.freeze({
-  'harmony.rhythm': HARMONY_RHYTHMS.filter((value) => typeof value === 'number'),
-});
-
-const nearest = (values, target) => values.reduce(
-  (best, value) => (Math.abs(value - target) < Math.abs(best - target) ? value : best),
-  values[0],
-);
-
-/**
- * What a dial reads at position `t` (0 = the genre's own end, 1 = the defiant
- * one). A string range is a list of states and lands on whichever the position
- * is nearest; a numeric range interpolates between its ends.
- */
-function dialValue(dial, t) {
-  const range = Array.isArray(dial.range) ? dial.range : null;
-  if (!range || range.length < 2) return undefined;
-  if (range.every((value) => typeof value === 'string')) {
-    return range[clamp(Math.round(t * (range.length - 1)), 0, range.length - 1)];
-  }
-  const lo = numberOr(range[0], undefined);
-  const hi = numberOr(range[range.length - 1], undefined);
-  if (lo === undefined || hi === undefined) return undefined;
-  const value = lo + t * (hi - lo);
-  const snap = SNAP_TO[dial.param];
-  return snap && snap.length ? nearest(snap, value) : round3(value);
-}
-
-/** Write `value` at a dotted params path, minting the objects on the way down. */
-function setPath(target, path, value) {
-  const keys = String(path).split('.').filter(Boolean);
-  if (!keys.length) return;
-  let node = target;
-  for (let i = 0; i < keys.length - 1; i++) {
-    if (!isObject(node[keys[i]])) node[keys[i]] = {};
-    node = node[keys[i]];
-  }
-  node[keys[keys.length - 1]] = value;
-}
-
-/**
- * The defiance overlay, applied LAST and only through the dials the genre
- * actually declares: `defiance` is keyed by a dial's `param` path and carries
- * its POSITION, 0–1, which is what a slider hands over. A key that names no
- * dial of this genre is ignored — a genre's escape hatches are its own.
- */
-function applyDefiance(partial, dials, positions) {
-  if (!isObject(positions)) return;
-  for (const dial of Array.isArray(dials) ? dials : []) {
-    if (!isObject(dial) || typeof dial.param !== 'string') continue;
-    if (!Object.prototype.hasOwnProperty.call(positions, dial.param)) continue;
-    const t = numberOr(positions[dial.param], undefined);
-    if (t === undefined) continue;
-    const value = dialValue(dial, clamp(t, 0, 1));
-    if (value === undefined) continue;
-    setPath(partial, dial.param, value);
-  }
-}
-
 // -- the compiler ------------------------------------------------------------
 
 /** The tracks that read a density; the pad has no event rate to scale. */
@@ -825,8 +763,7 @@ const DENSITY_TRACKS = Object.freeze(['bass', 'melody', 'texture', 'arp', 'percu
  * straight into `createEngine()` / `setParams()`, be stored, or be shared.
  *
  * `rng` is the seed the draws come from (deterministic: the same rng replays
- * the same genre), and `defiance` is a map of dial `param` path → position 0–1,
- * overlaid after everything the genre itself asked for.
+ * the same genre); `kitComplexity` re-shapes the kit along its ladder.
  */
 /**
  * v0.0.178 (unit 10 of docs/synthesis-programme.md): the essence fields a
@@ -908,11 +845,6 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
   if (Array.isArray(over.progressionGrammar)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     essence.chordLanguage.progressionGrammar = over.progressionGrammar;
-    // fallbackLists.progressions is only read when the grammar has no row
-    // (v0.0.317) — a person rewriting the chord rules means THESE rules, so
-    // the fallback pool empties too, and an empty list stays "no loop".
-    edited.fallbackLists = isObject(edited.fallbackLists) ? edited.fallbackLists : {};
-    edited.fallbackLists.progressions = [];
   }
   if (Array.isArray(over.substitutionRules)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
@@ -932,6 +864,24 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
     essence.grooveGrammar = isObject(essence.grooveGrammar) ? essence.grooveGrammar : {};
     if (Array.isArray(over.anchorPatterns)) essence.grooveGrammar.anchorPatterns = over.anchorPatterns;
     if (Array.isArray(over.syncopationCells)) essence.grooveGrammar.syncopationCells = over.syncopationCells;
+  }
+  // Rebuild gaps (v0.0.317): the melody's opening cells, a list like the
+  // kit's patterns (an empty list is a ruling: no list, so no draw 8), and
+  // the arp's processes, `{ arpPhase, arpAdditive }` (empty: no process).
+  if (Array.isArray(over.motifs)) {
+    edited.fallbackLists = isObject(edited.fallbackLists) ? edited.fallbackLists : {};
+    edited.fallbackLists.motifs = over.motifs.filter(isObject).map((cell) => JSON.parse(JSON.stringify(cell)));
+  }
+  if (isObject(over.process)) {
+    const process = {};
+    const phase = numberOr(over.process.arpPhase, undefined);
+    if (phase !== undefined && phase > 0) process.arpPhase = phase;
+    const add = over.process.arpAdditive;
+    if (isObject(add) && numberOr(add.every, 0) >= 1) {
+      process.arpAdditive = { every: Math.round(numberOr(add.every, 0)), mode: add.mode === 'grow-shrink' ? 'grow-shrink' : 'grow' };
+    }
+    if (Object.keys(process).length) essence.process = process;
+    else delete essence.process;
   }
   // -- unit 10: the essence --
   const bpm = cleanRange(over.bpm);
@@ -1009,7 +959,7 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
   return edited;
 }
 
-export function compileGenre(genreJson, { rng = Math.random, defiance = {}, kitComplexity } = {}) {
+export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {}) {
   const genre = isObject(genreJson) ? genreJson : {};
   const essence = isObject(genre.essence) ? genre.essence : {};
   const language = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
@@ -1087,11 +1037,9 @@ export function compileGenre(genreJson, { rng = Math.random, defiance = {}, kitC
   if (isObject(process.arpAdditive) && numberOr(process.arpAdditive.every, 0) >= 1) {
     partial.arp = { ...(partial.arp ?? {}), additive: { ...process.arpAdditive } };
   }
-  // AUDIT FIX: a DEEP COPY. This aliased the imported genre module's own
-  // object, and applyDefiance's setPath then wrote through it — one defiance
-  // compile permanently rewrote the genre's authored patches for the rest of
-  // the page's life, breaking this module's documented purity. Nothing wires
-  // the dials yet; that made it a loaded gun rather than a live one.
+  // AUDIT FIX: a DEEP COPY, so nothing downstream can write through to the
+  // imported genre module's own patches (the retired defiance overlay once
+  // did, which broke this module's documented purity).
   if (isObject(instrumentation.patches)) {
     partial.patches = JSON.parse(JSON.stringify(instrumentation.patches));
   }
@@ -1150,6 +1098,5 @@ export function compileGenre(genreJson, { rng = Math.random, defiance = {}, kitC
   }
   if (Object.keys(tracks).length) partial.tracks = tracks;
 
-  applyDefiance(partial, genre.defiance, defiance);
   return sanitiseParams(partial);
 }

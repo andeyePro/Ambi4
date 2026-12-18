@@ -78,10 +78,5 @@
         "high": "x-x-x-x-x-x-x-x-"
       }
     ]
-  },
-  "defiance": [
-    { "param": "swing", "label": "Cool to samba sway", "range": [0, 0.5] },
-    { "param": "bpm", "label": "Ballad to street parade", "range": [88, 168] },
-    { "param": "tracks.arp.density", "label": "Gentle to busy strum", "range": [0.4, 1.8] }
-  ]
+  }
 }

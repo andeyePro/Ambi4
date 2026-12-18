@@ -140,11 +140,5 @@
       {"shape": "own", "steps": [0, 0, 4], "beats": [0.5, 1.5, 2.75], "lengths": [0.25, 0.25, 0.5]},
       {"shape": "own", "steps": [2, 0], "beats": [0.75, 1.5], "lengths": [0.25, 0.75]}
     ]
-  },
-  "defiance": [
-    { "param": "swing", "label": "Straight to shuffled", "range": [0, 0.6] },
-    { "param": "bpm", "label": "Basement to dancefloor", "range": [110, 128] },
-    { "param": "tracks.percussion.density", "label": "Heartbeat to busy kit", "range": [0.5, 1.6] },
-    { "param": "patches.bass.round.source.fold", "label": "Clean to gritty", "range": [0, 0.5] }
-  ]
+  }
 }
