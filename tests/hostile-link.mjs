@@ -246,11 +246,28 @@ function savedSnapshot(win, name) {
   return entry ? structuredClone(entry.params) : null;
 }
 
-/** The stored generator prefs, after a harmless commit (a tab switch). */
-async function storedGenerator(win) {
+/**
+ * The stored generator prefs, after a harmless commit. fromClaude 37 (a): on a
+ * link arrival a tab switch is a screen-only choice and must write nothing of
+ * the link (here nothing at all — the store was emptied, so there is no setup
+ * of the person's to keep the tab in); a real commit then claims it. The
+ * commit is Chord length re-chosen as it stands: a select whose value is the
+ * engine's own, and no scalar field this suite tampers with.
+ */
+async function storedGenerator(win, { arrived = false, problems = null } = {}) {
   adoptGlobals(win);
+  // A write still pending from an earlier boot (the 250 ms settings debounce)
+  // lands first, so the tab check below reads this page alone.
+  if (arrived) await new Promise((r) => setTimeout(r, 400));
   prefs.remove('generator');
   win.document.getElementById('tab-advanced').click();
+  if (arrived) {
+    await new Promise((r) => setTimeout(r, 400));
+    const early = prefs.get('generator');
+    if (early != null && problems) problems.push(`a tab switch on an arrived link wrote the stored setup (${Object.keys(early).length} keys) with no control touched`);
+    const select = win.document.getElementById('chordLength');
+    select.dispatchEvent(new win.Event('change', { bubbles: true }));
+  }
   await waitUntil(() => prefs.get('generator') != null, 2000);
   const stored = prefs.get('generator');
   return stored ? structuredClone(stored) : null;
@@ -404,7 +421,9 @@ async function openAndRead(url, label) {
   const engine = win.__ambi4Engine;
   const params = structuredClone(engine.getParams());
   const snapshot = savedSnapshot(win, `hostile ${label}`);
-  const stored = await storedGenerator(win);
+  const tabProblems = [];
+  const stored = await storedGenerator(win, { arrived: url.includes('#p='), problems: tabProblems });
+  for (const p of tabProblems) failures.push(`${label}: ${p}`);
   const readouts = badReadouts(win);
   win.close();
   return { params, snapshot, stored, readouts };

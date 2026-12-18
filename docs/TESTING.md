@@ -91,6 +91,13 @@ It also asserts the placement rules, which are markup `astro build` cannot see:
   closes the empty view. Genres: the ☆ panel's "Hide <genre>" hides the one in
   play (still listed while it plays), it leaves the list once another plays,
   `]` does not step onto it, and the genre list's "Hidden…" view unhides it.
+- Tempo step (fromClaude 42) — ArrowUp/Down, a wheel notch each way and
+  PgUp/PgDn on both Tempo dials move the readout AND the engine's bpm by
+  exactly 1 (10 for a page).
+- An arrived link keeps your setup (fromClaude 37) — a second boot on a `#p=`
+  link over a stored setup: a tab switch leaves the stored bpm and reverb the
+  person's own and records only the tab; a control touched (Chord length
+  re-chosen) then stores the link's.
 - Fresh install — this harness boots with empty storage and no consent, which is
   every first-time visitor: nothing is persisted before consent is granted, every
   track row builds a randomness control, and no dial read-out comes up NaN
@@ -272,7 +279,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 
 ## 2. Simple sliders (playing)
 
-- [ ] Tempo dial (Slow/Fast) — tempo audibly changes AND Advanced's Tempo dial moves with it (and vice versa). Click the Tempo readout and type a number: the dial follows. (There is no BPM field.)
+- [ ] Tempo dial (Slow/Fast) — tempo audibly changes AND Advanced's Tempo dial moves with it (and vice versa). Click the Tempo readout and type a number: the dial follows. (There is no BPM field.) One wheel notch or one arrow press on either Tempo dial moves the readout and the tempo by exactly 1 bpm, PgUp/PgDn by 10 (fromClaude 42; it used to take four or five presses to move at all).
 - [ ] Energy (Calm/Lively) low → sparse/drone-ish; high → busier, more tracks join; in the top fifth (past 80%) every track gets brighter, and at full the whole mix is open (each track's tone filter at 18 kHz), while the default sounds as before. (v0.0.316) Moving it does NOT touch the structure, the arp mode or any track's Off/Auto/On: Energy decides how much plays among the tracks on Auto, and a track a preset or you turned Off stays Off (On stays On) — verify on Far Rain: bass and melody stay out at every Energy, and typing the value already shown (22, Enter) changes nothing and does not mark the preset edited.
 - [ ] (v0.0.316) Low Energy is calm: on Far Rain and on Synthwave, 0% and 4% are quieter, slower and longer-noted than the default — never a loud or choppy bass, never busier than 22%. A bass below about 9% plays long held notes, and quieter the lower it goes.
 - [ ] Change (Never · Now and then · Often) — each end audibly different over ~30 s. (v0.0.316) At Never nothing moves on by itself: over five minutes no instrument drops out or joins, the section does not change and the chord loop stays the same loop (a sparse track such as the rain is held playing, not held silent). From just above Never to 100% it changes more and more, the bass included: at the top it re-draws its groove now and then even when the structure is one long section. (The old Repetition is now Reprise, on Advanced → Sound → more.)
@@ -531,6 +538,10 @@ Preset URLs
       the site rather than bouncing through the redirect.
 - [ ] Reload: your own stored settings are back. A preset link is a visit, not a
       takeover, until you Save it (same rule as a `#p=` share link).
+- [ ] Open a share or preset link, switch to Advanced (or open the scope or
+      the tour), touch nothing else, reload: your own setup comes back, on the
+      tab you chose. Touch any control on the link, reload: the link's setup is
+      now yours (fromClaude 37; a tab switch used to keep the link).
 - [ ] A junk slug (e.g. `/not-a-preset`) → the normal 404 page.
 
 Min-max dials

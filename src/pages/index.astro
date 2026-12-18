@@ -2876,6 +2876,17 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         : 0.5 + 0.5 * (Math.log(bpm / 60) / Math.log(220 / 60));
     }
 
+    /**
+     * fromClaude 42 (a): one wheel notch or arrow press on a Tempo dial is one
+     * bpm, as the readout shows it. The dial's own step (0.001 of a log scale)
+     * is ~0.2 bpm, which setTempo's rounding threw away, so four or five
+     * presses moved nothing at all — readout and engine alike.
+     */
+    function nudgeTempoT(t, steps) {
+      const bpm = clamp(Math.round(bpmFromSpeedT(t)) + steps, 20, 220);
+      return speedTFromBpm(bpm);
+    }
+
     function logToValue(t, min, max) {
       return min * Math.pow(max / min, t);
     }
@@ -4546,13 +4557,42 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       // down, which is exactly what the first cut of this did.
       let onSettingsCommitted = null;
 
+      // fromClaude 37 (a): a visit that arrived on a share link (or a /[slug]
+      // route) plays the LINK's setup, and the person's stored one stays theirs
+      // until they touch a control — that is the arrival note's "Save to keep
+      // it". A screen-only choice (the tab, the scope's options, the tour,
+      // Create's Write choice) is not touching the music: until a real commit
+      // claims the arrival it saves into the STORED setup rather than writing
+      // the link over it. A tab switch used to persist the whole link with no
+      // control touched (v0.0.285 stopped only the boot write).
+      let arrivalUnclaimed = Boolean(sharedParams);
       function persistSettings() {
+        arrivalUnclaimed = false;
         if (onSettingsCommitted) onSettingsCommitted();
         if (persistTimer !== null) clearTimeout(persistTimer);
         persistTimer = setTimeout(() => {
           persistTimer = null;
           persistKey('generator', settings);
         }, 250);
+      }
+      /** A screen-only choice: see arrivalUnclaimed. */
+      function persistScreenChoice() {
+        if (!arrivalUnclaimed) {
+          persistSettings();
+          return;
+        }
+        let stored = null;
+        try {
+          stored = prefs.get('generator');
+        } catch {
+          stored = null;
+        }
+        // Nothing stored: nothing of the person's to keep the choice in, and a
+        // bare { ui } would make the next visit open on the defaults rather
+        // than on a drawn genre. The choice lasts the visit.
+        if (!isPlainObject(stored)) return;
+        const ui = isPlainObject(stored.ui) ? stored.ui : {};
+        persistKey('generator', { ...stored, ui: { ...ui, ...structuredClone(settings.ui) } });
       }
       function flushPersistSettings() {
         if (persistTimer !== null) {
@@ -5181,7 +5221,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // the trace at all.
         if (settings.ui.activeTab !== name) {
           settings.ui.activeTab = name;
-          if (persist) persistSettings();
+          if (persist) persistScreenChoice();
         }
       }
 
@@ -6722,6 +6762,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           value: speedTFromBpm(settings.bpm),
           format: (t) => `${Math.round(bpmFromSpeedT(t))} bpm`,
           parse: (n) => speedTFromBpm(clamp(n, 20, 220)),
+          nudge: nudgeTempoT,
           defaultValue: speedTFromBpm(DEFAULTS.bpm),
         },
         (t) => setTempo(mapRangeValue(t, bpmFromSpeedT), { skipSpeedThumb: true, landing: 'bar' })
@@ -6751,6 +6792,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           value: speedTFromBpm(settings.bpm),
           format: (t) => `${Math.round(bpmFromSpeedT(t))} bpm`,
           parse: (n) => speedTFromBpm(clamp(n, 20, 220)),
+          nudge: nudgeTempoT,
           defaultValue: speedTFromBpm(DEFAULTS.bpm),
           allowRange: false,
           onRangeRefused: () =>
@@ -17481,7 +17523,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           if (scopeSpreadButton) {
             scopeSpreadButton.addEventListener('click', () => {
               settings.ui.scopeSpread = !spreadOn();
-              persistSettings();
+              persistScreenChoice();
               applyScopeOptions();
               syncScopeOptions();
             });
@@ -17493,7 +17535,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           if (scopeTotalButton) {
             const toggleTotal = () => {
               settings.ui.scopeTotal = !totalOn();
-              persistSettings();
+              persistScreenChoice();
               applyScopeOptions();
               syncScopeOptions();
               // v0.0.36: with no track traces selected, turning Total on or off
@@ -17508,7 +17550,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               clearPendingClick();
               if (!totalOn()) {
                 settings.ui.scopeTotal = true;
-                persistSettings();
+                persistScreenChoice();
               }
               applySelection([]);
               applyScopeOptions();
@@ -17538,7 +17580,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
               clearPendingClick();
               if (!totalOn()) {
                 settings.ui.scopeTotal = true;
-                persistSettings();
+                persistScreenChoice();
               }
               applySelection([]);
               applyScopeOptions();
@@ -17565,7 +17607,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
             applyingSelection = true;
             try {
               settings.ui.scopeTracks = TRACK_IDS.filter((id) => ids.includes(id));
-              persistSettings();
+              persistScreenChoice();
               updateFrontScope();
             } finally {
               applyingSelection = false;
@@ -17685,7 +17727,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
           scopeToggle.addEventListener('click', () => {
             settings.ui.scopeOpen = !settings.ui.scopeOpen;
-            persistSettings();
+            persistScreenChoice();
             updateFrontScope();
           });
           describe(scopeToggle, 'Show or hide the oscilloscope.');
@@ -25832,7 +25874,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           writeSelect.addEventListener('change', () => {
             settings.ui.createWrite = WRITE_CHOICES.includes(writeSelect.value) ? writeSelect.value : '';
             syncCreateWrite();
-            persistSettings();
+            persistScreenChoice();
           });
           describe(writeSelect, 'What to write: a melody, the chords, a beat, words to sing, a rhythm tapped on Space, or a MIDI file. Only the one you choose is shown. Any instrument can go first: Melody, Words and MIDI file write onto whichever one you pick, Chords start the pad, Beat and Tap a rhythm onto whichever kit you pick. Melody can also go onto the texture: writing a line gives it a step grid, and from then on it plays your notes instead of drifting.');
         }
@@ -28010,7 +28052,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         tutorialToggle.setAttribute('aria-expanded', String(open));
         if (open) renderTutorial();
         else highlightTutorialTarget(null);
-        persistSettings();
+        persistScreenChoice();
       }
 
       // A docked ⓘ box is not the tour: "?" opens the tour over it.
@@ -28042,13 +28084,13 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         if (lesson) lesson.step -= 1;
         else settings.ui.tutorialStep -= 1;
         renderTutorial();
-        persistSettings();
+        persistScreenChoice();
       });
       document.getElementById('tutorial-next').addEventListener('click', () => {
         if (lesson) lesson.step += 1;
         else settings.ui.tutorialStep += 1;
         renderTutorial();
-        persistSettings();
+        persistScreenChoice();
       });
       tutorialPanel.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
