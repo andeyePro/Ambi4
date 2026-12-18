@@ -15,6 +15,10 @@ dist/
 .vibe/
 .vibe-signals/
 # <<< vibe-managed <<<
+# A trailing slash matches only a directory, so a worktree's .vibe or
+# node_modules SYMLINK slipped past the lines above into a commit once.
+/.vibe
+/node_modules
 
 # vsss/vibe harness state — internal, not for the public repo
 .vss/
