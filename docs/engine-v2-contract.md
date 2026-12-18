@@ -2111,17 +2111,34 @@ src/data/genres/[slug].json, one file per genre:
     hookRule? },
     grooveGrammar: { anchorPatterns: [...], syncopationCells: [...],
     articulation: [...], pocketMs: [lo, hi] },
-    instrumentation: { perTrack: { state, voice, level, randomness } },
-    energyArc: structure preset bias, dissonanceRange, densityBias },
-  fallbackLists: { progressions: [...], grooves: [...], motifs: [...] } | null,
-    // progressions is read only when progressionGrammar has no row (v0.0.317)
+    instrumentation: { perTrack: { state, voice, level, randomness,
+    densityScale? } },
+    energyArc: structure preset bias, dissonanceRange, densityBias,
+    process?: { arpPhase?, arpAdditive?: { every, mode } } },
+  fallbackLists: { grooves: [...], motifs: [...] } | null
     // only when essence alone cannot stay recognisable
-  defiance: [ { param, label, range } ]  // the genre-defying dials
 }
 Rules: every value must survive the engine sanitiser when compiled to params;
 bass state per genre (Ambient ships bass off — user ruling); recognisable-to-
-experts is the bar, with defiance dials as the escape hatch. A music-director
-review precedes merge.
+experts is the bar. A music-director review precedes merge.
+
+Rebuild gaps (v0.0.317): every field above that changes the sound has a Rules
+panel control (src/scripts/genre-fields.js PANEL_FIELDS; the gate is
+tests/genre-rebuild-coverage.mjs, over EVERY genre): a Line-up row's Share
+dial is `perTrack.*.densityScale` (arp, melody, texture — the tracks the
+compiler reads one for), the Line-up's "more" holds `fallbackLists.motifs`
+(the melody's opening cells, each typed as its shape, steps, beats and
+lengths) and `essence.process` (the arp editor's Phase, Additive and Shape),
+and Mood beside Save genre is `cluster` (the picker's grouping; never
+compiled). Two fields were RETIRED there, both with a byte-identical compile
+(every genre, 300 seeds, three kit settings): `defiance` — the "defy me"
+dials, `[ { param, label, range } ]`, which `compileGenre` overlaid only when
+handed positions and nothing in the app ever handed any — and
+`fallbackLists.progressions`, the legacy loop list. A stored genre of a
+person's own that still holds either is put in this shape when it is loaded
+(`foldLegacyGenre`): the list becomes grammar rows when, and only when, the
+grammar had no row above weight 0 (exactly when the old compiler read it), so
+the draw is the one it always was, and defiance is dropped.
 
 ---
 
@@ -2153,7 +2170,7 @@ review precedes merge.
 # v26 addendum — genre compiler (how the v25 genre data reaches the engine)
 
 `src/scripts/genre-compiler.js` — a pure, import-safe module that runs
-PAGE-side. `compileGenre(genreJson, { rng, defiance })` turns one
+PAGE-side. `compileGenre(genreJson, { rng, kitComplexity })` turns one
 `src/data/genres/[slug].json` into a full, sanitiser-clean params object; the
 engine then takes it through the ordinary `setParams`. Deterministic under
 `rng` (the same seed replays a genre exactly), with a FIXED draw order — time
@@ -2205,8 +2222,9 @@ beat 4½ of a 7/8 bar).
   silently weighed twice; that double-count is now written on the rows
   (Synthwave 2/2/1/1/1, Techno Tools' `i` at 2, Deep House's `i IV` and
   `i VII VI VII` at 2 — compiled draws byte-identical), and the fallback list is
-  read only by a genre with no grammar row, so every weight that decides a draw
-  is one a person can see and type. Each token takes at most one substitution at
+  no longer read at all (rebuild gaps; a stored genre's list is folded into
+  rows on load), so every weight that decides a draw is one a person can see
+  and type. Each token takes at most one substitution at
   its rule's own probability, and the result parses under the v25 vocabulary
   rule (ordinal-1 = scale-degree index; suffixes are colour). The expansion
   sets `repetition` — `buildHook`'s loop-length law inverted, so the hook is as
@@ -2266,10 +2284,9 @@ beat 4½ of a 7/8 bar).
   `tests/house-lofi-melody-smoke.mjs`, which measures both melodies over twelve
   seeds (notes a bar, rest bars, sounding share, note length, off-beat share,
   strong-beat chord tones, lay-back) and proves nothing but the melody moved.
-- `defiance` is applied LAST, keyed by a dial's own `param` path and carrying
-  its POSITION 0–1 (what a slider hands over). A string range is a list of
-  states; a numeric range interpolates, and snaps to the engine's enum where
-  one exists (`harmony.rhythm`). A key naming no dial of that genre is ignored.
+- (Retired in v0.0.317, rebuild gaps: the `defiance` overlay, which no caller
+  ever fed a position. `compileGenre` ignores a stale `defiance` field and
+  option alike.)
 
 ## Consequence worth knowing
 
@@ -3524,7 +3541,9 @@ audibly, on purpose. This is the first process, and it is Reich's Piano Phase.
 - **Genre data.** `essence.process.arpPhase` (percent) — compiled straight to
   `arp.phase` with no rng draw, so every other draw is unmoved. Minimalism
   ships 1.5: at 120 bpm and quarter-note arp steps (its usual auto rate) the
-  copy falls one note behind in about half a minute.
+  copy falls one note behind in about half a minute. A genre's process is
+  shown and entered in Rules, the Line-up's "more" → Arp process (v0.0.317),
+  with the same dial, range and wording.
 - **UI.** The Arpeggiator panel's Phase dial, 0–10 in tenths, beside Octaves
   and Gate (a dial like them since the v0.0.217 merge; the branch built a
   slider before v0.0.210 turned the arp's sliders into dials), applying to

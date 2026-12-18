@@ -92,10 +92,5 @@
         "high": "--x---x---x---x-"
       }
     ]
-  },
-  "defiance": [
-    { "param": "bpm", "label": "Slow jam to revue", "range": [56, 132] },
-    { "param": "tracks.bass.density", "label": "Pocket to busy fingers", "range": [0.5, 2] },
-    { "param": "tracks.melody.dissonance", "label": "Straight to blue notes", "range": [0, 0.7] }
-  ]
+  }
 }

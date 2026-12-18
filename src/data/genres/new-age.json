@@ -71,10 +71,5 @@
     "dissonanceRange": [0, 0.08],
     "densityBias": 0.8
   },
-  "fallbackLists": null,
-  "defiance": [
-    { "param": "mode", "label": "Light to shadow", "range": ["majorPentatonic", "aeolian", "phrygian"] },
-    { "param": "tracks.percussion.state", "label": "Floating to grounded", "range": ["off", "auto", "on"] },
-    { "param": "tracks.melody.dissonance", "label": "Balm to ache", "range": [0, 0.5] }
-  ]
+  "fallbackLists": null
 }
