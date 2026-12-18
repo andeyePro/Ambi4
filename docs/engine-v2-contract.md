@@ -329,7 +329,9 @@ Patch = {
   `voicing` (the chord struck on its span), `breath` (the half-bar re-attack),
   `cover`, `closing`. Bass: `groove-root` / `groove-fifth` / `groove-octave` (a
   groove step, by the tone it asked for — the fifth is a perfect fifth, interval
-  7), `approach` (the last off-beat of a bar that turns to a known next chord,
+  7, wherever the mode has one; where it does not, as on a pentatonic chord
+  built on the mode's fifth, the chord's own fifth, else the octave, so the
+  groove never leaves the mode), `approach` (the last off-beat of a bar that turns to a known next chord,
   re-pitched to the tone nearest that chord's root), `owed-root` (the root an
   emptied pattern still owes), `step` (a hand-sequenced step), `cover`, `closing`.
   Melody: `motif` (a cell note as this bar develops it), `lean` (one a dissonance

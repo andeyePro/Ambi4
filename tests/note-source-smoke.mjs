@@ -216,15 +216,22 @@ test('every generated pitched note names its source from the documented set', as
 test('the bass: a groove tone is that tone, and the approach leans into the next bar', async () => {
   let approaches = 0;
   let aimed = 0;
+  let fifths = 0;
   for (const seed of [9091, 31, 4242]) {
     const { notes, barOf, spb } = await collect({}, { seed });
     const bass = notes.filter((n) => n.track === 'bass' && !n.live);
     assert.ok(bass.length > 10, `${bass.length} bass notes`);
     for (const n of bass) {
-      // A perfect fifth above the chord's root, by design (not the chord's
-      // own fifth, which is diminished on a vii) — so the law is the interval.
+      // A perfect fifth above the chord's root wherever the mode has one (so
+      // on a vii too, not the chord's diminished fifth). Where it does not (a
+      // pentatonic chord on the mode's fifth, 2026-12-18) the chord's own
+      // fifth stands in, else the octave — never a note off the mode.
       if (n.source === 'groove-root' || n.source === 'groove-octave') assert.equal(n.interval, 0, `${n.source} is ${n.interval} above the root`);
-      if (n.source === 'groove-fifth') assert.equal(n.interval, 7, `groove-fifth is ${n.interval} above the root`);
+      if (n.source === 'groove-fifth') {
+        assert.ok([7, 6, 8, 0].includes(n.interval), `groove-fifth is ${n.interval} above the root`);
+        assert.notEqual(n.role, 'outside', 'a groove-fifth off the mode');
+        if (n.interval === 7) fifths += 1;
+      }
     }
     for (const n of bass.filter((x) => x.source === 'approach')) {
       approaches += 1;
@@ -246,6 +253,7 @@ test('the bass: a groove tone is that tone, and the approach leans into the next
     }
   }
   assert.ok(approaches > 0 && aimed > 0, `${approaches} approaches named, ${aimed} checked against the next root`);
+  assert.ok(fifths > 0, "no perfect groove-fifth in three seeds: the law above was never exercised");
 });
 
 test('the melody: motif notes follow event.motif, name a development, and a cadence lands', async () => {
