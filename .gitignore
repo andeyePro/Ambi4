@@ -26,3 +26,6 @@ docs-private/
 
 # Wrangler build/deploy scratch — carries absolute host paths in its source maps
 .wrangler/
+
+# per-machine vibe declaration; not published
+.vibe-repos
