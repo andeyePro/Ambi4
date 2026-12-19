@@ -6,7 +6,7 @@
  * "misty-harbour-lantern". It is a HANDLE, not an address — something two
  * people can say out loud, or write next to a link in a chat, so a wall of
  * base64 stops being anonymous. Named links at `ambi4.work/[name]` are the
- * PAID ladder (registry + Worker); nothing here claims a name, reserves one,
+ * NAMED-LINK ladder (registry + Worker); nothing here claims a name, reserves one,
  * or talks to a server, and the page says so beside the name.
  *
  * WHY IT IS A MODULE. The page cannot be imported by a test — it is an Astro

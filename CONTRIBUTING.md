@@ -58,9 +58,8 @@ Quarter-tone maqamat, gamelan slendro and pelog, imported temperaments and a
 user scale builder all need the pitch pipeline rebuilt around cents or ratios
 rather than semitone integers. It is real work and it is on the roadmap, but the
 project does not build individual tuning systems to order. Two routes are open:
-contribute the change yourself following this guide, or take a Premium licence,
-in which case andeye undertakes to build it to your satisfaction within three
-months.
+contribute the change yourself following this guide, or request the feature by
+opening an issue.
 
 ### Artwork — public domain or CC0 only, with provenance in the commit
 

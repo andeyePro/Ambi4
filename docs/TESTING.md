@@ -122,7 +122,7 @@ node tests/voices-smoke.mjs        # the voice library
 node tests/genre-smoke.mjs         # genre compiler + every genre played
 node tests/knobscope-smoke.mjs     # knob.js + scope.js
 node tests/visualiser-smoke.mjs    # piano roll
-# blocks-smoke.mjs went with the block editor when the paid-tier code left
+# blocks-smoke.mjs went with the block editor when that code left
 # this repository (2026-07-29). It lives with that code, not here.
 node tests/power-smoke.mjs         # the governor
 node tests/prefs-smoke.mjs         # consent + persistence
@@ -578,7 +578,7 @@ Min-max dials
       Complexity, Reprise, Volume, Swing and the Processor among them —
       spreads into a range. (A plain click does nothing on any dial.)
 
-Paid features hidden until launch
+Unreleased features hidden until launch
 - [ ] The transport row is Play / Pause / Back / Next / Create / clock /
       Processor. Without the dev unlock there is NO Record or Save as WAV
       button anywhere, on either tab — not greyed, not tooltipped, absent.

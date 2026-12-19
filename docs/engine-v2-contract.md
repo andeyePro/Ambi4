@@ -1363,7 +1363,7 @@ space, so users sculpt real-world impressions themselves:
 
 
 ## v19 roadmap additions
-- Custom tracks (Premium-class): engine track REGISTRY refactor (dynamic track
+- Custom tracks (later): engine track REGISTRY refactor (dynamic track
   list replacing the fixed six across mix/staging/colours/lanes/stats) + user
   instrument manifests (JSON dial spec auto-building editor knobs + a code seam
   for the voice body per v10).
@@ -2344,7 +2344,7 @@ the draw is the one it always was, and defiance is dropped.
 - Track identity colours become a rainbow (user ruling): pad yellow, arp
   orange, melody red, bass purple, texture blue, percussion green — theme
   re-derives the --track-* tokens in both themes, AA-checked, CVD-checked as
-  before. (Premium instruments pick their own colour later.)
+  before. (User-built instruments pick their own colour later.)
 
 ---
 
@@ -2876,7 +2876,7 @@ Module ownership: **Share names**: `src/scripts/share-name.js`
   renames every link ever shared; `tests/share-name-smoke.mjs` holds
   hard-coded names that fail if they move.
 - DISPLAY ONLY. It is a handle for a wall of base64, not a claim: nothing is
-  registered, reserved or resolvable. `ambi4.work/[name]` stays the v17 paid
+  registered, reserved or resolvable. `ambi4.work/[name]` stays the v17 named-link
   ladder (registry + Worker), and the page's hint says so.
 - Page contract (`src/pages/index.astro`): a reserved line under the Share row
   (`#share-name-value`, em dash before there is a name, never hidden — no
