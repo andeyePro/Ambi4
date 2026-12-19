@@ -1744,6 +1744,8 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
 
 ## Save as WAV delta — the music as an uncompressed file
 
+Visible and free for everyone, like Record.
+
 - [ ] The transport row has Save as WAV (a download arrow) beside Record. Its
       tooltip says: 16-bit stereo, nothing uploaded, stops by itself at 10
       minutes, the music only, after the Volume dial and the limiter (your
