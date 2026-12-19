@@ -827,7 +827,6 @@ critical path, and can run concurrently with any build version.**
 - [x] *(v0.0.252 — WAV from a LIVE capture, not an offline render: an offline render would be a different performance; hidden until launch with Record)* Stereo recording polish — wav via offline render (webm live capture already ships free)
 - [ ] AI-free pledge labelling — a listed preset/album can carry "AI-free" if the user signs a pledge that no external AI compiled it
 - [ ] Standalone one-off-purchase Mac/iOS build (Tauri/Capacitor) — a distribution commitment, strategic call not routine build
-- [ ] Playlists rebuild — service-selectable across streaming platforms, broader instrumental artists, Ambi4-made categories; blocked on PD/CC0 artwork
 
 ---
 
@@ -860,7 +859,6 @@ critical path, and can run concurrently with any build version.**
 
 ## Should not be built
 
-- [!] Apple Music playlist integration (pl.u- shares) — broke when the subscription lapsed; superseded by the multi-service playlists plan
 - [!] Bass on by default — attempted twice (v14 groove, v24 craft pass), failed the owner's listening verdict both times
 - [!] Simultaneous value-and-spread drag at exactly 45° — see the axis re-arm item in v0.0.35 for the reasoning; superseded rather than rejected outright
 

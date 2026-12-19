@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19
+
+- [x] **The /playlists/ page is removed** — the page, its content collection (`src/content/playlists/`, `src/content.config.ts`), its components (`ServiceEmbed`, `PresetCover`, `services.ts`) and `tests/content-check.mjs` are gone. The old `/ambient/eno`, `/classical/mozart` and `/instrumental/xander` URLs now redirect to `/`. `tests/site-head-smoke.mjs` asserts that no `/playlists/` page is built and nothing links to one; README and `docs/TESTING.md` follow.
+
 ## 2026-12-18
 
 - [x] **v0.0.319 — the TODO sweep: eighteen branches, merged on `fix/integrate-v0319`** — every branch built on v0.0.318 with its own test red first.

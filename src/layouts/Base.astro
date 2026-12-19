@@ -10,9 +10,6 @@ import '../styles/global.css';
 import pkg from '../../package.json';
 
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
-// Playlists parked 2026-07-25 (imagery + artist range being rebuilt) — the page
-// still builds at /playlists/ (old URLs redirect there) but carries noindex and
-// no page on the site links to it.
 const navLinks = [
   { href: '/', label: 'Generator' },
 ];
