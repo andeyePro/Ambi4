@@ -124,7 +124,10 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   check('Home is the bottom', await bpm(), 20);
   await page.keyboard.press('Backspace');
   await page.waitForTimeout(250);
-  check('Backspace is the default, focus still on the dial', { bpm: await bpm(), focus: await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) }, { bpm: 60, focus: 'Tempo' });
+  // v0.0.319 (open question 39, a): a reset goes back to the setup's origin,
+  // here the genre's own drawn tempo (what the dial showed before PageUp),
+  // not the app's 60 bpm.
+  check('Backspace goes back to the genre\'s tempo, focus still on the dial', { bpm: await bpm(), focus: await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) }, { bpm: bpm0, focus: 'Tempo' });
   await page.keyboard.press(TAB);
   check('Tab from the dial lands on its readout button', await page.evaluate(() => document.activeElement?.classList.contains('knob-value')), true);
   await page.keyboard.press('Enter');
