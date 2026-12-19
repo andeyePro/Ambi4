@@ -131,7 +131,6 @@ node tests/energy-measure.mjs      # the Energy dial's own measurements (D5: the
 node tests/energy-clauses-smoke.mjs # owner item-80 description, clause by clause: filters close at the floor, pad doubles and every instrument stays in at the top
 node tests/saturation-smoke.mjs    # opt-in Drive: no nodes at 0, the curve, the law, the ramps
 node tests/texture-grid-smoke.mjs  # texture's opt-in grid: gridless = dev's stream, a manual grid plays exactly its steps
-node tests/content-check.mjs       # playlist frontmatter against the schema
 node tests/doc-drift.mjs           # no retired control named in README, the open release pass, the page's words or registry hints
 node tests/wav-export-smoke.mjs    # Save as WAV: the encoder's bytes and the tap
 npm run build && node tests/share-roundtrip.mjs  # a page-minted link opened on a second page: every engine field arrives; and again on a build with Synthwave's chords, metre, mode and tempo rewritten: the pinned draws (v0.0.319) still arrive
@@ -338,11 +337,10 @@ Worst-first within each section: if a step fails, note it and keep going.
 - [ ] (Consented window; Advanced → Presets → more) Name + Save a preset; change settings; Load it — settings restored. Delete removes it. (A damaged stored list — `tests/hostile-prefs.mjs` — boots with only its well-formed entries; the list holds 100.)
 - [ ] (Advanced → Presets → more) "Submit" opens the contact form with the preset filled in; only a preset too long for a web address goes on the clipboard instead (paste somewhere to check it is valid-looking JSON).
 
-## 11. Playlists + routes
+## 11. Routes
 
-- [ ] `/playlists/` — parked: shows only entries with at least one live streaming link (none today, so just the parked note), carries `noindex`, and no page links to it. Once an entry has a link, the page groups by genre with a service pill selector (YouTube / Spotify / Deezer / SoundCloud / Apple).
-- [ ] Old URLs all redirect: `/generator/` → `/`; `/ambient/eno/`, `/classical/mozart/`, `/instrumental/xander/` → `/playlists/`.
-- [ ] Playlists is not in the header nav nor on the 404 page (the page is reachable at /playlists/ only); the nav's Generator link takes you back to `/`.
+- [ ] Old URLs all redirect: `/generator/` → `/`; `/ambient/eno/`, `/classical/mozart/`, `/instrumental/xander/` → `/`. There is no `/playlists/` page.
+- [ ] The nav's Generator link takes you back to `/`.
 - [ ] Every page's head has the favicon (`/logo/ambi4-mark.svg`) and Open Graph/Twitter preview tags whose image is `https://ambi4.work/logo/ambi4-card.png`.
 - [ ] View source on any page: no `<!-- -->` comments (the templates' notes to editors are stripped at build, `astro.config.mjs`; `tests/site-head-smoke.mjs` holds it).
 - [ ] Junk URL (e.g. `/nope/`) → proper 404 page.
