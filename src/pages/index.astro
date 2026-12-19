@@ -1519,22 +1519,18 @@ const VOICES: Record<string, [string, string][]> = {
     // here is the whole change needed to demote a button to Advanced-only.
     const SIMPLE_HIDDEN = new Set([]);
 
-    // ---- pre-launch: paid features are hidden, not teased ------------------
+    // ---- pre-launch: unreleased features are hidden, not teased -----------
     // Nothing greyed, nothing captioned "coming soon" — an affordance the
-    // visitor cannot use is simply not rendered. Every code path behind these
-    // stays intact and dormant (MediaRecorder wiring, the sequencer's JS-editor
-    // entry), so launch is this one flag going false.
-    // Every paid-tier feature stays invisible until its tier can be bought
-// (owner rule: never give-then-take). Dev unlock for the owner only:
-// localStorage.setItem('ambi4:dev','1') then refresh.
-const DEV_UNLOCK = (() => { try { return localStorage.getItem('ambi4:dev') === '1'; } catch { return false; } })();
-const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
+    // visitor cannot use is simply not rendered. The code paths behind these
+    // (the block editor, the sequencer's JS-editor entry) stay intact and
+    // dormant.
+    const DEV_UNLOCK = (() => { try { return localStorage.getItem('ambi4:dev') === '1'; } catch { return false; } })();
+    const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
-    // Hidden on BOTH tabs while PAID_FEATURES_HIDDEN — by data-transport id,
-    // the same handle SIMPLE_HIDDEN uses.
-    // 'wav' joins it: the pricing ruling (2026-07-28) puts wav/stereo recording
-    // in Plus, and a feature shown free cannot later be taken back.
-    const HIDDEN_UNTIL_LAUNCH = new Set(['record', 'wav']);
+    // Transport controls hidden on BOTH tabs while PAID_FEATURES_HIDDEN — by
+    // data-transport id, the same handle SIMPLE_HIDDEN uses. EMPTY: Record and
+    // Save as WAV are visible and free for everyone (owner ruling, 2026-12-19).
+    const HIDDEN_UNTIL_LAUNCH = new Set([]);
 
     // ---- v6 step sequencers (shared shape) ------------------------------
     // Steps-per-bar by metre; all 20 slots persist, the first N render/play.
@@ -4894,7 +4890,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
 
       // v15: a transport control can be demoted to Advanced-only by adding
       // its data-transport id to SIMPLE_HIDDEN — nothing else changes.
-      // Pre-launch: HIDDEN_UNTIL_LAUNCH wins over both tabs.
+      // HIDDEN_UNTIL_LAUNCH (empty now) wins over both tabs.
       // v26: UNAVAILABLE_TRANSPORT is the capability tier — a button this
       // engine build cannot serve at all (filled in by the probes below) is
       // not rendered on either tab, and stays unrendered across tab switches.
@@ -11561,8 +11557,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         blockButton.innerHTML = BLOCKS_SVG;
         blockButton.setAttribute('aria-label', `Edit ${label}'s pattern as blocks`);
         blockButton.setAttribute('aria-expanded', 'false');
-        // The block editor is a Plus-tier feature: hidden until the tier can
-        // be bought (owner rule — never give-then-take). Dev unlock shows it.
+        // The block editor is not released yet, so it is not rendered.
         blockButton.hidden = !BLOCKS_MODULE || PAID_FEATURES_HIDDEN;
         editors.append(blockButton);
         // The v13 JS-editor entry (>_) is a paid feature and is not built at
@@ -24013,11 +24008,8 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       }
 
       recordButton.disabled = true;
-      // Pre-launch the button is hidden outright (applyTransportVisibility), so
-      // it gets no tooltip either — a description node beside a control nobody
-      // can use still reaches a screen reader, which is the same tease. The
-      // whole MediaRecorder path above stays live for the flag going false.
-      if (!PAID_FEATURES_HIDDEN) {
+      // Record is visible and free for everyone, so it always has its tooltip.
+      {
         describe(
           recordButton,
           canRecord
@@ -24156,7 +24148,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
           });
         });
       }
-      if (!PAID_FEATURES_HIDDEN) {
+      {
         describe(
           wavButton,
           `Saves what you hear as a WAV file on this device: 16-bit stereo, uncompressed, nothing uploaded. ` +
