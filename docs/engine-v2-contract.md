@@ -1351,6 +1351,10 @@ space, so users sculpt real-world impressions themselves:
 
 
 ## v19 roadmap additions
+- Custom tracks (later): engine track REGISTRY refactor (dynamic track
+  list replacing the fixed six across mix/staging/colours/lanes/stats) + user
+  instrument manifests (JSON dial spec auto-building editor knobs + a code seam
+  for the voice body per v10).
 - Live input recording: Web MIDI (feature-detected) + QWERTY key mapping →
   capture into sequencer steps (quantise option) or free events on a chosen
   track.
@@ -2325,6 +2329,10 @@ the draw is the one it always was, and defiance is dropped.
 - OSC 2 linkage: the Osc 2 toggle adds/removes the second oscillator; when
   OFF, the Mix dial (osc1↔osc2 balance) hides with it (a mix with one source
   is meaningless — the current UI leaves it visible, which reads as broken).
+- Track identity colours become a rainbow (user ruling): pad yellow, arp
+  orange, melody red, bass purple, texture blue, percussion green — theme
+  re-derives the --track-* tokens in both themes, AA-checked, CVD-checked as
+  before. (User-built instruments pick their own colour later.)
 
 ---
 
@@ -2856,7 +2864,7 @@ Module ownership: **Share names**: `src/scripts/share-name.js`
   renames every link ever shared; `tests/share-name-smoke.mjs` holds
   hard-coded names that fail if they move.
 - DISPLAY ONLY. It is a handle for a wall of base64, not a claim: nothing is
-  registered, reserved or resolvable. `ambi4.work/[name]` stays the v17 paid
+  registered, reserved or resolvable. `ambi4.work/[name]` stays the v17 named-link
   ladder (registry + Worker), and the page's hint says so.
 - Page contract (`src/pages/index.astro`): a reserved line under the Share row
   (`#share-name-value`, em dash before there is a name, never hidden — no

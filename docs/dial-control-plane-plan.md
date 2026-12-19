@@ -601,6 +601,11 @@ growing.*
 Nothing above appears on the Simple tab. Corner affordances appear only when
 **Advanced** is open. The Simple tab keeps its **four** dials.
 
+**DECIDED (owner, 2026-08-13, his 137: a).** The modulation graph is FREE at
+launch; the user-authored instrument work follows in v0.2.x.
+The routing half is therefore buildable now, in the phase order below —
+phase 1 (the parameter registry) is the entry point.
+
 ---
 
 ## 7. Build sequence
@@ -723,7 +728,7 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    build reading a dual-written link would still lose Pan's and Timing's
    centres and Passing notes — the schema-5 stamp tells it so instead.
 
-The Studio-tier "build your own instrument and assign dials to anything" work
+The "build your own instrument and assign dials to anything" work
 extends the same registry with user-authored bindings — it is the phase after
 this programme, not a parallel one.
 
