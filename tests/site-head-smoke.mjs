@@ -10,8 +10,7 @@
  *    tags whose image is an absolute URL to a file that exists in dist/;
  *  - the footer puts a separator before the build stamp (it rendered as
  *    "AGPL-3.0 sourcev0.0.318" in a text extraction);
- *  - /playlists/ is noindex, shows no placeholder entry and no Apple Music
- *    link, and no other page links to it;
+ *  - there is no /playlists/ page and no page links to one;
  *  - the logo design-review page is not shipped;
  *  - no page ships an HTML comment: the templates' comments are notes to
  *    whoever edits them, and Astro copies them into view-source unless the
@@ -73,18 +72,10 @@ for (const { rel, doc } of pages) {
   }
 }
 
-const playlists = pages.find((p) => p.rel === 'playlists/index.html');
-check(!!playlists, 'the parked /playlists/ page still builds');
-if (playlists) {
-  const { doc } = playlists;
-  check(/noindex/.test(doc.querySelector('meta[name="robots"]')?.getAttribute('content') ?? ''), '/playlists/ is noindex');
-  check(!/music\.apple\.com/.test(doc.documentElement.outerHTML), '/playlists/ carries no Apple Music link');
-  check(!/Placeholder entry/i.test(doc.body.textContent), '/playlists/ shows no placeholder entry');
-}
+check(!pages.some((p) => p.rel === 'playlists/index.html'), 'there is no /playlists/ page');
 for (const { rel, doc } of pages) {
-  if (rel === 'playlists/index.html') continue;
   const linked = [...doc.querySelectorAll('a[href]')].some((a) => /^\/playlists\/?$/.test(a.getAttribute('href')));
-  check(!linked, `${rel}: does not link to the parked /playlists/`);
+  check(!linked, `${rel}: does not link to /playlists/`);
 }
 
 check(!existsSync(join(DIST, 'logo', 'preview.html')), 'the logo design-review page is not shipped');
