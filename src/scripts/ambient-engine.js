@@ -5607,6 +5607,15 @@ export function holdOutputAt(gain, time, ramp, floor = SILENCE) {
   }
 }
 
+/**
+ * How far ahead of the clock a swap is scheduled, seconds. The audio thread
+ * keeps rendering while the page schedules, and Chromium moves an event that is
+ * already in the past up to its own clock: a swap asked for at `currentTime`
+ * put the new return's 0 on the very start of its rise curve, the curve threw,
+ * and the tail never changed. 20 ms is several quanta clear of that.
+ */
+export const REVERB_SWAP_LEAD = 0.02;
+
 /** How long each side of a swap fades: { inSeconds, outSeconds }. */
 export function reverbSwapShape(oldSeconds) {
   const old = Number.isFinite(oldSeconds) && oldSeconds > 0 ? oldSeconds : REVERB_CROSSFADE;
@@ -5668,13 +5677,14 @@ export function scheduleReverbSwap(previousGain, nextGain, { time, sampleRate = 
   } else {
     // Without cancelAndHoldAtTime the outgoing return's rise is ramps (above),
     // so a swap landing mid-rise cancels the ramps still to come and holds
-    // the value the rise HAS (outFrom). `time` is now, so nothing is heard
-    // between the cancel and the hold. Before v0.0.297 the rise here was a
+    // the value the rise HAS (outFrom). `time` is a moment ahead
+    // (REVERB_SWAP_LEAD), so the hold is a ramp to that value: a plain set
+    // would leave the last ramp point standing until then, a step. Before v0.0.297 the rise here was a
     // curve, the hold landed inside it and threw, after the new tail was
     // wired and before anything could retire it: a second reverb for the
     // rest of the visit.
     previousGain.cancelScheduledValues(time);
-    previousGain.setValueAtTime(outFrom, time);
+    previousGain.linearRampToValueAtTime(outFrom, time);
   }
   previousGain.setValueCurveAtTime(fall, time + quantum, outSeconds);
   return {
@@ -7800,7 +7810,7 @@ export function createEngine(initialParams, options = {}) {
     nextReturn.connect(graph.master);
     graph.reverbBus.connect(next);
 
-    const time = ctx.currentTime;
+    const time = ctx.currentTime + REVERB_SWAP_LEAD;
     const previous = graph.reverbReturn;
     // Held at the value it HAS — it may itself be mid fade-in — which the
     // rise we scheduled for it says exactly; never the last completed event.
@@ -7825,7 +7835,7 @@ export function createEngine(initialParams, options = {}) {
       }
       endReverbFade(fade);
     };
-    fade.timer = setTimeout(retire, (swap.endsAt - time) * 1000 + 20);
+    fade.timer = setTimeout(retire, (swap.endsAt - ctx.currentTime) * 1000 + 20);
     reverbFades.add(fade);
     graph.convolver = next;
     graph.reverbReturn = nextReturn;

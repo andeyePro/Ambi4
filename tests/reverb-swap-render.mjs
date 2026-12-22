@@ -73,7 +73,7 @@ const PROBE = async (moduleUrl) => {
         const next = make(swap.seconds);
         next.ret.gain.value = 0;
         bus.connect(next.conv);
-        const time = ctx.currentTime;
+        const time = ctx.currentTime + (scheme === 'legacy' ? 0 : mod.REVERB_SWAP_LEAD); // as swapReverb asks
         if (scheme === 'legacy') legacy(live.ret.gain, next.ret.gain, time);
         else {
           const outFrom = mod.reverbRiseValue(rise, time);

@@ -1,8 +1,14 @@
 # Changelog
 
-## 2026-12-19
+## 2026-12-22
 
-- [x] **The /playlists/ page is removed** — the page, its content collection (`src/content/playlists/`, `src/content.config.ts`), its components (`ServiceEmbed`, `PresetCover`, `services.ts`) and `tests/content-check.mjs` are gone. The old `/ambient/eno`, `/classical/mozart` and `/instrumental/xander` URLs now redirect to `/`. `tests/site-head-smoke.mjs` asserts that no `/playlists/` page is built and nothing links to one; README and `docs/TESTING.md` follow.
+- [x] **27.0 beta 1 — the new numbering, a Beta label, Record and Save as WAV for everyone, and a Reverb tail that could refuse to change**
+  - **Numbering** (owner's ruling, 2026-12-20): versions follow Apple's year. The top of the screen reads "Ambi4 27.0" with a Beta label beside it, and the footer has the build code under the version. `src/scripts/version.js` turns package.json's semver into the words, `tests/version-smoke.mjs` holds them together, and `docs/deploying.md` has the scheme. A share link now records "27.0.0-beta.1" as the build that made it; nothing reads that field to decide how a link opens.
+  - **Reverb tail** (found by `sound-edges-drive`, Chromium): a change of tail could throw while it was being scheduled, leaving the old tail in place and a dead one beside it. The page scheduled the swap at the audio clock's current time, and the clock had moved on by the time the calls landed. The swap is now asked for 20 ms ahead, and without `cancelAndHoldAtTime` (Firefox) the outgoing tail ramps to its hold rather than waiting on a stale point. `reverb-swap-timeline` models the moving clock; its four new checks fail on the old code. The fault is in every build since v0.0.294.
+  - **Record and Save as WAV** are on the page for everyone. The block editor stays hidden.
+  - **Preset submission terms** are reworded in neutral words, and paid-tier wording is gone from the docs, comments and TODO.
+  - **The /playlists/ page is removed** — the page, its content collection (`src/content/playlists/`, `src/content.config.ts`), its components (`ServiceEmbed`, `PresetCover`, `services.ts`) and `tests/content-check.mjs` are gone. The old `/ambient/eno`, `/classical/mozart` and `/instrumental/xander` URLs now redirect to `/`. `tests/site-head-smoke.mjs` asserts that no `/playlists/` page is built and nothing links to one; README and `docs/TESTING.md` follow.
+  - **Tests**: `keyboard-only-drive` and `sound-edges-drive` expected a reset to give the app's own default; since v0.0.319 it gives the genre's, and they now say so. The WAV drives no longer switch anything on first.
 
 ## 2026-12-18
 

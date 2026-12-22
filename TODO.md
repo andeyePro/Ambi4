@@ -21,7 +21,8 @@ Ladder: the old v0.0.35 → v0.0.42 pre-release ladder is retired (owner item 87
 version"). Those sections are now THEMATIC backlog groups — each keeps its
 shipped history in place, and every still-open item now lives under an
 unversioned "Backlog" heading; versions are assigned as work ships. **v0.1.0 is
-the initial public release.** **v0.2.x** is everything deliberately held back
+the initial public release** (numbered **27.1** since the 2026-12-20 numbering
+ruling, `docs/deploying.md`; the builds before it are 27.0 beta N). **v0.2.x** is everything deliberately held back
 until after that release. Fable reviewed the whole span on 2026-07-27; its
 findings are folded in below and into `docs/dial-control-plane-plan.md`.
 
@@ -817,9 +818,9 @@ The brief: everything the author could do in code when writing the stock genres 
 - [x] *(SHIPPED v0.0.240 — keys and pads under the Keys row, velocity by strike position or real pressure, one note per finger; no aftertouch, the engine has no per-note expression to carry it)* Touch keyboard and drum pads with per-finger expression — none today; play-along is computer-keyboard only (`PLAY_ALONG_KEYS`, :9679). **[flagged]** true MPE over Web MIDI is Chrome/Edge only with no Web MIDI on iOS Safari, so on-screen pads must implement expression natively
 - [x] *(SHIPPED v0.0.250 — Follow my chords: held keys pick the next chord, at the next barline)* Derive an accompanying chord sequence from a played MIDI keyboard, once root and scale are declared. **MIDI input itself already ships** — `requestMIDIAccess` with note-on/off into the play-along track (:9854-9900); only the chord derivation is missing
 - [x] *(SHIPPED v0.0.57)* ⓘ explaining the three-word share name — that the preset name and the words are independent, that renaming does not change the words, and that editing any setting does
-- [x] *(SHIPPED v0.0.57 — the terms; the legal read is still open, see below)* Preset-submission terms, behind an ⓘ beside Submit, in the owner's own words with nothing reworded. **The anonymous checkbox was built in the same commit because the terms refer to it** — publishing terms describing a control the page does not have would be worse than publishing none; ticking it prefixes the submission with a line saying so. **STILL OPEN: the legal-tone read before public release.** Owner's wording, reproduced verbatim in the app: during beta we may publish presets with creator credits at our discretion unless the anonymous box is checked; we may compile presets or genres from several creators' submissions and credit all who wish to be credited; we cannot take responsibility for similarity between such compilations and non-credited submissions, since submissions may be similar and we have no way to assess similarity for non-paying creators; paid tiers should later allow similarity assessment and crediting of the original submitter where the sign-up email matches the submission. **Do not rewrite without asking**
+- [x] *(SHIPPED v0.0.57 — the terms; the legal read is still open, see below)* Preset-submission terms, behind an ⓘ beside Submit, in the owner's own words with nothing reworded. **The anonymous checkbox was built in the same commit because the terms refer to it** — publishing terms describing a control the page does not have would be worse than publishing none; ticking it prefixes the submission with a line saying so. **STILL OPEN: the legal-tone read before the first full release.** The wording in the app, made neutral on the owner's ruling of 2026-12-19: we may publish submitted presets, at our discretion, with a credit to their creator unless the anonymous box is checked; we may compile presets or genres from several creators' submissions and credit all who wish to be credited; we cannot take responsibility for similarity between such compilations and non-credited submissions, since submissions may be similar and we have no way to assess similarity. **Do not rewrite without asking**
 
-## v0.1.0 — initial public release
+## v0.1.0 — initial public release (now numbered 27.1)
 
 **Standing note: clearing the high Dependabot advisories is cheap, on the
 critical path, and can run concurrently with any build version.**

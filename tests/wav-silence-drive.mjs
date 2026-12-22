@@ -26,7 +26,6 @@ export default async function drive(page) {
     results.push({ name, ok, got, want: typeof want === 'function' ? '(predicate)' : want });
   };
   const url = page.url();
-  await page.evaluate(() => { try { localStorage.setItem('ambi4:dev', '1'); } catch {} });
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
@@ -59,7 +58,6 @@ export default async function drive(page) {
   check('a take of four seconds with every track off is ALSO about four seconds (silence kept, not dropped)', secondsOf(silence), (s) => s !== null && s >= 3 && s <= 5);
   results.push({ name: 'what the page said', ok: true, got: { music, silence }, want: '(informational)' });
 
-  await page.evaluate(() => { try { localStorage.removeItem('ambi4:dev'); } catch {} });
   const failed = results.filter((r) => !r.ok);
   if (failed.length) {
     throw new Error(

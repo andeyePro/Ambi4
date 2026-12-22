@@ -65,10 +65,10 @@ for (const { rel, doc } of pages) {
   const img = meta('meta[property="og:image"]');
   check(img.startsWith(`${SITE}/`) && existsSync(join(DIST, img.slice(SITE.length))), `${rel}: og:image is absolute and exists (${img})`);
 
-  const stamp = doc.querySelector('.site-footer .build-stamp');
+  const stamp = doc.querySelector('.site-footer .build-version');
   if (stamp) {
     const before = stamp.parentElement?.textContent.replace(/\s+/g, ' ') ?? '';
-    check(/·\s*v\d/.test(before), `${rel}: a separator precedes the footer build stamp`);
+    check(/·\s*Ambi4 \d/.test(before), `${rel}: a separator precedes the footer build stamp`);
   }
 }
 

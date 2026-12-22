@@ -214,7 +214,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | sound-edges-drive | Reverb/Drive/Tempo typed extremes and rapid drags while sounding, the Timers popover's focus and caps, genre/key/scale while playing, the resolution ladder |
 | first-visit-drive | the consent flow from an empty store, No thanks, a later yes, Storage throwing, quota, corrupt stored values, reload while playing, two tabs, ten fresh draws |
 | webkit-drive | the page in Playwright's WebKit, desktop and iPhone UA: boot, play, pause fade, dials, popovers, share, storage, fullscreen/pinned stage, record container, layout sweeps |
-| wav-silence-drive | under the dev unlock, Save as WAV over four seconds of music and four of silence (every track off): both files report their full length — the tap keeps silence |
+| wav-silence-drive | Save as WAV over four seconds of music and four of silence (every track off): both files report their full length — the tap keeps silence |
 | firefox-drive | the page in Playwright's Firefox (desktop): boot, play/pause/resume on the no-cancelAndHold fallback, Reverb tail bursts with one convolver left wired, dials, an editor, storage, layout sweeps |
 | soak-drive | fifteen minutes playing with an edit every 20 s: post-GC heap, DOM outside the voice editors, listeners, audio-node census, bar starvation, long tasks; ~16 min |
 | churn-drive | every repeatable edit (editor, pause, tabs, Create, dial, genre, voice) 18 times after a warm-up, a slope per cycle for heap net of audio buffers, DOM, listeners, intervals, subscriptions, observers |
@@ -376,9 +376,9 @@ The six most valuable things to tell the orchestrator:
 *(Superseded in parts by later sections; the items below are corrected to today's app, 2026-11-06.)*
 
 Transport strip
-- [ ] The row reads: Play / Pause / Back / Next / [Record / WAV, dev unlock only] / Create / one clock icon (Timers) / Processor. The Timers popover behaves as before.
+- [ ] The row reads: Play / Pause / Back / Next / Record / Save as WAV / Create / one clock icon (Timers) / Processor. The Timers popover behaves as before.
 - [ ] Playing: the button reads "Finish" with a final-barline icon AFTER the word; the triangle is gone. One key does it all: Play → Finish → Stop; pressing it while it reads Stop cuts the outro, and while paused, Finish stops at once. There is no separate Stop button (gone v0.0.41).
-- [ ] Record and Save as WAV appear only under the dev unlock; without it there is no Record button at all.
+- [ ] Record and Save as WAV are there for everyone, on both tabs.
 - [ ] All transport buttons show on BOTH tabs this build.
 
 Simple tab
@@ -576,13 +576,13 @@ Min-max dials
       Complexity, Reprise, Volume, Swing and the Processor among them —
       spreads into a range. (A plain click does nothing on any dial.)
 
+The version
+- [ ] The top of the screen reads "Ambi4" and the number, with a Beta label
+      beside it while this is a beta; the footer repeats it, with the build
+      date, commit and (on mcdev) "dev" under it. See `docs/deploying.md`.
+
 Unreleased features hidden until launch
-- [ ] The transport row is Play / Pause / Back / Next / Create / clock /
-      Processor. Without the dev unlock there is NO Record or Save as WAV
-      button anywhere, on either tab — not greyed, not tooltipped, absent.
 - [ ] Sequencer panels show no `>_` JS-editor icon. Nothing anywhere is greyed with a "coming soon" caption.
-- [ ] Both are one flag away: `PAID_FEATURES_HIDDEN` at the top of the page
-      script. The MediaRecorder wiring underneath is untouched and dormant.
 
 Block editor (sequencer panels) (not in this build: blocks.js is not in the repo)
 - [ ] Melody / Bass / Arp / Percussion Edit panels: one small button to the
@@ -1859,7 +1859,7 @@ Phone (390 wide or narrower; an iPhone SE/8 height too)
       square (WCAG 2.5.8).
 - [ ] Melody or Texture editor: "Octave wander" and "Passing notes" no longer
       draw over each other (those two cells are wider; the row wraps).
-- [ ] iPhone Safari, dev unlock: Record while playing, stop — the file is
+- [ ] iPhone Safari: Record while playing, stop — the file is
       `ambi4-<time>.m4a` and the phone opens it (section 12).
 
 Tour and help
