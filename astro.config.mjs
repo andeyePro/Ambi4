@@ -61,6 +61,11 @@ export default defineConfig({
             // energy-map.js for complexityFromEnergy, which the page imports
             // statically too: the same trap again.
             if (path.endsWith('/src/scripts/energy-map.js')) return 'energy-map';
+            // 27.0 beta 1: Vite's own helper for dynamic imports. The page and
+            // the engine both use it; it sat in a chunk of its own only while
+            // the playlists page had a script too. Without this it moves into
+            // the page entry, and loading the engine imports the page back.
+            if (path.includes('vite/preload-helper')) return 'preload-helper';
             return undefined;
           },
         },
