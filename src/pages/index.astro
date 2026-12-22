@@ -3069,7 +3069,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
     // arithmetic is a module (src/scripts/share-name.js) so a test can prove
     // the determinism; the wordlist is the vetted one, bundled at build time
     // because the name has to be on screen the moment a link is copied.
-    // DISPLAY ONLY: ambi4.work/[name] is the paid ladder, not this.
+    // DISPLAY ONLY: ambi4.work/[name] is the named-link ladder, not this.
     const SHARE_WORDS = wordPoolFrom(WORDLIST);
 
     /**
@@ -11338,7 +11338,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       }
 
       // ---- block editor: REMOVED FROM THIS REPOSITORY (2026-07-29) --------
-      // The block editor is a paid-tier feature and was being built in a
+      // The block editor is an unreleased feature and was being built in a
       // public repository behind a flag, which the owner ruled out: a feature
       // that is present and switched off is still published. Its source and
       // tests were moved out and purged from this repository's history.
@@ -11565,7 +11565,7 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
         // be bought (owner rule — never give-then-take). Dev unlock shows it.
         blockButton.hidden = !BLOCKS_MODULE || PAID_FEATURES_HIDDEN;
         editors.append(blockButton);
-        // The v13 JS-editor entry (>_) is a paid feature and is not built at
+        // The v13 JS-editor entry (>_) is unreleased and is not built at
         // all pre-launch — not greyed, not tooltipped. Flipping
         // PAID_FEATURES_HIDDEN brings it back as a disabled affordance until
         // the editor itself exists.

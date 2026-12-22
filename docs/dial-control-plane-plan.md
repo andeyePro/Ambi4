@@ -602,11 +602,9 @@ Nothing above appears on the Simple tab. Corner affordances appear only when
 **Advanced** is open. The Simple tab keeps its **four** dials.
 
 **DECIDED (owner, 2026-08-13, his 137: a).** The modulation graph is FREE at
-launch; only the v0.2.x user-authored instrument work carries a paid gate.
+launch; the user-authored instrument work follows in v0.2.x.
 The routing half is therefore buildable now, in the phase order below —
-phase 1 (the parameter registry) is the entry point. The earlier draft's
-"Studio tier" said a tier that does not exist; the ladder is Free, Plus, Pro,
-Premium, and no paid feature is visible before its tier can be bought.
+phase 1 (the parameter registry) is the entry point.
 
 ---
 
@@ -730,7 +728,7 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    build reading a dual-written link would still lose Pan's and Timing's
    centres and Passing notes — the schema-5 stamp tells it so instead.
 
-The Studio-tier "build your own instrument and assign dials to anything" work
+The "build your own instrument and assign dials to anything" work
 extends the same registry with user-authored bindings — it is the phase after
 this programme, not a parallel one.
 
