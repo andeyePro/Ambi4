@@ -54,6 +54,13 @@ still reachable through Surprise me and a share link.
 
 ### Tunings beyond 12-TET — not on spec
 
+Quarter-tone maqamat, gamelan slendro and pelog, imported temperaments and a
+user scale builder all need the pitch pipeline rebuilt around cents or ratios
+rather than semitone integers. It is real work and it is on the roadmap, but the
+project does not build individual tuning systems to order. Two routes are open:
+contribute the change yourself following this guide, or request the feature by
+opening an issue.
+
 ### Artwork — public domain or CC0 only, with provenance in the commit
 
 No AI-generated images, anywhere, ever. Any artwork added to this repository
