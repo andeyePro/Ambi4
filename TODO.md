@@ -839,7 +839,6 @@ critical path, and can run concurrently with any build version.**
 - [ ] AI-free pledge labelling — a listed preset/album can carry "AI-free" if the user signs a pledge that no external AI compiled it
 - [ ] Standalone one-off-purchase Mac/iOS build (Tauri/Capacitor) — a distribution commitment, strategic call not routine build
 - [ ] Share tier 2 (named links via Workers KV + submit/approve) and tier 3 (code-bearing presets, sandbox + review gate)
-- [ ] Playlists rebuild — service-selectable across streaming platforms, broader instrumental artists, Ambi4-made categories; blocked on PD/CC0 artwork
 
 ---
 
@@ -873,7 +872,6 @@ critical path, and can run concurrently with any build version.**
 ## Should not be built
 
 - [!] Greyed (plus)/(pro) editor buttons — superseded by the "hidden until purchasable" owner rule (commit 60217c0)
-- [!] Apple Music playlist integration (pl.u- shares) — broke when the subscription lapsed; superseded by the multi-service playlists plan
 - [!] Bass on by default — attempted twice (v14 groove, v24 craft pass), failed the owner's listening verdict both times
 - [!] Simultaneous value-and-spread drag at exactly 45° — see the axis re-arm item in v0.0.35 for the reasoning; superseded rather than rejected outright
 
