@@ -1747,8 +1747,7 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
 
 ## Save as WAV delta — the music as an uncompressed file
 
-Hidden before launch, like Record (wav recording is Plus in the pricing
-ruling). To see it: `localStorage.setItem('ambi4:dev','1')`, then refresh.
+Visible and free for everyone, like Record.
 
 - [ ] The transport row has Save as WAV (a download arrow) beside Record. Its
       tooltip says: 16-bit stereo, nothing uploaded, stops by itself at 10

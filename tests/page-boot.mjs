@@ -839,8 +839,8 @@ try {
     return true;
   }
   // v0.0.245: Save as WAV. The button sits in the transport row beside
-  // Record, hidden before launch like Record (the pricing ruling puts wav in
-  // Plus). This harness is the browser with nothing to tap — no AudioWorklet,
+  // Record, visible and free for everyone like Record (owner ruling,
+  // 2026-12-19). This harness is the browser with nothing to tap — no AudioWorklet,
   // no ScriptProcessor, no OfflineAudioContext, no MediaRecorder, and the
   // engine never played — so pressing it must say so in its status line, not
   // throw and not sit pressed recording nothing.
@@ -852,7 +852,8 @@ try {
     } else {
       if (!/Save as WAV/.test(wav.textContent)) failures.push(`the WAV button reads ${JSON.stringify(wav.textContent.trim())}`);
       if (wav.closest('.transport-buttons') !== doc.getElementById('record-toggle').closest('.transport-buttons')) failures.push('Save as WAV is not beside Record');
-      if (!wav.hidden) failures.push('Save as WAV shows before launch, but wav recording is a Plus feature');
+      if (wav.hidden) failures.push('Save as WAV is hidden, but it is visible and free for everyone');
+      if (doc.getElementById('record-toggle').hidden) failures.push('Record is hidden, but it is visible and free for everyone');
       if (status.textContent !== '') failures.push(`the WAV status line speaks before anyone pressed it: ${JSON.stringify(status.textContent)}`);
       wav.click();
       const said = await waitUntil(() => /cannot hand raw audio to the page \(it has neither AudioWorklet nor ScriptProcessor\), so Save as WAV is unavailable here/.test(status.textContent));
