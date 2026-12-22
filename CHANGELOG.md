@@ -8,6 +8,7 @@
   - **Record and Save as WAV** are on the page for everyone. The block editor stays hidden.
   - **Preset submission terms** are reworded in neutral words, and paid-tier wording is gone from the docs, comments and TODO.
   - **The /playlists/ page is removed** — the page, its content collection (`src/content/playlists/`, `src/content.config.ts`), its components (`ServiceEmbed`, `PresetCover`, `services.ts`) and `tests/content-check.mjs` are gone. The old `/ambient/eno`, `/classical/mozart` and `/instrumental/xander` URLs now redirect to `/`. `tests/site-head-smoke.mjs` asserts that no `/playlists/` page is built and nothing links to one; README and `docs/TESTING.md` follow.
+  - **Build**: with the playlists page gone, Vite moved its dynamic-import helper into the page's own script, so loading the engine loaded the page a second time and controls answered twice or not at all. Caught before it shipped by `vary-migration-smoke` and seven page suites; the helper has its own chunk now.
   - **Tests**: `keyboard-only-drive` and `sound-edges-drive` expected a reset to give the app's own default; since v0.0.319 it gives the genre's, and they now say so. The WAV drives no longer switch anything on first.
 
 ## 2026-12-18
