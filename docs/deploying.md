@@ -93,7 +93,23 @@ credential and its firewall blocks the API.
 
 ## Version numbers
 
-`package.json` carries the version; the page prints it at the top of the screen
-and again in the footer with the commit and the environment. Bump it in the same
+The number follows Apple's year (owner's ruling, 2026-12-20): 27 until Apple's
+autumn 2027 release, then 28. Updates are 27.1 and 27.2, bug-fix releases
+27.1.1, and beta builds "27.0 beta 1", "27.0 beta 2" and so on, one per build
+sent to mcdev. The first full release is 27.1. Everything up to 0.0.319 used
+the old 0.0.x count.
+
+`package.json` has to hold semver, so "27.0 beta 1" is written `27.0.0-beta.1`
+there (and in both places in `package-lock.json`); `src/scripts/version.js`
+turns it into the words a person reads, and `tests/version-smoke.mjs` holds the
+two together. The Beta label by the version shows exactly while the version
+says `-beta.N`, so leaving beta is a version change and nothing else.
+
+While Ambi4 is in beta every change goes to mcdev and then to ambi4.work on the
+owner's go. Once it leaves beta, major interface changes that are not bug fixes
+wait for one annual release in early to mid October; fixes ship all year.
+
+The page prints the version at the top of the screen and again in the footer,
+with the build code (date, commit, environment) under it. Bump it in the same
 commit as the change it names, so the footer of a deployed build always
 identifies what is running.

@@ -180,6 +180,7 @@ export default async function drive(page) {
     drive: !!document.querySelector('#drive-dial .knob')?.offsetParent,
   })), { reverb: true, drive: true });
 
+  const tail0 = await readout(page, 'reverb-tail-dial'); // the genre's own
   check('Reverb tail typed 3.5 reaches the ENGINE', await typeInto(page, 'reverb-tail-dial', '3.5') && (await engine(page)).reverbTail, 3.5);
   check('…and the readout agrees', await readout(page, 'reverb-tail-dial'), '3.5 s');
   await typeInto(page, 'reverb-tail-dial', '0');
@@ -193,8 +194,10 @@ export default async function drive(page) {
   const rc = await centre(page, 'reverb-tail-dial');
   await page.mouse.dblclick(rc.x, rc.y);
   await sleep(page, 350);
-  check('a double-click resets Reverb tail to the shipped 4 s', await readout(page, 'reverb-tail-dial'), '4 s');
-  check('…and the engine followed (within the cap)', (await engine(page)).reverbTail, Math.min(4, atSix));
+  // Open question 39 (a): a reset goes back to the setup's origin, here the
+  // genre's own tail, not the app's 4 s.
+  check('a double-click resets Reverb tail to the genre\'s own', await readout(page, 'reverb-tail-dial'), tail0);
+  check('…and the engine followed (within the cap)', (await engine(page)).reverbTail, Math.min(numberIn(tail0), atSix));
 
   await dragDial(page, 'drive-dial', 0, -60);
   const driveText = await readout(page, 'drive-dial');

@@ -671,7 +671,6 @@ export default async function drive(harnessPage) {
       const P = `[${C.name} record]`;
       const ctx = await browser.newContext(C.options);
       await ctx.addInitScript(INIT);
-      await ctx.addInitScript(() => { try { localStorage.setItem('ambi4:dev', '1'); } catch {} });
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push('pageerror: ' + (e && e.message ? e.message : String(e))));
