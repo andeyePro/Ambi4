@@ -6743,11 +6743,10 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
        * every visit. Both go behind an ⓘ beside the thing they explain.
        */
       /**
-       * Preset-submission terms. The wording is the OWNER'S OWN, from the
-       * 2026-07-25 rulings, and is reproduced here verbatim — it is marked
-       * "do not rewrite without asking" in TODO.md, so it has been broken into
-       * sentences and nothing else. It has NOT had a legal-tone read yet; that
-       * gate is still open and is recorded against the v0.1.0 release.
+       * Preset-submission terms: what happens to a preset once it is
+       * submitted. They follow the owner's rulings of 2026-07-25, reworded in
+       * plain neutral terms on 2026-12-19. Do not add a promise here that the
+       * owner has not made.
        *
        * The anonymous checkbox beside this button exists because the terms
        * refer to it. Publishing terms that describe a control the page does
@@ -6756,13 +6755,11 @@ const PAID_FEATURES_HIDDEN = !DEV_UNLOCK;
       const SUBMIT_TERMS = [
         'What happens to a preset you submit:',
         '',
-        'During beta we may publish presets with creator credits at our discretion, unless the anonymous box is checked.',
+        'We may publish submitted presets, at our discretion, with a credit to their creator unless the anonymous box is checked.',
         '',
         'We may compile presets or genres from several creators\u2019 submissions, and credit all who wish to be credited.',
         '',
-        'We cannot take responsibility for similarity between such compilations and non-credited submissions, since submissions may be similar and we have no way to assess similarity for non-paying creators.',
-        '',
-        'Paid tiers should later allow similarity assessment, and crediting of the original submitter where the sign-up email matches the submission.',
+        'We cannot take responsibility for similarity between such compilations and non-credited submissions, since submissions may be similar and we have no way to assess similarity.',
       ].join('\n');
 
       const STRUCTURE_INFO = [
