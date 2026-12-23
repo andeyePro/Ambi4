@@ -75,7 +75,7 @@ function makeParam(name, initial) {
       checkTime(name, 'setTargetAtTime', t);
       assert.ok(Number.isFinite(constant) && constant > 0,
         `${name}: setTargetAtTime constant ${constant}`);
-      automation.push({ name, paramId: id, kind: 'target', value: v, time: t });
+      automation.push({ name, paramId: id, kind: 'target', value: v, time: t, constant });
       this.note(v);
       return this;
     },
@@ -1111,7 +1111,10 @@ test('open question 49: a slurred note takes its OWN velocity\'s level, by a ram
       const loud = slurInto(track, id, 0.92, 0.92);
       const falling = slurInto(track, id, 0.92, 0.25);
       const quiet = slurInto(track, id, 0.25, 0.25);
-      const ramps = (events) => events.filter((e) => e.kind === 'linear');
+      // The level's move is a setTargetAtTime at the takeover (27.0 beta 4: a
+      // ramp there is measured from the first note's own decay, so it moved the
+      // FIRST note). What it does to the sound: tests/slur-level-render.mjs.
+      const ramps = (events) => events.filter((e) => e.kind === 'target' && Math.abs(e.time - 0.9) < 1e-9);
       for (const [label, got, want] of [['0.25 -> 0.92', rising, loud], ['0.92 -> 0.25', falling, quiet]]) {
         const a = ramps(got);
         const b = ramps(want);
@@ -1123,14 +1126,17 @@ test('open question 49: a slurred note takes its OWN velocity\'s level, by a ram
             + `from where a note of its own velocity holds (envelope ${i}: ${a[i].value.toFixed(4)} vs `
             + `${b[i].value.toFixed(4)}) — it kept the level of the note that began the slur`);
         }
-        // A ramp, never a step: each re-held envelope is held where it IS at
-        // the takeover and reaches its new level no sooner than 15 ms later,
-        // with nothing set at the takeover instant.
+        // A swell, never a step: each re-held envelope is held where it IS at
+        // the takeover and reaches its new level (95 % of it, three time
+        // constants) no sooner than 15 ms later, with nothing set at the
+        // takeover instant and no ramp anywhere in the re-hold.
         for (const ramp of a) {
           const hold = got.find((e) => e.paramId === ramp.paramId && e.kind === 'hold');
           assert.ok(hold, `${track}.${id} ${label}: an envelope was ramped without being held first`);
-          assert.ok(ramp.time - hold.time >= 0.015, `${track}.${id} ${label}: the level moved in `
-            + `${((ramp.time - hold.time) * 1000).toFixed(1)} ms — a step, not a slur`);
+          assert.ok(3 * ramp.constant >= 0.015, `${track}.${id} ${label}: the level moved in `
+            + `${(3000 * ramp.constant).toFixed(1)} ms — a step, not a slur`);
+          assert.ok(!got.some((e) => e.paramId === ramp.paramId && (e.kind === 'linear' || e.kind === 'exponential')),
+            `${track}.${id} ${label}: a ramp re-held the envelope — it starts at the first note's last event`);
           assert.ok(!got.some((e) => e.paramId === ramp.paramId && e.kind === 'set' && e.time <= hold.time + 1e-9),
             `${track}.${id} ${label}: a level was SET at the takeover`);
         }

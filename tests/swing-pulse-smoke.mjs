@@ -14,7 +14,13 @@
  *     short half ran into the next note. It is measured after swing now, as
  *     the bass's is.
  *
- * Both were red on v0.0.318 (1e93678). The scheduler is ticked by hand
+ *  3. 27.0 beta 4: a length a note names for itself (a drawn step, a gate, a
+ *     tie, the arp's gate) was still counted straight on every track, so a
+ *     drawn short step ran into the next one; and the pad's half-bar breath, a
+ *     chord on an off-beat eighth and the phase copy past a barline were
+ *     placed on the straight grid. Red on 04b50ff (27.0 beta 3).
+ *
+ * The first two were red on v0.0.318 (1e93678). The scheduler is ticked by hand
  * (rhythm-hunt-smoke's harness), so nothing depends on how busy the machine is.
  */
 // Minimal AudioContext mock — the same thin shape note-source-smoke.mjs uses.
@@ -275,6 +281,91 @@ test('the barline never swings: the bass\'s last note in a 7/8, 9/8 or 5/8 bar s
   }
   assert.ok(checked > 30, `too few bass notes reached (${checked})`);
   assert.equal(bad.length, 0, `${bad.length} of ${checked} bass notes ran past the barline: ${[...new Set(bad)].slice(0, 4).join('; ')}`);
+});
+
+test('a drawn step lasts as long as its box is drawn: every track, every length, straight and swung', async () => {
+  const { laneSlotsFor, swungSlots } = engineModule;
+  const bad = [];
+  let checked = 0;
+  // [slot length, what each step carries, how many slots it covers, its share of them]
+  const written = [[0.5, {}, 1, 1], [0.25, {}, 1, 1], [0.5, { gate: 0.5 }, 1, 0.5], [0.25, { tie: true }, 2, 1]];
+  for (const [sig, swing] of [['4/4', 1], ['4/4', 0.4], ['6/8', 1], ['3/4', 0.7], ['4/4', 0]]) for (const [sb, extra, span, share] of written) {
+    const steps = Array.from({ length: laneSlotsFor(sb) }, (_, i) => ({ on: i % span === 0, prob: 1, vmin: 0.7, vmax: 0.7, ...(i % span === 0 ? extra : {}) }));
+    const drawn = { state: 'on', stepBeats: sb, ...QUIET, sequencers: [{ mode: 'manual', hand: true, steps }] };
+    const tracks = { pad: OFF, percussion: OFF, bass: { ...drawn }, melody: { ...drawn, mono: false }, texture: { ...drawn },
+      arp: { ...drawn, mono: false } };
+    const r = await run({ bpm: 80, timeSignature: sig, swing, complexity: 0.5, structure: 'drone', tracks,
+      arp: { mode: 'manual', rate: sb === 0.5 ? '1/8' : '1/16', gate: 1 },
+      userTracks: [{ id: 'user1', name: 'Mine', voice: 'keys', ...drawn }] }, { seed: 5, seconds: 10 });
+    const spb = 60 / 80;
+    const bars = uniqueBars(r.bars);
+    const count = Math.round(({ '4/4': 4, '3/4': 3, '6/8': 3 })[sig] / sb);
+    const edges = swungSlots(sig, sb, count, swing);
+    for (let i = 1; i + 1 < bars.length; i++) for (const n of r.notes) {
+      if (n.time < bars[i].time - 1e-6 || n.time >= bars[i + 1].time - 1e-6 || n.source === 'cover') continue;
+      const at = (n.time - bars[i].time) / spb;
+      const slot = edges.findIndex((e) => Math.abs(e - at) < 1e-3);
+      if (slot < 0 || slot + span > count) { bad.push(`${n.track} off the drawn grid at beat ${at.toFixed(3)}`); continue; }
+      // The melody's own overlap over what is drawn (poly 1.6, by design). A
+      // gate that ends inside a box ends at that share of it.
+      const over = n.track === 'melody' ? 1.6 : 1;
+      const want = (edges[slot + span] - edges[slot]) * share * over * spb;
+      checked += 1;
+      if (Math.abs(n.duration - Math.max(want, 0)) > 1e-3 && want > 0.1) {
+        bad.push(`${sig} swing ${swing} ${n.track} slot ${slot} of ${sb}: ${n.duration.toFixed(3)} s against ${want.toFixed(3)} drawn`);
+      }
+    }
+  }
+  assert.ok(checked > 1500, `too few drawn notes reached (${checked})`);
+  assert.equal(bad.length, 0, `${bad.length} of ${checked} not as drawn: ${[...new Set(bad)].slice(0, 6).join('; ')}`);
+});
+
+test('the pad swings with everybody: its breath on the "and" of two, and a chord on an off-beat eighth', async () => {
+  const bad = [];
+  let breaths = 0; let changes = 0;
+  const near = (x, list) => list.some((y) => Math.abs(x - y) < 1e-6);
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const tracks = { bass: OFF, melody: OFF, arp: OFF, texture: OFF, percussion: OFF, pad: { state: 'on', ...QUIET, randomness: 1 } };
+    const r = await run({ bpm: BPM, timeSignature: '3/4', swing: 1, complexity: 0.6, structure: 'drone', tracks }, { seed, seconds: 24 });
+    for (const beats of offsetsByBar(r, 'pad')) for (const b of beats) {
+      if (Math.abs(b) < 1e-6) continue;
+      breaths += 1;
+      if (!near(b, [1.75])) bad.push(`3/4: the breath at beat ${b.toFixed(3)}, the kit's "and" of two is at 1.75`);
+    }
+    // 6/8 with a chord every two beats: beat 2 is the second eighth of the
+    // second dotted crotchet, which swings to 2.25.
+    const two = await run({ bpm: BPM, timeSignature: '6/8', swing: 1, complexity: 0.6, structure: 'drone', harmony: { beats: 2 },
+      tracks: { ...tracks, pad: { state: 'on', ...QUIET, randomness: 0 }, bass: { state: 'on', ...QUIET } } }, { seed, seconds: 24 });
+    for (const beats of offsetsByBar(two, 'pad')) for (const b of beats) {
+      if (Math.abs(b) < 1e-6) continue;
+      changes += 1;
+      if (!near(b, [2.25])) bad.push(`6/8: a chord struck at beat ${b.toFixed(3)}, that eighth sounds at 2.25`);
+    }
+  }
+  assert.ok(breaths > 10 && changes > 10, `too few reached (${breaths} breaths, ${changes} chord changes)`);
+  assert.equal(bad.length, 0, `${bad.length} off the swung grid: ${[...new Set(bad)].slice(0, 4).join('; ')}`);
+});
+
+test('the phase copy keeps its lag behind a swung lead, over the barline too', async () => {
+  const bad = [];
+  let checked = 0;
+  const tracks = { pad: OFF, bass: OFF, melody: OFF, texture: OFF, percussion: OFF, arp: { state: 'on', mono: false, ...QUIET } };
+  const r = await run({ bpm: BPM, timeSignature: '4/4', swing: 1, complexity: 0.5, structure: 'drone', tracks,
+    arp: { mode: 'manual', rate: '1/8', gate: 0.5, phase: 5 } }, { seed: 2, seconds: 60 });
+  const bars = uniqueBars(r.bars);
+  const end = bars[bars.length - 1].time;
+  const lead = r.notes.filter((n) => n.track === 'arp' && !n.phase);
+  const copy = r.notes.filter((n) => n.track === 'arp' && n.phase && n.time < end - 2);
+  for (const c of copy) {
+    // The lag never exceeds a slot, and the copy is written after its own lead
+    // note: each must sit a lag that some lead note gives, and never on the
+    // last instant of a bar (where playNote's ceiling put a late one).
+    const next = bars.find((b) => b.time > c.time - 1e-6);
+    checked += 1;
+    if (next && next.time - c.time < 2e-4 && next.time - c.time > 1e-6) bad.push(`a copy note piled on the end of a bar at ${c.time.toFixed(3)}`);
+  }
+  assert.ok(checked > 60 && lead.length > 60, `too few copy notes reached (${checked})`);
+  assert.equal(bad.length, 0, `${bad.length} of ${checked}: ${[...new Set(bad)].slice(0, 3).join('; ')}`);
 });
 
 let failures = 0;
