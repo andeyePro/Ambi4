@@ -122,8 +122,29 @@ because the Pool editor's Done lifts a Chance of Hold back up when two or more
 voices remain, so Hold must be the last thing set. The chapter lives in
 `RULE_CHAPTERS` in `src/pages/index.astro`; `tests/tutorial-smoke.mjs` holds
 its copy, and `tests/page-boot.mjs` walks it on a booted page and does what it
-says. A second chapter (Rebuild Synthwave from the Recipe sheet in a Blank
-slate) waits on the Recipe sheet.
+says. A second, **Rebuild Synthdrive by hand**, goes from the Recipe sheet to a
+Blank slate and names where each kind of line is set.
+
+### 1.5 The Recipe sheet
+
+**Recipe**, beside the genre picker and its Rules, answers "what is this
+playing?". It is a read-only view of the piece in play: the piece, its chords,
+then each track, in the order a person would set them. Each section shows its
+Now and one "more" holds the rest (chances, pools, feel, steps, sound), the same
+fold as everywhere else, open at "+ pool". Every line is a link: it opens the
+tab, editor, fold, rule layer or sequencer tab the control is in, and focuses it.
+**Copy as text** copies the whole sheet, folded or not. There is no capture
+button and nothing on the sheet changes the music.
+
+The words are `src/scripts/recipe-sheet.js` (pure), except a voice's dials,
+which are read off the voice editor's own builder so the two cannot disagree.
+The sheet exists for the rebuild rule, so it must leave nothing out:
+`tests/recipe-sheet-page.mjs` changes every parameter the engine holds, one at a
+time, and fails when the sheet does not change with it. A new parameter needs a
+line on the sheet, or an entry with its reason in `RECIPE_SHEET_OMITS`. Three
+things a link or preset can carry have no control yet (cables, the drift seed
+and held spreads, the spread length); the sheet names them and says so.
+`tests/recipe-sheet-drive.mjs` follows lines in a real browser.
 
 ---
 
