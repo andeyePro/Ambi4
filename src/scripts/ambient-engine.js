@@ -3550,6 +3550,23 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
     const drive = driveOf(at('drive'), driveOf(from.drive));
     if (drive > 0) out.drive = drive;
   }
+  // Polish (Glue and Tone) — sparse the same way: present only while a field
+  // is off its zero, and holding only the fields that are. null clears the
+  // lot; a field the partial does not name keeps its stored value; junk (a
+  // span included — neither is rangeable) keeps the stored one too.
+  {
+    const asked = at('polish');
+    const base = polishOf(from);
+    const v = asked && typeof asked === 'object' && !Array.isArray(asked) ? asked : null;
+    const field = (key) => (asked === null ? null : v && key in v ? v[key] : undefined);
+    const glue = glueOf(field('glue'), base.glue);
+    const tone = toneOf(field('tone'), base.tone);
+    if (glue > 0 || tone !== 0) {
+      out.polish = {};
+      if (glue > 0) out.polish.glue = glue;
+      if (tone !== 0) out.polish.tone = tone;
+    }
+  }
   out.root = normaliseRoot(at('root')) ?? normaliseRoot(from.root) ?? DEFAULT_PARAMS.root;
   out.mode = oneOf(at('mode'), Object.keys(SCALES), oneOf(from.mode, Object.keys(SCALES), DEFAULT_PARAMS.mode));
   // v0.0.98: any metre metrePulses() can grid is legal — the named five plus
@@ -5904,6 +5921,242 @@ function dropDriveStage(from) {
   DRIVE_STAGES.delete(from);
 }
 
+// ---------------------------------------------------------------------------
+// Polish — the master's glue compressor and tilt EQ (TODO.md "Default-sound
+// improvements that are actually cheap"). Two Web Audio nodes' worth each,
+// nothing to download, nearly free on Eco. Warmth, the third of the three,
+// is the master Drive above: one saturator on the master, not two, so Polish
+// is Glue, Drive and Tone side by side (docs/engine-v2-contract.md § Polish).
+//
+// SPARSE BY CONTRACT, exactly as Drive is. `params.polish` is absent unless a
+// field is off its zero; absent or zero builds NOTHING, so every stock piece
+// renders the graph — and the samples — it always has. The stages are built
+// lazily, the first time a dial leaves zero.
+//
+// WHERE. The chain on the master is now
+//   master ─(drive)─► safety compressor ─(tone)─► makeup ─(glue)─► fader ─► limiter
+// Tone hangs beside the compressor → makeup wire and Glue beside makeup →
+// fader, so the three compose in SERIES (each hears the one before it) while
+// each still uses the Drive stage's crossfade beside the untouched wire:
+//   from ──────────────────────────────► to       (today's wire, never cut)
+//   from ─► <the stage's nodes> ─► wet(w) ─► to
+//   from ─► cancel(−w) ────────────────► to
+// so `to` hears (1 − w)·x + w·stage(x), w born 0 and moved only by
+// setTargetAtTime. At w = 1 the dry half cancels exactly (x − x is 0 in
+// floating point), and back at 0 both branches add zeros.
+//
+// GLUE. A DynamicsCompressor on the full mix after the makeup, where the
+// programme sits around −20 dBFS RMS with peaks near −9 (v0.0.69's bus
+// reading plus MASTER_MAKEUP). g in [0, 1] moves threshold −10 → −28 dB and
+// ratio 1 → 4, knee 12 dB, attack 20 ms, release 250 ms — a bus compressor's
+// numbers, slow enough to ride the phrase rather than the note. Web Audio's
+// compressor adds its own makeup gain, (1 / curve(1))^0.6 by the spec's
+// static curve; glueTrim() recomputes that curve and cancels it, so material
+// BELOW the threshold leaves at the level it arrived and only the loud
+// moments are pulled down. That is what "glue" means here: the dynamic range
+// narrows, the quiet does not get louder. tests/polish-render.mjs measures
+// the gain reduction on a loud burst and the level held on a quiet sine.
+//
+// TONE. A tilt: a low shelf and a high shelf at the same pivot,
+// TONE_PIVOT_HZ, with opposite gains ±t·TONE_SHELF_DB. Web Audio's shelves
+// are the cookbook's (S = 1), half their gain at the corner, so the two
+// cancel at the pivot and the spectrum tips around it: t = +1 lifts the top
+// and thins the bottom, t = −1 the reverse. Measured as a slope across
+// 100 Hz–6.4 kHz (six octaves centred on the pivot) by the same render test.
+//
+// Every move — the crossfade and every parameter inside a stage — is a
+// setTargetAtTime glide with the Drive stage's constant. No setValueAtTime,
+// no disconnect, no reconnect on a sounding path.
+// ---------------------------------------------------------------------------
+
+export const GLUE_THRESHOLD_TOP_DB = -10;
+export const GLUE_THRESHOLD_RANGE_DB = 18;
+export const GLUE_RATIO_RANGE = 3;
+export const GLUE_KNEE_DB = 12;
+export const GLUE_ATTACK = 0.02;
+export const GLUE_RELEASE = 0.25;
+/** How long a newborn glue compressor's look-ahead takes to fill before its crossfade starts. */
+export const GLUE_SETTLE = 0.02;
+export const TONE_PIVOT_HZ = 800;
+export const TONE_SHELF_DB = 6;
+
+/** Glue as stored: [0, 1]; null clears to 0, junk keeps the fallback. */
+function glueOf(value, fallback = 0) {
+  return driveOf(value, fallback);
+}
+
+/** Tone as stored: [−1, 1]; null clears to 0, junk keeps the fallback. */
+function toneOf(value, fallback = 0) {
+  if (value === null) return 0;
+  if (value === undefined || value === '' || typeof value === 'object' || typeof value === 'boolean') return fallback;
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(1, Math.max(-1, num));
+}
+
+/** The polish fields of a params object, zero where absent. */
+function polishOf(params) {
+  const p = params && params.polish && typeof params.polish === 'object' ? params.polish : {};
+  return { glue: glueOf(p.glue), tone: toneOf(p.tone) };
+}
+
+const dbToGain = (db) => Math.pow(10, db / 20);
+const gainToDb = (g) => 20 * Math.log10(g);
+
+/**
+ * The makeup gain, in dB, a spec DynamicsCompressor adds to everything it
+ * passes: the static curve's gain at full scale, inverted and raised to 0.6
+ * (Web Audio API § DynamicsCompressorNode — the knee is the spec's
+ * exponential, its k found by the same 15-step bisection). Pure, so the
+ * render test can check the node against it.
+ */
+export function compressorMakeupDb(threshold, knee, ratio) {
+  const lt = dbToGain(threshold);
+  const kneeCurve = (x, k) => (x < lt ? x : lt + (1 - Math.exp(-k * (x - lt))) / k);
+  const slopeAt = (x, k) => {
+    if (x < lt) return 1;
+    const x2 = x * 1.001;
+    return (gainToDb(kneeCurve(x2, k)) - gainToDb(kneeCurve(x, k))) / (gainToDb(x2) - gainToDb(x));
+  };
+  const kneeEndDb = threshold + knee;
+  const kneeEnd = dbToGain(kneeEndDb);
+  let minK = 0.1;
+  let maxK = 10000;
+  let k = 5;
+  for (let i = 0; i < 15; i++) {
+    if (slopeAt(kneeEnd, k) < 1 / ratio) maxK = k;
+    else minK = k;
+    k = Math.sqrt(minK * maxK);
+  }
+  const yKneeEndDb = gainToDb(kneeCurve(kneeEnd, k));
+  const full = 1 < lt ? 1 : 1 < kneeEnd ? kneeCurve(1, k) : dbToGain(yKneeEndDb + (0 - kneeEndDb) / ratio);
+  return 0.6 * -gainToDb(full);
+}
+
+/** The documented Glue law for g in [0, 1]: the compressor's settings and the trim that cancels its makeup. */
+export function glueLaw(glue) {
+  const g = Math.min(1, Math.max(0, Number(glue) || 0));
+  const threshold = GLUE_THRESHOLD_TOP_DB - g * GLUE_THRESHOLD_RANGE_DB;
+  const ratio = 1 + g * GLUE_RATIO_RANGE;
+  const trim = dbToGain(-compressorMakeupDb(threshold, GLUE_KNEE_DB, ratio));
+  return { threshold, ratio, knee: GLUE_KNEE_DB, attack: GLUE_ATTACK, release: GLUE_RELEASE, trim };
+}
+
+/** The documented Tone law for t in [−1, 1]: the two shelves' gains in dB. */
+export function toneLaw(tone) {
+  const t = Math.min(1, Math.max(-1, Number(tone) || 0));
+  return { low: -t * TONE_SHELF_DB, high: t * TONE_SHELF_DB, frequency: TONE_PIVOT_HZ };
+}
+
+// Keyed by the node a stage hangs off (the graph's compressor for Tone, its
+// makeup gain for Glue), so a rebuilt context takes its stages with it.
+const GLUE_STAGES = new WeakMap();
+const TONE_STAGES = new WeakMap();
+
+/** wet and cancel, born silent, wired beside from → to; `head` is where the stage's own path starts. */
+function polishCrossfade(ctx, from, to, head, tail) {
+  const wet = ctx.createGain();
+  wet.gain.value = 0;
+  const cancel = ctx.createGain();
+  cancel.gain.value = 0;
+  from.connect(head);
+  tail.connect(wet);
+  wet.connect(to);
+  from.connect(cancel);
+  cancel.connect(to);
+  return { wet, cancel };
+}
+
+function createGlueStage(ctx, from, to, glue) {
+  const law = glueLaw(glue);
+  // Plain .value writes are safe ONLY here: the branch is silent until
+  // wet/cancel move, and they are born at 0.
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = law.threshold;
+  compressor.ratio.value = law.ratio;
+  compressor.knee.value = law.knee;
+  compressor.attack.value = law.attack;
+  compressor.release.value = law.release;
+  const trim = ctx.createGain();
+  trim.gain.value = law.trim;
+  compressor.connect(trim);
+  const stage = { compressor, trim, ...polishCrossfade(ctx, from, to, compressor, trim), amount: 0 };
+  GLUE_STAGES.set(from, stage);
+  return stage;
+}
+
+function createToneStage(ctx, from, to, tone) {
+  const law = toneLaw(tone);
+  const low = ctx.createBiquadFilter();
+  low.type = 'lowshelf';
+  low.frequency.value = law.frequency;
+  low.gain.value = law.low;
+  const high = ctx.createBiquadFilter();
+  high.type = 'highshelf';
+  high.frequency.value = law.frequency;
+  high.gain.value = law.high;
+  low.connect(high);
+  const stage = { low, high, ...polishCrossfade(ctx, from, to, low, high), amount: 0 };
+  TONE_STAGES.set(from, stage);
+  return stage;
+}
+
+function glideCrossfade(stage, on, time) {
+  stage.wet.gain.setTargetAtTime(on ? 1 : 0, time, DRIVE_GLIDE);
+  stage.cancel.gain.setTargetAtTime(on ? -1 : 0, time, DRIVE_GLIDE);
+}
+
+/** Bring the Glue stage into line: nothing while 0 with none built; every move a glide. */
+function applyGlueStage(ctx, from, to, glue, time) {
+  let stage = GLUE_STAGES.get(from);
+  let fadeAt = time;
+  if (!stage) {
+    if (!(glue > 0)) return null;
+    stage = createGlueStage(ctx, from, to, glue);
+    // A compressor is born with an empty look-ahead line (~6 ms in the spec's
+    // implementation), so its output starts with a step when the line fills.
+    // The crossfade waits that out at exactly 0 rather than letting the first
+    // percent of wet carry the step to the mix: measured, starting at once
+    // put a second-difference spike five times the sine's own into the
+    // output (tests/polish-render.mjs).
+    fadeAt = time + GLUE_SETTLE;
+  }
+  if (stage.amount === glue) return stage;
+  if (glue > 0) {
+    const law = glueLaw(glue);
+    stage.compressor.threshold.setTargetAtTime(law.threshold, time, DRIVE_GLIDE);
+    stage.compressor.ratio.setTargetAtTime(law.ratio, time, DRIVE_GLIDE);
+    stage.trim.gain.setTargetAtTime(law.trim, time, DRIVE_GLIDE);
+  }
+  // Out by the crossfade alone; the compressor keeps its last law, so a dial
+  // turned back up fades in from the setting it faded out with.
+  glideCrossfade(stage, glue > 0, fadeAt);
+  stage.amount = glue;
+  return stage;
+}
+
+/** Bring the Tone stage into line, by the same rules. */
+function applyToneStage(ctx, from, to, tone, time) {
+  let stage = TONE_STAGES.get(from);
+  if (!stage) {
+    if (tone === 0) return null;
+    stage = createToneStage(ctx, from, to, tone);
+  }
+  if (stage.amount === tone) return stage;
+  if (tone !== 0) {
+    const law = toneLaw(tone);
+    stage.low.gain.setTargetAtTime(law.low, time, DRIVE_GLIDE);
+    stage.high.gain.setTargetAtTime(law.high, time, DRIVE_GLIDE);
+  }
+  glideCrossfade(stage, tone !== 0, time);
+  stage.amount = tone;
+  return stage;
+}
+
+/** The two stages as standalone seams — the functions the engine calls — for the render test. */
+export const connectGlueStage = applyGlueStage;
+export const connectToneStage = applyToneStage;
+
 /**
  * One track's chain — input → tone → dry, both sends and an analyser — wired
  * into a graph that already exists.
@@ -6088,7 +6341,7 @@ function buildGraph(ctx, tracks = TRACK_ORDER, mixFor = floorMix, rng = Math.ran
   // `convolver`, `reverbReturn` and `reverbSeconds` are the LIVE tail: a swap
   // replaces all three, which is why nothing else holds a reference to them.
   const graph = {
-    master, compressor, output, limiter, masterAnalyser, outputAnalyser, reverbBus, convolver, reverbReturn,
+    master, compressor, makeup, output, limiter, masterAnalyser, outputAnalyser, reverbBus, convolver, reverbReturn,
     reverbSeconds: DEFAULT_PARAMS.reverbTail, delay, feedback, tracks: {},
   };
   for (const name of tracks) graph.tracks[name] = createTrackChain(ctx, graph, mixFor(name));
@@ -7890,6 +8143,7 @@ export function createEngine(initialParams, options = {}) {
     applyTracks(rampSeconds);
     applySends(rampSeconds);
     applyDrive(now);
+    applyPolish(now);
 
     // Feedback rises a little with complexity but never past the safe ceiling.
     const feedback = 0.18 + params.complexity * 0.17;
@@ -7913,6 +8167,18 @@ export function createEngine(initialParams, options = {}) {
       if (!chain || !track) continue;
       applyDriveStage(ctx, chain.input, chain.tone, '2x', driveOf(track.drive), at);
     }
+  }
+
+  /**
+   * Polish: Tone beside the safety compressor → makeup wire, Glue beside
+   * makeup → fader (see § Polish). Both zero with no stage built is a no-op.
+   */
+  function applyPolish(time) {
+    if (!ctx || !graph || !graph.makeup) return;
+    const at = time ?? ctx.currentTime;
+    const { glue, tone } = polishOf(params);
+    applyToneStage(ctx, graph.compressor, graph.makeup, tone, at);
+    applyGlueStage(ctx, graph.makeup, graph.output, glue, at);
   }
 
   function retuneDelay(time, secPerBeat) {

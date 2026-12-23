@@ -4095,3 +4095,97 @@ no download.
   on both) and page-boot (both dials type a value that the
   ENGINE then holds, and 0 clears it).
 
+## Polish: Glue, Drive and Tone
+
+TODO.md "Default-sound improvements that are actually cheap": master-bus
+compression, tape/console saturation and a per-genre EQ curve, a few Web Audio
+nodes each, nothing to download. All three sit together as **Polish**, at the
+end of Advanced → Sound's "more": **Glue**, **Drive** and **Tone**, in that
+order. Drive is the master saturation above — one saturator on the master,
+not two — so Polish adds two stages, the glue compressor and the tilt EQ.
+
+- **Params.** `polish.glue` (0–1) and `polish.tone` (−1–1), registry rows
+  `polish.glue` and `polish.tone`, scope `master`, living at
+  `params.polish`. **Sparse** as Drive is: `params.polish` is absent unless
+  a field is off its zero, and holds only the fields that are. A field the
+  partial names clamps and replaces it; null or 0 clears that field;
+  `polish: null` clears both; junk keeps the stored value; a field the
+  partial does not name keeps its stored value.
+- **Not rangeable**, for Drive's reason: a squeeze or a tilt that wandered
+  bar to bar would pump the mix, and a span played as its midpoint would be
+  a lying control. Both dials refuse the sideways drag and SAY why.
+- **No nodes at 0.** Neither stage exists until its dial leaves zero. With
+  polish absent or zero the recorded graph AND every automation event on
+  every bus and track-chain node are identical to an engine without them
+  (compared under the mock, three configurations), and
+  `tests/audio-reference.mjs` is unmoved 24/24.
+- **Where.** `master ─(drive)─► safety compressor ─(tone)─► makeup
+  ─(glue)─► fader ─► limiter`. Tone hangs beside the compressor → makeup
+  wire, Glue beside makeup → fader, so the three run in SERIES (Tone feeds
+  the node Glue hangs off) while each keeps Drive's crossfade beside an
+  untouched wire. The scope's master tap is on the safety compressor, so it
+  shows the music before Polish.
+- **Glue law.** A DynamicsCompressor after the makeup, where programme sits
+  near −20 dBFS RMS with peaks about −9. `g` moves threshold −10 → −28 dB
+  and ratio 1 → 4 (both linear in `g`); knee 12 dB, attack 20 ms, release
+  250 ms, fixed. Web Audio's compressor adds its own makeup,
+  `(1 / curve(1))^0.6` by the spec's static curve; `compressorMakeupDb`
+  recomputes that curve (the spec's exponential knee, k by the same 15-step
+  bisection) and a trim gain cancels it, so material below the threshold
+  leaves at the level it arrived and only the loud moments come down. The
+  compressor's ~6 ms look-ahead means the 0.15 s fade in or out is a brief
+  crossfade between the signal and a slightly later copy of itself: no
+  step (measured below), just the two summing for that moment. A NEWBORN
+  compressor's look-ahead line starts empty, so its output begins with a
+  step when the line fills; the first fade-in therefore starts
+  `GLUE_SETTLE` (20 ms) late, at exactly 0. Starting it at once put a
+  second-difference spike five times the sine's own into the mix.
+- **Tone law.** A low shelf and a high shelf, both at 800 Hz (the
+  geometric centre of 100 Hz–6.4 kHz), gains `−6t` and `+6t` dB. Web
+  Audio's shelves are the cookbook's (S = 1), half their gain at the
+  corner, so they cancel at the pivot and the spectrum tips around it.
+- **The ramp.** Drive's: each stage is built beside its wire with `wet` and
+  `cancel` born at 0 and moved together (`cancel = −wet`); every move — the
+  crossfade, threshold, ratio, the trim, both shelf gains — is
+  `setTargetAtTime`, τ = 0.05 s. No `setValueAtTime`, no disconnect, no
+  reconnect on a sounding path. Back at 0 the stage fades out and stays,
+  adding exact zeros.
+- **Measured** on real Web Audio (node-web-audio-api, OfflineAudioContext,
+  through `connectGlueStage` / `connectDriveStage` / `connectToneStage`,
+  `tests/polish-render.mjs`):
+
+  | what | result |
+  |---|---|
+  | Glue 1, a −6 dBFS 375 Hz burst | 11.1 dB of gain reduction |
+  | Glue 0.25 / 0.5 / 1, a −40 dBFS sine | +0.11 / +0.05 / −0.11 dB (makeup cancelled) |
+  | Drive 0 / 0.5 / 1, a sine at the −30 dBFS reference | THD 0.00% / 7.8% / 30.0% |
+  | Tone +1, slope fitted 100 Hz–6.4 kHz | +2.51 dB/octave (−6.0 dB at 100 Hz, +6.0 at 6.4 kHz) |
+  | Tone −1 | −2.51 dB/octave; the 800 Hz pivot moves 0.00 dB either way |
+  | Glue 0 → 1 → 0, Drive 0 → 1 → 0, Tone 0 → −1 → +1 → 0, mid-sine (220 Hz, peak 0.35) | neither the steepest step nor the sharpest bend (second difference) in the 0.4 s after a move exceeds 1.25× the sine's own either side of it; the closest is Glue's fade-in at 1.11× |
+
+  The bend is what catches a jump: a shelf gain set instantly from −1 to
+  +1 measures 3.6× the sine's own bend (fails), while its first difference
+  hides under the louder signal before the move (passes).
+
+- **UI.** Glue ("Off", then a percentage) and Tone ("Dark n%" / "Flat" /
+  "Bright n%") are simple dials with the existing grammar, beside Drive,
+  read their tooltips from the registry rows, and are hidden on an engine
+  whose sanitiser drops polish. Settings keep polish sparse as the engine
+  does, and every whole-settings push states both fields (0 when unset), so
+  a load without them clears the last piece's.
+- **Share links** carry `polish` like any master setting; a link carrying
+  either field is stamped **schema 6**, since an older build reads past
+  `params.polish` and would play the piece unpolished in silence.
+- **Recipe.** `polish.glue` ("Master glue") and `polish.tone` ("Master
+  tone"), numbers, named only when set.
+- **Per-genre EQ.** The TODO asked for a per-genre curve. Tone is the curve,
+  one number; a genre file setting it is a separate, deliberate change,
+  because it would move how that stock genre sounds — which this one does
+  not.
+- Gated by `tests/polish-smoke.mjs` (9 checks: sparse graph and automation,
+  placement and series order, the laws, every move a glide, the sanitiser,
+  the recipe, the registry rows), `tests/polish-render.mjs` (the table
+  above) and page-boot (both dials type a value the ENGINE then holds, a
+  share link carries them under schema 6, an arriving link sets both dials,
+  0 clears, and both refuse a spread out loud).
+
