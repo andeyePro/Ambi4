@@ -304,6 +304,181 @@ main a:hover {
   display: block;
 }
 
+.site-footer {
+  padding-top: 16px;
+  padding-bottom: 24px;
+  border-top: 1px solid var(--border);
+  color: var(--secondary);
+  font-size: 14px;
+}
+
+.site-footer a {
+  color: var(--secondary);
+}
+
+.site-footer a:hover {
+  color: var(--link);
+}
+
+/* fc-44: a footer action that is a button (it acts on the page, it goes
+   nowhere) drawn as the footer's links are. */
+.site-footer .footer-link-button {
+  font: inherit;
+  color: var(--secondary);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.site-footer .footer-link-button:hover {
+  color: var(--link);
+}
+
+/* ---- 70s module faceplate ------------------------------------------------
+ * .module-panel is the general-purpose faceplate the generator page wraps
+ * control groups in. position: relative so .screw corners can be absolutely
+ * positioned by the page. Brushed texture is a fine repeating gradient
+ * (no images / data URIs).
+ */
+
+.module-panel {
+  position: relative;
+  padding: 16px;
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.02)),
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.02) 0 1px,
+      transparent 1px 3px
+    ),
+    var(--panel);
+  box-shadow:
+    inset 0 1px 0 var(--panel-inset),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/* Engraved-label treatment for headings inside a module panel. */
+.module-panel h2,
+.module-panel h3,
+.module-panel h4,
+.panel-label {
+  font-family: var(--label-font);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text);
+}
+
+.module-panel h2,
+.module-panel h3,
+.module-panel h4 {
+  margin: 0 0 12px;
+}
+
+.panel-label {
+  display: inline-block;
+}
+
+/* ---- track identity colours (v14) ---------------------------------------
+ * .track-color-<name> sets --track-accent to that track's token; consumers
+ * (lamps, row accents, editor panels, visualiser lanes) read --track-accent
+ * rather than the individual --track-* tokens so one class switches the
+ * whole accent. .track-chip is a small colour dot for lamps/row markers.
+ */
+
+.track-color-pad {
+  --track-accent: var(--track-pad);
+}
+
+.track-color-arp {
+  --track-accent: var(--track-arp);
+}
+
+.track-color-melody {
+  --track-accent: var(--track-melody);
+}
+
+.track-color-bass {
+  --track-accent: var(--track-bass);
+}
+
+.track-color-texture {
+  --track-accent: var(--track-texture);
+}
+
+.track-color-percussion {
+  --track-accent: var(--track-percussion);
+}
+
+/* v23: the same mechanism for a user track. The class is derived from the
+   registry's own colourToken (`--track-user-2` → `.track-color-user-2`), so
+   theming a track the build never heard of is the identical one-class switch
+   theming a built-in is. */
+
+.track-color-user-1 {
+  --track-accent: var(--track-user-1);
+}
+
+.track-color-user-2 {
+  --track-accent: var(--track-user-2);
+}
+
+.track-color-user-3 {
+  --track-accent: var(--track-user-3);
+}
+
+.track-color-user-4 {
+  --track-accent: var(--track-user-4);
+}
+
+.track-color-user-5 {
+  --track-accent: var(--track-user-5);
+}
+
+.track-color-user-6 {
+  --track-accent: var(--track-user-6);
+}
+
+.track-chip {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--track-accent, var(--secondary));
+  border: 1px solid rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
+  flex: none;
+}
+
+/* Decorative faceplate screw — pure CSS: slot line over a domed metal
+ * radial gradient. Aria-hidden decoration; page positions it. */
+.screw {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background:
+    linear-gradient(
+      115deg,
+      transparent 44%,
+      rgba(0, 0, 0, 0.55) 45% 55%,
+      transparent 56%
+    ),
+    radial-gradient(
+      circle at 35% 30%,
+      var(--screw-hi),
+      var(--screw-mid) 55%,
+      var(--screw-lo) 100%
+    );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    0 1px 1px rgba(0, 0, 0, 0.25);
+}
 
 /* ---- buttons: faceplate treatment ---------------------------------------
  * The generator page styles these in Astro attribute-scoped CSS
