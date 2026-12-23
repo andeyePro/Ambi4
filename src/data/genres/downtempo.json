@@ -63,7 +63,7 @@
         "melody": { "state": "auto", "voice": "tines", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "tines", "weight": 1 }] }, "level": 0.3, "randomness": 0.4 },
         "bass": { "state": "on", "voice": "round", "level": 0.15, "randomness": 0.2 },
         "texture": { "state": "auto", "voice": "grains", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "grains", "weight": 1 }] }, "level": { "min": 0.05, "max": 0.09 }, "randomness": 0.3 },
-        "percussion": { "state": "on", "voice": "soft", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "soft", "weight": 1 }] }, "level": 0.14, "randomness": 0.3 }
+        "percussion": { "state": "on", "entersAt": 2, "voice": "soft", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "soft", "weight": 1 }] }, "level": 0.14, "randomness": 0.3 }
       },
       "reverbTail": 2
     },

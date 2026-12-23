@@ -185,6 +185,29 @@ if (JSON.stringify(engine.getParams()) !== before) failures.push('following the 
   const was = at();
   key(doc.getElementById('arp-rate'), '1/16');
   if (was.length === 8 || JSON.stringify(at()) !== JSON.stringify(was)) failures.push(`a new arp Rate moved its steps: beats ${was} became ${at()}`);
+  // Auto and back: the grid stays as written while Auto picks the Rate, and
+  // moves with the Rate it takes over at.
+  key(doc.getElementById('arp-rate'), '1/8');
+  engine.setParams({ complexity: 0.95 }); // Auto would play sixteenths
+  const mode = (id) => { const input = doc.getElementById(id); input.checked = true; input.dispatchEvent(new win.Event('change', { bubbles: true })); };
+  mode('arp-mode-auto');
+  if (JSON.stringify(at()) !== JSON.stringify(was)) failures.push(`arp Auto rewrote its steps: beats ${was} became ${at()}`);
+  mode('arp-mode-manual');
+  if (engine.getParams().arp.rate !== '1/16' || JSON.stringify(at()) !== JSON.stringify(was)) failures.push(`taking the arp over from Auto at ${engine.getParams().arp.rate} moved its steps: beats ${was} became ${at()}`);
+}
+
+// ---- a track that came in a link: its own dials lead to the voice's --------
+{
+  const entry = { id: 'user1', label: 'Drone', family: 'melodic', voiceSet: 'pad', colourToken: '--track-user-1',
+    manifest: { schema: 'ambi4.instrument/1', id: 'user1', label: 'Drone', kind: 'melodic', voiceSet: 'pad', voice: 'warm',
+      dials: [{ section: 'filter', field: 'cutoff', label: 'Brightness', min: 200, max: 2000, default: 800, unit: 'Hz' }] } };
+  engine.setParams({ userTracks: [entry], tracks: { user1: { state: 'on', voice: 'warm' } } });
+  const line = win.__ambi4Recipe().flatMap((s) => s.lines).find((l) => /Brightness/.test(l.label));
+  if (!line) failures.push('an added track\u2019s own dial is not on the sheet');
+  else if (!line.go || /no control/.test(line.value)) failures.push(`an added track\u2019s own dial has no control: "${line.value}"`);
+  else if (!/200 to 2000 Hz/.test(line.value)) failures.push(`an added track\u2019s own dial reads "${line.value}"`);
+  if (win.__ambi4Recipe().flatMap((s) => s.lines).some((l) => /no control/.test(l.value) || !l.go)) failures.push('a line still says no control sets it');
+  engine.setParams({ userTracks: [] });
 }
 
 // ---- 1. nothing is left out ------------------------------------------------
@@ -301,7 +324,7 @@ const SPARSE = {
   'tracks.bass.grooveRule': { now: { feel: 'held', articulation: 'even', anchor: 'own', cells: ['push'] }, chance: 0.4, when: 'bar', order: 'turn', pool: [{ feel: 'staccato', weight: 2 }] },
   'tracks.percussion.variantRule': { chance: 0.3, when: 'section', order: 'turn', pool: [{ tab: 0, weight: 2 }] },
   'tracks.percussion.fillRule': { chance: 0.3, when: 'section', order: 'turn', pool: [{ tab: 0, weight: 2 }] },
-  [`${T}.autoThreshold`]: 0.9, [`${T}.walkSeed`]: 77, [`${T}.walkHold`]: ['level'], [`${T}.drive`]: 0.6, [`${T}.passingNotes`]: 0.7,
+  [`${T}.autoThreshold`]: 0.9, [`${T}.entersAt`]: 7, [`${T}.walkSeed`]: 77, [`${T}.walkHold`]: ['level'], [`${T}.drive`]: 0.6, [`${T}.passingNotes`]: 0.7,
   [`${T}.sequencerAdvance`]: 'chain', [`${T}.stepBeats`]: 0.5, 'tracks.texture.continuous': true,
   sampling: { 'pad.level': 'chord' }, stepRule: { 'pad.level': 'up' },
   routing: [{ source: 'lfo.1', destination: 'pad.level' }],

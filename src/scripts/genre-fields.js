@@ -41,7 +41,8 @@
  *                                      only whether EVERY name is holdOne/longShort
  *   grooveGrammar.pocketMs             [lo, hi] milliseconds
  *   instrumentation.perTrack.<track>   { state, voice, level, randomness,
- *                                      autoThreshold, voiceRule, grooveRule (bass),
+ *                                      autoThreshold, entersAt (bars),
+ *                                      voiceRule, grooveRule (bass),
  *                                      motifRule, motif (melody),
  *                                      variantRule, fillRule (percussion) }
  *   instrumentation.reverbTail         seconds
@@ -87,6 +88,7 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.level',
   'essence.instrumentation.perTrack.*.randomness',
   'essence.instrumentation.perTrack.*.autoThreshold',
+  'essence.instrumentation.perTrack.*.entersAt',
   // The per-track RULES (Now / Chance / Pool), each set in its own editor.
   'essence.instrumentation.perTrack.*.voiceRule',
   'essence.instrumentation.perTrack.*.grooveRule',

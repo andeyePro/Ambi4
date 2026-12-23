@@ -142,9 +142,9 @@ which are read off the voice editor's own builder so the two cannot disagree.
 The sheet exists for the rebuild rule, so it must leave nothing out:
 `tests/recipe-sheet-page.mjs` changes every parameter the engine holds, one at a
 time, and fails when the sheet does not change with it. A new parameter needs a
-line on the sheet, or an entry with its reason in `RECIPE_SHEET_OMITS`. Two
-things a link or preset can carry have no control yet (the drift seed and held
-spreads, and the spread length); the sheet names them and says so. A
+line on the sheet, or an entry with its reason in `RECIPE_SHEET_OMITS`. Every
+line has its control: the last without one, the dials a track in a link names
+for itself, lead to the same dials in its voice editor (27.0 beta 5). A
 connection is a line like any other, and opens its row in "What moves each
 spread".
 `tests/recipe-sheet-drive.mjs` follows lines in a real browser.

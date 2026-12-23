@@ -223,6 +223,13 @@ function stageIndexOf(name, tracks = TRACK_REGISTRY) {
   return track ? track.stageIndex : -1;
 }
 
+/** The staged entry per built-in track: the bars that pass before it may sound. */
+export const STAGE_BARS = Object.freeze(Object.fromEntries(
+  TRACK_REGISTRY.map((track) => [track.id, track.stageIndex]),
+));
+/** What a track's own `entersAt` may say, in bars. */
+export const ENTERS_AT_RANGE = Object.freeze([0, 16]);
+
 /** The last bar of the staged entry: by then every track has had its turn. */
 const MAX_STAGE_INDEX = Math.max(...TRACK_REGISTRY.map((track) => track.stageIndex));
 
@@ -291,7 +298,28 @@ export function swungBeat(beat, unit = SWING_UNIT, swing = 0, { origin = 0, span
   if (phase <= unit) return base + phase * (split / unit);
   return base + split + (phase - unit) * ((pair - split) / (pair - unit));
 }
+/** swungBeat backwards: the beat as written that sounds at `beat`. */
+function unswungBeat(beat, unit, amount, { origin = 0, span = Infinity } = {}) {
+  const pair = unit * 2;
+  const base = origin + Math.floor((beat - origin) / pair) * pair;
+  if (base - origin + pair > span + 1e-9) return beat;
+  const split = unit * (1 + amount * 0.5);
+  const phase = beat - base;
+  return phase <= split ? base + phase * (unit / split)
+    : base + unit + (phase - split) * ((pair - unit) / (pair - split));
+}
 const round3 = (v) => Math.round(v * 1000) / 1000;
+
+/**
+ * Whether a step divides its beat in three. Swing is the eighth-pair law: it
+ * bends a pair of eighths towards the triplet's long-short. Steps already in
+ * triplets have no pair to bend, and swung by it they came out in three
+ * unequal lengths, so a triplet grid is never swung, whatever the dial says.
+ */
+export function isTripletStep(stepBeats) {
+  const slots = 1 / Number(stepBeats);
+  return Number.isFinite(slots) && slots > 0 && Math.abs(slots * 16 - Math.round(slots * 16 / 3) * 3) < 1e-6;
+}
 
 /**
  * Where a beat of ONE BAR lands once swung: the bar's pulses are handed in, so
@@ -303,28 +331,35 @@ const round3 = (v) => Math.round(v * 1000) / 1000;
  * downbeat never moves either. Before the bar there is no pulse to measure in:
  * the old reading.
  */
-function swungInBar(beat, amount, { starts, pulses, beats }) {
+function swungInBar(beat, amount, { starts, pulses, beats }, law = swungBeat) {
   if (!(amount > 0) || !Number.isFinite(beat)) return beat;
-  if (beat >= beats - 1e-9) return swungBeat(beat, SWING_UNIT, amount, { origin: beats });
-  if (beat < 0) return swungBeat(beat, SWING_UNIT, amount);
+  if (beat >= beats - 1e-9) return law(beat, SWING_UNIT, amount, { origin: beats });
+  if (beat < 0) return law(beat, SWING_UNIT, amount, {});
   let index = 0;
   for (let i = 0; i < starts.length; i++) if (starts[i] <= beat + 1e-9) index = i;
-  return swungBeat(beat, SWING_UNIT, amount, { origin: starts[index] ?? 0, span: pulses[index] ?? Infinity });
+  return law(beat, SWING_UNIT, amount, { origin: starts[index] ?? 0, span: pulses[index] ?? Infinity });
+}
+
+/** A metre as swungInBar reads it: its pulses, their starts and its length. */
+function barShape(timeSignature) {
+  const pulses = metrePulses(timeSignature) ?? [1, 1, 1, 1];
+  const starts = [];
+  let beats = 0;
+  for (const pulse of pulses) { starts.push(beats); beats += pulse; }
+  return { starts, pulses, beats };
 }
 
 /**
  * The step grid under swing: where each of `count` slots of `stepBeats` STARTS,
  * in beats, with the end of the last one behind them (count + 1 numbers). The
  * page draws its columns, moves its playhead and places the app's own notes
- * from these, so a step is drawn where it plays.
+ * from these, so a step is drawn where it plays. A triplet grid is straight at
+ * any swing (isTripletStep).
  */
 export function swungSlots(timeSignature, stepBeats, count, swing = 0) {
-  const pulses = metrePulses(timeSignature) ?? [1, 1, 1, 1];
-  const starts = [];
-  let beats = 0;
-  for (const pulse of pulses) { starts.push(beats); beats += pulse; }
-  const amount = clamp(Number(swing) || 0, 0, 1);
-  return Array.from({ length: count + 1 }, (unused, i) => swungInBar(i * stepBeats, amount, { starts, pulses, beats }));
+  const amount = isTripletStep(stepBeats) ? 0 : clamp(Number(swing) || 0, 0, 1);
+  const shape = barShape(timeSignature);
+  return Array.from({ length: count + 1 }, (unused, i) => swungInBar(i * stepBeats, amount, shape));
 }
 
 /** Equal temperament, A4 = 440 Hz, MIDI 69. */
@@ -1141,8 +1176,14 @@ function defaultStepLane() {
  * played before the origin is as playable as one after it, which is what the
  * positive modulo — rather than a clamp — is for. Anything unusable answers
  * null: a caller with no clock must drop the note, not write it to slot 0.
+ *
+ * `swing` and `timeSignature` (with `barSeconds`): the slots are where they
+ * SOUND, swungSlots, so a take played with the swing lands on the steps it was
+ * played on. On a straight ruler a swung off-beat was written a step late.
  */
-export function captureSlot(seconds, { origin = 0, stepSeconds, stepCount, barSeconds } = {}) {
+export function captureSlot(seconds, {
+  origin = 0, stepSeconds, stepCount, barSeconds, stepBeats, swing = 0, timeSignature,
+} = {}) {
   const step = Number(stepSeconds);
   const slots = Math.round(Number(stepCount));
   const at = Number(seconds);
@@ -1161,6 +1202,13 @@ export function captureSlot(seconds, { origin = 0, stepSeconds, stepCount, barSe
   const bar = Number(barSeconds);
   if (Number.isFinite(bar) && bar > 0) {
     const phase = (((at - from) % bar) + bar) % bar;
+    if (swing > 0 && timeSignature && stepBeats > 0) {
+      const beat = phase * (stepBeats / step);
+      const edges = swungSlots(timeSignature, stepBeats, slots - 1, swing);
+      let slot = 0;
+      for (let i = 1; i < slots; i++) if (Math.abs(edges[i] - beat) < Math.abs(edges[slot] - beat)) slot = i;
+      return bar * (stepBeats / step) - beat < Math.abs(edges[slot] - beat) ? 0 : slot;
+    }
     const slot = Math.round(phase / step);
     if (slot >= slots) return 0;
     // A bar that ends mid-slot (the arp in 7/8 at 1/4 is 3.5 slots): an
@@ -1203,6 +1251,17 @@ export function quantiseCapture(notes, options = {}) {
   const kit = laneIds && laneIds.length ? laneIds : null;
   const steps = kit ? Object.fromEntries(kit.map((id) => [id, blank()])) : blank();
   const span = Number(stepSeconds);
+  // How many steps long a note held `held` seconds from `slot` is. Under swing
+  // the steps differ in length, so its end is read back through the swing law:
+  // the length swungSpan gives the written gate is then the length it was held.
+  const amount = isTripletStep(stepBeats) ? 0 : clamp(Number(options.swing) || 0, 0, 1);
+  const shape = amount > 0 && options.timeSignature ? barShape(options.timeSignature) : null;
+  const stepsHeld = (slot, held) => {
+    if (!shape) return held / span;
+    const from = slot * stepBeats;
+    const end = swungInBar(from, amount, shape) + (held / span) * stepBeats;
+    return (swungInBar(end, amount, shape, unswungBeat) - from) / stepBeats;
+  };
   let written = 0;
   for (const note of Array.isArray(notes) ? notes : []) {
     if (!note || typeof note !== 'object') continue;
@@ -1218,7 +1277,7 @@ export function quantiseCapture(notes, options = {}) {
     // An open row (end null) has no length: Number(null) is 0, not a gap.
     const held = note.end == null ? NaN : Number(note.end) - Number(note.start);
     if (Number.isFinite(held) && held > 0 && Number.isFinite(span) && span > 0) {
-      step.gate = round3(clamp(held / span, STEP_GATE_RANGE[0], STEP_GATE_RANGE[1]));
+      step.gate = round3(clamp(stepsHeld(slot, held), STEP_GATE_RANGE[0], STEP_GATE_RANGE[1]));
     }
     target[slot] = step;
     written += 1;
@@ -2273,10 +2332,11 @@ function sanitiseStepLane(value, base, stepBeats = SEQUENCER_STEP_BEATS) {
  * `keepOpen`: a lane nobody wrote, the all-on default an Auto pattern carries,
  * stays all-on, because it is a gate that lets everything through, not a line.
  *
- * Pure. Only the page calls it, when a PERSON changes the step size: a params
+ * Pure. The STORED grid moves only when a PERSON changes the step size: a params
  * object that arrives with a `stepBeats` (a link, a preset, a stored setup) was
  * written on that grid and is never moved. Every optional field is spelled out,
  * null when absent, because the step merge law reads an absent one as "keep".
+ * `arp.origins`, an array, is filled with the step each slot came from.
  */
 function regridLane(lane, fromBeats, toBeats, timeSignature, keepOpen, arp = null) {
   const slots = arp ? arp.slots : laneSlotsFor(toBeats);
@@ -2301,14 +2361,17 @@ function regridLane(lane, fromBeats, toBeats, timeSignature, keepOpen, arp = nul
       const better = !held || (steps[i].on !== held.step.on ? steps[i].on : distance < held.distance - 1e-6);
       if (better) {
         const end = Math.min(nearest(((i + span) * fromBeats) / toBeats), inBar ? toBar : slots);
-        won.set(slot, { step: steps[i], distance, span: span > 1 ? Math.max(1, end - slot) : 1 });
+        won.set(slot, { from: i, step: steps[i], distance, span: span > 1 ? Math.max(1, end - slot) : 1 });
       }
     }
     i += span - 1;
   }
   const out = Array.from({ length: slots }, blank);
   const order = [...won.keys()].sort((a, b) => a - b);
-  for (const [slot, { step }] of won) out[slot] = { ...blank(), ...step, tie: null };
+  for (const [slot, { step, from }] of won) {
+    out[slot] = { ...blank(), ...step, tie: null };
+    if (arp && arp.origins) arp.origins[slot] = from;
+  }
   // Ties last: a silent step inside a run must not wipe the run's.
   order.forEach((slot) => {
     const { step, span } = won.get(slot);
@@ -2336,14 +2399,17 @@ export function regridSequencers(sequencers, fromBeats, toBeats, timeSignature =
 /**
  * The arp's grid moved to another Rate by the same law: its steps are counted
  * in the rate, not in `stepBeats`, its bar rounds up (arpLaneLength), and its
- * lane always stores the same number of slots. Only the page calls it, when a
- * person changes the Rate.
+ * lane always stores the same number of slots. The page calls it when a person
+ * changes the Rate, which rewrites the grid; the engine calls it when Auto
+ * plays another Rate than the grid is written in, for the bar it plans, and the
+ * grid itself stays as written.
  */
-export function regridArpSequencers(sequencers, fromRate, toRate, timeSignature = '4/4') {
+export function regridArpSequencers(sequencers, fromRate, toRate, timeSignature = '4/4', origins = null) {
   return regridSequencers(sequencers, ARP_RATES[fromRate] ?? 0.5, ARP_RATES[toRate] ?? 0.5, timeSignature, {
     slots: SEQUENCER_STEP_COUNT,
     fromBar: arpLaneLength(timeSignature, fromRate),
     toBar: arpLaneLength(timeSignature, toRate),
+    origins,
   });
 }
 
@@ -2985,6 +3051,11 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
     // inherits the stored value) decides what that number is.
     const autoThreshold = nullableNumber(partial, baseTrack, 'autoThreshold', [0, 1]);
     if (autoThreshold !== null) track.autoThreshold = autoThreshold;
+    // 27.0 beta 5: how many bars into the piece the track may first sound,
+    // over the engine's staged entry. Sparse, the same three-way answer.
+    // Built-ins only: the Rules panel, where it is set, has no row for the rest.
+    const entersAt = TRACK_BY_ID.has(name) ? nullableNumber(partial, baseTrack, 'entersAt', ENTERS_AT_RANGE) : null;
+    if (entersAt !== null) track.entersAt = Math.round(entersAt);
     // v0.0.254: the track's Drive — sparse like the master's (0/null is off
     // and never stored; a sent number replaces; junk or absence inherits).
     const drive = driveOf(partial ? partial.drive : undefined, driveOf(baseTrack.drive));
@@ -6583,6 +6654,11 @@ export function createEngine(initialParams, options = {}) {
     const override = track && Number.isFinite(track.autoThreshold) ? track.autoThreshold : null;
     return override !== null ? override : layerAutoThresholdFor(name);
   };
+  /** The bar a track may first sound in: its own `entersAt`, else its staged turn. */
+  const stageBarOf = (name) => {
+    const own = params.tracks && params.tracks[name] ? params.tracks[name].entersAt : undefined;
+    return Number.isFinite(own) ? own : stageIndexOf(name);
+  };
   let rng = options && typeof options.rng === 'function' ? options.rng : Math.random;
   /** Run `plan` with every draw it makes taken from `stream`, then hand the piece's rng back. */
   function withStream(stream, plan) {
@@ -7825,7 +7901,7 @@ export function createEngine(initialParams, options = {}) {
     const config = params.tracks[track];
     if (!config || config.state === 'off') return null;
     if (config.state === 'on' && isHandWritten(track)) return 0;
-    return Math.max(0, stageIndexOf(track));
+    return Math.max(0, stageBarOf(track));
   }
 
   // -- repeat brackets -------------------------------------------------------
@@ -8070,7 +8146,7 @@ export function createEngine(initialParams, options = {}) {
     // sequencers carry no `hand` — waits exactly as before. Whether this
     // should also hold inside a genre is an open question for the owner (his ruling 7).
     if (state === 'on' && isHandWritten(name)) return true;
-    if (currentBarNumber < stageIndexOf(name)) return false;
+    if (currentBarNumber < stageBarOf(name)) return false;
     if (state === 'on') return true;
     // v0.0.73: what this SECTION says about this track, if it says anything.
     // Sits below the track's own 'on'/'off' — a track switched off by hand
@@ -8982,6 +9058,38 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
+  /**
+   * The tempo changes at `at`: a held note's length is so many BEATS, so what
+   * is left of it stretches or shrinks with them. Its end was booked in
+   * seconds when it was struck, so a slowdown inside a bar let the note go
+   * before the next one came: a hole in a slurred line.
+   * `due` is where each note's end belongs; a voice is asked to hold on when
+   * that is later than the end it was given. One that ends early instead is
+   * left alone, as it always was: the next note takes it over. The voices that
+   * can hold on are the ones that slur (extend() in engine-voices.js).
+   */
+  function retimeHeld(at, ratio) {
+    if (!(ratio > 0) || ratio === 1 || outroStarted) return;
+    for (const entry of liveNotes) {
+      if (entry.fromHands || entry.seconds || !(entry.when < at)) continue;
+      const due = entry.due ?? entry.until;
+      if (!(due > at) || !(entry.until > at)) continue;
+      entry.due = at + (due - at) * ratio;
+      if (!(entry.due > entry.until + 1e-3) || typeof entry.handle?.extend !== 'function') continue;
+      try {
+        if (!entry.handle.extend(entry.due)) continue;
+      } catch { continue; } // the note ends where it would have
+      entry.until = entry.due;
+      entry.end = entry.until + CANCEL_TAIL;
+      if (entry.until > lastNoteEnd) lastNoteEnd = entry.until;
+      const mono = monoNotes.get(entry.track);
+      if (mono && mono.entry === entry) {
+        mono.until = entry.until;
+        mono.note.duration = entry.until - mono.note.when;
+      }
+    }
+  }
+
   function releaseMono(track, previous, at) {
     // Same trim as a legato handover: the note stops here, whatever span it
     // was scheduled with.
@@ -9055,6 +9163,7 @@ export function createEngine(initialParams, options = {}) {
           // The voice took the sounding note over: nothing was born, so the
           // note already on the books simply rings on at the new pitch.
           previous.entry.until = full.when + full.duration;
+          previous.entry.due = previous.entry.until;
           previous.entry.end = previous.entry.until + CANCEL_TAIL;
           previous.entry.velocity = full.velocity;
           previous.entry.handle = cancellable ?? previous.entry.handle;
@@ -9081,6 +9190,8 @@ export function createEngine(initialParams, options = {}) {
             when: full.when,
             until: full.when + full.duration,
             end: full.when + full.duration + CANCEL_TAIL,
+            // A drifting texture note is timed in seconds, not in beats.
+            seconds: note.source === 'drift',
           };
           liveNotes.add(entry);
           if (mono) {
@@ -10415,6 +10526,10 @@ export function createEngine(initialParams, options = {}) {
     ...(sequencer.hand === true ? { hand: true } : {}),
   });
 
+  /** The swing a track's grid of `stepBeats` sounds with: none on a triplet one. */
+  const gridSwing = (track, stepBeats) => (isTripletStep(stepBeats) || !params.tracks[track] ? 0
+    : isRunning && bar && Number.isFinite(bar.swings[track]) ? bar.swings[track] : trackSwing(track));
+
   /**
    * The grid a capture quantises onto: this metre's slots, at this tempo, keyed
    * to a real downbeat while the piece plays and to the arming moment while it
@@ -10443,6 +10558,8 @@ export function createEngine(initialParams, options = {}) {
         // this, laneSlotsFor(stepBeats) — the same law every other track's
         // grid already carries below.
         stepBeats: rateBeats,
+        timeSignature: metre,
+        swing: gridSwing(track, rateBeats),
       };
     }
     // A take is quantised onto the TRACK's own grid — its resolution as well
@@ -10456,6 +10573,8 @@ export function createEngine(initialParams, options = {}) {
       barSeconds: secPerBeat * beatsPerBar(metre),
       stepCount: stepsPerBarAt(metre, beats),
       stepBeats: beats,
+      timeSignature: metre,
+      swing: gridSwing(track, beats),
     };
   }
 
@@ -11334,7 +11453,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function coverCandidates() {
     return COVER_ORDER.filter((name) => params.tracks[name].state !== 'off'
-      && currentBarNumber >= stageIndexOf(name)
+      && currentBarNumber >= stageBarOf(name)
       && !isManual(name));
   }
 
@@ -12419,6 +12538,30 @@ export function createEngine(initialParams, options = {}) {
     return { ...auto, gate: params.arp.gate, steps: autoArpSteps };
   }
 
+  let arpLaneAt = null; // the last lane moved to Auto's Rate, and where it came from
+
+  /**
+   * The arp's written lane as this bar plays it: `{ steps, origin(slot) }`. It
+   * is counted in the stored Rate, so while Auto plays another one each step
+   * goes to the slot at its own place in the bar, as a Rate chosen by hand
+   * sends it. Read slot for slot, a beat drawn at an eighth's Rate played in
+   * the first half of the bar whenever Auto moved to sixteenths.
+   */
+  function arpLaneFor(rate) {
+    const sequencer = sequencerFor('arp');
+    const written = params.arp.rate;
+    if (rate === written) return { steps: sequencer.steps, origin: (slot) => slot };
+    const metre = metreAt(params.timeSignature, currentBarNumber);
+    const was = arpLaneAt;
+    if (!was || was.sequencer !== sequencer || was.written !== written || was.rate !== rate || was.metre !== metre) {
+      const origins = [];
+      const steps = regridArpSequencers([sequencer], written, rate, metre, origins)[0].steps
+        .map((step) => sanitiseStep(step, SILENT_STEP)); // its cleared fields absent, as a stored lane's are
+      arpLaneAt = { sequencer, written, rate, metre, steps, origin: (slot) => origins[slot] ?? slot };
+    }
+    return arpLaneAt;
+  }
+
   /**
    * Grid positions for one bar of arpeggio. Swing-free by construction. Steps
    * carry an INDEX into the arp sequence rather than a MIDI note, and a gate in
@@ -12432,7 +12575,7 @@ export function createEngine(initialParams, options = {}) {
     const manual = isManual('arp');
     const cfg = effectiveArp(intensity, !manual);
     const stepBeats = ARP_RATES[cfg.rate] ?? 0.5;
-    const lane = manual ? sequencerFor('arp').steps : null;
+    const { steps: lane, origin } = manual ? arpLaneFor(cfg.rate) : { steps: null, origin: null };
     const laneLength = manual ? arpLaneLength(metreAt(params.timeSignature, currentBarNumber), cfg.rate) : 0;
     const sequence = buildArpSequence(chordMidis(4, 4), cfg.pattern, cfg.octaves);
     if (!sequence.length) return null;
@@ -12457,7 +12600,7 @@ export function createEngine(initialParams, options = {}) {
         const step = lane[index];
         if (!step.on) continue;
         gate = step.gate;
-        const prob = groupedProb(sounded, step, effectiveProb('arp', `step.${index}`, step.prob));
+        const prob = groupedProb(sounded, step, effectiveProb('arp', `step.${origin(index)}`, step.prob));
         const fires = rng() < prob;
         if (step.group !== undefined) sounded.set(step.group, fires);
         if (!fires) continue;
@@ -12881,6 +13024,7 @@ export function createEngine(initialParams, options = {}) {
       starts.push(acc);
       acc += p;
     }
+    const secPerBeatBefore = bar ? bar.secPerBeat : null;
     const keyBefore = bar ? { scale: bar.scale, rootPc: bar.rootPc } : null;
     bar = {
       // When the bar starts — read by the note-role telemetry to place a
@@ -12901,8 +13045,12 @@ export function createEngine(initialParams, options = {}) {
       // barline like every other timing decision. v21 snapshots the per-track
       // amounts alongside it: same warp law, one resolved value per track.
       swing: clamp(params.swing, 0, 1),
-      swings: Object.fromEntries(trackOrder().map((name) => [name, trackSwing(name)])),
+      // A triplet grid is straight at any swing (isTripletStep); the arp's grid
+      // is its plan's, settled below.
+      swings: Object.fromEntries(trackOrder().map((name) => [name, trackSwing(name)])
+        .map(([name, amount]) => [name, name !== 'arp' && isTripletStep(trackStepBeats(name)) && isManual(name) ? 0 : amount])),
     };
+    if (secPerBeatBefore) retimeHeld(time, secPerBeat / secPerBeatBefore);
 
     // A key or scale change lands on this barline for every track — but the
     // pad was struck for the bars its chord still had to run, so it went on
@@ -13183,6 +13331,7 @@ export function createEngine(initialParams, options = {}) {
       ? planFor('texture', undefined, () => planTexture(intensity)) : [];
     arpPlan = isActive('arp') && responder !== 'arp'
       ? planFor('arp', undefined, () => planArp(intensity)) : null;
+    if (arpPlan && isTripletStep(arpPlan.stepBeats)) bar.swings.arp = 0;
     advanceArpAdditive();
     percussionPlan = isActive('percussion')
       ? planFor('percussion', undefined, () => planPercussion(intensity)) : [];
@@ -13609,6 +13758,7 @@ export function createEngine(initialParams, options = {}) {
           ? bar.secPerBeat
           : 60 / clamp(params.bpm * params.speed, 10, 400);
         if (live !== bar.secPerBeat) {
+          retimeHeld(nextPulseTime, live / bar.secPerBeat);
           bar.secPerBeat = live;
           // The bar's END moves: what has played stays at the old tempo, the
           // rest runs at the new one. `bar.beats * live` treated the whole
@@ -14450,6 +14600,7 @@ export function createEngine(initialParams, options = {}) {
     for (const name of trackOrder()) {
       if (!recipe.tracks || !recipe.tracks[name]) continue;
       if (recipe.tracks[name].autoThreshold === undefined) recipe.tracks[name].autoThreshold = autoThresholdFor(name);
+      if (TRACK_BY_ID.has(name) && recipe.tracks[name].entersAt === undefined) recipe.tracks[name].entersAt = Math.max(0, stageBarOf(name));
     }
     // v0.0.201: the same for the arp under auto — the pattern, rate and octaves
     // it plays are Complexity's choice, and the recipe names that choice
