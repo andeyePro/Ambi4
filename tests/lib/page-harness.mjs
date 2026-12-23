@@ -205,7 +205,7 @@ export async function boot(url, { label = 'page', cookie = null, seed = null, st
   const booted = await waitUntil(() => {
     const el = win.document.getElementById('generator-app');
     const un = win.document.getElementById('generator-unavailable');
-    return (Boolean(el) && !el.hidden && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
+    return (Boolean(el) && el.dataset.parts === 'ready' && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
   }, 10000);
   const reasons = [];
   const app = win.document.getElementById('generator-app');

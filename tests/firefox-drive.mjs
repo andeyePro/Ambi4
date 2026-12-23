@@ -274,7 +274,7 @@ export default async function drive(harnessPage) {
     // ---- boot -------------------------------------------------------------
     await page.goto('about:blank');
     await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-    const booted = await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).then(() => true).catch(() => false);
+    const booted = await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).then(() => true).catch(() => false);
     await page.waitForTimeout(600);
     check(`${P} the page boots`, booted, true);
     if (booted) {
@@ -415,7 +415,7 @@ export default async function drive(harnessPage) {
       const stored = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('ambi4:generator') || '{}').root ?? null; } catch { return null; } });
       check(`${P} a change lands in localStorage`, stored, 'G');
       await page.reload({ waitUntil: 'networkidle' });
-      await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
+      await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
       await page.waitForTimeout(800);
       check(`${P} …and the ENGINE has it after a reload`, await page.evaluate(() => window.__ambi4Engine.getParams().root), 'G');
     }
@@ -434,7 +434,7 @@ export default async function drive(harnessPage) {
       pg.on('console', (m) => { if (m.type() === 'error') perr.push('console: ' + m.text()); });
       await pg.goto('about:blank');
       await pg.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      const ok = await pg.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).then(() => true).catch(() => false);
+      const ok = await pg.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).then(() => true).catch(() => false);
       check(`${Q} the page boots`, ok, true);
       if (ok) {
         await pg.waitForTimeout(600);
