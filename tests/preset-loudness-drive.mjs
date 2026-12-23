@@ -10,6 +10,12 @@
  * so what is measured is what the app plays, the preset's own Volume included.
  * Math.random is seeded per run, so a run is reproducible note for note.
  *
+ * Beside the RMS it measures what an ear makes of it (27.0 beta 4): integrated
+ * loudness per ITU-R BS.1770 (K-weighted, 400 ms blocks, both gates, LUFS), the
+ * sample peak, and how hard the output limiter works (the share of 50 ms looks
+ * at more than 1 dB of reduction, and the deepest). RMS overrates a sub-heavy
+ * preset and underrates a hissy one; the two are printed side by side.
+ *
  * FAILS when a preset's median sits more than LOUDNESS_SPREAD_DB from the
  * reference: loading a preset must not jump the volume. A preset's level is
  * its own per-track Levels, so the fix is one factor over all of them in
@@ -42,6 +48,17 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const dB = (x) => (x > 0 ? 20 * Math.log10(x) : -120);
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
+/** Integrated loudness from 100 ms K-weighted powers: 400 ms blocks every 100 ms, gated at -70 LUFS and at 10 LU under the rest. */
+function integratedLufs(powers) {
+  const blocks = [];
+  for (let i = 0; i + 4 <= powers.length; i++) blocks.push(mean(powers.slice(i, i + 4)));
+  const lufs = (p) => (p > 0 ? -0.691 + 10 * Math.log10(p) : -120);
+  const loud = blocks.filter((p) => lufs(p) > -70);
+  if (!loud.length) return -120;
+  const gate = lufs(mean(loud)) - 10;
+  return lufs(mean(loud.filter((p) => lufs(p) > gate)));
+}
+
 async function measureOne(browser, base, { kind, id, seed }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
@@ -49,6 +66,14 @@ async function measureOne(browser, base, { kind, id, seed }) {
     await page.addInitScript((s) => {
       let state = s;
       Math.random = () => ((state = (state * 48271) % 2147483647) / 2147483647);
+      // The limiter has no public handle; its threshold (-1 dB) names it.
+      window.__comps = [];
+      const make = BaseAudioContext.prototype.createDynamicsCompressor;
+      BaseAudioContext.prototype.createDynamicsCompressor = function patched() {
+        const node = make.call(this);
+        window.__comps.push(node);
+        return node;
+      };
     }, seed);
     await page.goto(shareLink(base, kind === 'genre' ? { kind, id, seed } : { kind, id }), { waitUntil: 'networkidle', timeout: 45000 });
     await page.waitForFunction(() => !!window.__ambi4Engine?.getParams, undefined, { timeout: 60000 });
@@ -57,7 +82,11 @@ async function measureOne(browser, base, { kind, id, seed }) {
       topLevel: Math.max(...Object.values(p.tracks).map((t) => (t.level && typeof t.level === 'object' ? t.level.max : t.level))) }; });
     if (kind === 'genre' ? held.genre !== id : held.bpm !== PRESETS[id]) throw new Error(`the link did not pin it: ${JSON.stringify(held)}`);
     await page.evaluate(() => {
-      window.__pl = { bars: [], rms: [] };
+      window.__pl = { bars: [], rms: [], k: [], peak: 0, gr: [] };
+      setInterval(() => {
+        const limiter = window.__comps.find((c) => Math.abs(c.threshold.value + 1) < 1e-6);
+        if (limiter && window.__pl.bars.length > 1) window.__pl.gr.push(limiter.reduction);
+      }, 50);
       window.__ambi4Engine.on('bar', (e) => window.__pl.bars.push(e.time));
     });
     await page.click('#toggle-play');
@@ -69,12 +98,41 @@ async function measureOne(browser, base, { kind, id, seed }) {
       sink.gain.value = 0;
       sink.connect(ctx.destination);
       const code = `class PresetTap extends AudioWorkletProcessor {
-        constructor() { super(); this.sum = 0; this.n = 0; this.t0 = currentTime; }
+        constructor() {
+          super(); this.sum = 0; this.n = 0; this.t0 = currentTime; this.peak = 0;
+          this.k = 0; this.kn = 0; this.kt = currentTime;
+          // BS.1770's two filters, designed for this context's sample rate.
+          const q = (f0, Q) => { const K = Math.tan(Math.PI * f0 / sampleRate); return { K, Q, a0: 1 + K / Q + K * K }; };
+          const s = q(1681.974450955533, 0.7071752369554196), h = q(38.13547087602444, 0.5003270373238773);
+          const Vh = Math.pow(10, 3.999843853973347 / 20), Vb = Math.pow(Vh, 0.4996667741545416);
+          this.f = [
+            [(Vh + Vb * s.K / s.Q + s.K * s.K) / s.a0, 2 * (s.K * s.K - Vh) / s.a0, (Vh - Vb * s.K / s.Q + s.K * s.K) / s.a0,
+              2 * (s.K * s.K - 1) / s.a0, (1 - s.K / s.Q + s.K * s.K) / s.a0],
+            [1, -2, 1, 2 * (h.K * h.K - 1) / h.a0, (1 - h.K / h.Q + h.K * h.K) / h.a0],
+          ];
+          this.z = [0, 1].map(() => [[0, 0], [0, 0]]);
+        }
+        weigh(c, x) {
+          for (let j = 0; j < 2; j++) {
+            const [b0, b1, b2, a1, a2] = this.f[j]; const z = this.z[c][j];
+            const y = b0 * x + z[0]; z[0] = b1 * x - a1 * y + z[1]; z[1] = b2 * x - a2 * y; x = y;
+          }
+          return x;
+        }
         process(inputs) {
           const ch = inputs[0];
           if (ch && ch.length) {
             const L = ch[0], R = ch[1] || ch[0];
-            for (let i = 0; i < L.length; i++) { const v = (L[i] + R[i]) / 2; this.sum += v * v; }
+            for (let i = 0; i < L.length; i++) {
+              const v = (L[i] + R[i]) / 2; this.sum += v * v;
+              this.peak = Math.max(this.peak, Math.abs(L[i]), Math.abs(R[i]));
+              const l = this.weigh(0, L[i]), r = this.weigh(1, R[i]); this.k += l * l + r * r;
+            }
+          }
+          this.kn += 128;
+          if (this.kn >= sampleRate / 10) {
+            this.port.postMessage({ kt: this.kt, k: this.k / this.kn, peak: this.peak });
+            this.k = 0; this.kn = 0; this.peak = 0; this.kt = currentTime;
           }
           this.n += 128;
           if (this.n >= 2048) {
@@ -87,7 +145,9 @@ async function measureOne(browser, base, { kind, id, seed }) {
       registerProcessor('ambi4-preset-tap', PresetTap);`;
       await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'application/javascript' })));
       const node = new AudioWorkletNode(ctx, 'ambi4-preset-tap', { numberOfInputs: 1, numberOfOutputs: 1 });
-      node.port.onmessage = (m) => window.__pl.rms.push(m.data);
+      node.port.onmessage = (m) => {
+        if ('kt' in m.data) window.__pl.k.push(m.data); else window.__pl.rms.push(m.data);
+      };
       a.connect(node);
       node.connect(sink);
     });
@@ -104,7 +164,12 @@ async function measureOne(browser, base, { kind, id, seed }) {
       if (frames.length) barDb.push(dB(Math.sqrt(mean(frames.map((f) => f.p)))));
     }
     if (barDb.length < BARS - 4) throw new Error(`only ${barDb.length} bars tapped`);
-    return { id, seed, volume: held.volume, topLevel: held.topLevel, medianDb: +median(barDb).toFixed(2), loudestDb: +Math.max(...barDb).toFixed(1) };
+    const heard = raw.k.filter((f) => f.kt >= raw.bars[1] && f.kt < raw.bars[BARS]);
+    const gr = raw.gr;
+    // No looks at all would read as "never limited".
+    if (gr.length < BARS) throw new Error(`the limiter was looked at only ${gr.length} times`);
+    return { id, seed, lufs: +integratedLufs(heard.map((f) => f.k)).toFixed(2), peakDb: +dB(Math.max(...heard.map((f) => f.peak))).toFixed(1),
+      limitedShare: +(gr.filter((g) => g < -1).length / Math.max(1, gr.length)).toFixed(3), limiterDeepestDb: +Math.min(0, ...gr).toFixed(1), volume: held.volume, topLevel: held.topLevel, medianDb: +median(barDb).toFixed(2), loudestDb: +Math.max(...barDb).toFixed(1) };
   } finally {
     await context.close().catch(() => {});
   }
@@ -136,14 +201,23 @@ export default async function drive(page) {
   }));
   const level = (id) => mean(runs.filter((r) => r.id === id).map((r) => r.medianDb));
   const referenceDb = mean(REFERENCE.map(level));
+  const lufsOf = (id) => mean(runs.filter((r) => r.id === id).map((r) => r.lufs));
+  const referenceLufs = mean(REFERENCE.map(lufsOf));
+  const heard = (id) => ({
+    lufs: +lufsOf(id).toFixed(1), offLu: +(lufsOf(id) - referenceLufs).toFixed(1),
+    peakDb: Math.max(...runs.filter((r) => r.id === id).map((r) => r.peakDb)),
+    limitedShare: +mean(runs.filter((r) => r.id === id).map((r) => r.limitedShare)).toFixed(3),
+    limiterDeepestDb: Math.min(...runs.filter((r) => r.id === id).map((r) => r.limiterDeepestDb)),
+  });
+  const genres = Object.fromEntries(REFERENCE.map((id) => [id, { medianDb: +level(id).toFixed(1), ...heard(id) }]));
   const presets = {};
   for (const id of Object.keys(PRESETS)) {
     const offDb = level(id) - referenceDb;
     const atCeiling = offDb < 0 && runs.some((r) => r.id === id && r.topLevel >= 0.99);
-    presets[id] = { medianDb: +level(id).toFixed(1), offDb: +offDb.toFixed(1), atCeiling };
+    presets[id] = { medianDb: +level(id).toFixed(1), offDb: +offDb.toFixed(1), atCeiling, ...heard(id) };
     if (!atCeiling && !(DISTANT.has(id) && offDb < 0) && !(Math.abs(offDb) <= LOUDNESS_SPREAD_DB)) faults.push(`${id}: median ${level(id).toFixed(1)} dBFS is ${offDb.toFixed(1)} dB from the public genres' ${referenceDb.toFixed(1)} (allowed ±${LOUDNESS_SPREAD_DB})`);
   }
-  const result = { referenceDb: +referenceDb.toFixed(1), presets, runs };
+  const result = { referenceDb: +referenceDb.toFixed(1), referenceLufs: +referenceLufs.toFixed(1), genres, presets, runs };
   if (faults.length) throw new Error(`preset-loudness-drive: ${faults.length} fault(s)\n  ${faults.join('\n  ')}\n${JSON.stringify(result)}`);
   return result;
 }

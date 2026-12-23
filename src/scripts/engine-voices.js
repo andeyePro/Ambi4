@@ -737,16 +737,25 @@ function createRig(ctx, destination, note) {
     // amplitude should arrive the way its pitch does. Where the method is
     // missing, glide() has already refused the takeover (above).
     // Never past the note's own end (2026-11-06): a slurred note shorter than
-    // the ramp (a swung off-16th at 220 bpm is ~20 ms) put the ramp's end
-    // AFTER the release, so the ramp was the last event and the level stuck
-    // until the sources stopped — a held note ending in a hard cut
-    // (tests/onset-render.mjs, short slur: nine voices red).
+    // the move (a swung off-16th at 220 bpm is ~20 ms) must still be released
+    // on time (tests/onset-render.mjs, short slur: nine voices red).
+    //
+    // 27.0 beta 4: the move is setTargetAtTime, NOT a linear ramp. A ramp is
+    // measured from the PREVIOUS event, and cancelAndHoldAtTime inserts none
+    // while the envelope is simply holding — which is where nearly every slur
+    // lands. The ramp was therefore anchored where the first note's decay had
+    // ended, so the FIRST note crept towards the second one's level for its
+    // whole length (0.1 into 1 rendered at 0.43 half a second early), and a
+    // slur booked while that note was already sounding stepped the level on the
+    // spot. The outro learned the same lesson on 2026-10-30. setTargetAtTime
+    // starts from whatever the gain IS at `at` and needs no anchor
+    // (tests/slur-level-render.mjs).
     //
     // open question 49 (2026-12-18): the slurred note arrives at ITS OWN level.
     // `held.level` was the level of the note that BEGAN the chain, so a quiet
     // approach note (0.25) slurred over a downbeat (0.92) held every note
     // after it 22.6 dB down until the chain broke — New Age seed 1001 played
-    // 19 dB apart on two runs. The new level is reached by the same ramp, and
+    // 19 dB apart on two runs. The new level is reached by the same move, and
     // a level change gets at least SLUR_LEVEL_RAMP of it (where the note is
     // that long), so a 22 dB move is a swell, never a step.
     let settle = Math.min(constant * 3, 0.03, sustainEnd - at);
@@ -762,9 +771,10 @@ function createRig(ctx, destination, note) {
         settle = Math.min(Math.max(settle, SLUR_LEVEL_RAMP), sustainEnd - at);
       }
     }
+    // 95 % of the way there after `settle`, like the pitch.
+    const approach = settle / 3;
     held.amp.cancelAndHoldAtTime(at);
-    held.amp.linearRampToValueAtTime(held.level, at + settle);
-    held.amp.setValueAtTime(held.level, sustainEnd);
+    held.amp.setTargetAtTime(held.level, at, approach);
     // An RC release rather than a ramp to a floor: the envelope is being
     // re-held here, not re-struck, and a target decay cannot collide with
     // whatever the next takeover schedules on top of it. A fifth of the
@@ -777,8 +787,7 @@ function createRig(ctx, destination, note) {
       // A layer param lacking the method in a browser that has it on the main
       // amp does not exist; the guard keeps a stand-in param from throwing.
       if (typeof layer.param.cancelAndHoldAtTime === 'function') layer.param.cancelAndHoldAtTime(at);
-      layer.param.linearRampToValueAtTime(layer.level, at + settle);
-      layer.param.setValueAtTime(layer.level, sustainEnd);
+      layer.param.setTargetAtTime(layer.level, at, approach);
       layer.param.setTargetAtTime(SILENCE, sustainEnd, layer.release / 5);
     }
     held.until = sustainEnd;
@@ -829,8 +838,10 @@ function createRig(ctx, destination, note) {
         out.gain.cancelAndHoldAtTime(t);
       } else {
         out.gain.cancelScheduledValues(t);
-        out.gain.setValueAtTime(v, t);
       }
+      // Both ways: before the first fade begins the hold inserts no event, and
+      // a ramp with no anchor would start fading at once instead of at `t`.
+      out.gain.setValueAtTime(v, t);
       out.gain.exponentialRampToValueAtTime(SILENCE, t + span);
       cancelRamp = { t0: t, v0: v, t1: t + span };
       stopSourcesBy(t + span + 0.01);
