@@ -110,7 +110,7 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   await page.waitForTimeout(600);
 
   // ---- 2. A main dial by keys, and a typed value through the readout -----
-  const focusTempo = () => page.evaluate(() => { const k = [...document.querySelectorAll('#panel-simple .knob')].find((el) => el.getAttribute('aria-label') === 'Tempo'); if (!k) return false; k.scrollIntoView({ block: 'center' }); k.focus(); return document.activeElement === k; });
+  const focusTempo = () => page.evaluate(() => { const k = [...document.querySelectorAll('#panel-simple .knob')].find((el) => el.getAttribute('aria-label') === 'Tempo'); if (!k) return false; k.scrollIntoView({ block: 'center' }); k.focus(); return document.activeElement === k.querySelector('.knob-dial'); });
   check('the Simple Tempo dial is focusable', await focusTempo(), true);
   const bpm0 = await bpm();
   await page.keyboard.press('PageUp');
@@ -170,7 +170,7 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(450);
   const padBefore = JSON.stringify((await params()).tracks.pad);
-  check('the pad editor has a focusable dial', await page.evaluate(() => { const k = document.querySelector('#voice-editor-pad .knob'); if (!k) return false; k.scrollIntoView({ block: 'center' }); k.focus(); return document.activeElement === k; }), true);
+  check('the pad editor has a focusable dial', await page.evaluate(() => { const k = document.querySelector('#voice-editor-pad .knob'); if (!k) return false; k.scrollIntoView({ block: 'center' }); k.focus(); return document.activeElement === k.querySelector('.knob-dial'); }), true);
   await page.keyboard.press('ArrowUp');
   await page.waitForTimeout(300);
   check('ArrowUp on an editor dial moves the ENGINE', JSON.stringify((await params()).tracks.pad) !== padBefore, (v) => v === true);

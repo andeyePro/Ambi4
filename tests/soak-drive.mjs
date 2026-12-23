@@ -129,7 +129,7 @@ const visibleKnob = (page, scope, label, pick = null) =>
     if (!k) return null;
     k.scrollIntoView({ block: 'center' });
     const r = k.getBoundingClientRect();
-    return { label: k.getAttribute('aria-label'), index: at, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.getAttribute('aria-valuetext') };
+    return { label: k.getAttribute('aria-label'), index: at, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
   }, [scope, label || null, pick]);
 
 const openFoldFor = async (page, selector) => {

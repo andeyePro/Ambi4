@@ -18,7 +18,10 @@
  *   - a refused position stays put and SAYS so;
  *   - nothing done to a bay reaches the big dial — not a drag, not a
  *     double-click (the big dial's reset), not a key;
- *   - the typing box stays children[3].
+ *   - the typing box stays children[2];
+ *   - to a screen reader the dial is a named group whose slider, number button
+ *     and tiny dials are siblings: nothing a person can reach is inside a
+ *     slider, whose children are presentational.
  */
 
 import assert from 'node:assert/strict';
@@ -90,7 +93,7 @@ test('a dial without bays has no bay layer (every other dial untouched)', () => 
   const c = document.createElement('div');
   const knob = createKnob(c, { label: 'x', min: 0, max: 1, value: 0.5 });
   assert.equal(knob.el.querySelector('.knob-bays'), null);
-  assert.equal(knob.el.children.length, 3);
+  assert.equal(knob.el.children.length, 2);
 });
 
 test('hidden on a single value; both corners appear when spread (the step rule only when shown)', () => {
@@ -129,7 +132,7 @@ test('a vertical drag turns the tiny dial and never the big one', () => {
   fire(left, 'pointerup', { clientX: 5, clientY: 70 });
   assert.equal(state.sampling, 'section');
   assert.deepEqual(state.inputs, [], 'the big dial heard nothing');
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'min 0.2, max 0.8, drifting');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 0.2 to 0.8, drifting');
 });
 
 test('a tap returns it to inherit (D4: tap its centre)', () => {
@@ -154,7 +157,7 @@ test('a refused position stays put and says why', () => {
 test('a double-click on a bay does not reset the big dial', () => {
   const { knob, left } = make({ value: { min: 0.2, max: 0.8 } });
   fire(left, 'dblclick');
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'min 0.2, max 0.8, drifting');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 0.2 to 0.8, drifting');
 });
 
 test('the keyboard turns it, Backspace inherits, and the big dial hears no key', () => {
@@ -169,7 +172,7 @@ test('the keyboard turns it, Backspace inherits, and the big dial hears no key',
   assert.equal(state.sampling, null, 'down from bar is the refused note');
   assert.equal(state.refusals.length, 1);
   assert.deepEqual(state.inputs, [], 'the big dial heard no key');
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'min 0.2, max 0.8, drifting');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 0.2 to 0.8, drifting');
 });
 
 test('a collapse hides the bays and keeps the setting', () => {
@@ -182,12 +185,51 @@ test('a collapse hides the bays and keeps the setting', () => {
   assert.equal(left.getAttribute('data-token'), 'chord', 'remembered on reopening (D3)');
 });
 
-test('the typing box is still children[3]; the readout children[2]', () => {
+test('slider, number button and tiny dials are siblings in a named group', async () => {
+  const { knob, left, right } = make({ value: { min: 0.2, max: 0.8 }, stepShown: true });
+  const { el } = knob;
+  assert.equal(el.getAttribute('role'), 'group');
+  assert.equal(el.getAttribute('aria-label'), 'Level');
+  assert.equal(el.hasAttribute('tabindex'), false, 'the group is no tab stop of its own');
+  assert.deepEqual([...el.attributes].filter((a) => a.name.startsWith('aria-value')), [], 'a group carries no value');
+  const slider = el.querySelector('[role="slider"]');
+  assert.equal(slider, knob.slider);
+  assert.equal(slider.getAttribute('aria-label'), 'Level');
+  for (const s of [slider, left, right]) {
+    assert.equal(s.querySelector('button, input, [tabindex], [role]'), null, `${s.className} holds something to reach`);
+  }
+  const readout = el.querySelector('.knob-value');
+  assert.equal(slider.contains(readout), false);
+  const stops = [...el.querySelectorAll('button, [tabindex="0"]')];
+  assert.deepEqual(stops, [slider, readout, left, right], 'focus order: dial, number, tiny dials');
+  el.focus();
+  assert.equal(document.activeElement, slider, 'focusing the dial focuses its slider');
+  el.setAttribute('aria-label', 'Block 2 intensity');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(slider.getAttribute('aria-label'), 'Block 2 intensity', 'a renamed dial renames its slider');
+  assert.match(readout.getAttribute('aria-label'), /^Block 2 intensity: /);
+});
+
+test('one slider, two ends: the value text says both plainly', () => {
   const { knob } = make({ value: { min: 0.2, max: 0.8 } });
-  const readout = knob.el.children[2];
+  const said = () => knob.slider.getAttribute('aria-valuetext');
+  assert.equal(said(), 'from 0.2 to 0.8, drifting');
+  knob.setLive(0.5);
+  assert.equal(said(), 'from 0.2 to 0.8, now 0.5');
+  knob.slider.focus();
+  assert.equal(said(), 'from 0.2 to 0.8, drifting', 'a focused dial is not re-read as it walks');
+  knob.slider.blur();
+  assert.equal(said(), 'from 0.2 to 0.8, now 0.5');
+  knob.set({ min: 0.4, max: 0.4 });
+  assert.equal(said(), '0.4, both ends the same');
+});
+
+test('the typing box is still children[2]; the readout children[1]', () => {
+  const { knob } = make({ value: { min: 0.2, max: 0.8 } });
+  const readout = knob.el.children[1];
   assert.equal(readout.className, 'knob-value');
   readout.click();
-  assert.equal(knob.el.children[3].tagName, 'INPUT');
+  assert.equal(knob.el.children[2].tagName, 'INPUT');
 });
 
 let failed = 0;

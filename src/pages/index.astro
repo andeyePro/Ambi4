@@ -6753,7 +6753,10 @@ const VOICES: Record<string, [string, string][]> = {
       function describe(el, text, { replace = false } = {}) {
         if (!el || !text) return el;
         describedText.set(el, text);
-        let descId = el.getAttribute('aria-describedby');
+        // A dial is a named group; the words belong to the slider inside it,
+        // which is what takes the focus.
+        const reached = (el.classList.contains('knob') && el.querySelector('[role="slider"]')) || el;
+        let descId = reached.getAttribute('aria-describedby');
         if (!descId && el.parentNode) {
           const desc = document.createElement('span');
           desc.className = 'visually-hidden';
@@ -6765,7 +6768,7 @@ const VOICES: Record<string, [string, string][]> = {
           desc.textContent = text;
           el.parentNode.insertBefore(desc, el.nextSibling);
           descId = desc.id;
-          el.setAttribute('aria-describedby', descId);
+          reached.setAttribute('aria-describedby', descId);
         } else if (descId && replace) {
           const desc = document.getElementById(descId);
           if (desc && desc.classList.contains('visually-hidden')) desc.textContent = text;
@@ -6774,8 +6777,8 @@ const VOICES: Record<string, [string, string][]> = {
         el.dataset.described = '1';
         el.addEventListener('pointerenter', () => showTooltip(el, describedText.get(el) || text));
         el.addEventListener('pointerleave', hideTooltip);
-        el.addEventListener('focus', () => showTooltip(el, describedText.get(el) || text));
-        el.addEventListener('blur', hideTooltip);
+        reached.addEventListener('focus', () => showTooltip(el, describedText.get(el) || text));
+        reached.addEventListener('blur', hideTooltip);
         return el;
       }
 
@@ -6835,7 +6838,8 @@ const VOICES: Record<string, [string, string][]> = {
        * The ⓘ box in the tutorial panel (TODO: "ⓘ content opens in the
        * tutorial area right of the main UI where space permits"). Wide is the
        * exact complement of the CSS that collapses #tutorial-panel to a static
-       * block (max-width: 1100px), so the box only docks where the panel docks.
+       * block (max-width: 68.75em, which is 1100px at the browser's
+       * default text size), so the box only docks where the panel docks.
        * No matchMedia (jsdom) reads as narrow: inline, as before.
        */
       /**
@@ -6887,7 +6891,7 @@ const VOICES: Record<string, [string, string][]> = {
       }
       function infoDockWide() {
         try {
-          return typeof window.matchMedia === 'function' && !window.matchMedia('(max-width: 1100px)').matches;
+          return typeof window.matchMedia === 'function' && !window.matchMedia('(max-width: 68.75em)').matches;
         } catch {
           return false;
         }
@@ -26551,7 +26555,7 @@ const VOICES: Record<string, [string, string][]> = {
         popover.style.right = '';
         {
           const r = popover.getBoundingClientRect();
-          if (r.left < 8 && window.innerWidth > 560) {
+          if (r.left < 8 && !window.matchMedia?.('(max-width: 35em)').matches) {
             popover.style.left = '0';
             popover.style.right = 'auto';
           }
@@ -30694,7 +30698,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     #generator-app {
-      max-width: 640px;
+      max-width: 40rem;
 
       /* -- v18 dial alignment contract --------------------------------------
          Every dial on the page is the same three stacked zones, in this order
@@ -30711,13 +30715,27 @@ const VOICES: Record<string, [string, string][]> = {
          line. Nothing is reserved ABOVE a face — the end-marks and the centre
          mark hang below the read-out (.dial-ends / .dial-mid), which is what
          let the old `.simple-dial { padding-top }` compensation hack go. */
-      --dial-label-h: 15px;
-      --dial-value-h: 20px;
-      --dial-ends-h: 15px;
+      --dial-label-h: 0.9375rem;
+      --dial-value-h: 1.25rem;
+      --dial-ends-h: 0.9375rem;
     }
 
-    .knob > svg {
-      height: var(--knob-size, 72px);
+    /* The dial's focus ring goes round the whole dial, name and number
+       included, though it is the slider inside that takes the focus. Where
+       :has() is missing the slider draws its own. */
+    @supports selector(:has(*)) {
+      .knob:has(> .knob-dial:focus-visible) {
+        outline-width: 1px;
+        outline-style: auto;
+        outline-color: -webkit-focus-ring-color;
+      }
+      .knob-dial:focus-visible {
+        outline: none;
+      }
+    }
+
+    .knob-dial > svg {
+      height: var(--knob-size, 4.5rem);
     }
 
     .knob-label {
@@ -30773,6 +30791,12 @@ const VOICES: Record<string, [string, string][]> = {
       margin-bottom: 8px;
     }
 
+    @media (max-width: 19em) {
+      .transport-head {
+        flex-wrap: wrap;
+      }
+    }
+
     /* ONE transport row: Play/Stop/Record, the sleep+schedule icons and the
        Processor dial all live on the same line. `wrap` is the narrow-screen
        escape hatch — at ~360 px the dial drops to a second line rather than
@@ -30820,14 +30844,14 @@ const VOICES: Record<string, [string, string][]> = {
          forced everything after Pause onto a second line. It is still the
          primary action and still the widest control, but it now grows at the
          same rate as the space allows rather than twice it, and stops. */
-      flex: 1 1 150px;
-      max-width: 260px;
+      flex: 1 1 9.375rem;
+      max-width: 16.25rem;
       align-items: center;
       justify-content: center;
       gap: 10px;
-      min-height: 56px;
+      min-height: 3.5rem;
       padding: 16px;
-      font-size: 18px;
+      font-size: 1.125rem;
       font-weight: 700;
       color: var(--bg);
       background: var(--link);
@@ -30840,6 +30864,12 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-block;
       min-width: 11ch;
       text-align: center;
+    }
+
+    @media (max-width: 19em) {
+      .play-toggle-label {
+        min-width: 0;
+      }
     }
 
     /* Both glyphs are the same 18px box, so swapping ▶ for 𝄂 moves nothing. */
@@ -30856,15 +30886,15 @@ const VOICES: Record<string, [string, string][]> = {
 
     .transport-button {
       display: inline-flex;
-      flex: 0 0 56px;
-      width: 56px;
-      height: 56px;
+      flex: 0 0 3.5rem;
+      width: 3.5rem;
+      height: 3.5rem;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 2px;
       padding: 6px 4px;
-      font-size: 10px;
+      font-size: 0.625rem;
       font-weight: 600;
       color: var(--text);
       background: var(--bg);
@@ -30901,9 +30931,9 @@ const VOICES: Record<string, [string, string][]> = {
 
     .genre-select {
       flex: 1 1 auto;
-      min-height: 44px;
+      min-height: 2.75rem;
       padding: 8px 10px;
-      font-size: 16px;
+      font-size: 1rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -30954,7 +30984,7 @@ const VOICES: Record<string, [string, string][]> = {
     /* v0.0.40: the panel is a popover now, so it needs a width of its own
        rather than the full page row it used to occupy. */
     .play-along.popover {
-      width: min(420px, calc(100vw - 32px));
+      width: min(26.25rem, calc(100vw - 32px));
     }
 
     /* Two chips can show at once (a sleep timer and a scheduled start), so the
@@ -30983,7 +31013,7 @@ const VOICES: Record<string, [string, string][]> = {
     /* Where there is room the second row is a line of its own, so Record, Save
        as WAV, Save or share, Create and the clock sit together and the
        Processor dial stays level with Play. Below 560px it dissolves again. */
-    @media (min-width: 561px) {
+    @media (min-width: 35.0625em) {
       .transport-second {
         display: flex;
         flex: 0 0 100%;
@@ -30995,14 +31025,14 @@ const VOICES: Record<string, [string, string][]> = {
       .transport-second { position: relative; }
       .transport-second .row-anchor { position: static; }
       .row-anchor > .popover { left: 0; right: auto; }
-      .keep-panel.popover { width: 420px; }
+      .keep-panel.popover { width: 26.25rem; }
     }
     /* On a phone the dial is the last thing in the flow, as the clock's
        neighbour, not a dial dropped between Next and Record. */
-    @media (max-width: 560px) {
+    @media (max-width: 35em) {
       .transport-main > #processor-dial { order: 1; }
     }
-    .keep-panel input[type='text'] { flex: 1 1 160px; }
+    .keep-panel input[type='text'] { flex: 1 1 10rem; }
     .keep-status { overflow-wrap: anywhere; }
     .keep-status:empty { display: none; }
 
@@ -31031,7 +31061,7 @@ const VOICES: Record<string, [string, string][]> = {
        red on v0.0.284). The row wraps and
        the readout takes a line of its own, still right-aligned under its
        column. */
-    @media (max-width: 560px) {
+    @media (max-width: 35em) {
       .genre-row {
         flex-wrap: wrap;
       }
@@ -31047,7 +31077,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
     /* Between a phone and the full column the row has the same problem (at
        600px the readout ran past the page): let it wrap when it must. */
-    @media (min-width: 561px) and (max-width: 720px) {
+    @media (min-width: 35.0625em) and (max-width: 45em) {
       .genre-row {
         flex-wrap: wrap;
       }
@@ -31087,7 +31117,7 @@ const VOICES: Record<string, [string, string][]> = {
     /* Its anchor sits ~33 px in from the right edge, so the 16 px inset the
        general max-width assumes put the box's left border 1 px off a phone's
        screen (v0.0.289). Room for the anchor's inset plus a 16 px gutter. */
-    .head-info-end .info-box { left: auto; right: 0; max-width: min(360px, calc(100vw - 52px)); }
+    .head-info-end .info-box { left: auto; right: 0; max-width: min(22.5rem, calc(100vw - 52px)); }
     .ve-more-row { display: flex; align-items: center; gap: 4px; margin: 4px 0 10px; }
     .ve-more-row > .ve-more { margin: 0; }
 
@@ -31154,7 +31184,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .play-along-select {
-      flex: 1 1 120px;
+      flex: 1 1 7.5rem;
       min-width: 0;
     }
 
@@ -31200,23 +31230,23 @@ const VOICES: Record<string, [string, string][]> = {
       flex: 0 0 auto;
     }
     .genre-favourites-toggle {
-      min-width: 44px;
-      min-height: 44px;
+      min-width: 2.75rem;
+      min-height: 2.75rem;
       padding: 0 10px;
       font-size: 1.1rem;
       line-height: 1;
     }
 
     .genre-rules {
-      width: min(560px, calc(100vw - 32px));
-      max-height: min(72vh, 640px);
+      width: min(35rem, calc(100vw - 32px));
+      max-height: min(72vh, 40rem);
       overflow-y: auto;
     }
 
     /* The Recipe sheet: label and value on one line, quiet until pointed at. */
     .recipe-sheet {
-      width: min(560px, calc(100vw - 32px));
-      max-height: min(72vh, 640px);
+      width: min(35rem, calc(100vw - 32px));
+      max-height: min(72vh, 40rem);
       overflow-y: auto;
     }
     .recipe-head,
@@ -31276,12 +31306,12 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .rules-dial input[type='number'] {
-      width: 72px;
+      width: 4.5rem;
       margin-right: 6px;
     }
 
     .rules-weight {
-      width: 64px;
+      width: 4rem;
     }
 
     /* Rebuild rule (2026-12-15): a section's advanced rules behind one "more". */
@@ -31349,7 +31379,7 @@ const VOICES: Record<string, [string, string][]> = {
       align-items: center;
       gap: 4px 10px;
       margin: 0 0 6px;
-      font-size: 14px;
+      font-size: 0.875rem;
     }
     .patch-dial-name {
       flex: 0 0 9.5em;
@@ -31367,7 +31397,7 @@ const VOICES: Record<string, [string, string][]> = {
     .patch-path-number {
       width: 7em;
       padding: 8px;
-      font-size: 16px;
+      font-size: 1rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -31396,7 +31426,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .ve-voice-name {
-      flex: 1 1 140px;
+      flex: 1 1 8.75rem;
       min-width: 0;
     }
 
@@ -31407,7 +31437,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .rules-name {
-      flex: 1 1 160px;
+      flex: 1 1 10rem;
       min-width: 0;
     }
 
@@ -31417,8 +31447,8 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .rules-lineup-name {
-      min-width: 72px;
-      font-size: 13px;
+      min-width: 4.5rem;
+      font-size: 0.8125rem;
     }
 
     /* Rebuild gaps (v0.0.317): an opening cell's typed lists. */
@@ -31442,7 +31472,7 @@ const VOICES: Record<string, [string, string][]> = {
       border-radius: 6px;
     }
     .rule-chip {
-      min-height: 26px;
+      min-height: 1.625rem;
       padding: 2px 4px;
       font-size: 0.8rem;
       color: var(--text);
@@ -31451,8 +31481,8 @@ const VOICES: Record<string, [string, string][]> = {
       border-radius: 6px;
     }
     .rules-mini-button {
-      min-width: 26px;
-      min-height: 26px;
+      min-width: 1.625rem;
+      min-height: 1.625rem;
       padding: 2px 6px;
       font-size: 0.8rem;
       color: var(--text);
@@ -31474,8 +31504,8 @@ const VOICES: Record<string, [string, string][]> = {
       gap: 2px;
     }
     .rule-step {
-      width: 18px;
-      height: 18px;
+      width: 1.125rem;
+      height: 1.125rem;
       padding: 0;
       background: var(--bg);
       border: 1px solid var(--border);
@@ -31492,7 +31522,7 @@ const VOICES: Record<string, [string, string][]> = {
       border-color: var(--link);
     }
     .rules-lane-label {
-      flex: 0 0 34px;
+      flex: 0 0 2.125rem;
       font-size: 0.72rem;
       text-align: right;
       color: var(--secondary);
@@ -31512,7 +31542,7 @@ const VOICES: Record<string, [string, string][]> = {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      width: min(320px, 88vw);
+      width: min(20rem, 88vw);
     }
 
     .genre-fav-list {
@@ -31534,13 +31564,13 @@ const VOICES: Record<string, [string, string][]> = {
       display: flex;
       align-items: center;
       gap: 8px;
-      min-height: 32px;
-      font-size: 14px;
+      min-height: 2rem;
+      font-size: 0.875rem;
       cursor: pointer;
     }
 
     .genre-fav-hide {
-      min-height: 44px;
+      min-height: 2.75rem;
       border-top: 1px solid var(--border);
     }
 
@@ -31569,7 +31599,7 @@ const VOICES: Record<string, [string, string][]> = {
       min-width: 15ch;
       text-align: right;
       color: var(--text);
-      font-size: 14px;
+      font-size: 0.875rem;
       font-weight: 600;
     }
 
@@ -31588,10 +31618,10 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 28px;
-      height: 28px;
+      width: 1.75rem;
+      height: 1.75rem;
       padding: 0;
-      font-size: 14px;
+      font-size: 0.875rem;
       font-weight: 700;
       font-family: var(--label-font, inherit);
       color: var(--text);
@@ -31639,13 +31669,13 @@ const VOICES: Record<string, [string, string][]> = {
          12px margin under it. Together with the genre row's old margin and the
          grid gap, roughly 50px of empty space sat under the genre dropdown for
          a line of text that is usually blank. */
-      min-height: 18px;
+      min-height: 1.125rem;
       margin-bottom: 0;
     }
 
     .timer-status {
       color: var(--secondary);
-      font-size: 14px;
+      font-size: 0.875rem;
     }
 
     /* Takes the slack on the status line so the record box beside it keeps
@@ -31659,7 +31689,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .link-button {
       padding: 0;
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--link);
       background: none;
       border: none;
@@ -31693,8 +31723,8 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .transport-icons .icon-button {
-      width: 56px;
-      height: 56px;
+      width: 3.5rem;
+      height: 3.5rem;
     }
 
     /* v0.0.89: Create is the second main door — the orange ICON in the icon
@@ -31758,7 +31788,7 @@ const VOICES: Record<string, [string, string][]> = {
     /* The Create rebuild: the door selects (Seed, Strip, Write) sit at
        button height like the compose pickers, for the same reason. */
     .create-row .create-door-select {
-      min-height: 34px;
+      min-height: 2.125rem;
       padding: 4px 6px;
       max-width: 18ch;
     }
@@ -31771,7 +31801,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .create-row .create-midi-track {
-      min-height: 34px;
+      min-height: 2.125rem;
       padding: 4px 6px;
       max-width: 11ch;
     }
@@ -31779,7 +31809,7 @@ const VOICES: Record<string, [string, string][]> = {
     /* v0.0.148: the words box is the same control with room for a couple of
        lines — a poem is typed in lines, so it gets lines. */
     .create-words-input {
-      flex: 1 1 200px;
+      flex: 1 1 12.5rem;
       min-width: 0;
       background: var(--bg);
       color: var(--fg);
@@ -31792,7 +31822,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .create-melody-input {
-      flex: 1 1 160px;
+      flex: 1 1 10rem;
       min-width: 0;
       background: var(--bg);
       color: var(--fg);
@@ -31816,9 +31846,9 @@ const VOICES: Record<string, [string, string][]> = {
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 44px;
-      height: 44px;
-      min-width: 44px;
+      width: 2.75rem;
+      height: 2.75rem;
+      min-width: 2.75rem;
       padding: 0;
       color: var(--text);
       background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.03)), var(--panel);
@@ -31847,7 +31877,7 @@ const VOICES: Record<string, [string, string][]> = {
       top: -6px;
       right: -6px;
       padding: 2px 6px;
-      font-size: 11px;
+      font-size: 0.6875rem;
       font-weight: 700;
       line-height: 1.4;
       color: var(--on-amber, var(--bg));
@@ -31867,7 +31897,7 @@ const VOICES: Record<string, [string, string][]> = {
       right: 0;
       z-index: 20;
       width: max-content;
-      min-width: 240px;
+      min-width: 15rem;
       max-width: calc(100vw - 32px);
     }
 
@@ -31875,7 +31905,7 @@ const VOICES: Record<string, [string, string][]> = {
        the right edge right-aligns to a popover wider than the space left of
        it. Below 560px the popover takes the viewport instead: fixed, inset
        16px each side, under the header. */
-    @media (max-width: 560px) {
+    @media (max-width: 35em) {
       .popover {
         position: fixed;
         left: 16px;
@@ -31920,7 +31950,7 @@ const VOICES: Record<string, [string, string][]> = {
     .popover input[type='number'],
     .popover input[type='time'] {
       padding: 6px 8px;
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -31928,7 +31958,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .popover input[type='number'] {
-      width: 72px;
+      width: 4.5rem;
     }
 
     #track-visualiser {
@@ -31962,9 +31992,9 @@ const VOICES: Record<string, [string, string][]> = {
       border-radius: var(--radius);
       color: var(--secondary);
       padding: 0 7px;
-      min-height: 24px;
+      min-height: 1.5rem;
       line-height: 1;
-      font-size: 13px;
+      font-size: 0.8125rem;
       cursor: pointer;
     }
 
@@ -32142,7 +32172,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .tabs [role='tab'] {
       padding: 10px 18px;
-      font-size: 16px;
+      font-size: 1rem;
       font-weight: 600;
       color: var(--secondary);
       background: none;
@@ -32209,7 +32239,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .value-readout {
       color: var(--secondary);
-      font-size: 14px;
+      font-size: 0.875rem;
     }
 
     /* v14 single labelling: knob.js draws each dial's name under its face, so
@@ -32221,7 +32251,7 @@ const VOICES: Record<string, [string, string][]> = {
       display: flex;
       justify-content: space-between;
       color: var(--secondary);
-      font-size: 11px;
+      font-size: 0.6875rem;
       font-family: var(--label-font, inherit);
       letter-spacing: 0.04em;
       pointer-events: none;
@@ -32242,9 +32272,9 @@ const VOICES: Record<string, [string, string][]> = {
       position: absolute;
       left: 50%;
       top: calc(
-        var(--knob-size, 96px) + var(--dial-label-h) + var(--dial-value-h) + 4px
+        var(--knob-size, 6rem) + var(--dial-label-h) + var(--dial-value-h) + 4px
       );
-      width: calc(var(--knob-size, 96px) + 52px);
+      width: calc(var(--knob-size, 6rem) + 3.25rem);
       height: var(--dial-ends-h);
       transform: translateX(-50%);
     }
@@ -32253,12 +32283,12 @@ const VOICES: Record<string, [string, string][]> = {
       position: absolute;
       left: 50%;
       top: calc(
-        var(--knob-size, 96px) + var(--dial-label-h) + var(--dial-value-h) + 4px
+        var(--knob-size, 6rem) + var(--dial-label-h) + var(--dial-value-h) + 4px
       );
       height: var(--dial-ends-h);
       transform: translateX(-50%);
       color: var(--secondary);
-      font-size: 11px;
+      font-size: 0.6875rem;
       font-family: var(--label-font, inherit);
       letter-spacing: 0.04em;
       pointer-events: none;
@@ -32272,7 +32302,7 @@ const VOICES: Record<string, [string, string][]> = {
       width: 100%;
       text-align: center;
       color: var(--secondary);
-      font-size: 11px;
+      font-size: 0.6875rem;
     }
 
     .dial-fallback .dial-ends {
@@ -32293,10 +32323,11 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .simple-dial {
-      flex: 1 1 130px;
-      max-width: 220px;
+      flex: 1 1 8.125rem;
+      max-width: 13.75rem;
       margin-bottom: 0;
-      --knob-size: 96px;
+      /* Never wider than the page can spare when the text size is turned up. */
+      --knob-size: min(6rem, 30vw);
     }
 
     /* v0.0.51: the three-second what-just-changed line under the Simple
@@ -32309,7 +32340,7 @@ const VOICES: Record<string, [string, string][]> = {
       min-height: 1.3em;
       margin: 0;
       text-align: center;
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--secondary);
       opacity: 0;
       transition: opacity 0.25s ease;
@@ -32354,7 +32385,7 @@ const VOICES: Record<string, [string, string][]> = {
        button row is the dial and nothing else — a fixed-size item. */
     #processor-dial {
       flex: 0 0 auto;
-      --knob-size: 56px;
+      --knob-size: 3.5rem;
     }
 
     .processor-label {
@@ -32367,8 +32398,8 @@ const VOICES: Record<string, [string, string][]> = {
        tier/notes/fps text changes length constantly and must never be able to
        resize or re-flow the row above it. */
     .processor-readout {
-      min-height: 14px;
-      font-size: 10px;
+      min-height: 0.875rem;
+      font-size: 0.625rem;
       line-height: 1.3;
       color: var(--secondary);
     }
@@ -32389,9 +32420,9 @@ const VOICES: Record<string, [string, string][]> = {
       white-space: pre-line;
       position: absolute;
       z-index: 40;
-      max-width: 260px;
+      max-width: 16.25rem;
       padding: 6px 9px;
-      font-size: 13px;
+      font-size: 0.8125rem;
       line-height: 1.4;
       color: var(--text);
       background: var(--panel, var(--bg));
@@ -32409,9 +32440,9 @@ const VOICES: Record<string, [string, string][]> = {
     .info-button {
       /* 24px: the smallest target a thumb is owed (WCAG 2.5.8); 22px was the
          one primary control under it at phone widths. */
-      width: 24px;
-      height: 24px;
-      font-size: 12px;
+      width: 1.5rem;
+      height: 1.5rem;
+      font-size: 0.75rem;
       font-style: italic;
     }
 
@@ -32421,9 +32452,9 @@ const VOICES: Record<string, [string, string][]> = {
       left: 0;
       z-index: 30;
       width: max-content;
-      max-width: min(360px, calc(100vw - 32px));
+      max-width: min(22.5rem, calc(100vw - 32px));
       padding: 10px 12px;
-      font-size: 13px;
+      font-size: 0.8125rem;
       line-height: 1.5;
       color: var(--text);
       background: var(--panel, var(--bg));
@@ -32450,7 +32481,7 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--secondary);
       cursor: pointer;
     }
@@ -32458,8 +32489,8 @@ const VOICES: Record<string, [string, string][]> = {
     .checkbox-row input {
       /* A real 16px target rather than the 13px the surrounding font would
          otherwise shrink it to. */
-      width: 16px;
-      height: 16px;
+      width: 1rem;
+      height: 1rem;
       margin: 0;
       flex: 0 0 auto;
     }
@@ -32498,7 +32529,7 @@ const VOICES: Record<string, [string, string][]> = {
     .control select {
       width: 100%;
       padding: 8px;
-      font-size: 16px;
+      font-size: 1rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -32516,7 +32547,7 @@ const VOICES: Record<string, [string, string][]> = {
     .hint {
       margin-top: 6px;
       color: var(--secondary);
-      font-size: 14px;
+      font-size: 0.875rem;
     }
 
     /* -- presets fieldset (the old sleep/alarm fieldset was replaced by the
@@ -32552,18 +32583,18 @@ const VOICES: Record<string, [string, string][]> = {
     .presets-group input[type='text'],
     .keep-panel input[type='text'] {
       padding: 6px 8px;
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      flex: 1 1 160px;
+      flex: 1 1 10rem;
     }
 
     .presets-group select {
-      flex: 1 1 160px;
+      flex: 1 1 10rem;
       padding: 6px 8px;
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -32590,7 +32621,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .segmented label {
       padding: 6px 12px;
-      font-size: 14px;
+      font-size: 0.875rem;
       font-weight: 600;
       cursor: pointer;
       color: var(--text);
@@ -32618,7 +32649,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .tracks-heading {
-      font-size: 16px;
+      font-size: 1rem;
       margin-top: 0;
       margin-bottom: 12px;
     }
@@ -32643,13 +32674,13 @@ const VOICES: Record<string, [string, string][]> = {
 
     .track-add-button {
       flex: none;
-      min-width: 110px;
+      min-width: 6.875rem;
     }
 
     .track-add-note {
       flex: 1;
       min-height: 1.3em;
-      font-size: 12px;
+      font-size: 0.75rem;
       color: var(--secondary);
     }
 
@@ -32674,14 +32705,14 @@ const VOICES: Record<string, [string, string][]> = {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 13px;
+      font-size: 0.8125rem;
     }
 
     .track-add-field input {
       width: 12ch;
       padding: 6px 8px;
       font: inherit;
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--text);
       background: var(--panel);
       border: 1px solid var(--border);
@@ -32692,7 +32723,7 @@ const VOICES: Record<string, [string, string][]> = {
       display: flex;
       align-items: center;
       gap: 10px;
-      font-size: 13px;
+      font-size: 0.8125rem;
     }
 
     .track-add-kind-label {
@@ -32714,7 +32745,7 @@ const VOICES: Record<string, [string, string][]> = {
     .track-add-error {
       flex-basis: 100%;
       min-height: 1.3em;
-      font-size: 12px;
+      font-size: 0.75rem;
       color: var(--link);
     }
 
@@ -32722,9 +32753,9 @@ const VOICES: Record<string, [string, string][]> = {
        never carries the affordance. Fixed size, so no row changes shape. */
     .track-remove {
       flex: none;
-      width: 26px;
-      height: 26px;
-      font-size: 15px;
+      width: 1.625rem;
+      height: 1.625rem;
+      font-size: 0.9375rem;
       line-height: 1;
       color: var(--secondary);
     }
@@ -32798,7 +32829,7 @@ const VOICES: Record<string, [string, string][]> = {
        width stays fixed rather than auto so the voice pickers still line up
        down the column. */
     .track-name {
-      width: 140px;
+      width: 8.75rem;
       flex-shrink: 0;
       font-weight: 600;
       white-space: nowrap;
@@ -32811,7 +32842,7 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      width: 140px;
+      width: 8.75rem;
       border: none;
       background: none;
       padding: 3px 4px;
@@ -32864,7 +32895,7 @@ const VOICES: Record<string, [string, string][]> = {
     /* v0.0.206: Back to factory, on a track row and beside the genre. */
     .track-factory,
     .genre-factory {
-      min-height: 28px;
+      min-height: 1.75rem;
       padding: 0 8px;
       font-size: 0.8rem;
       white-space: nowrap;
@@ -32930,7 +32961,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
     .pinned-layouts input[type='text'] {
       min-width: 0;
-      flex: 1 1 140px;
+      flex: 1 1 8.75rem;
     }
     .pin-menu {
       position: fixed;
@@ -32958,7 +32989,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
     .tutorial-shortcuts {
       margin-top: 8px;
-      min-height: 28px;
+      min-height: 1.75rem;
       padding: 0 8px;
       font-size: 0.8rem;
     }
@@ -32967,7 +32998,7 @@ const VOICES: Record<string, [string, string][]> = {
       left: 50%;
       top: 18%;
       transform: translateX(-50%);
-      width: min(340px, calc(100vw - 32px));
+      width: min(21.25rem, calc(100vw - 32px));
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -32986,7 +33017,7 @@ const VOICES: Record<string, [string, string][]> = {
       flex-direction: column;
       align-items: flex-start;
       gap: 2px;
-      min-height: 40px;
+      min-height: 2.5rem;
       padding: 6px 10px;
       text-align: left;
       white-space: normal;
@@ -33000,7 +33031,7 @@ const VOICES: Record<string, [string, string][]> = {
        the When selector beside the Voice chance knob. */
     .blend-move,
     .blend-remove {
-      min-height: 28px;
+      min-height: 1.75rem;
       padding: 0 8px;
     }
     .blend-order {
@@ -33038,7 +33069,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
     .hook-voicing-slot select,
     .hook-voicing-tools select {
-      min-height: 30px;
+      min-height: 1.875rem;
       padding: 2px 6px;
       font-size: 0.85rem;
       max-width: 16ch;
@@ -33064,9 +33095,9 @@ const VOICES: Record<string, [string, string][]> = {
       align-items: center;
     }
     .hook-pool-words { font-family: ui-monospace, monospace; font-size: 0.85rem; }
-    .hook-pool-weight { width: 5ch; min-height: 30px; }
+    .hook-pool-weight { width: 5ch; min-height: 1.875rem; }
     .hook-pool-move,
-    .hook-pool-remove { min-height: 30px; padding: 2px 8px; }
+    .hook-pool-remove { min-height: 1.875rem; padding: 2px 8px; }
     .rule-level-row {
       display: flex;
       align-items: center;
@@ -33083,7 +33114,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
     .ve-rule-level-row select,
     .rule-level-row select {
-      min-height: 30px;
+      min-height: 1.875rem;
       padding: 2px 6px;
       max-width: 14ch;
     }
@@ -33119,13 +33150,13 @@ const VOICES: Record<string, [string, string][]> = {
     .rule-mark { opacity: 0.8; }
     .rule-chance-slot { display: flex; align-items: center; }
     .rule-when {
-      min-height: 30px;
+      min-height: 1.875rem;
       padding: 2px 6px;
       font-size: 0.85rem;
       max-width: 12ch;
     }
     .rule-pool-summary { font-size: 0.85rem; }
-    .rule-pool-edit { min-height: 30px; padding: 2px 8px; }
+    .rule-pool-edit { min-height: 1.875rem; padding: 2px 8px; }
     .rule-more {
       background: none;
       border: none;
@@ -33152,10 +33183,10 @@ const VOICES: Record<string, [string, string][]> = {
       align-items: center;
       gap: 6px;
     }
-    .motif-pool-row input { min-height: 28px; padding: 0 4px; max-width: 7ch; }
-    .motif-pool-row button { min-height: 28px; padding: 0 8px; }
+    .motif-pool-row input { min-height: 1.75rem; padding: 0 4px; max-width: 7ch; }
+    .motif-pool-row button { min-height: 1.75rem; padding: 0 8px; }
     .motif-pool-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .motif-pool-foot select { min-height: 30px; padding: 2px 6px; max-width: 14ch; }
+    .motif-pool-foot select { min-height: 1.875rem; padding: 2px 6px; max-width: 14ch; }
 
     /* v0.0.205: the voice rule's Now lands the eye on the track's picker. */
     @keyframes voice-picker-flash {
@@ -33175,7 +33206,7 @@ const VOICES: Record<string, [string, string][]> = {
       width: 100%;
     }
     .groove-now-select {
-      min-height: 30px;
+      min-height: 1.875rem;
       padding: 2px 6px;
       font-size: 0.85rem;
       max-width: 14ch;
@@ -33209,7 +33240,7 @@ const VOICES: Record<string, [string, string][]> = {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      max-width: 420px;
+      max-width: 26.25rem;
       padding: 8px;
       border: 1px solid var(--border);
       border-radius: var(--radius);
@@ -33222,13 +33253,13 @@ const VOICES: Record<string, [string, string][]> = {
       justify-content: center;
     }
     .voice-rule-when {
-      min-height: 30px;
+      min-height: 1.875rem;
       padding: 2px 6px;
       font-size: 0.85rem;
       max-width: 12ch;
     }
     .voice-rule-pool {
-      min-height: 30px;
+      min-height: 1.875rem;
       padding: 2px 8px;
     }
 
@@ -33241,8 +33272,8 @@ const VOICES: Record<string, [string, string][]> = {
       flex: 1 1 auto;
     }
     .blend-row input {
-      width: 64px;
-      min-height: 30px;
+      width: 4rem;
+      min-height: 1.875rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -33256,10 +33287,10 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .track-voice {
-      flex: 1 1 140px;
-      min-width: 120px;
+      flex: 1 1 8.75rem;
+      min-width: 7.5rem;
       padding: 6px 8px;
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -33275,7 +33306,7 @@ const VOICES: Record<string, [string, string][]> = {
     .level-knob {
       display: flex;
       justify-content: center;
-      width: 84px;
+      width: 5.25rem;
     }
 
     .level-slider {
@@ -33284,7 +33315,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .level-slider input[type='range'] {
-      width: 120px;
+      width: 7.5rem;
     }
 
     .voice-edit-toggle[aria-expanded='true'] {
@@ -33306,7 +33337,7 @@ const VOICES: Record<string, [string, string][]> = {
     .rand-knob {
       display: flex;
       justify-content: center;
-      width: 84px;
+      width: 5.25rem;
     }
 
     .rand-slider {
@@ -33315,7 +33346,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .rand-slider input[type='range'] {
-      width: 120px;
+      width: 7.5rem;
     }
 
     /* -- voice editor module (faceplate look comes from .module-panel) -- */
@@ -33326,7 +33357,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .scope-head {
       position: relative;
-      max-width: 420px;
+      max-width: 26.25rem;
       margin: 0 auto 16px;
     }
 
@@ -33344,7 +33375,7 @@ const VOICES: Record<string, [string, string][]> = {
       top: 8px;
       right: 10px;
       font-family: var(--label-font, inherit);
-      font-size: 11px;
+      font-size: 0.6875rem;
       letter-spacing: 0.12em;
       color: var(--secondary);
     }
@@ -33435,11 +33466,11 @@ const VOICES: Record<string, [string, string][]> = {
       color: var(--secondary);
       padding: 2px 9px;
       font-family: var(--label-font, inherit);
-      font-size: 11px;
+      font-size: 0.6875rem;
       letter-spacing: 0.06em;
       text-transform: uppercase;
       cursor: pointer;
-      min-height: 24px;
+      min-height: 1.5rem;
     }
 
     /* Icon-only variant: a square target rather than a word-shaped pill. */
@@ -33447,13 +33478,13 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 24px;
+      width: 1.5rem;
       padding: 0;
     }
 
     .scope-option-icon svg {
       width: 11px;
-      height: 15px;
+      height: 0.9375rem;
       display: block;
     }
 
@@ -33478,7 +33509,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .scope-note {
       flex: 0 1 auto;
-      font-size: 11px;
+      font-size: 0.6875rem;
     }
 
     .scope-collapse {
@@ -33495,7 +33526,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .scope-collapse-word {
       font-family: var(--label-font, inherit);
-      font-size: 12px;
+      font-size: 0.75rem;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.12em;
@@ -33557,11 +33588,11 @@ const VOICES: Record<string, [string, string][]> = {
       color: var(--secondary);
       padding: 3px 6px;
       font-family: var(--label-font, inherit);
-      font-size: 11px;
+      font-size: 0.6875rem;
       letter-spacing: 0;
       text-transform: none;
       cursor: pointer;
-      min-height: 26px;
+      min-height: 1.625rem;
     }
 
     .scope-legend-track:focus-visible {
@@ -33618,7 +33649,7 @@ const VOICES: Record<string, [string, string][]> = {
        the dial rows follow. */
     .share-name-row {
       margin-bottom: 6px;
-      min-height: 22px;
+      min-height: 1.375rem;
     }
 
     .share-name-label {
@@ -33627,7 +33658,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .share-name-value {
       color: var(--text);
-      font-size: 15px;
+      font-size: 0.9375rem;
       letter-spacing: 0.04em;
       overflow-wrap: anywhere;
     }
@@ -33654,7 +33685,7 @@ const VOICES: Record<string, [string, string][]> = {
       gap: 0 16px;
     }
 
-    @media (max-width: 420px) {
+    @media (max-width: 26.25em) {
       .control-pair {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -33685,13 +33716,13 @@ const VOICES: Record<string, [string, string][]> = {
       max-width: none;
     }
 
-    @media (max-width: 760px) {
+    @media (max-width: 47.5em) {
       .advanced-dial-row {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
 
-    @media (max-width: 400px) {
+    @media (max-width: 25em) {
       .advanced-dial-row {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -33732,9 +33763,17 @@ const VOICES: Record<string, [string, string][]> = {
     /* Two columns on a phone: seven becomes 2+2+2+1 and four becomes 2+2,
        both as even as the counts allow. One column would strand a 96px dial
        in a full-width cell. */
-    @media (max-width: 520px) {
+    @media (max-width: 32.5em) {
       .knob-row {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    /* Below 19em the text size has been turned up on a phone: one dial to a
+       row, so its name has the whole line. */
+    @media (max-width: 19em) {
+      .knob-row {
+        grid-template-columns: minmax(0, 1fr);
       }
     }
 
@@ -33770,7 +33809,7 @@ const VOICES: Record<string, [string, string][]> = {
       align-items: center;
       gap: 4px;
       font-family: var(--label-font, inherit);
-      font-size: 10px;
+      font-size: 0.625rem;
       letter-spacing: 0.04em;
       color: var(--secondary);
     }
@@ -33785,7 +33824,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .knob-follow {
-      font-size: 10px;
+      font-size: 0.625rem;
     }
 
     /* An overridden dial takes the track accent so the kit's exceptions are
@@ -33825,7 +33864,7 @@ const VOICES: Record<string, [string, string][]> = {
     .voice-editor .ve-heading {
       display: block;
       margin-bottom: 8px;
-      font-size: 13px;
+      font-size: 0.8125rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
@@ -33837,13 +33876,13 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .voice-editor .ve-control label {
-      font-size: 14px;
+      font-size: 0.875rem;
     }
 
     .voice-editor select {
       width: 100%;
       padding: 6px 8px;
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -33871,7 +33910,7 @@ const VOICES: Record<string, [string, string][]> = {
       font: inherit;
       cursor: pointer;
       background: none;
-      font-size: 11px;
+      font-size: 0.6875rem;
       line-height: 1;
       letter-spacing: 0.04em;
       text-transform: uppercase;
@@ -33888,7 +33927,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     /* UI review fix 8: the reset in the head, sized to sit beside the chip. */
     .ve-header .ve-reset {
-      min-height: 30px;
+      min-height: 1.875rem;
       padding: 2px 10px;
       font-size: 0.85rem;
       white-space: nowrap;
@@ -33916,7 +33955,7 @@ const VOICES: Record<string, [string, string][]> = {
       margin: 0 0 10px;
     }
     .adv-title {
-      font-size: 16px;
+      font-size: 1rem;
       margin: 0;
     }
     .adv-more-box-inline {
@@ -33947,11 +33986,11 @@ const VOICES: Record<string, [string, string][]> = {
     .vary-knob {
       display: flex;
       justify-content: center;
-      width: 84px;
+      width: 5.25rem;
     }
 
     .vary-slider {
-      flex: 1 1 160px;
+      flex: 1 1 10rem;
       margin-bottom: 0;
     }
 
@@ -34016,7 +34055,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .seq-editor-button {
-      font-size: 12px;
+      font-size: 0.75rem;
       letter-spacing: 0;
     }
 
@@ -34037,7 +34076,7 @@ const VOICES: Record<string, [string, string][]> = {
     .seq-beats,
     .seq-lane {
       display: grid;
-      grid-template-columns: var(--seq-columns, repeat(var(--seq-cols, 16), minmax(22px, 1fr)));
+      grid-template-columns: var(--seq-columns, repeat(var(--seq-cols, 16), minmax(1.375rem, 1fr)));
       gap: 3px;
     }
 
@@ -34052,7 +34091,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .seq-beat-mark {
-      font-size: 10px;
+      font-size: 0.625rem;
       text-align: center;
       color: var(--secondary);
     }
@@ -34065,7 +34104,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .seq-lane-label {
       grid-column: 1 / -1;
-      font-size: 11px;
+      font-size: 0.6875rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
@@ -34106,7 +34145,7 @@ const VOICES: Record<string, [string, string][]> = {
       border: 1px solid var(--border);
       border-radius: 6px;
       overflow: hidden;
-      min-width: 96px;
+      min-width: 6rem;
       background: var(--bg);
     }
 
@@ -34171,7 +34210,7 @@ const VOICES: Record<string, [string, string][]> = {
       font-size: 0.72rem;
       padding: 4px 2px;
       cursor: pointer;
-      min-height: 28px;
+      min-height: 1.75rem;
     }
 
     .chord-chip-tools button:first-child {
@@ -34208,11 +34247,11 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .progression-input {
-      flex: 1 1 220px;
+      flex: 1 1 13.75rem;
       min-width: 0;
       /* The page's own field: the box the selects above it wear. */
       padding: 8px;
-      font-size: 16px;
+      font-size: 1rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -34327,7 +34366,7 @@ const VOICES: Record<string, [string, string][]> = {
       flex-wrap: wrap;
       align-items: center;
       gap: 6px;
-      min-height: 26px;
+      min-height: 1.625rem;
     }
 
     /* The lane's own tint, mixed from the track accent — one instrument, its
@@ -34353,7 +34392,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .seq-lane-grip {
       padding: 0 2px;
-      font-size: 13px;
+      font-size: 0.8125rem;
       line-height: 1;
       color: var(--secondary);
       background: none;
@@ -34372,7 +34411,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .seq-lane-kind {
       padding: 2px 4px;
-      font-size: 11px;
+      font-size: 0.6875rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -34382,11 +34421,11 @@ const VOICES: Record<string, [string, string][]> = {
     .seq-lane-move,
     .seq-lane-remove {
       /* 24px: the smallest target a thumb is owed (WCAG 2.5.8). */
-      width: 24px;
-      height: 24px;
+      width: 1.5rem;
+      height: 1.5rem;
       min-width: 0;
       padding: 0;
-      font-size: 11px;
+      font-size: 0.6875rem;
       line-height: 1;
     }
 
@@ -34425,14 +34464,14 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--secondary);
     }
 
     .seq-weight input {
-      width: 68px;
+      width: 4.25rem;
       padding: 4px 6px;
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -34533,7 +34572,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .seq-cell {
       position: relative;
-      min-height: 48px;
+      min-height: 3rem;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 4px;
@@ -34617,7 +34656,7 @@ const VOICES: Record<string, [string, string][]> = {
       position: absolute;
       right: 2px;
       top: 1px;
-      font-size: 12px;
+      font-size: 0.75rem;
       line-height: 1;
       color: var(--accent-warm, var(--link));
       pointer-events: none;
@@ -34671,11 +34710,11 @@ const VOICES: Record<string, [string, string][]> = {
       align-items: flex-start;
       gap: 12px 8px;
       margin-bottom: 16px;
-      --knob-size: 72px;
+      --knob-size: 4.5rem;
     }
 
     .dissonance-row > .knob-cell {
-      width: calc(var(--knob-size, 72px) + 12px);
+      width: calc(var(--knob-size, 4.5rem) + 12px);
     }
 
     /* Two feel dials carry names wider than that cell — in the label's
@@ -34686,18 +34725,18 @@ const VOICES: Record<string, [string, string][]> = {
        wraps, so nothing else moves. */
     .dissonance-row > .spread-dial-octaveWander,
     .dissonance-row > .spread-dial-passingNotes {
-      width: calc(var(--knob-size, 72px) + 40px);
+      width: calc(var(--knob-size, 4.5rem) + 2.5rem);
     }
 
     /* The slider fallback has no square face to align, so it takes a readable
        width and wraps onto the next line rather than squeezing the dials. */
     .dissonance-row > .ve-control {
-      flex: 1 1 200px;
+      flex: 1 1 12.5rem;
       margin-bottom: 0;
     }
 
     .dissonance-knob {
-      width: 84px;
+      width: 5.25rem;
     }
 
     /* v12 mono/glide, in the voice-editor header beside the state lamp. The
@@ -34709,7 +34748,7 @@ const VOICES: Record<string, [string, string][]> = {
        beside it without being the tallest thing in the header. */
     .segmented.voice-mode label {
       padding: 5px 10px;
-      font-size: 12px;
+      font-size: 0.75rem;
     }
 
     .segmented.voice-mode input:checked + label {
@@ -34721,7 +34760,7 @@ const VOICES: Record<string, [string, string][]> = {
     .drift-knob {
       display: flex;
       justify-content: center;
-      width: 84px;
+      width: 5.25rem;
     }
 
     .glide-slider {
@@ -34730,7 +34769,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .glide-slider input[type='range'] {
-      width: 120px;
+      width: 7.5rem;
     }
 
     .factory-presets {
@@ -34749,7 +34788,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .factory-preset-row {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(11.25rem, 100%), 1fr));
       gap: 8px;
     }
 
@@ -34777,7 +34816,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .factory-preset-blurb {
       font-weight: 400;
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--secondary);
     }
 
@@ -34788,7 +34827,7 @@ const VOICES: Record<string, [string, string][]> = {
       top: 96px;
       right: 16px;
       z-index: 25;
-      width: 280px;
+      width: 17.5rem;
       max-height: calc(100vh - 128px);
       overflow-y: auto;
     }
@@ -34818,7 +34857,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .tutorial-step-text {
       margin: 0 0 12px;
-      font-size: 14px;
+      font-size: 0.875rem;
       line-height: 1.5;
     }
 
@@ -34839,11 +34878,11 @@ const VOICES: Record<string, [string, string][]> = {
       border-radius: var(--radius);
     }
 
-    @media (max-width: 1100px) {
+    @media (max-width: 68.75em) {
       .tutorial-panel {
         position: static;
         width: auto;
-        max-width: 640px;
+        max-width: 40rem;
         max-height: none;
         margin-bottom: 20px;
       }
@@ -34882,11 +34921,11 @@ const VOICES: Record<string, [string, string][]> = {
       margin-left: 6px;
     }
     .custom-metre input {
-      width: 44px;
+      width: 2.75rem;
     }
     .block-title {
-      width: 76px;
-      font-size: 11px;
+      width: 4.75rem;
+      font-size: 0.6875rem;
       padding: 3px 5px;
       background: var(--bg);
       color: var(--text);
@@ -34897,18 +34936,18 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 12px;
+      font-size: 0.75rem;
       color: var(--secondary);
     }
 
     .block-field-wide {
-      flex: 1 1 200px;
-      min-width: 160px;
+      flex: 1 1 12.5rem;
+      min-width: 10rem;
     }
 
     .block-field-wide input[type='range'] {
       flex: 1 1 auto;
-      min-width: 80px;
+      min-width: 5rem;
     }
 
     /* UI review fix 11: the block's intensity dial, sized like a vary knob so
@@ -34916,7 +34955,7 @@ const VOICES: Record<string, [string, string][]> = {
     .block-intensity-knob {
       display: flex;
       justify-content: center;
-      width: 84px;
+      width: 5.25rem;
     }
 
     /* v0.0.72: the spread-shape picker, sized to sit in the feel row beside
@@ -34925,14 +34964,14 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 12px;
+      font-size: 0.75rem;
       color: var(--secondary);
     }
 
     .drift-shape select {
       width: auto;
       padding: 4px 6px;
-      font-size: 12px;
+      font-size: 0.75rem;
     }
 
     /* v0.0.73: six initials, one per instrument, cycling app-decides → always
@@ -34943,17 +34982,17 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-flex;
       align-items: center;
       gap: 3px;
-      font-size: 12px;
+      font-size: 0.75rem;
       color: var(--secondary);
     }
 
     .block-track {
-      width: 20px;
-      height: 20px;
+      width: 1.25rem;
+      height: 1.25rem;
       padding: 0;
-      font-size: 11px;
+      font-size: 0.6875rem;
       font-weight: 700;
-      line-height: 20px;
+      line-height: 1.25rem;
       color: var(--secondary);
       background: none;
       border: 1px solid var(--border);
@@ -34991,7 +35030,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .structure-block input[type='number'] {
-      width: 64px;
+      width: 4rem;
       padding: 6px;
       color: var(--text);
       background: var(--bg);
@@ -35000,12 +35039,12 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .structure-block input[type='range'] {
-      flex: 1 1 100px;
+      flex: 1 1 6.25rem;
     }
 
     .structure-block button {
       padding: 4px 8px;
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border);
@@ -35020,7 +35059,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .secondary-button {
       padding: 8px 14px;
-      font-size: 14px;
+      font-size: 0.875rem;
       font-weight: 600;
       color: var(--text);
       background: var(--bg);
@@ -35040,9 +35079,9 @@ const VOICES: Record<string, [string, string][]> = {
 
     /* -- small-screen touch targets (~44px) -- */
 
-    @media (max-width: 480px) {
+    @media (max-width: 30em) {
       .segmented label {
-        min-height: 44px;
+        min-height: 2.75rem;
         display: inline-flex;
         align-items: center;
         padding: 10px 14px;
@@ -35093,7 +35132,7 @@ const VOICES: Record<string, [string, string][]> = {
        it are the uppercase ones. */
     .segmented.dial-scope label {
       padding: 3px 4px;
-      font-size: 10px;
+      font-size: 0.625rem;
       font-weight: 600;
       white-space: nowrap;
       color: var(--secondary);
@@ -35139,7 +35178,7 @@ const VOICES: Record<string, [string, string][]> = {
       #processor-dial,
       .dissonance-row,
       .vary-cells {
-        --knob-size: 88px;
+        --knob-size: 5.5rem;
       }
 
       .knob-cell,
@@ -35178,6 +35217,20 @@ const VOICES: Record<string, [string, string][]> = {
       }
       .seq-cell-on {
         border: 2px solid Highlight;
+      }
+      /* A dial is drawn in SVG, which keeps the page's own colours: hand it
+         the theme's, so its face, marks and pointer show on any background. */
+      .knob {
+        --knob-face: Canvas;
+        --knob-ring: CanvasText;
+        --knob-pointer: CanvasText;
+        --knob-live: CanvasText;
+        --knob-hub: GrayText;
+        --knob-zero: GrayText;
+        --knob-ghost: GrayText;
+        --tick: CanvasText;
+        --tick-major: CanvasText;
+        --accent-warm: Highlight;
       }
       .seq-cell-chosen:not(:focus-visible),
       .seq-dot-active:not(:focus-visible) {

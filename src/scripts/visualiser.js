@@ -209,6 +209,8 @@ const TIME_OVERLAP_EPS = 1e-6; // lets same-onset zero-duration notes still coun
 
 const FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const LABEL_FONT = `11px ${FONT_STACK}`;
+// The lane names are buttons, so they follow the reader's text size.
+const LAMP_FONT = `0.6875rem ${FONT_STACK}`;
 // Smaller/secondary label used for the section letter once bar ticks carry
 // the primary chord-name label (once a 'chord' event has ever fired).
 const SECONDARY_FONT = `9px ${FONT_STACK}`;
@@ -498,6 +500,7 @@ export function initVisualiser(canvas, engine) {
   let drawnAt = null; // the audio time the last frame showed
   let dpr = 1;
   let cssWidth = 0;
+  let textScale = 1; // the reader's text size over the browser's default 16px
   let cssHeight = 0;
   let currentFps = TARGET_FPS; // setFps()'s current cap; read fresh each rAF tick, no loop restart needed
 
@@ -817,6 +820,14 @@ export function initVisualiser(canvas, engine) {
     }
   }
 
+  function readTextScale() {
+    try {
+      return Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1);
+    } catch {
+      return 1;
+    }
+  }
+
   function resize() {
     resizing = true;
     try {
@@ -828,6 +839,7 @@ export function initVisualiser(canvas, engine) {
       // (2026-11-06 hunt: 1000×400 → 8000×3200).
       const w = Math.round(rect.width) || canvas.clientWidth || 0;
       const h = Math.round(rect.height) || canvas.clientHeight || 0;
+      textScale = readTextScale();
       cssWidth = Math.max(1, w || cssWidth || 300);
       cssHeight = Math.max(1, h || cssHeight || 150);
       canvas.width = Math.round(cssWidth * dpr);
@@ -880,7 +892,7 @@ export function initVisualiser(canvas, engine) {
 
   function computeGeometry() {
     const width = cssWidth;
-    const labelWidth = clampRange(width * 0.22, MIN_LABEL_WIDTH, MAX_LABEL_WIDTH);
+    const labelWidth = clampRange(width * 0.22 * Math.min(textScale, 1.7), MIN_LABEL_WIDTH, MAX_LABEL_WIDTH * textScale);
     return { labelWidth, x0: labelWidth, w: Math.max(1, width - labelWidth) };
   }
 
@@ -938,7 +950,7 @@ export function initVisualiser(canvas, engine) {
         btn.style.border = 'none';
         btn.style.background = 'transparent';
         btn.style.cursor = 'pointer';
-        btn.style.font = LABEL_FONT;
+        btn.style.font = LAMP_FONT;
         btn.style.textAlign = 'left';
 
         const bulb = document.createElement('span');

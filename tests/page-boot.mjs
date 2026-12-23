@@ -433,7 +433,8 @@ function decodeCopiedLink() {
  */
 function readoutUnit(text) {
   if (typeof text !== 'string') return null;
-  const m = /(Hz|oct|ct|st|ms|s|%|×)(?=[\s,)]|$)/.exec(text);
+  // The words a collapsed spread adds are not a unit ("ends" is not seconds).
+  const m = /(Hz|oct|ct|st|ms|s|%|×)(?=[\s,)]|$)/.exec(text.replace(/, both ends the same$/, ''));
   if (!m) return '';
   return m[1] === 'ms' ? 's' : m[1];
 }
@@ -994,8 +995,8 @@ try {
     if (!before.macroPatch.includes('pan')) {
       failures.push(`dissolved row: after a reset the melody's Pan is not patched to Randomness (macroPatch ${JSON.stringify(before.macroPatch)})`);
     }
-    if (!(pan.getAttribute('aria-valuetext') || '').includes('Auto')) {
-      failures.push(`dissolved row: a patched Pan does not read Auto (${pan.getAttribute('aria-valuetext')})`);
+    if (!(pan.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '').includes('Auto')) {
+      failures.push(`dissolved row: a patched Pan does not read Auto (${pan.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
     }
     for (let i = 0; i < 6; i += 1) {
       pan.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
@@ -1054,12 +1055,12 @@ try {
     const spoken = (knob) => {
       const shown = (knob.querySelector('.knob-value')?.textContent || '').trim();
       const ends = shown.split(' – ');
-      return ends.length === 2 ? `min ${ends[0]}, max ${ends[1]}` : shown;
+      return ends.length === 2 ? `from ${ends[0]} to ${ends[1]}` : shown;
     };
     const speaksReadout = (knob) => {
-      const text = knob.getAttribute('aria-valuetext') || '';
+      const text = knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '';
       const want = spoken(knob);
-      return want !== '' && (text === want || text.startsWith(`${want},`) || text === `${want} (range collapsed)`);
+      return want !== '' && (text === want || text.startsWith(`${want},`) || text === `${want}, both ends the same`);
     };
     for (const track of ['melody', 'bass', 'pad']) {
       if (!(await openEditor(track))) {
@@ -1072,10 +1073,10 @@ try {
         const dial = cell.dataset.spreadDial;
         const name = knob?.getAttribute('aria-label') || '';
         const visible = (knob?.querySelector('.knob-label')?.textContent || '').trim();
-        if (!knob || knob.getAttribute('role') !== 'slider') { failures.push(`D8 a11y: ${track} ${dial} is not a slider`); continue; }
+        if (!knob || knob.getAttribute('role') !== 'group' || knob.querySelector('.knob-dial')?.getAttribute('role') !== 'slider') { failures.push(`D8 a11y: ${track} ${dial} is not a slider`); continue; }
         if (!name || name !== visible) failures.push(`D8 a11y: ${track} ${dial}'s accessible name is "${name}", its label "${visible}"`);
-        if (!speaksReadout(knob)) failures.push(`D8 a11y: ${track} ${name} says "${knob.getAttribute('aria-valuetext')}" while its readout shows "${knob.querySelector('.knob-value')?.textContent}"`);
-        const descId = knob.getAttribute('aria-describedby');
+        if (!speaksReadout(knob)) failures.push(`D8 a11y: ${track} ${name} says "${knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')}" while its readout shows "${knob.querySelector('.knob-value')?.textContent}"`);
+        const descId = knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
         const desc = descId ? doc.getElementById(descId) : null;
         const hint = (desc?.textContent || knob.getAttribute('title') || '').trim();
         if (hint.length < 20) failures.push(`D8 a11y: ${track} ${name} has no reachable hint (aria-describedby ${descId}, title ${knob.getAttribute('title')})`);
@@ -1092,7 +1093,7 @@ try {
         const editor = doc.getElementById(`voice-editor-${track}`);
         if (!editor) continue;
         for (const knob of editor.querySelectorAll('.knob')) {
-          if (!/\(range collapsed\)$/.test(knob.getAttribute('aria-valuetext') || '')) continue;
+          if (!/, both ends the same$/.test(knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')) continue;
           collapsed++;
           const shown = (knob.querySelector('.knob-value')?.textContent || '').trim();
           const field = knob.closest('.knob-cell')?.getAttribute('data-field') || knob.getAttribute('aria-label');
@@ -1108,7 +1109,7 @@ try {
     const readout = (knob) => (knob.querySelector('.knob-value')?.textContent || '').trim();
     const check = (knob, what, wantAuto) => {
       const shown = readout(knob);
-      const said = knob.getAttribute('aria-valuetext') || '';
+      const said = knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '';
       if (wantAuto ? shown !== 'Auto' : shown.includes('Auto')) failures.push(`D8 a11y: ${what}, the readout shows "${shown}"`);
       if (wantAuto ? said !== 'Auto' : said.includes('Auto')) failures.push(`D8 a11y: ${what}, aria-valuetext says "${said}"`);
       if (!speaksReadout(knob)) failures.push(`D8 a11y: ${what}, aria-valuetext "${said}" does not say the readout "${shown}"`);
@@ -1250,7 +1251,7 @@ try {
         knob.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
       }
     };
-    const drewSpan = (knob) => (knob.getAttribute('aria-valuetext') || '').includes('drifting');
+    const drewSpan = (knob) => (knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '').includes('drifting');
     // A stable name per dial, so an editor rebuilt by an edit (new nodes) is
     // not swept twice and a dial skipped as detached is never silent.
     const listDials = () => {
@@ -1309,7 +1310,7 @@ try {
             return changed.some(([, v]) => holdsSpan(v));
           }, 500);
           const spanned = changed.filter(([, v]) => holdsSpan(v));
-          if (LOG) console.log(`range sweep: ${next.key} -> ${spanned.map(([p]) => p).join(', ') || JSON.stringify(changed).slice(0, 200)} [tier ${window.__ambi4Governor?.getAuto?.()}, ${knob.getAttribute('aria-valuetext')}]`);
+          if (LOG) console.log(`range sweep: ${next.key} -> ${spanned.map(([p]) => p).join(', ') || JSON.stringify(changed).slice(0, 200)} [tier ${window.__ambi4Governor?.getAuto?.()}, ${knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')}]`);
           if (!spanned.length) {
             failures.push(`${label} (${where}) draws a range the engine never receives: after a spread the engine changed ${changed.length ? JSON.stringify(changed).slice(0, 200) : 'nothing'}`);
           }
@@ -1902,7 +1903,7 @@ try {
         if (!words.test(said)) {
           failures.push(`${label} (${knob.closest('[id]')?.id || '?'}) refuses a spread in silence: the line under the dials read ${JSON.stringify(said)}`);
         }
-        if (knob.getAttribute('aria-valuetext')?.includes('drifting')) failures.push(`${label} opened a span it should refuse`);
+        if (knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')?.includes('drifting')) failures.push(`${label} opened a span it should refuse`);
         await new Promise((r) => setTimeout(r, 0));
       }
     }
@@ -2070,7 +2071,7 @@ try {
     }
     // The pin menu hands focus back to where it came from.
     {
-      const knob = doc.querySelector('.knob[tabindex="0"]');
+      const knob = doc.querySelector('.knob');
       if (knob) {
         knob.focus();
         knob.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
@@ -2080,7 +2081,7 @@ try {
           if (!menu.contains(doc.activeElement)) failures.push('a11y: opening the pin menu did not move focus into it');
           menu.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
           if (doc.getElementById('pin-menu')) failures.push('a11y: Esc did not close the pin menu');
-          else if (doc.activeElement !== knob) failures.push('a11y: closing the pin menu with Esc did not return focus to its dial');
+          else if (doc.activeElement !== knob.querySelector('.knob-dial')) failures.push('a11y: closing the pin menu with Esc did not return focus to its dial');
         }
       }
     }
@@ -2170,12 +2171,13 @@ try {
   await (async () => {
     const realMatchMedia = window.matchMedia;
     const realWidth = window.innerWidth;
+    const px = ([, n, unit]) => Number(n) * (unit === 'em' ? 16 : 1);
     const pretend = (width) => {
       window.innerWidth = width;
       window.matchMedia = (query) => {
-        const max = /max-width:\s*([\d.]+)px/.exec(query);
-        const min = /min-width:\s*([\d.]+)px/.exec(query);
-        const matches = max ? width <= Number(max[1]) : min ? width >= Number(min[1]) : false;
+        const max = /max-width:\s*([\d.]+)(px|em)/.exec(query);
+        const min = /min-width:\s*([\d.]+)(px|em)/.exec(query);
+        const matches = max ? width <= px(max) : min ? width >= px(min) : false;
         return { matches, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
       };
     };
@@ -2531,7 +2533,7 @@ try {
         const row = registry[`patch.${field}`];
         if (!row) continue; // v0.0.171: a field with no row does not render — its own gate holds that
         const knob = cell.querySelector('.knob');
-        const descId = knob && knob.getAttribute('aria-describedby');
+        const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
         const desc = descId ? doc.getElementById(descId) : null;
         if (!desc || desc.textContent !== row.hint) {
           failures.push(
@@ -2585,7 +2587,7 @@ try {
         for (const cell of fmCells()) {
           const row = registry[`patch.${cell.dataset.field}`];
           const knob = cell.querySelector('.knob');
-          const descId = knob && knob.getAttribute('aria-describedby');
+          const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
           if (!row || !desc || desc.textContent !== row.hint) {
             failures.push(`${cell.dataset.field}: the FM dial does not carry its registry hint`);
@@ -2623,7 +2625,7 @@ try {
         for (const cell of cells()) {
           const row = registry[`patch.${cell.dataset.field}`];
           const knob = cell.querySelector('.knob');
-          const descId = knob && knob.getAttribute('aria-describedby');
+          const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
           if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the drawbar does not carry its registry hint`);
         }
@@ -2650,7 +2652,7 @@ try {
         for (const cell of cells()) {
           const row = registry[`patch.${cell.dataset.field}`];
           const knob = cell.querySelector('.knob');
-          const descId = knob && knob.getAttribute('aria-describedby');
+          const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
           if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the modal dial does not carry its registry hint`);
         }
@@ -2684,7 +2686,7 @@ try {
           for (const cell of cells()) {
             const row = registry[`patch.${cell.dataset.field}`];
             const knob = cell.querySelector('.knob');
-            const descId = knob && knob.getAttribute('aria-describedby');
+            const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
             const desc = descId ? doc.getElementById(descId) : null;
             if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the pluck dial does not carry its registry hint`);
           }
@@ -2729,7 +2731,7 @@ try {
         for (const cell of cells()) {
           const row = registry[`patch.${cell.dataset.field}`];
           const knob = cell.querySelector('.knob');
-          const descId = knob && knob.getAttribute('aria-describedby');
+          const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
           if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the pulse dial does not carry its registry hint`);
         }
@@ -2750,8 +2752,8 @@ try {
       const readout = cell && cell.querySelector('.knob-value');
       if (!engine || !knob || !readout) {
         failures.push('fc-40: the pad editor has no Cutoff dial to type into');
-      } else if (!/\(range collapsed\)$/.test(knob.getAttribute('aria-valuetext') || '')) {
-        failures.push(`fc-40: Cutoff did not open as a collapsed span (${knob.getAttribute('aria-valuetext')}), so this proves nothing`);
+      } else if (!/, both ends the same$/.test(knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')) {
+        failures.push(`fc-40: Cutoff did not open as a collapsed span (${knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')}), so this proves nothing`);
       } else {
         readout.click();
         const edit = cell.querySelector('.knob-value-edit');
@@ -3736,13 +3738,13 @@ try {
               // v0.0.192: the dial's own domain as the DOM states it — a log
               // dial reads 0–1 here (its log map lives in the page), so a
               // linear dial turning log, or a domain moving, changes the pin.
-              min: cell.querySelector('.knob') ? cell.querySelector('.knob').getAttribute('aria-valuemin') : null,
-              max: cell.querySelector('.knob') ? cell.querySelector('.knob').getAttribute('aria-valuemax') : null,
+              min: cell.querySelector('.knob') ? cell.querySelector('.knob').querySelector('.knob-dial')?.getAttribute('aria-valuemin') : null,
+              max: cell.querySelector('.knob') ? cell.querySelector('.knob').querySelector('.knob-dial')?.getAttribute('aria-valuemax') : null,
               // v0.0.193: may it spread, and the unit its readout is printed in
               // — the format a loop derives. (Whether it OPENS as a span is
               // state a genre sets, so it is not pinned here.)
               spread: cell.querySelector('.knob') ? cell.querySelector('.knob').getAttribute('data-spread') : null,
-              unit: cell.querySelector('.knob') ? readoutUnit(cell.querySelector('.knob').getAttribute('aria-valuetext')) : null,
+              unit: cell.querySelector('.knob') ? readoutUnit(cell.querySelector('.knob').querySelector('.knob-dial')?.getAttribute('aria-valuetext')) : null,
             })),
           }));
         }
@@ -5421,7 +5423,7 @@ try {
     } else {
       typeInto(colour, '40');
       const knob = colour.querySelector('.knob');
-      if (knob?.getAttribute('aria-valuenow') !== '0.4') failures.push(`rebuild gaps: "40" typed into Colour (a % dial) made it ${knob?.getAttribute('aria-valuenow')}, not 0.4`);
+      if (knob?.querySelector('.knob-dial')?.getAttribute('aria-valuenow') !== '0.4') failures.push(`rebuild gaps: "40" typed into Colour (a % dial) made it ${knob?.querySelector('.knob-dial')?.getAttribute('aria-valuenow')}, not 0.4`);
       typeInto(swing, '2-7');
       if (offered(swing) !== '2-7') failures.push(`rebuild gaps: "2-7" typed into Swing reads back ${JSON.stringify(offered(swing))}`);
       typeInto(level, '1-1');
@@ -8330,7 +8332,7 @@ try {
   // the readout — a dial drawing a value nobody received is the failure mode.
   await (async () => {
     const gov = window.__ambi4Governor;
-    const knob = doc.querySelector('#processor-dial [role="slider"]');
+    const knob = doc.querySelector('#processor-dial .knob');
     const readout = doc.getElementById('processor-readout');
     if (!gov || typeof gov.getRange !== 'function') {
       failures.push('the page exposes no range-aware governor (window.__ambi4Governor.getRange)');
@@ -8344,8 +8346,8 @@ try {
       if (fresh.spec !== 'auto' || fresh.range.min !== 'eco' || fresh.range.max !== 'full' || !fresh.auto) {
         failures.push(`an untouched Processor dial did not hand the governor the full Eco–Full span (auto): ${JSON.stringify(fresh)}`);
       }
-      if (!/min Eco, max Full/.test(knob.getAttribute('aria-valuetext') || '')) {
-        failures.push(`an untouched Processor dial does not read as the Eco–Full span (${knob.getAttribute('aria-valuetext')})`);
+      if (!/from Eco to Full/.test(knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')) {
+        failures.push(`an untouched Processor dial does not read as the Eco–Full span (${knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
       }
       press('ArrowLeft', true); // narrow: Eco–Full → Low–Med
       const narrowed = state();
@@ -8962,9 +8964,9 @@ try {
           if (gov.getTier() !== 'low-med' || range.min !== 'low' || range.max !== 'med' || !['low', 'med'].includes(gov.getAuto())) {
             failures.push(`a stored Processor span 'low-med' did not reach the governor on the next visit (${gov.getTier()}, ${JSON.stringify(range)}, at ${gov.getAuto()})`);
           }
-          const knob = procDoc.querySelector('#processor-dial [role="slider"]');
-          if (!knob || !/min Low, max Med/.test(knob.getAttribute('aria-valuetext') || '')) {
-            failures.push(`the Processor dial does not draw the stored Low–Med span (${knob && knob.getAttribute('aria-valuetext')})`);
+          const knob = procDoc.querySelector('#processor-dial .knob');
+          if (!knob || !/from Low to Med/.test(knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')) {
+            failures.push(`the Processor dial does not draw the stored Low–Med span (${knob && knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
           }
           // D10: twenty edges at the engine, over Low's 8 and Med's 16.
           if (!Array.isArray(engineRouting) || engineRouting.length !== 20) {
@@ -9022,7 +9024,7 @@ try {
     if (doc.querySelector('.resolved-readout, [id^="resolved-"]')) {
       failures.push('the per-track summary line (.resolved-readout) is still under the track rows');
     }
-    const slider = (sel) => doc.querySelector(`${sel} [role="slider"]`);
+    const slider = (sel) => doc.querySelector(`${sel} .knob`);
     const press = (el, key, shiftKey = false) =>
       el.dispatchEvent(new window.KeyboardEvent('keydown', { key, shiftKey, bubbles: true }));
     const isSpan = (v) => v && typeof v === 'object' && Number.isFinite(v.min) && Number.isFinite(v.max) && v.max > v.min;
@@ -9107,10 +9109,10 @@ try {
         ['the melody editor\'s Swing dial', swing, want.swing, pct],
         ['the melody editor\'s Density dial', density, want.density, (v) => `${Math.round(v * 100) / 100}×`],
       ];
-      await waitUntil(() => expect.every(([, el]) => /now /.test(el.getAttribute('aria-valuetext') || '')), 3000);
+      await waitUntil(() => expect.every(([, el]) => /now /.test(el.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')), 3000);
       for (const [name, el, value, fmt] of expect) {
         if (value === null) continue;
-        const text = el.getAttribute('aria-valuetext') || '';
+        const text = el.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '';
         if (!text.includes(`now ${fmt(value)}`)) {
           failures.push(`${name} does not carry the engine's resolved value while playing: wanted "now ${fmt(value)}", reads "${text}"`);
         }
@@ -9355,7 +9357,7 @@ try {
     if (unnamed.length) failures.push(`a11y: ${unnamed.length} dial readouts are not named with their dial, e.g. ${unnamed.slice(0, 3).join(' | ')}`);
 
     // 4. A focused spread dial's aria-valuetext stays put while "now" walks.
-    const level = doc.querySelector('#track-level-pad [role="slider"]');
+    const level = doc.querySelector('#track-level-pad .knob');
     const play = doc.getElementById('toggle-play');
     if (!level || !play || typeof engine.getResolved !== 'function') {
       failures.push('a11y valuetext: no pad Level dial, Play button or getResolved() to drive');
@@ -9387,26 +9389,26 @@ try {
         return r;
       };
       play.click();
-      if (!(await waitUntil(() => /now /.test(level.getAttribute('aria-valuetext') || ''), 3000))) {
-        failures.push(`a11y valuetext: the pad Level never read "now" while playing (${level.getAttribute('aria-valuetext')})`);
+      if (!(await waitUntil(() => /now /.test(level.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || ''), 3000))) {
+        failures.push(`a11y valuetext: the pad Level never read "now" while playing (${level.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
       }
       // Unfocused, the walk is read ("now" moves): what focus must hold still.
       const unfocused = new Set();
       for (let i = 0; i < 6; i++) {
         await settle(100);
-        unfocused.add(level.getAttribute('aria-valuetext'));
+        unfocused.add(level.querySelector('.knob-dial')?.getAttribute('aria-valuetext'));
       }
       if (unfocused.size < 2) failures.push(`a11y valuetext: the walk this check needs did not move "now" (${JSON.stringify([...unfocused])})`);
       level.focus();
-      const texts = new Set([level.getAttribute('aria-valuetext')]);
+      const texts = new Set([level.querySelector('.knob-dial')?.getAttribute('aria-valuetext')]);
       for (let i = 0; i < 12; i++) {
         await settle(100);
-        texts.add(level.getAttribute('aria-valuetext'));
+        texts.add(level.querySelector('.knob-dial')?.getAttribute('aria-valuetext'));
       }
       if (texts.size > 1) failures.push(`a11y valuetext: a focused spread dial's aria-valuetext changed ${texts.size - 1} times in 1.2 s: ${JSON.stringify([...texts].slice(0, 3))}`);
-      level.blur();
-      if (!(await waitUntil(() => /now /.test(level.getAttribute('aria-valuetext') || ''), 1500))) {
-        failures.push(`a11y valuetext: blurring the spread dial did not bring "now" back (${level.getAttribute('aria-valuetext')})`);
+      level.querySelector('.knob-dial').blur();
+      if (!(await waitUntil(() => /now /.test(level.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || ''), 1500))) {
+        failures.push(`a11y valuetext: blurring the spread dial did not bring "now" back (${level.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
       }
       play.click();
       await waitUntil(() => !running);

@@ -105,7 +105,7 @@ const dialAt = (page, label, scope) =>
     return {
       x: Math.round(r.left + r.width / 2),
       y: Math.round(r.top + r.width / 2),
-      valuetext: k.getAttribute('aria-valuetext'),
+      valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext'),
     };
   }, [label, scope]);
 

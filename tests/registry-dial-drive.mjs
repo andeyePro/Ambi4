@@ -112,8 +112,8 @@ export default async function drive(page) {
       const row = table[`patch.${field}`];
       out.push({
         field,
-        min: Number(knob.getAttribute('aria-valuemin')),
-        max: Number(knob.getAttribute('aria-valuemax')),
+        min: Number(knob.querySelector('.knob-dial')?.getAttribute('aria-valuemin')),
+        max: Number(knob.querySelector('.knob-dial')?.getAttribute('aria-valuemax')),
         row: row && row.kind === 'number' ? [row.domain[0], row.domain[1]] : null,
         curve: row ? row.curve : null,
         kind: row ? row.kind : null,

@@ -602,7 +602,7 @@ square→3) and defaults now publish numeric shapes. mix/detune/octave unchanged
 export function createKnob(container, { label, min, max, value, step?, marks?,
   format?, onInput }) => { el, set(value), destroy() }
 ```
-270° sweep (-135°..+135°), pointer vertical-drag + wheel + full keyboard (role="slider",
+270° sweep (-135°..+135°), pointer vertical-drag + wheel + full keyboard (role="slider" on `.knob-dial`,
 arrows/PgUp/Home/End), double-click resets to initial value, tick ring + engraved pointer,
 all colours from the theme tokens below. No imports; import-safe in bare node.
 
@@ -918,7 +918,8 @@ them tinted (--accent-warm at low alpha). CLICK on the knob face toggles single 
 (preserving values: split → min=max=value; merge → value=(min+max)/2); drag/keys edit
 min (inner) by default, the outer max via a modifier (Shift-drag / Shift-arrows) AND by
 grabbing the outer arc directly; aria: two-thumb pattern (the knob exposes
-aria-valuetext "min X, max Y, drifting" in range mode). onInput receives number or
+aria-valuetext "from X to Y, drifting" in range mode; the slider, `.knob-dial`,
+sits beside the readout button and the bays in the named group `.knob`). onInput receives number or
 {min,max} matching mode. Double-click still resets (to the initial form).
 
 ## Screws

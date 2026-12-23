@@ -149,7 +149,7 @@ export default async function drive(page) {
         if (!k) return null;
         k.scrollIntoView({ block: 'center' });
         const r = k.getBoundingClientRect();
-        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), now: Number(k.getAttribute('aria-valuenow')), valuetext: k.getAttribute('aria-valuetext') || '' };
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), now: Number(k.querySelector('.knob-dial')?.getAttribute('aria-valuenow')), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '' };
       },
       knobLabels: (scope) => knobsIn(scope).map((k) => k.getAttribute('aria-label')),
       clickValue: (scope, label, nth) => {
