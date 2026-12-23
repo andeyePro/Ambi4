@@ -2951,6 +2951,26 @@ try {
       }
     }
 
+    // The rule chapter "Rebuild Synthdrive by hand": its button puts Synthdrive
+    // on, and every step rings exactly one control, none of them folded away.
+    {
+      const chapter = readRuleChapters().find((c) => c.id === 'rebuild');
+      if (!chapter) failures.push('RULE_CHAPTERS has no rebuild chapter');
+      else {
+        doc.getElementById('tutorial-toggle').click();
+        doc.getElementById(chapter.button)?.click();
+        const title = doc.getElementById('tutorial-title');
+        if (!await waitUntil(() => title.textContent === chapter.label && window.__ambi4Engine.getParams().genre === 'synthwave')) failures.push('the rebuild chapter did not open on Synthdrive');
+        for (const [i, step] of chapter.steps.entries()) {
+          const found = [...doc.querySelectorAll(step.target)];
+          if (found.length !== 1) failures.push(`rebuild step ${i + 1}: ${step.target} matches ${found.length} elements`);
+          else if (!found[0].classList.contains('tutorial-highlight') || found[0].closest('[hidden]')) failures.push(`rebuild step ${i + 1}: ${step.target} is not ringed on screen`);
+          if (i < chapter.steps.length - 1) doc.getElementById('tutorial-next').click();
+        }
+        doc.getElementById('tutorial-close').click();
+      }
+    }
+
     // v0.0.185 — unit 16: the finder. On the melody, press "bright" and
     // "glassy": the answer names Bell (FM) and two moves; Set it up puts Bell
     // on the track at the ENGINE with its FM depth moved up from the default.

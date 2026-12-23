@@ -1937,3 +1937,18 @@ Structure, chords, Write
       as "min X, max Y, drifting" and is not re-read as "now" changes; Tab
       away and back, the line under it still shows "now".
 - [ ] Automated: `node tests/page-boot.mjs` (the 2026-11-06 a11y block).
+
+## The Recipe sheet (2026-12-23)
+
+- [ ] Play Synthdrive and press Recipe, beside Rules: the sheet names Tempo,
+      Root, Scale and the chords, then each instrument, with what plays first
+      and "more" beside each heading.
+- [ ] Press a line under Bass's more, Filter Cutoff say: the sheet closes, the
+      Bass editor opens, and that dial is centred, flashing and focused. The
+      music does not change.
+- [ ] Copy as text, then paste into a note: the whole sheet, folded or not.
+- [ ] Follow the tour's chapter "Rebuild Synthdrive by hand" as far as the pad
+      and the bass: each line's name is the name on the control it sends you to.
+- [ ] On a phone the sheet fills the width, scrolls by itself, and long lines
+      (the kit's steps) wrap inside it.
+- [ ] Automated: `node tests/recipe-sheet-page.mjs`, `tests/recipe-sheet-drive.mjs`.

@@ -35,7 +35,7 @@ and the shipped Create door disagree, the door is what he reviewed.
 | Authored-versus-generated seam | BLOCKED | open question 18 (what a hand-edited step does); staged entry of a typed line inside a genre is open question 19 |
 | Simple and Advanced both | SHIPPED | the Create door, his 96 |
 | MIDI-file import | SHIPPED | v0.0.134, compose side per his 96 |
-| Recipe sheet | BLOCKED | open question 22 |
+| Recipe sheet | SHIPPED | Recipe, beside the genre picker: read only, each line a link to its control, Copy as text (`docs/dial-control-plane-plan.md` 1.5) |
 
 ## What it is
 
