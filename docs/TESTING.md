@@ -390,7 +390,7 @@ Simple tab
 - [ ] Drag the Change dial sideways to make a drifting min–max range (a plain click does nothing): the range goes to every track's randomness, and Reprise takes the mirror of the range's midpoint (Reprise itself can't drift — the engine only accepts a single number there). Simple's Tempo refuses a range and says why.
 - [ ] Processor dial under the transport (Eco/Low/Med/Full) with a readout of the tier and note cap. Set Eco while playing: the machine should quieten down; the voice editor's scope drops to the static OFFLINE trace instead of the live one.
 - [ ] (v0.0.249) A fresh Processor dial reads as the span Eco – Full and the status says "Auto (…)": that span IS Auto. Drag it sideways to narrow it (say Low – Med): the status reads "Low–Med (low)" or "(med)", the small live pointer sits on the tier in force, and under load it never leaves the span. Narrow it to nothing (one tier): it pins, exactly as picking a tier always did. Double-click goes back to Eco – Full. Reload: the span you left is still there. Load a share link or preset: your span is NOT replaced — it belongs to this device, not to the piece.
-- [ ] (v0.0.249, D10) Open a share link carrying more modulation connections (routing edges) than the tier in force is budgeted for (Eco 4, Low 8, Med 16, Full 32): a sentence under the genre picker says how many, and which tier's budget they exceed — no popup. Pin Full and it goes away if the count is 32 or fewer. There is no socket UI yet, so a link or preset is the only way in.
+- [ ] (v0.0.249, D10) Open a share link carrying more modulation connections (routing edges) than the tier in force is budgeted for (Eco 4, Low 8, Med 16, Full 32): a sentence under the genre picker says how many, and which tier's budget they exceed — no popup. Pin Full and it goes away if the count is 32 or fewer. (The "What moves each spread" lists reach the same count by hand.)
 - [ ] (2026-12-18, the graph's error states) Open a share link carrying a modulation connection this version cannot honour (hand-edit a link's routing to name a source like lfo.2, or a track the piece lacks): the shared-preset note adds one sentence saying how many of the link's connections cannot work here and why, naming the unknown source. A link whose connections all arrive says nothing about them.
 
 Tracks (Advanced)
@@ -570,6 +570,17 @@ Min-max dials
       right (Anywhere, Random walk, Walk up, Walk down, Ping-pong, Cycle); on
       any other shape it hides. A double-click on either tiny dial never
       resets the big one. Load a factory preset: both go back to inherit.
+- [ ] What moves each spread (27.0 beta): spread the pad's Level, then Edit →
+      more. A row "Level" reads "Its own drift". Pick Complexity (Energy): from
+      the next bar the Level's live pointer sits where Complexity stands, and
+      turning Complexity moves it. Pick LFO 1: an LFO 1 length dial appears under
+      the rows; Macro 1 likewise. Pick Its own drift: back to wandering. With the
+      pad following Bass · Level, spread the bass's Level and open its list: Pad ·
+      Level is greyed, "would go round in a loop". Patch a dial to one on a track
+      of your own and remove that track: the line under the dials names what it
+      was moving, and undo brings both back. Advanced → Sound → more shows the
+      same list once Complexity, Reprise, Tempo, Volume, Swing or Reverb tail is
+      spread, and nothing before. `tests/patching-drive.mjs` walks all of it.
 - [ ] A dial that cannot take a range (Simple's Tempo, Drive, a block's
       intensity, a few chance dials) refuses a sideways drag and says why in
       the line under the dials; every other dial — Advanced's Tempo,

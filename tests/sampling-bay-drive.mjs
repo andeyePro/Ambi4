@@ -115,12 +115,12 @@ export default async function drive(page) {
   await page.mouse.up();
   await page.waitForTimeout(400);
   check('a drag up turns it to Every chord, drawn bright', await bay('left'), { shown: true, token: 'chord', inherited: 'false' });
-  check('…and the ENGINE samples the pad Level per chord', await engine(['sampling']), { 'pad:level': 'chord' });
+  check('…and the ENGINE samples the pad Level per chord', await engine(['sampling']), { 'pad.level': 'chord' });
   check('the big dial kept its span', await engine(['tracks', 'pad', 'level']), (v) => v && typeof v === 'object' && v.max > v.min);
   await page.waitForTimeout(500);
   check('saved on this device', await page.evaluate(() => {
     try { return JSON.parse(localStorage.getItem('ambi4:generator') || '{}').sampling ?? null; } catch { return null; }
-  }), { 'pad:level': 'chord' });
+  }), { 'pad.level': 'chord' });
 
   // Shared: the link carries it, stamped, and a fresh page plays it.
   await page.evaluate(() => {
@@ -136,18 +136,18 @@ export default async function drive(page) {
   check('Share produced a link', typeof link === 'string' && link.includes('#p='), true);
   if (typeof link === 'string' && link.includes('#p=')) {
     const payload = await decode(page, link);
-    check('the link is stamped for a build that knows sampling', payload && payload.v, (v) => v >= 2);
+    check('the link is stamped for a build that knows sampling', payload && payload.v, 6);
     const local = await page.evaluate((u) => location.origin + location.pathname + new URL(u).hash, link);
     await page.goto('about:blank');
     await page.goto(local);
     await page.waitForTimeout(2500);
-    check('a fresh page opening the link samples per chord at its ENGINE', await engine(['sampling']), { 'pad:level': 'chord' });
+    check('a fresh page opening the link samples per chord at its ENGINE', await engine(['sampling']), { 'pad.level': 'chord' });
     await page.goto('about:blank');
     await page.goto(home);
     await page.waitForTimeout(2500);
     await page.click('#tab-advanced');
     await page.waitForTimeout(500);
-    check('the stored setup still has it after the link visit', await engine(['sampling']), { 'pad:level': 'chord' });
+    check('the stored setup still has it after the link visit', await engine(['sampling']), { 'pad.level': 'chord' });
   }
 
   // Every note is refused, out loud.
@@ -163,7 +163,7 @@ export default async function drive(page) {
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp'); // section
   await page.waitForTimeout(200);
-  check('the keyboard turns it to Every section', await engine(['sampling']), { 'pad:level': 'section' });
+  check('the keyboard turns it to Every section', await engine(['sampling']), { 'pad.level': 'section' });
   const box2 = await bayBox('left');
   await page.mouse.click(box2.x, box2.y);
   await page.waitForTimeout(300);
@@ -189,7 +189,7 @@ export default async function drive(page) {
   await page.keyboard.press('ArrowUp');
   await page.waitForTimeout(250);
   check('two turns up is Walk up', await bay('right'), { shown: true, token: 'up', inherited: 'false' });
-  check('…and the step rule reaches the ENGINE', await engine(['stepRule']), { 'pad:level': 'up' });
+  check('…and the step rule reaches the ENGINE', await engine(['stepRule']), { 'pad.level': 'up' });
   // Set a sampling too, so the preset load below has both maps to clear.
   await page.evaluate((sel) => document.querySelector(`${sel} .knob-bay-left`).focus(), LEVEL);
   await page.keyboard.press('ArrowUp');
@@ -201,7 +201,7 @@ export default async function drive(page) {
   });
   await page.waitForTimeout(300);
   check('back on Drift the fourth bay hides again', (await bay('right'))?.shown, false);
-  check('…its rule is kept (the setting outlives the shape)', await engine(['stepRule']), { 'pad:level': 'up' });
+  check('…its rule is kept (the setting outlives the shape)', await engine(['stepRule']), { 'pad.level': 'up' });
 
   // A factory preset says both maps out loud.
   await page.click('#tab-simple');

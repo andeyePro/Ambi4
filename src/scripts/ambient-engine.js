@@ -28,6 +28,9 @@ export { PARAM_REGISTRY, RESERVED_TOKENS, paramRow, isRangeable } from './param-
 // v0.0.251: which Filter dials each type listens to, and the Vowel filter's
 // letters — the page's editors read both from here rather than restating them.
 export { FILTER_TYPE_DIALS } from './param-registry.js';
+// The one spelling of a dial's address and of a modulation source.
+import { GLOBAL_OWNER, splitAddress, toAddress, toWalkKey, paramSourceAddress, closesLoop } from './dial-address.js';
+export { GLOBAL_OWNER, splitAddress, toAddress, paramSource, paramSourceAddress, closesLoop } from './dial-address.js';
 export { VOWELS as PATCH_VOWELS } from './vowel-formants.js';
 
 // The recipe schema (TODO.md "Reconstructible Ambi4"): a pure module, no
@@ -1486,41 +1489,102 @@ function genreSlug(value) {
   return genreTable && !genreTable.has(slug) ? undefined : slug;
 }
 
-/** The grammar of a walk key ('track:param', '@global' included) — the
- * address a sampling override or a routing edge names a dial by. */
-const WALK_KEY_GRAMMAR = /^[@A-Za-z][A-Za-z0-9_-]{0,31}:[A-Za-z0-9_.-]{1,64}$/;
-
-/** The modulation sources this build honours. A link naming any other is
- * REFUSED (and reported by routingRefusals), never guessed at. */
+/** The modulation sources this build honours besides a dial (`param.` plus
+ * the dial's own address). A link naming any other is REFUSED (and reported by
+ * routingRefusals), never guessed at. */
 const ROUTING_SOURCES = Object.freeze(['lfo.1', 'macro.1']);
 const ROUTING_EDGE_CAP = 64;
 
-/** Why one offered edge cannot be stored, or null if it can. Destinations
- * share the walk-key grammar, whose track part has no '.', so no destination
- * can ever name a source ('lfo.1', 'macro.1'): a cycle through a source is
- * unspellable, not merely unhandled. */
+/** The track dials that can be read as a source, by the name they walk under,
+ * with the domain a position is measured across. Every one is a dial on the
+ * page; patch dials are read off the registry instead (sourceDialRow). */
+const SOURCE_TRACK_DIALS = Object.freeze({
+  level: [0, 1],
+  randomness: [0, 1],
+  dissonance: [0, 1],
+  swing: TRACK_SWING_RANGE,
+  density: TRACK_DENSITY_RANGE,
+  glide: [0, 1],
+  driftRate: DRIFT_RATE_RANGE,
+  passingNotes: DIAL_DOMAIN.passingNotes,
+  pan: DIAL_DOMAIN.pan,
+  timing: DIAL_DOMAIN.timing,
+  [DIAL_WALK_KEY.dynamics]: DIAL_DOMAIN.dynamics,
+  [DIAL_WALK_KEY.octaveWander]: DIAL_DOMAIN.octaveWander,
+  [DIAL_WALK_KEY.voiceWander]: DIAL_DOMAIN.voiceWander,
+});
+
+/** The amount dials that keep an old name on the wire, back to their field. */
+const SOURCE_AMOUNT_DIALS = Object.freeze(Object.fromEntries(
+  ['dynamics', 'octaveWander', 'voiceWander'].map((id) => [DIAL_WALK_KEY[id], id]),
+));
+
+/** `patch.<voice>.<section>.<field>` as its parts and registry row, or null. */
+function patchDialParts(dial) {
+  const match = /^patch\.([^.]+)\.([^.]+)\.([^.]+)$/.exec(dial);
+  if (!match) return null;
+  const path = `patch.${match[2]}.${match[3]}`;
+  const row = Object.prototype.hasOwnProperty.call(PARAM_REGISTRY, path) ? PARAM_REGISTRY[path] : null;
+  return row && row.kind === 'number'
+    ? { voiceId: match[1], section: match[2], field: match[3], row } : null;
+}
+
+/** { domain, curve } of the dial at `address` read as a source, or null when
+ * this build has no such dial. Whether its TRACK is in the piece is not asked:
+ * a stored link outlives the setup it was made in, and an edge on a missing
+ * track is inert rather than refused, at either end. */
+function sourceDialRow(address) {
+  const { owner, dial } = splitAddress(address);
+  const own = (table) => Object.prototype.hasOwnProperty.call(table, dial);
+  if (owner === GLOBAL_OWNER) return own(NUMERIC_RANGES) ? { domain: NUMERIC_RANGES[dial], curve: 'linear' } : null;
+  if (own(SOURCE_TRACK_DIALS)) return { domain: SOURCE_TRACK_DIALS[dial], curve: 'linear' };
+  const patch = patchDialParts(dial);
+  return patch ? { domain: patch.row.domain, curve: patch.row.curve } : null;
+}
+
+/** Why one offered edge cannot be stored whatever the others say, or null. */
 function routingEdgeRefusal(edge) {
   if (!edge || typeof edge !== 'object' || Array.isArray(edge)) return 'malformed';
-  if (!ROUTING_SOURCES.includes(edge.source)) return 'unknown-source';
-  if (typeof edge.destination !== 'string' || !WALK_KEY_GRAMMAR.test(edge.destination)) return 'bad-destination';
-  return null;
+  const read = paramSourceAddress(edge.source);
+  if (!ROUTING_SOURCES.includes(edge.source) && !(read && sourceDialRow(read))) return 'unknown-source';
+  return toAddress(edge.destination) ? null : 'bad-destination';
+}
+
+/**
+ * An offered routing list as the edges to keep and the ones refused, the one
+ * reading both the sanitiser and routingRefusals take. One slot per
+ * destination: the LAST edge naming a dial wins, whichever way either spelled
+ * it. Then, in list order, an edge that would close a loop of dials driving
+ * dials is refused (`circular`): a loop has no first value, so there is
+ * nothing honest to play, and the older edges are the ones already sounding.
+ */
+function foldRouting(list) {
+  const refused = [];
+  const refuse = (edge, index, reason) => refused.push({
+    index, reason,
+    source: edge && typeof edge === 'object' ? edge.source : undefined,
+    destination: edge && typeof edge === 'object' ? edge.destination : undefined,
+  });
+  const byDest = new Map();
+  list.forEach((edge, index) => {
+    const reason = index >= ROUTING_EDGE_CAP ? 'over-cap' : routingEdgeRefusal(edge);
+    if (reason) refuse(edge, index, reason);
+    else byDest.set(toAddress(edge.destination), { edge, index });
+  });
+  const edges = [];
+  for (const [destination, { edge, index }] of [...byDest].sort((a, b) => a[1].index - b[1].index)) {
+    if (closesLoop(edges, edge.source, destination)) refuse(edge, index, 'circular');
+    else edges.push({ source: edge.source, destination });
+  }
+  refused.sort((a, b) => a.index - b.index);
+  return { edges, refused };
 }
 
 /** The edges of an offered routing list the sanitiser will not keep, with
  * the reason, so a share link's loss is reported rather than silent. */
 export function routingRefusals(list) {
   if (!Array.isArray(list)) return list === undefined ? [] : [{ index: -1, reason: 'not-a-list' }];
-  const out = [];
-  list.forEach((edge, index) => {
-    const reason = index >= ROUTING_EDGE_CAP ? 'over-cap' : routingEdgeRefusal(edge);
-    if (!reason) return;
-    out.push({
-      index, reason,
-      source: edge && typeof edge === 'object' ? edge.source : undefined,
-      destination: edge && typeof edge === 'object' ? edge.destination : undefined,
-    });
-  });
-  return out;
+  return foldRouting(list).refused;
 }
 
 /** v0.0.216: the param half of a walk key — what `tracks[t].walkHold` lists. */
@@ -1617,7 +1681,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   // dial that is not drifting.
   spans: Object.freeze({}),
   // v0.0.167 (routing phase 4, engine half): WHEN each spread's walk
-  // advances, per dial — sparse, keyed like the walks ('track:param').
+  // advances, per dial — sparse, keyed by the dial's address ('pad.level').
   sampling: Object.freeze({}),
   stepRule: Object.freeze({}),
   // v0.0.168 (routing phase 5, first slice): the modulation graph's edges —
@@ -3488,8 +3552,8 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
     const map = {};
     if (source && typeof source === 'object' && !Array.isArray(source)) {
       for (const [key, value] of Object.entries(source)) {
-        if (!WALK_KEY_GRAMMAR.test(key)) continue;
-        if (value === 'chord' || value === 'section') map[key] = value;
+        const address = toAddress(key);
+        if (address && (value === 'chord' || value === 'section')) map[address] = value;
       }
     }
     out.sampling = map;
@@ -3503,28 +3567,20 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
     const map = {};
     if (source && typeof source === 'object' && !Array.isArray(source)) {
       for (const [key, value] of Object.entries(source)) {
-        if (!WALK_KEY_GRAMMAR.test(key)) continue;
-        if (value !== 'absolute' && STEP_RULES.includes(value)) map[key] = value;
+        const address = toAddress(key);
+        if (address && value !== 'absolute' && STEP_RULES.includes(value)) map[address] = value;
       }
     }
     out.stepRule = map;
   }
   // v0.0.168: the graph's edges. One slot per destination (D4) — the LAST
   // edge naming a destination wins, because the newest patch REPLACES the
-  // occupant; nothing sums, nothing fights. Sources are the two that exist;
-  // destinations use the walk-key grammar. Supplying replaces; absent
-  // inherits — same law as sampling.
+  // occupant; nothing sums, nothing fights. Sources, addresses and loops are
+  // foldRouting's. Supplying replaces; absent inherits — same law as sampling.
   {
     const asked = at('routing');
     const source = asked !== undefined ? asked : from.routing;
-    const byDest = new Map();
-    if (Array.isArray(source)) {
-      for (const edge of source.slice(0, ROUTING_EDGE_CAP)) {
-        if (routingEdgeRefusal(edge)) continue;
-        byDest.set(edge.destination, { source: edge.source, destination: edge.destination });
-      }
-    }
-    out.routing = [...byDest.values()];
+    out.routing = Array.isArray(source) ? foldRouting(source).edges : [];
   }
   {
     const lfoAsked = at('lfo1');
@@ -6511,7 +6567,51 @@ export function createEngine(initialParams, options = {}) {
   const routedPositions = new Map();
   let lfo1Phase = 0;
 
+  /**
+   * Where a dial stands in its own travel right now, 0–1: what an edge whose
+   * source is `param.<address>` delivers. A spread dial is read where its walk
+   * (or its own source) has put it this bar, a dial that follows another (Auto,
+   * a track's Swing) at what it follows, and a log dial by its travel rather
+   * than its units, so half way round Cutoff is half way through the span it
+   * drives. undefined when the piece has no such dial: that edge is inert.
+   */
+  function dialPosition(address) {
+    const row = sourceDialRow(address);
+    const { owner, dial } = splitAddress(address);
+    if (!row) return undefined;
+    let value;
+    if (owner === GLOBAL_OWNER) {
+      const span = params.spans ? params.spans[dial] : null;
+      value = span ? resolveRange(owner, dial, span) : params[dial];
+    } else if (!params.tracks[owner]) {
+      return undefined;
+    } else if (dial === 'randomness') value = macroAmount(owner);
+    else if (dial === 'dissonance') value = trackDissonance(owner);
+    else if (dial === 'swing') value = trackSwing(owner);
+    else if (dial === 'density') value = trackDensity(owner);
+    else if (dial === 'passingNotes') value = trackPassingNotes(owner);
+    else if (dial === 'pan' || dial === 'timing') value = spreadCentre(owner, dial);
+    else if (SOURCE_AMOUNT_DIALS[dial]) value = dialAmount(owner, SOURCE_AMOUNT_DIALS[dial]);
+    else if (Object.prototype.hasOwnProperty.call(SOURCE_TRACK_DIALS, dial)) value = resolveRange(owner, dial, params.tracks[owner][dial]) ?? 0;
+    else {
+      const { voiceId, section, field } = patchDialParts(dial);
+      const fieldOf = (patch) => (patch && patch[section] ? patch[section][field] : undefined);
+      const bank = params.patches[owner];
+      const entry = voiceBank(owner)[voiceId];
+      const stored = fieldOf(bank && bank[voiceId]);
+      value = resolveRange(owner, dial, stored === undefined ? fieldOf(entry && entry.defaults) : stored);
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+    const [lo, hi] = row.domain;
+    const at = clamp(value, lo, hi);
+    return clamp(row.curve === 'log'
+      ? Math.log(at / lo) / Math.log(hi / lo)
+      : (at - lo) / (hi - lo), 0, 1);
+  }
+
   function routingSourceValue(source) {
+    const read = paramSourceAddress(source);
+    if (read) return dialPosition(read);
     if (source === 'lfo.1') {
       return clamp(0.5 - Math.cos(lfo1Phase * Math.PI * 2) * 0.5, 0, 1);
     }
@@ -6526,22 +6626,35 @@ export function createEngine(initialParams, options = {}) {
       ? Math.max(1, params.lfo1.bars) : 4;
     lfo1Phase = (lfo1Phase + 1 / bars) % 1;
     const edges = Array.isArray(params.routing) ? params.routing : [];
-    for (const edge of edges) {
-      const key = edge.destination;
-      const track = key.slice(0, key.indexOf(':'));
+    // A dial that drives another is itself delivered first, so a chain lands
+    // whole on the barline rather than a bar late per link. The list holds no
+    // loop (foldRouting), so the walk up always ends.
+    const byDest = new Map(edges.map((edge) => [edge.destination, edge]));
+    const delivered = new Set();
+    const deliver = (edge) => {
+      if (delivered.has(edge)) return;
+      delivered.add(edge);
+      const upstream = byDest.get(paramSourceAddress(edge.source));
+      if (upstream) deliver(upstream);
+      const key = toWalkKey(edge.destination);
+      const track = splitAddress(edge.destination).owner;
       // Hold and freeze cover a routed dial exactly as they cover a walk:
       // the held value stands until the track is released.
-      if (held.has(track) || isFrozenTrack(track)) continue;
+      if (held.has(track) || isFrozenTrack(track)) return;
       const sampling = walkSampling(key);
       if (routedPositions.has(key)) {
-        if (sampling === 'chord' && !samplingChordFresh) continue;
-        if (sampling === 'section' && !samplingSectionFresh) continue;
+        if (sampling === 'chord' && !samplingChordFresh) return;
+        if (sampling === 'section' && !samplingSectionFresh) return;
       }
       const value = routingSourceValue(edge.source);
       if (value !== undefined) routedPositions.set(key, value);
-    }
+      // The dial it read has gone (its track was removed, or a source voice
+      // has no such field): the destination's own walk takes it back.
+      else routedPositions.delete(key);
+    };
+    edges.forEach(deliver);
     for (const key of [...routedPositions.keys()]) {
-      if (!edges.some((e) => e.destination === key)) routedPositions.delete(key);
+      if (!byDest.has(toAddress(key))) routedPositions.delete(key);
     }
   }
 
@@ -6549,7 +6662,7 @@ export function createEngine(initialParams, options = {}) {
    * registry default for every row today — when rows diverge, this is where
    * the registry's own sampling column gets read). */
   function walkSampling(key) {
-    const token = params.sampling ? params.sampling[key] : undefined;
+    const token = params.sampling ? params.sampling[toAddress(key)] : undefined;
     return token === 'chord' || token === 'section' ? token : 'bar';
   }
 
@@ -6646,7 +6759,7 @@ export function createEngine(initialParams, options = {}) {
    * and the deterministic ones make no draw at all.
    */
   function stepRuleNext(track, key, previous, draw) {
-    const rule = params.stepRule ? params.stepRule[key] : undefined;
+    const rule = params.stepRule ? params.stepRule[toAddress(key)] : undefined;
     if (!rule || previous === undefined) return draw();
     const size = walkStep(track);
     const snap = (v) => +clamp(v, 0, 1).toFixed(9);
@@ -6768,7 +6881,7 @@ export function createEngine(initialParams, options = {}) {
    * Anything that reads params.bpm (and the several dozen sites that do) is
    * therefore untouched by the whole feature.
    */
-  const GLOBAL_WALK_KEY = '@global';
+  const GLOBAL_WALK_KEY = GLOBAL_OWNER;
   // A drifting master level glides over most of a bar rather than stepping:
   // the walk is meant to be heard as the piece breathing, not as a fader being
   // nudged once a bar.
@@ -13723,8 +13836,11 @@ export function createEngine(initialParams, options = {}) {
     if (tracksChanged) {
       const gone = tracksBefore.filter((id) => !trackOrder().includes(id));
       if (gone.length) {
-        const named = (key) => gone.includes(String(key).slice(0, String(key).indexOf(':')));
-        params.routing = (params.routing || []).filter((edge) => !named(edge.destination));
+        const named = (address) => gone.includes(splitAddress(address)?.owner);
+        // Either end: a dial the track owned drives nothing once it has gone,
+        // and the dial it drove goes back to its own drift.
+        params.routing = (params.routing || []).filter((edge) => !named(edge.destination)
+          && !named(paramSourceAddress(edge.source)));
         for (const key of Object.keys(params.sampling || {})) if (named(key)) delete params.sampling[key];
         for (const key of Object.keys(params.stepRule || {})) if (named(key)) delete params.stepRule[key];
       }
@@ -13844,7 +13960,7 @@ export function createEngine(initialParams, options = {}) {
     const walks = {};
     for (const name of trackOrder()) {
       const prefix = `${name}:`;
-      for (const key of [...live.keys()].filter((k) => k.startsWith(prefix)).sort()) walks[key] = live.get(key);
+      for (const key of [...live.keys()].filter((k) => k.startsWith(prefix)).sort()) walks[toAddress(key)] = live.get(key);
     }
     if (Object.keys(walks).length) recipe.walks = walks;
     return recipe;
@@ -13865,9 +13981,9 @@ export function createEngine(initialParams, options = {}) {
     const { walks, ...rest } = recipe;
     setParams(rest);
     if (!walks || typeof walks !== 'object') return;
-    for (const [key, value] of Object.entries(walks)) {
-      if (!WALK_KEY_GRAMMAR.test(key) || key[0] === '@') continue;
-      if (!params.tracks[key.slice(0, key.indexOf(':'))]) continue;
+    for (const [address, value] of Object.entries(walks)) {
+      const key = toWalkKey(address);
+      if (!key || !params.tracks[splitAddress(address).owner]) continue;
       const position = typeof value === 'number' ? value : Number.NaN;
       if (Number.isFinite(position)) pendingWalkPositions.set(key, clamp(position, 0, 1));
     }

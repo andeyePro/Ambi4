@@ -79,7 +79,7 @@ const SYNC_SLAVES = Object.freeze(['saw', 'pulse']);
  */
 export const RESERVED_TOKENS = Object.freeze({
   pathLevels: Object.freeze(['dial', 'voice', 'instrument', 'track', 'bus', 'master']),
-  modulationSources: Object.freeze(['env', 'lfo', 'macro']),
+  modulationSources: Object.freeze(['env', 'lfo', 'macro', 'param']),
   utilityModules: Object.freeze(['sh', 'mix', 'mul', 'slew']),
   sampling: Object.freeze(['note', 'bar', 'chord', 'section']),
   stepRules: Object.freeze(['absolute', 'walk', 'up', 'down', 'pingpong', 'cycle']),

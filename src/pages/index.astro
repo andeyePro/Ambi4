@@ -1002,6 +1002,8 @@ const VOICES: Record<string, [string, string][]> = {
             </div>
             <div class="dial-slot" id="drive-dial"></div>
           </div>
+          <!-- What moves each piece-wide spread; empty until one is spread. -->
+          <div class="adv-patching" id="adv-patching"></div>
           </div>
         </div>
         <div class="dial-info-row" id="advanced-dials-info"></div>
@@ -1716,6 +1718,8 @@ const VOICES: Record<string, [string, string][]> = {
       swing: 'Swing', complexity: 'Complexity', repetition: 'Recall', randomness: 'Variation',
       volume: 'Volume', reverbTail: 'Reverb tail', structure: 'Structure',
       customStructure: 'Structure blocks', arp: 'Arp', harmony: 'Chords', userTracks: 'Your tracks',
+      routing: 'What moves the spreads', lfo1: 'LFO 1', macro1: 'Macro 1',
+      sampling: 'When the spreads move', stepRule: 'How the spreads step',
     };
     const TRACK_FIELD_LABELS = {
       state: 'Off / Auto / On', voice: 'Voice', level: 'Level', randomness: 'Randomness',
@@ -1725,6 +1729,19 @@ const VOICES: Record<string, [string, string][]> = {
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
     };
+    const PATCH_FIELD_NAMES = {
+      'source.shape1': 'OSC 1', 'source.shape2': 'OSC 2', 'source.pitch': 'Pitch', 'source.noise': 'Noise', 'source.mix': 'Mix', 'source.detune': 'Detune', 'source.fold': 'Fold',
+      'filter.cutoff': 'Cutoff', 'filter.vowel': 'Vowel', 'filter.q': 'Resonance', 'filter.envAmount': 'Env amount',
+      'adsr.attack': 'Attack', 'adsr.decay': 'Decay', 'adsr.sustain': 'Sustain', 'adsr.release': 'Release',
+      'fm.ratio': 'Ratio', 'fm.depth': 'Depth', 'fm.bite': 'Bite',
+      'additive.stretch': 'Stretch', 'modal.material': 'Material', 'modal.hardness': 'Hardness', 'modal.damping': 'Damping',
+      'pluck.damping': 'Damping', 'pluck.brightness': 'Brightness', 'pluck.position': 'Position',
+      'pulse.width': 'Width', 'pulse.ratio': 'Sync ratio', 'pulse.slave': 'Slave',
+    };
+    /** A voice dial's name on screen, from its `section.field`. */
+    const patchFieldName = (field) => PATCH_FIELD_NAMES[field]
+      || (/^additive\.p(\d)$/.test(field) ? `P${field.slice(-1)}`
+        : field.split('.')[1].replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`).replace(/^./, (c) => c.toUpperCase()));
     function defaultSpreads() {
       return { pan: 0, timing: 0, dynamics: 0, octaveWander: 0, voiceWander: 0, macroPatch: [...MACRO_DIALS] };
     }
@@ -3127,7 +3144,13 @@ const VOICES: Record<string, [string, string][]> = {
     // reads `vary` and nothing else, so it would play such a link with every
     // aspect following Randomness; the stamp makes it say the link is newer.
     const SHARE_SCHEMA_SPREAD = 5;
-    const SHARE_SCHEMA_LATEST = SHARE_SCHEMA_SPREAD;
+    // 6: a link naming a dial by its address: a modulation connection, a
+    // sampling choice or a step rule. The address is dotted now (pad.level,
+    // dial-address.js); every earlier build reads only pad:level and drops the
+    // rest, so only a new number makes one say the link is newer than it is.
+    // Links minted with the old spelling open here exactly as they did.
+    const SHARE_SCHEMA_ADDRESSED = 6;
+    const SHARE_SCHEMA_LATEST = SHARE_SCHEMA_ADDRESSED;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
     const SHARE_VERSION_KEY = 'v';
@@ -3155,6 +3178,8 @@ const VOICES: Record<string, [string, string][]> = {
       }
       const bad = count('bad-destination') + count('malformed');
       if (bad) parts.push(`${bad} ${bad === 1 ? 'is' : 'are'} not a dial address this version can read`);
+      const loops = count('circular');
+      if (loops) parts.push(`${loops} would drive ${loops === 1 ? 'a dial' : 'dials'} from ${loops === 1 ? 'itself' : 'themselves'}, round a loop`);
       const over = count('over-cap');
       if (over) parts.push(`${over} ${over === 1 ? 'is' : 'are'} past the limit of 64`);
       const ghost = Math.max(0, Math.floor(Number(unplaced) || 0));
@@ -3237,20 +3262,16 @@ const VOICES: Record<string, [string, string][]> = {
         : (t.passingNotes !== undefined
           || SPREAD_FIELDS.some((field) => t[field] !== undefined && JSON.stringify(t[field]) !== JSON.stringify(fresh[field]))
           || (Array.isArray(t.macroPatch) && JSON.stringify(t.macroPatch) !== JSON.stringify(fresh.macroPatch)))));
+      const stepRuled = isPlainObject(params.stepRule) && Object.keys(params.stepRule).length > 0;
+      if (routed || sampled || stepRuled) return SHARE_SCHEMA_ADDRESSED;
       if (spread) return SHARE_SCHEMA_SPREAD;
       if (voiced || vowelled || textureGrid) return SHARE_SCHEMA_VOICED;
       // The plucked string (v0.0.251) predates schema 3, so 3 announces it to
       // every build that cannot play it.
       const plucked = ['melody', 'arp'].some((id) => isPlainObject(tracks[id]) && (tracks[id].voice === 'string'
         || (isPlainObject(tracks[id].voiceWeights) && Number(tracks[id].voiceWeights.string) > 0)));
-      // v0.0.314: a step rule (engine v0.0.231) rode every link unstamped, so
-      // a v0.0.230-or-older build played a pingpong or a walk as a fresh draw
-      // and said nothing. 3 is the first number such a build does not know;
-      // a v0.0.231-253 build, which could have played it, is told the link is
-      // newer: the safe side of the trade.
-      const stepRuled = isPlainObject(params.stepRule) && Object.keys(params.stepRule).length > 0;
-      if (driven || plucked || stepRuled) return SHARE_SCHEMA_DRIVEN;
-      return routed || sampled || lfoSet || macroSet || essenceRuled ? SHARE_SCHEMA_ROUTED : SHARE_SCHEMA;
+      if (driven || plucked) return SHARE_SCHEMA_DRIVEN;
+      return lfoSet || macroSet || essenceRuled ? SHARE_SCHEMA_ROUTED : SHARE_SCHEMA;
     }
 
     /** True when the link this visit arrived on was minted by a newer build. */
@@ -4775,6 +4796,7 @@ const VOICES: Record<string, [string, string][]> = {
       // directly would read it before its `let`s exist and take the whole page
       // down, which is exactly what the first cut of this did.
       let onSettingsCommitted = null;
+      let onSettingsSettled = null;
 
       // What the settings funnel stores: the live settings, or, while a link
       // visit is held (see linkHold), the visitor's own setup with the live
@@ -4795,6 +4817,8 @@ const VOICES: Record<string, [string, string][]> = {
         persistTimer = setTimeout(() => {
           persistTimer = null;
           storeSettings();
+          // A dial spread or closed adds or drops a row in an open list.
+          onSettingsSettled?.();
         }, 250);
       }
       function flushPersistSettings() {
@@ -4973,10 +4997,16 @@ const VOICES: Record<string, [string, string][]> = {
         for (const name of ['sampling', 'stepRule']) {
           const map = isPlainObject(p[name]) ? p[name] : {};
           p[name] = Object.fromEntries(Object.entries(map).filter(([key]) => {
-            const owner = key.slice(0, key.indexOf(':'));
+            const owner = key.split(/[.:]/, 1)[0];
             return owner === '@global' || (isPlainObject(p.tracks) && owner in p.tracks);
           }));
         }
+        // The modulation graph replaces on supply and is kept when absent too:
+        // a genre picked after a patched link went on being driven by the
+        // link's connections, with nothing on the page to show for them.
+        if (!Array.isArray(p.routing)) p.routing = [];
+        if (!isPlainObject(p.lfo1)) p.lfo1 = { ...engineModule?.DEFAULT_PARAMS?.lfo1 };
+        if (typeof p.macro1 !== 'number') p.macro1 = engineModule?.DEFAULT_PARAMS?.macro1;
         // v0.0.217: the arp's phase copy is stated on every push for the same
         // reason — it is sparse, the sanitiser keeps a stored one when the key
         // is missing, and only null clears it. Without this, Minimalism's copy
@@ -5607,7 +5637,16 @@ const VOICES: Record<string, [string, string][]> = {
             event.stopPropagation();
             if (!engineCaps.removeTrack) return;
             try {
+              // Dials elsewhere that one of this track's dials was moving.
+              const ofTrack = (address) => engineModule.splitAddress(address)?.owner === id;
+              const freed = (engine.getParams().routing || [])
+                .filter((edge) => ofTrack(engineModule.paramSourceAddress(edge.source)) && !ofTrack(edge.destination))
+                .map((edge) => dialName(edge.destination));
+              const label = TRACK_LABELS[id] || id;
               engine.removeTrack(id);
+              if (freed.length) {
+                sayUnderDials(`${label} was moving ${freed.join(', ')}: ${freed.length === 1 ? 'it drifts' : 'they drift'} on ${freed.length === 1 ? 'its' : 'their'} own again. Undo brings the track and the connection${freed.length === 1 ? '' : 's'} back.`, undefined, { hold: true });
+              }
             } catch {
               // A built-in, or an id this engine no longer has. Either way the
               // row goes on standing and nothing is lost.
@@ -6321,7 +6360,7 @@ const VOICES: Record<string, [string, string][]> = {
       const advFolds = new Map();
       const advMoreOpen = new Map();
       for (const [name, words] of [
-        ['sound', 'Reprise, Swing and Reverb tail'],
+        ['sound', 'Reprise, Swing, Reverb tail and what moves each spread'],
         ['music', 'time signature, chord length and structure'],
         ['presets', 'saving, sharing and submitting presets'],
       ]) {
@@ -6857,7 +6896,7 @@ const VOICES: Record<string, [string, string][]> = {
       // left says WHEN the walk moves (params.sampling, engine v0.0.167), the
       // right WHAT value a Step (hold) track takes when it fires
       // (params.stepRule, engine v0.0.231). Both are sparse maps keyed by the
-      // engine's walk key, `track:param` or `@global:param`; the inherited
+      // dial's address, `track.param` or `@global.param`; the inherited
       // token (bar, absolute) is never stored, so turning to it IS inheriting.
       const SAMPLING_POSITIONS = [
         { token: 'note', label: 'Every note', icon: '<ellipse cx="8.8" cy="12" rx="1.5" ry="1.1" fill="currentColor" stroke="none"/><path d="M10.2 12V7.2l2 1.2"/>' },
@@ -6906,11 +6945,12 @@ const VOICES: Record<string, [string, string][]> = {
             el.__ambi4BayRefresh?.();
           } catch {}
         }
+        refreshPatchLists();
       }
-      /** knob.js `bays` for the spread walked under `track:param`. */
+      /** knob.js `bays` for the spread of the dial at `track.param`. */
       function walkBays(track, param) {
         if (!engineModule || !Array.isArray(engineModule.STEP_RULES)) return undefined;
-        const key = `${track}:${param}`;
+        const key = `${track}.${param}`;
         return {
           left: {
             name: 'sampling',
@@ -6939,6 +6979,289 @@ const VOICES: Record<string, [string, string][]> = {
           },
         };
       }
+
+      // ---- patching: what moves each spread --------------------------------
+      // docs/dial-control-plane-plan.md phase 5. One row per spread dial, one
+      // choice per row, behind the "more" an editor (or Advanced's Sound)
+      // already has: a dial nobody spreads shows nothing, and nothing is added
+      // to the surface. A spread has ONE slot (D4), so a row is a select: its
+      // own drift, or the one thing that moves it instead. The engine's list is
+      // the truth; settings keep a copy of what it kept.
+      const PATCH_LIST_INFO = [
+        'A spread dial drifts between its two ends by itself. Here you can hand that movement to something else: pick it beside the dial\u2019s name, and the spread stays exactly as wide as you set it.',
+        '',
+        'LFO 1 \u2014 one slow wave the whole piece shares, up and back down.',
+        'Macro 1 \u2014 one dial of your own that can move as many spreads as you like.',
+        'Any other dial \u2014 the spread follows where that dial stands. Turn Complexity up and, say, Reverb opens with it.',
+        '',
+        'A change lands on the next bar. Pick Its own drift to disconnect. While a dial is being moved, the track\u2019s Drift rate and spread shape leave it alone; the tiny dial at its lower left still says when it moves.',
+        '',
+        'Pan and Timing are not listed: their spread is drawn afresh for every note, so there is nothing to move.',
+      ].join('\n');
+      const GLOBAL_DIAL_NAMES = {
+        bpm: 'Tempo', complexity: 'Complexity (Energy)', repetition: 'Reprise',
+        volume: 'Volume', swing: 'Swing', reverbTail: 'Reverb tail',
+      };
+      const MODULATOR_NAMES = { 'lfo.1': 'LFO 1', 'macro.1': 'Macro 1' };
+      // Dial names by address, in the order an editor shows them. The first
+      // table's keys are the address's own word; `field` is where the value
+      // lives when the two differ (DIAL_WALK_KEY keeps three old spellings).
+      const TRACK_PATCH_DIALS = [
+        ['level', 'Level'], ['randomness', 'Randomness'],
+        ...['dynamics', 'octaveWander', 'passingNotes', 'voiceWander'].map((id) => [DIAL_WALK_KEY[id], TRACK_FIELD_LABELS[id], id]),
+        ['dissonance', 'Dissonance'], ['swing', 'Swing'], ['density', 'Density'], ['glide', 'Glide'],
+      ].map(([dial, name, field = dial]) => ({ dial, name, field }));
+
+      /** The dials of one track that a row or a source may name right now. */
+      function trackPatchDials(live, track) {
+        const user = USER_TRACK_BY_ID.get(track);
+        const spreads = spreadDialsFor(track, user ? user.family : null);
+        const own = live.tracks?.[track];
+        if (!own) return [];
+        return TRACK_PATCH_DIALS.filter(({ field }) => {
+          if (field in SPREAD_DIAL_SPECS) return spreads.includes(field);
+          if (field === 'swing') return Boolean(engineCaps.trackSwing[track]);
+          if (field === 'density') return Boolean(engineCaps.trackDensity[track]);
+          if (field === 'glide') return TUNED_TRACKS.includes(track) && own.mono === true;
+          return own[field] !== undefined;
+        });
+      }
+
+      /** A dial's name from its address; `within` is the list's own owner. */
+      function dialName(address, within = null) {
+        const { owner, dial } = engineModule.splitAddress(address);
+        if (owner === '@global') return GLOBAL_DIAL_NAMES[dial] || dial;
+        const known = TRACK_PATCH_DIALS.find((entry) => entry.dial === dial);
+        const patch = /^patch\.([^.]+)\.(.+)$/.exec(dial);
+        const name = known ? known.name : patch ? patchFieldName(patch[2]) || dial : TRACK_FIELD_LABELS[dial] || dial;
+        return owner === within ? name : `${TRACK_LABELS[owner] || owner} \u00b7 ${name}`;
+      }
+      const sourceName = (source, within = null) => {
+        const read = engineModule.paramSourceAddress(source);
+        return read ? dialName(read, within) : MODULATOR_NAMES[source] || source;
+      };
+
+      /** Addresses of `owner`'s dials that are spread (and so can be moved). */
+      function spreadAddresses(live, owner) {
+        if (owner === '@global') {
+          return Object.keys(GLOBAL_DIAL_NAMES).filter((dial) => live.spans?.[dial]).map((dial) => `@global.${dial}`);
+        }
+        const track = live.tracks?.[owner];
+        if (!track) return [];
+        const auto = Array.isArray(track.macroPatch) ? track.macroPatch : [];
+        const out = trackPatchDials(live, owner)
+          .filter(({ field }) => isPlainObject(track[field]) && !auto.includes(field))
+          .map(({ dial }) => `${owner}.${dial}`);
+        const voice = openEditors.get(owner)?.voiceId || track.voice;
+        const patch = live.patches?.[owner]?.[voice];
+        for (const [section, fields] of Object.entries(isPlainObject(patch) ? patch : {})) {
+          for (const [field, value] of Object.entries(isPlainObject(fields) ? fields : {})) {
+            if (!isPlainObject(value) || !engineModule.isRangeable(`patch.${section}.${field}`)) continue;
+            out.push(`${owner}.patch.${voice}.${section}.${field}`);
+          }
+        }
+        return out;
+      }
+
+      /** Point the one slot of `address` at `source` ('' = its own drift). */
+      function setPatchSource(address, source) {
+        const edges = (engine.getParams().routing || []).filter((edge) => edge.destination !== address);
+        if (source) edges.push({ source, destination: address });
+        engine.setParams({ routing: edges });
+        adoptEngineRouting();
+        persistSettings();
+        reportConnections();
+        refreshPatchLists();
+      }
+      /** Settings keep what the ENGINE kept; an empty list is no key at all. */
+      function adoptEngineRouting() {
+        const kept = engine.getParams().routing || [];
+        if (kept.length) settings.routing = structuredClone(kept);
+        else delete settings.routing;
+      }
+
+      /** LFO 1's length and Macro 1's value: shown where something uses them. */
+      const MODULATOR_DIALS = {
+        'lfo.1': {
+          label: 'LFO 1 length', min: 1, max: 64, step: 1,
+          read: (live) => live.lfo1.bars,
+          format: (v) => (Math.round(v) <= 1 ? 'Still' : `${Math.round(v)} bars`),
+          write: (v) => ({ lfo1: { bars: Math.round(v) } }),
+          hint: 'How many bars LFO 1 takes to go from the bottom of a spread to the top and back. Spreads move once a bar, so one bar is no movement at all. Everything that follows LFO 1 shares it.',
+          refused: 'LFO 1 length holds one value: it is the pace the spreads it moves go at.',
+        },
+        'macro.1': {
+          label: 'Macro 1', min: 0, max: 1, step: 0.01,
+          read: (live) => live.macro1,
+          format: pctFormat, parse: pctParse,
+          write: (v) => ({ macro1: v }),
+          hint: 'Where every spread that follows Macro 1 sits: 0% is the bottom of each one, 100% the top.',
+          refused: 'Macro 1 holds one value. Spread the dials it moves, not the macro.',
+        },
+      };
+
+      /**
+       * Build one list into `box` for `owner` (a track id, or @global). The
+       * rows are rebuilt only when what they say changes, never on a timer, so
+       * an open menu or a dial under the hand is left alone.
+       */
+      function buildPatchList(box, owner) {
+        if (!engineModule || typeof engineModule.closesLoop !== 'function') return null;
+        const root = document.createElement('div');
+        root.className = 'patch-list';
+        root.dataset.patchList = owner;
+        const head = document.createElement('div');
+        head.className = 'info-head patch-head';
+        const title = document.createElement('span');
+        title.className = 'panel-label';
+        title.textContent = 'What moves each spread';
+        head.append(title);
+        infoButton(head, 'what moves each spread', PATCH_LIST_INFO);
+        const rows = document.createElement('div');
+        rows.className = 'patch-rows';
+        const dials = document.createElement('div');
+        dials.className = 'patch-dials';
+        root.append(head, rows, dials);
+        box.append(root);
+        const handles = new Map();
+        let drawn = '';
+
+        const buildRow = (live, edges, address, spread) => {
+          const edge = edges.find((e) => e.destination === address);
+          const row = document.createElement('label');
+          row.className = 'patch-row';
+          row.dataset.address = address;
+          const name = document.createElement('span');
+          name.className = 'patch-dial-name';
+          name.textContent = dialName(address, owner);
+          const select = document.createElement('select');
+          select.setAttribute('aria-label', `What moves ${dialName(address)}`);
+          const option = (parent, source, text) => {
+            const el = document.createElement('option');
+            el.value = source;
+            const loop = Boolean(source) && engineModule.closesLoop(edges, source, address);
+            el.textContent = loop ? `${text} (would go round in a loop)` : text;
+            el.disabled = loop;
+            parent.append(el);
+          };
+          const group = (label, entries) => {
+            if (!entries.length) return;
+            const el = document.createElement('optgroup');
+            el.label = label;
+            for (const [source, text] of entries) option(el, source, text);
+            select.append(el);
+          };
+          option(select, '', 'Its own drift');
+          group('Shared movers', Object.entries(MODULATOR_NAMES));
+          const read = (at) => engineModule.paramSource(at);
+          group('The whole piece', Object.entries(GLOBAL_DIAL_NAMES)
+            .filter(([dial]) => `@global.${dial}` !== address)
+            .map(([dial, text]) => [read(`@global.${dial}`), text]));
+          for (const track of [owner, ...TRACK_IDS.filter((id) => id !== owner)]) {
+            if (track === '@global') continue;
+            group(TRACK_LABELS[track] || track, trackPatchDials(live, track)
+              .filter(({ dial }) => `${track}.${dial}` !== address)
+              .map(({ dial, name: text }) => [read(`${track}.${dial}`), text]));
+          }
+          // A link may follow a dial the menu does not offer (a voice dial, a
+          // track this piece lacks): it is shown, never silently re-pointed.
+          if (edge && ![...select.options].some((o) => o.value === edge.source)) {
+            option(select, edge.source, sourceName(edge.source, owner));
+          }
+          select.value = edge ? edge.source : '';
+          select.addEventListener('change', () => setPatchSource(address, select.value));
+          row.append(name, select);
+          const track = live.tracks?.[owner];
+          const from = edge && engineModule.splitAddress(engineModule.paramSourceAddress(edge.source))?.owner;
+          // A voice dial's connection waits while the track plays another voice.
+          const voice = /^patch\.([^.]+)\./.exec(engineModule.splitAddress(address).dial)?.[1];
+          const elsewhere = voice && track && voice !== (openEditors.get(owner)?.voiceId || track.voice);
+          const words = !edge ? ''
+            : elsewhere ? `Waiting: this dial belongs to another voice, ${voiceLabel(owner, voice)}.`
+            : !spread ? 'Waiting: this dial holds one value. Drag it sideways to give it a spread to move in.'
+            : from && from !== '@global' && !live.tracks?.[from] ? 'Waiting: this piece has no such track, so the dial drifts on its own.'
+            : track && (track.hold === true || isHoldValue(track.randomness)) ? 'Waiting: this track\u2019s Randomness is on Hold, so nothing on it moves.'
+            : '';
+          if (words) {
+            const note = document.createElement('span');
+            note.className = 'hint patch-note';
+            note.textContent = words;
+            row.append(note);
+          }
+          return row;
+        };
+
+        const refresh = () => {
+          const live = engine.getParams();
+          const edges = live.routing || [];
+          const spread = spreadAddresses(live, owner);
+          const mine = edges.map((e) => e.destination).filter((d) => engineModule.splitAddress(d).owner === owner);
+          const listed = [...new Set([...spread, ...mine])];
+          const track = live.tracks?.[owner];
+          const now = JSON.stringify([listed, spread, edges, TRACK_IDS, track && [track.hold, isHoldValue(track.randomness)],
+            TRACK_IDS.map((id) => trackPatchDials(live, id).length), TRACK_IDS.map((id) => TRACK_LABELS[id])]);
+          // The piece-wide list is for a piece-wide spread: with none, it goes.
+          root.hidden = owner === '@global' && !listed.length;
+          if (now !== drawn) {
+            drawn = now;
+            const focused = document.activeElement?.closest?.('.patch-row')?.dataset.address;
+            const had = focused && rows.contains(document.activeElement);
+            rows.textContent = '';
+            for (const address of listed) rows.append(buildRow(live, edges, address, spread.includes(address)));
+            if (!listed.length) {
+              const empty = document.createElement('p');
+              empty.className = 'hint patch-empty';
+              empty.textContent = 'No dial on this track is spread yet. Drag one sideways to give it two ends, and choose here what moves it between them.';
+              rows.append(empty);
+            }
+            if (had) [...rows.querySelectorAll('.patch-row')].find((r) => r.dataset.address === focused)?.querySelector('select')?.focus();
+          }
+          for (const [source, spec] of Object.entries(MODULATOR_DIALS)) {
+            const used = edges.some((e) => e.source === source && mine.includes(e.destination));
+            const held = handles.get(source);
+            const value = spec.read(live);
+            if (!used) {
+              if (held) { held.handle.destroy?.(); held.cell.remove(); handles.delete(source); }
+            } else if (held) {
+              if (held.value !== value) { held.value = value; held.handle.set?.(value); }
+            } else if (knobApi) {
+              const cell = document.createElement('div');
+              cell.className = 'knob-cell patch-dial';
+              dials.append(cell);
+              const entry = { cell, value, handle: null };
+              const { read: _read, write, hint, refused, ...look } = spec;
+              entry.handle = knobApi.createKnob(cell, {
+                ...look, value,
+                allowRange: false,
+                onRangeRefused: () => sayUnderDials(refused, undefined, { hold: true }),
+                defaultValue: spec.read(engineModule.DEFAULT_PARAMS),
+                onInput: (v) => {
+                  const partial = write(rangeMid(v));
+                  entry.value = spec.read({ ...live, ...partial });
+                  Object.assign(settings, structuredClone(partial));
+                  engine.setParams(partial);
+                  persistSettings();
+                  refreshPatchLists();
+                },
+              });
+              describe(entry.handle.el, hint);
+              handles.set(source, entry);
+            }
+          }
+        };
+        root.__ambi4PatchRefresh = refresh;
+        refresh();
+        return { destroy: () => { for (const { handle } of handles.values()) handle.destroy?.(); handles.clear(); root.remove(); } };
+      }
+      /** Every list on the page (found through the DOM, as the bays are). */
+      function refreshPatchLists() {
+        for (const el of document.querySelectorAll('[data-patch-list]')) {
+          try {
+            el.__ambi4PatchRefresh?.();
+          } catch {}
+        }
+      }
+      onSettingsSettled = refreshPatchLists;
 
       function buildSimpleDial(dialId, opts, commit) {
         const box = document.getElementById(dialId);
@@ -15246,7 +15569,7 @@ const VOICES: Record<string, [string, string][]> = {
               : ghostMap
                 ? ghostMap(common)
                 : common;
-          // v0.0.319: a spread patch dial walks under track:patch.<voice>.<field>.
+          // v0.0.319: a spread patch dial's address is track.patch.<voice>.<field>.
           const bays = walkPrefix && track && field && knobOptions.allowRange !== false
             ? walkBays(track, `${walkPrefix}.${field}`) : undefined;
           const withBays = bays ? { ...knobOptions, bays } : knobOptions;
@@ -16534,7 +16857,7 @@ const VOICES: Record<string, [string, string][]> = {
         moreBox.id = `ve-more-box-${track}`;
         // UI review fix 18: the fold is rule-control.js's bindMore — the same
         // one the Advanced tab's Sound / Music / Presets sections use.
-        const moreLabel = (open) => `${TRACK_LABELS[track] || track}: ${open ? 'fold away' : 'show'} the sound in words, Save voice, Hide this voice, the sound finder and Match a sample`;
+        const moreLabel = (open) => `${TRACK_LABELS[track] || track}: ${open ? 'fold away' : 'show'} the sound in words, what moves each spread, Save voice, Hide this voice, the sound finder and Match a sample`;
         const moreStartsOpen = veMoreOpen.has(track) ? veMoreOpen.get(track) : ruleLevel() === 'expert';
         let applyMore;
         if (ruleApi && typeof ruleApi.bindMore === 'function') {
@@ -16558,7 +16881,7 @@ const VOICES: Record<string, [string, string][]> = {
         infoButton(
           moreInfo,
           'the voice editor\u2019s more',
-          'The next layer down, for when the dials are not enough. It holds the sound described in words; Save voice (keeps this voice, with every dial as it is, under a name you choose, on this device) and Forget this voice; Hide this voice (takes it out of the voice picker); \u201cA sound in mind?\u201d, which turns words you pick into a voice setting; and Match a sample, which measures one recording you give it, in your browser and uploading nothing, and sets this track\u2019s dials to the closest stock voice. It starts open only when Rules show is at + pool.'
+          'The next layer down, for when the dials are not enough. It holds the sound described in words; What moves each spread (hand a spread dial\u2019s movement to an LFO, a macro or another dial); Save voice (keeps this voice, with every dial as it is, under a name you choose, on this device) and Forget this voice; Hide this voice (takes it out of the voice picker); \u201cA sound in mind?\u201d, which turns words you pick into a voice setting; and Match a sample, which measures one recording you give it, in your browser and uploading nothing, and sets this track\u2019s dials to the closest stock voice. It starts open only when Rules show is at + pool.'
         );
         moreRow.append(moreToggle, moreInfo);
         container.append(moreRow, moreBox);
@@ -16566,6 +16889,8 @@ const VOICES: Record<string, [string, string][]> = {
         wordsLine.className = 'hint ve-words';
         wordsLine.hidden = !wordsApi;
         moreBox.append(wordsLine);
+        const patchList = buildPatchList(moreBox, track);
+        if (patchList) ed.knobs.push(patchList);
         // v0.0.182 (unit 8): keep this sound as a voice of your own. A name
         // box and Save under the words line; Forget when the track is playing
         // one of the person's own voices on this base.
@@ -16797,16 +17122,7 @@ const VOICES: Record<string, [string, string][]> = {
           matchAnswer.textContent = kitMatch
             ? 'Open a sound\'s tab above (Low, Mid, High…), then give it one hit of a drum: that sound\'s own dials move to match it. The recording itself is never played.'
             : 'One note works best: a few seconds, starting at its start. The closest synth on this track takes its place — the recording itself is never played.';
-          const FIELD_NAMES = {
-            'source.shape1': 'OSC 1', 'source.shape2': 'OSC 2', 'source.pitch': 'Pitch', 'source.noise': 'Noise', 'source.mix': 'Mix', 'source.detune': 'Detune', 'source.fold': 'Fold',
-            'filter.cutoff': 'Cutoff', 'filter.vowel': 'Vowel', 'filter.q': 'Resonance', 'filter.envAmount': 'Env amount',
-            'adsr.attack': 'Attack', 'adsr.decay': 'Decay', 'adsr.sustain': 'Sustain', 'adsr.release': 'Release',
-            'fm.ratio': 'Ratio', 'fm.depth': 'Depth', 'fm.bite': 'Bite',
-            'additive.stretch': 'Stretch', 'modal.material': 'Material', 'modal.hardness': 'Hardness', 'modal.damping': 'Damping',
-            'pluck.damping': 'Damping', 'pluck.brightness': 'Brightness', 'pluck.position': 'Position',
-            'pulse.width': 'Width', 'pulse.ratio': 'Sync ratio', 'pulse.slave': 'Slave',
-          };
-          const nameOf = (field) => FIELD_NAMES[field] || (/^additive\.p(\d)$/.test(field) ? `P${field.slice(-1)}` : field.split('.')[1]);
+          const nameOf = patchFieldName;
           const fieldExposed = (voice, field) => {
             const entry = voicesTable && voicesTable[voiceSetOf(track)] && voicesTable[voiceSetOf(track)][voice];
             if (!entry) return false;
@@ -17693,6 +18009,14 @@ const VOICES: Record<string, [string, string][]> = {
         }
         // Unset is absent, never {}: the stored-setup comparison is byte-exact.
         if (gone.length) {
+          // The engine drops every address naming a track that has gone, at
+          // either end of a connection; a copy kept here would come back with
+          // the next track given the same name.
+          adoptEngineRouting();
+          for (const name of ['sampling', 'stepRule']) {
+            if (isPlainObject(params[name]) && Object.keys(params[name]).length) settings[name] = structuredClone(params[name]);
+            else delete settings[name];
+          }
           if (isPlainObject(settings.patches) && !Object.keys(settings.patches).length) delete settings.patches;
           if (isPlainObject(settings.voiceDrafts) && !Object.keys(settings.voiceDrafts).length) delete settings.voiceDrafts;
         }
@@ -17867,7 +18191,7 @@ const VOICES: Record<string, [string, string][]> = {
        * refused edges and keeps one per destination). Reported at boot, after
        * any snapshot load, and once a bar while playing; power.js re-emits
        * only when the count changes. The only routes in today are a share
-       * link or preset carrying `routing` (there is no socket UI yet).
+       * link, a preset, or the "What moves each spread" lists.
        */
       function reportConnections() {
         if (!governor || typeof governor.setConnections !== 'function') return;
@@ -28594,7 +28918,7 @@ const VOICES: Record<string, [string, string][]> = {
         {
           tab: 'advanced',
           target: '#voice-edit-toggle-percussion',
-          text: 'Edit opens a track\'s panel: steps on top, then dials (Auto follows the track\'s Randomness); its head\'s button undoes edits. A spread dial grows two tiny dials at its foot: left, when it moves (bar, chord, section); right, on a Step track, where it steps. Drag one; tap it to inherit. ×2 / ÷2 set a cell\'s worth; Triplets fits three in two. Drag across cells to tie. Outlined cells are the app\'s; edit one and the line is yours. Hover a cell for note names.',
+          text: 'Edit opens a track\'s panel: steps on top, then dials (Auto follows its Randomness); ↺ undoes edits. A spread dial grows tiny dials: left, when it moves (bar, chord, section); right, on a Step track, where it steps. Drag; tap to inherit. Under more, an LFO or another dial can move a spread. ×2 / ÷2 set a cell\'s worth; Triplets fits three in two. Drag across cells to tie. Outlined cells are the app\'s; edit one and the line is yours. Hover for note names.',
         },
         {
           tab: 'advanced',
@@ -29124,6 +29448,11 @@ const VOICES: Record<string, [string, string][]> = {
         updateFrontScope();
       }
 
+      // The piece-wide spreads' list, inside Sound's own "more".
+      {
+        const box = document.getElementById('adv-patching');
+        if (box) buildPatchList(box, '@global');
+      }
       syncUIFromSettings();
       refreshPresetSelect();
       engine.setParams(engineParamsFrom(settings));
@@ -29185,10 +29514,12 @@ const VOICES: Record<string, [string, string][]> = {
           const tracks = isPlainObject(live.tracks) ? live.tracks : {};
           const routedHere = Array.isArray(live.routing) ? live.routing : [];
           if (arrivedRouting.total) {
-            unplaced = routedHere.filter((edge) => {
-              const track = String(edge.destination).split(':')[0];
-              return track !== '@global' && !(track in tracks);
-            }).length;
+            const missing = (address) => {
+              const owner = engineModule.splitAddress(address)?.owner;
+              return Boolean(owner) && owner !== '@global' && !(owner in tracks);
+            };
+            unplaced = routedHere.filter((edge) => missing(edge.destination)
+              || missing(engineModule.paramSourceAddress(edge.source))).length;
           }
         } catch {}
         const routingNote = routingArrivalNote(arrivedRouting.refused, arrivedRouting.total, unplaced);
@@ -29789,6 +30120,45 @@ const VOICES: Record<string, [string, string][]> = {
 
     .ve-finder-answer {
       margin: 0 0 6px;
+    }
+
+    /* Patching: one row per spread dial, its name and what moves it. */
+    .patch-list {
+      margin: 4px 0 14px;
+    }
+    .patch-list[hidden] {
+      display: none;
+    }
+    .patch-head {
+      margin-bottom: 6px;
+    }
+    .patch-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 10px;
+      margin: 0 0 6px;
+      font-size: 14px;
+    }
+    .patch-dial-name {
+      flex: 0 0 9.5em;
+    }
+    .patch-row select {
+      flex: 0 1 16em;
+      width: auto;
+      min-width: 0;
+    }
+    .patch-row .patch-note {
+      flex: 1 0 100%;
+      margin: 0;
+    }
+    .patch-dials {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .adv-patching {
+      grid-column: 1 / -1;
     }
 
     /* v0.0.182: the save row of a voice editor. */
