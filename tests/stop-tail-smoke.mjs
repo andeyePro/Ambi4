@@ -1,0 +1,115 @@
+/**
+ * Nothing of the last piece sounds in the next one:
+ *   node tests/stop-tail-smoke.mjs
+ *
+ * A suspended AudioContext is a frozen one. Whatever its reverb, its echoes
+ * and its notes still held when it went to sleep plays on when Play wakes it.
+ * The engine slept 0.7 s after a Stop or a Finish, with a reverb of up to 6 s
+ * still ringing under a shut output: rendered on real Web Audio
+ * (node-web-audio-api, Ambient, tail 6 s), the last piece's tail came back a
+ * second into the next at -50 dB RMS and -37 dB peak, as loud as the new piece
+ * itself was at that moment (-52 dB). So the context runs on, output shut,
+ * until the tail has rung out, and only then sleeps.
+ *
+ * Runs on the virtual clock of tests/lib/power-rig.mjs, whose context freezes
+ * its time when suspended, as a browser's does.
+ */
+import assert from 'node:assert/strict';
+import { createClock, createAudioRig, seededRandom } from './lib/power-rig.mjs';
+
+const TAIL = 3;
+const clock = createClock();
+const audio = createAudioRig(clock);
+clock.install();
+globalThis.URL.createObjectURL = () => 'blob:tail';
+globalThis.URL.revokeObjectURL = () => {};
+globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
+globalThis.AudioContext = audio.CountingContext;
+Math.random = seededRandom(5);
+const { createEngine, TRACK_ORDER } = await import('../src/scripts/ambient-engine.js');
+
+const step = async (seconds) => { await clock.advance(seconds * 1000, { yieldEvery: 20 }); };
+const settle = async (promise) => { await clock.advance(20); await promise; };
+
+async function playing() {
+  const engine = createEngine({
+    bpm: 90, complexity: 0.7, reverbTail: TAIL,
+    tracks: Object.fromEntries(TRACK_ORDER.map((id) => [id, { state: 'auto' }])),
+  }, { rng: seededRandom(9) });
+  await settle(engine.start());
+  const ctx = audio.contexts.at(-1);
+  await step(20);
+  return { engine, ctx };
+}
+
+/** Seconds of audio rendered between now and the sleep (which must come). */
+async function renderedUntilSleep(ctx) {
+  const from = ctx.currentTime;
+  for (let i = 0; i < 200 && ctx.state !== 'suspended'; i += 1) await step(0.1);
+  assert.equal(ctx.state, 'suspended', 'the stopped context never went to sleep');
+  return ctx.currentTime - from;
+}
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test('Stop: the reverb rings out before the context sleeps, and no note is frozen in it', async () => {
+  const { engine, ctx } = await playing();
+  engine.stop();
+  const seconds = await renderedUntilSleep(ctx);
+  assert.ok(seconds >= 0.5 + TAIL, `asleep ${seconds.toFixed(2)} s after Stop, inside a ${TAIL} s tail`);
+  assert.ok(seconds < TAIL + 4, `still awake ${seconds.toFixed(2)} s after Stop`);
+  assert.equal(ctx.playing.size, 0, `${ctx.playing.size} sources were frozen mid-note`);
+});
+
+test('Finish (and so the sleep timer): the same', async () => {
+  const { engine, ctx } = await playing();
+  let ended = false;
+  engine.finish({ fadeSeconds: 4 }).then(() => { ended = true; });
+  for (let i = 0; i < 400 && !ended; i += 1) await step(0.05);
+  assert.ok(ended, 'the outro never ended');
+  const seconds = await renderedUntilSleep(ctx);
+  assert.ok(seconds >= TAIL, `asleep ${seconds.toFixed(2)} s after the ending, inside a ${TAIL} s tail`);
+  assert.equal(ctx.playing.size, 0, `${ctx.playing.size} sources were frozen mid-note`);
+});
+
+test('Play the moment an ending is over: the closing chord does not ring on under the new piece', async () => {
+  const { engine, ctx } = await playing();
+  let ended = false;
+  engine.finish({ fadeSeconds: 4 }).then(() => { ended = true; });
+  for (let i = 0; i < 400 && !ended; i += 1) await step(0.05);
+  assert.ok(ended, 'the outro never ended');
+  const old = new Set(ctx.playing);
+  assert.ok(old.size > 0, 'the closing chord had already gone: the case was not reached');
+  await settle(engine.start());
+  await step(0.7);
+  const left = [...old].filter((source) => ctx.playing.has(source)).length;
+  assert.equal(left, 0, `${left} of the old piece's ${old.size} sources still play 0.7 s into the new one`);
+  engine.stop();
+  await renderedUntilSleep(ctx);
+});
+
+test('Stop on a paused piece: what the pause froze rings out unheard, then the context sleeps', async () => {
+  const { engine, ctx } = await playing();
+  engine.pause();
+  await step(1);
+  assert.equal(ctx.state, 'suspended', 'precondition: a pause freezes the context');
+  engine.stop();
+  await step(0.1);
+  const seconds = await renderedUntilSleep(ctx);
+  assert.ok(seconds >= TAIL, `the frozen tail had ${seconds.toFixed(2)} s to ring out, of ${TAIL} s`);
+  assert.equal(ctx.playing.size, 0, `${ctx.playing.size} sources were left frozen`);
+});
+
+let failed = 0;
+for (const [name, fn] of tests) {
+  try {
+    await fn();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL ${name}\n     ${error.message.split('\n')[0]}`);
+  }
+}
+console.log(`\n${tests.length - failed}/${tests.length} passed`);
+process.exit(failed ? 1 : 0);
