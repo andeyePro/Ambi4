@@ -405,9 +405,13 @@ export default async function drive(page) {
   await page.waitForTimeout(300);
   const stopped = await snap(page);
   check('stopped: engine stopped, reads Play', [stopped.running, stopped.paused, stopped.label, stopped.pauseDisabled], [false, false, 'Play', true]);
-  await page.waitForTimeout(1200);
-  const idled = await snap(page);
-  check('stopped: the context suspends itself after the fade', idled.ctxState, 'suspended');
+  // The fade, then the wet tail (6 s at most), and only then the sleep.
+  let idled = await snap(page);
+  for (let i = 0; i < 40 && idled.ctxState !== 'suspended'; i += 1) {
+    await page.waitForTimeout(250);
+    idled = await snap(page);
+  }
+  check('stopped: the context suspends itself once its tail has rung out', idled.ctxState, 'suspended');
 
   // ---- 12. A natural ending through the engine's own event ------------------
   // finish() with a short fade via the seam: the page is told by the 'state'
