@@ -732,8 +732,8 @@ async function checkStagedCountdown() {
     );
 
     record(
-      '[7d] STAGED COUNTDOWN: a screen reader is told once, not once a bar',
-      spoken.size === 1 && [...spoken][0].includes(padLabel),
+      '[7d] STAGED COUNTDOWN: a screen reader is told who is still to enter, once, with no bar count',
+      spoken.size === 1 && [...spoken][0].includes(padLabel) && !/\d/.test([...spoken][0]),
       `the live line spoke ${JSON.stringify([...spoken])}`
     );
 
