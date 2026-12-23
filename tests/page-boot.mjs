@@ -433,7 +433,8 @@ function decodeCopiedLink() {
  */
 function readoutUnit(text) {
   if (typeof text !== 'string') return null;
-  const m = /(Hz|oct|ct|st|ms|s|%|×)(?=[\s,)]|$)/.exec(text);
+  // The words a collapsed spread adds are not a unit ("ends" is not seconds).
+  const m = /(Hz|oct|ct|st|ms|s|%|×)(?=[\s,)]|$)/.exec(text.replace(/, both ends the same$/, ''));
   if (!m) return '';
   return m[1] === 'ms' ? 's' : m[1];
 }
