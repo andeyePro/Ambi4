@@ -373,7 +373,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:night-shift': '16a76876bb7f703622cbd731901570e1dc2ac710fab3dfd740daa96fcbd5305f',
   'preset:wind-down': '23bd26387f14f8459b3a1f49843908362d67566c979fc8aee0016d8ed4bec422',
   'preset:breathe': '5780bdb4b4af08906ce43f619470e31ab34de585bf43c52243db0efd367bcea1',
-  'preset:far-rain': '707d9e62b661aef00b78f9eab39fa69190c82bd241d6b26f985554497d67f27f',
+  'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
   'preset:dawn-song': 'd8b3cc6f965ab2e2e4a74c88cd40085bc530e07223d1e827b4e47354ef535b08',
   'genre:acid-jazz': 'df0b54639ab8644d68f2db927fe24e1804771e8eacf9cbb4be64a1d5d2972931',
   'genre:ambient': 'b0bf207705bc6f89476993af302d56035b1bbbd57b8cac27abbad5ce20fc1571',

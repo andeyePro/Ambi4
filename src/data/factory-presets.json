@@ -3201,7 +3201,7 @@
         "pad": {
           "state": "on",
           "voice": "warm",
-          "level": 0.56,
+          "level": 0.28,
           "randomness": 0.1,
           "dissonance": 0,
           "driftRate": 0.5,
@@ -3221,14 +3221,14 @@
         "arp": {
           "state": "off",
           "voice": "softPluck",
-          "level": 0.8,
+          "level": 0.4,
           "randomness": 0.2,
           "dissonance": 0
         },
         "melody": {
           "state": "off",
           "voice": "flute",
-          "level": 0.8,
+          "level": 0.4,
           "randomness": 0.2,
           "dissonance": 0,
           "voiceWander": 0,
@@ -3242,7 +3242,7 @@
         "bass": {
           "state": "off",
           "voice": "sub",
-          "level": 1,
+          "level": 0.5,
           "randomness": 0.15,
           "dissonance": 0,
           "voiceWander": 0,
@@ -3257,8 +3257,8 @@
           "state": "on",
           "voice": "colour",
           "level": {
-            "min": 0.68,
-            "max": 0.84
+            "min": 0.34,
+            "max": 0.42
           },
           "randomness": 0.3,
           "dissonance": 0,
@@ -3280,7 +3280,7 @@
         "percussion": {
           "state": "off",
           "voice": "soft",
-          "level": 0.6,
+          "level": 0.3,
           "randomness": 0.2
         }
       },
