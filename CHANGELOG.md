@@ -2,7 +2,7 @@
 
 ## 2026-12-23
 
-- [x] **27.0 beta 2: any dial can move another, a Recipe sheet, Polish, and level presets**
+- [x] **27.0 beta 2 and 3: any dial can move another, a Recipe sheet, Polish, and level presets**
   - **What moves each spread** (`wave/patching`, open questions 1 and 2): a dial with a spread can be moved by a slow wave, a macro or any other dial. Open an editor's more, or Advanced Sound's more for the piece-wide dials. A connection that would go round in a loop is refused in words, and removing a track names the dials it was moving. Every address is now spelled one way (`pad.level`); links and setups from earlier versions open as before. Picking a genre after opening a link with connections now clears them.
   - **Recipe** (`wave/recipe`, open question 5): a button beside Rules lists everything the playing piece is made of. Press a line to go to its control, or copy it all as text. A tour chapter rebuilds Synthdrive by hand from it. `recipe-sheet-page` changes each parameter in turn and finds it on the sheet.
   - **Polish** (`wave/engine`, open question 29): Glue (a compressor) and Tone (darker to brighter) join Drive at the end of Advanced Sound. Both start off, so no stock piece changes.
@@ -10,6 +10,7 @@
   - **Engine** (`wave/engine`): the bass follows a tempo change mid-bar; a repeat that opens in the middle of a chord strikes it again; a mono texture or call hands over as slowly as the fade rule asks; Lofi at full Energy passes its original clash test (0.08) again.
   - **Needs the owner's ear**: eleven of the twelve factory presets are levelled by one factor each. Six now sit within 1 dB of the two public genres. Open Plan, Glass Office, Long Read, Breathe and Dawn Song are as loud as their Levels go and stay 5 to 19 dB quieter. Far Rain keeps the levels it was given to sound distant (`genre-fidelity-smoke` holds them).
   - **From the independent review of beta 1** (`wave/review`, `wave/chair`): oscilloscope track names are readable in the light theme; a share link's note says where Save is; "Saved" is no longer recording red; the tour covers Record and Save as WAV; a saved WAV fades over 10 ms at each end; old `/playlists/` links go to the generator; and if `prefs.js` fails to load the page plays on without saving, where it used to die.
+  - **Found by the browser sweep of beta 2, fixed in beta 3**: moving Energy could put a genre's whole drum kit into a submission or link, because the kit was shaped at an unrounded value and rebuilt at the rounded one (`submit-drive`); undoing an added track left an empty connection list out of the stored setup (`undo-everywhere-drive`).
   - **TODO** triaged row by row, with "What is left" at the top.
 
 ## 2026-12-22
