@@ -123,8 +123,31 @@ because the Pool editor's Done lifts a Chance of Hold back up when two or more
 voices remain, so Hold must be the last thing set. The chapter lives in
 `RULE_CHAPTERS` in `src/pages/index.astro`; `tests/tutorial-smoke.mjs` holds
 its copy, and `tests/page-boot.mjs` walks it on a booted page and does what it
-says. A second chapter (Rebuild Synthwave from the Recipe sheet in a Blank
-slate) waits on the Recipe sheet.
+says. A second, **Rebuild Synthdrive by hand**, goes from the Recipe sheet to a
+Blank slate and names where each kind of line is set.
+
+### 1.5 The Recipe sheet
+
+**Recipe**, beside the genre picker and its Rules, answers "what is this
+playing?". It is a read-only view of the piece in play: the piece, its chords,
+then each track, in the order a person would set them. Each section shows its
+Now and one "more" holds the rest (chances, pools, feel, steps, sound), the same
+fold as everywhere else, open at "+ pool". Every line is a link: it opens the
+tab, editor, fold, rule layer or sequencer tab the control is in, and focuses it.
+**Copy as text** copies the whole sheet, folded or not. There is no capture
+button and nothing on the sheet changes the music.
+
+The words are `src/scripts/recipe-sheet.js` (pure), except a voice's dials,
+which are read off the voice editor's own builder so the two cannot disagree.
+The sheet exists for the rebuild rule, so it must leave nothing out:
+`tests/recipe-sheet-page.mjs` changes every parameter the engine holds, one at a
+time, and fails when the sheet does not change with it. A new parameter needs a
+line on the sheet, or an entry with its reason in `RECIPE_SHEET_OMITS`. Two
+things a link or preset can carry have no control yet (the drift seed and held
+spreads, and the spread length); the sheet names them and says so. A
+connection is a line like any other, and opens its row in "What moves each
+spread".
+`tests/recipe-sheet-drive.mjs` follows lines in a real browser.
 
 ---
 
@@ -579,9 +602,8 @@ boot, after any snapshot load and once a bar, and hands the count to
 `governor.setConnections`; the emitted budget carries `connectionsOver`, and
 while it is true a plain sentence under the genre picker
 (`#processor-warning`) names the count, the tier and its budget. The governor
-never refuses an edge or moves the tier because of one. Reachable today only
-by a share link or preset carrying `routing` — there is no socket UI yet —
-and held by `tests/power-smoke.mjs` (budget and threshold per tier, the
+never refuses an edge or moves the tier because of one. Reached by a share
+link, a preset, or the "What moves each spread" lists, and held by `tests/power-smoke.mjs` (budget and threshold per tier, the
 verdict flipping when the governor steps down) and `tests/page-boot.mjs` (a
 20-edge link over a Low–Med span).*
 
@@ -666,8 +688,8 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    bounds writing NaN into the patch. **v0.0.171** made that a refusal instead
    — `overlayRegistryDomains` drops the dial and says so in the console, and
    `tests/registry-contract.mjs` scans both spec tables against the registry
-   so a rowless dial cannot reach a build at all. The octave DIAL is
-   a second, separate gap, already present before 2a: it still ships ±1 while
+   so a rowless dial cannot reach a build at all. The octave DIAL was
+   a second, separate gap (closed 2026-12-23), already present before 2a: it shipped ±1 while
    the registry, the sanitiser and every voice's own OCTAVES table
    (`engine-voices.js`, "v12: two octaves either way" — `[-2, -1, 0, 1, 2]`)
    all accept the full ±2. Whatever justified the ±1 cap when it was written
@@ -684,13 +706,12 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    `patchDetuneBipolar`/`DETUNE_MAX` copies are gone, as are `patchDomain()`'s
    and `registryEnum()`'s pre-registry fallback literals, shape1/shape2's
    `0, 3` among them). Enumerations (filter type, material) are index dials
-   over the row's value list, so `FILTER_ORDER` went too. Where the shipped
-   dial disagrees with its row the disagreement is NAMED, in
-   `DIAL_DEPARTURES`, rather than restated as a literal: the octave dial's
-   ±1 (row ±2) and Resonance drawn linear (row log) — both open rulings.
+   over the row's value list, so `FILTER_ORDER` went too. No
+   dial disagrees with its row: the octave dial's ±1 (row ±2) and Resonance
+   drawn linear (row log) were the last two, closed 2026-12-23 (open questions
+   11 and 10), and the `DIAL_DEPARTURES` table that named them is gone.
    `tests/registry-contract.mjs` scans both editors for any literal bound,
-   clamp, curve, tick list, option list or allowRange and pins the
-   departures set; `tests/fixtures/editor-dials.json` and
+   clamp, curve, tick list, option list or allowRange; `tests/fixtures/editor-dials.json` and
    `editor-controls-fallback.json` held unchanged across the refactor. What
    stays per dial is a page fact: label, format, step, tick marks in the
    sculpt/call tables, the value a patch without the field shows.

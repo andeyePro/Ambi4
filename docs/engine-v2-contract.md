@@ -283,15 +283,15 @@ Patch = {
   listens to; both editors and the sound finder read it. Measured level: a
   vowel through a stock voice sits 12–20 dB under that voice's own low-pass —
   the band-passes remove energy, they never add it.
-- Octave is three different bounds today, not one: the registry row
+- Octave has one bound, two octaves either way: the registry row
   (`patch.source.octave`, `param-registry.js`) declares `-2..2`, and the
   sanitiser is derived from that row, so `-2..2` is what a patch or a link
   can actually carry. Every voice's own `OCTAVES` table (`engine-voices.js`,
-  "v12: two octaves either way") also spans `[-2, -1, 0, 1, 2]`. The DIAL is
-  the outlier: it still ships `-1..1` only — a narrower cap than anything
-  that would refuse it downstream. Since phase 2c that cap is one named entry,
-  `DIAL_DEPARTURES['source.octave']` in `index.astro`, which both the Octave
-  knob and the fallback editor's Octave select read.
+  "v12: two octaves either way") also spans `[-2, -1, 0, 1, 2]`, and
+  the Octave dial is drawn from the row (open question 11, 2026-12-23; it
+  stopped at `-1..1` before, so a link carrying +2 played at +2 under a dial
+  reading +1). Resonance is drawn on its row's log curve since the same day
+  (open question 10); the stored value is unchanged, only the travel is.
 - Routing (v0.0.168, phase 5's first slice): `params.routing` — a list of
   `{ source, destination }` edges, ONE slot per destination (the last edge naming a
   destination wins; the newest patch REPLACES the internal randomiser — nothing
@@ -1236,6 +1236,10 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   melody note is measured from its swung onset to its swung end (open question
   55; up to v0.0.318 it was trimmed to the straight gap, so the long half of
   a pair left a hole and the short half ran into the next note).
+  The step grid is drawn on the same law: `swungSlots(timeSignature, stepBeats,
+  count, swing)` gives each slot's swung start, and the page sizes the columns,
+  times the playhead and places the app's outlined steps from it (a spread
+  swing is drawn at its middle). `tests/swing-grid-drive.mjs`.
 - Kit editor (percussion per-instrument overrides): selector tabs
   Common | (instruments, HIGH at top ... LOW at bottom everywhere lanes render);
   dials show the common value as a GHOST pointer; editing with an instrument
@@ -2599,6 +2603,10 @@ most people associate with Lofi Beats."
     so no stock genre compiles differently. `tests/added-mode-dim-smoke.mjs`
     (every genre x every mode it could be given) and
     `tests/added-mode-dim-page.mjs` (the panel's words, the engine's seed).
+    The Main page's Scale picker meets the same steer (`loopInMode`): a loop
+    the genre or preset wrote is worked out again from the origin's own loop,
+    so its own scale brings its own chords back; a loop the person wrote is
+    played as written.
   - *The mutation and the walk* — `mutateHook` and `buildHook`'s walk take the
     `scale` and steer a diminished TARGET, with no draw, to the chord a third
     below it (the one it is the upper three notes of: vii°→V, aeolian ii°→VII,
@@ -2942,6 +2950,15 @@ other than triplets."
   a track with no lane at all) keeps growing all-on, so a track nobody has
   written still gates nothing out. Before this, ÷2 on a written grid switched
   every new slot on. The page's own lane repair follows the same rule.
+- **A PERSON changing the step size keeps every step's place in time** (open
+  question 58). `regridSequencers(sequencers, from, to, timeSignature)` is
+  pure and only the page's ×2 / ÷2 / Triplets call it, sending the moved lanes
+  with the new `stepBeats` in one payload. Nearest slot wins, half-way goes to
+  the earlier one, steps that land together merge (the one nearest the slot
+  speaks), a tied run keeps its length up to the next step that sounds, a step
+  inside the bar stays inside it, and an Auto pattern's untouched all-on lane
+  stays all-on. The sanitiser itself moves nothing: a link or stored setup
+  that carries a `stepBeats` was written on that grid. `tests/regrid-smoke.mjs`.
 - **Off-ladder asks keep the stored rung.** A value on neither ladder (junk, a
   string, 0.3) is not a resolution, and silently rounding it would resize
   lanes the caller did not ask to resize. Ladder membership is matched with a
@@ -3413,8 +3430,10 @@ Module ownership: **`src/scripts/sound-finder.js`** (pure; `SOUND_WORDS`,
 voice named exists and exposes every dial named, every word has its opposite,
 every tuned set is spoken for and the kit by none; the lookup's laws; a
 mutation check) and `tests/page-boot.mjs` (bright + glassy on the melody
-answers Bell (FM), Set it up puts Bell with a raised FM depth at the engine;
-the kit refuses honestly). The CLAIMS — that bright is brighter, plucky
+puts Bell (FM) with a raised FM depth at the engine; the kit refuses honestly).
+Pressing a word applies its answer at once, as Match a sample does (open
+question 15); every further word is worked from the sound the first press
+found, so moves never pile up, and Undo takes it back. The CLAIMS — that bright is brighter, plucky
 shorter to peak, sustained louder at one second, moving more modulated — are
 measured in `tests/pending/sound-finder-render-drive.mjs`, parked until the
 bridge key returns.

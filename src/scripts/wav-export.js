@@ -129,6 +129,7 @@ export function createWavWriter({ sampleRate, channelCount, maxFrames = Infinity
     }
   };
   return {
+    sampleRate,
     get frames() { return frames; },
     get seconds() { return frames / sampleRate; },
     get full() { return frames >= capFrames; },
@@ -162,6 +163,52 @@ export function createWavWriter({ sampleRate, channelCount, maxFrames = Infinity
         frames,
         seconds: frames / sampleRate,
       };
+    },
+  };
+}
+
+/**
+ * The same writer with the take's two edges faded over `edge` frames. A take
+ * starts and stops wherever the music happens to be, so its first and last
+ * samples would otherwise be a step, which a player sounds as a click. The
+ * last `edge` frames are held back until finish(), the only moment that knows
+ * which they are; the length of the file is unchanged.
+ */
+export function withFadedEdges(writer, { edge, maxFrames = Infinity }) {
+  let held = null;
+  let heldFrames = 0;
+  let total = 0;
+  const gain = (i) => Math.sin((Math.PI / 2) * Math.min(1, i / edge)) ** 2;
+  return {
+    get frames() { return total; },
+    get seconds() { return total / writer.sampleRate; },
+    get full() { return total >= maxFrames; },
+    push(channels) {
+      if (!channels || channels.length === 0) return 0;
+      const n = Math.min(maxFrames - total, ...channels.map((c) => c.length));
+      if (n <= 0) return 0;
+      const joined = channels.map((c, ch) => {
+        const out = new Float32Array(heldFrames + n);
+        if (held) out.set(held[ch]);
+        out.set(c.subarray(0, n), heldFrames);
+        for (let i = 0; i < n && total + i < edge; i++) out[heldFrames + i] *= gain(total + i);
+        return out;
+      });
+      total += n;
+      const ready = Math.max(0, joined[0].length - edge);
+      if (ready > 0) writer.push(joined.map((c) => c.subarray(0, ready)));
+      held = joined.map((c) => c.slice(ready));
+      heldFrames = held[0].length;
+      return n;
+    },
+    finish() {
+      if (held) {
+        for (const c of held) for (let i = 0; i < c.length; i++) c[i] *= gain(c.length - 1 - i);
+        writer.push(held);
+        held = null;
+        heldFrames = 0;
+      }
+      return writer.finish();
     },
   };
 }

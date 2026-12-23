@@ -115,8 +115,9 @@ function trackFields(track) {
  * THE CANONICAL FIELD LIST — one row per field a recipe carries, in the order
  * a reader should meet them: the piece as a whole, its harmony, then every
  * track (registry order), then the arp's own auto/manual behaviour, then the
- * patch bank. `recipeToText` and the Recipe sheet (TODO.md, not yet built)
- * both walk this list to decide what a person sees and in what order.
+ * patch bank. `recipeToText` walks this list. The Recipe sheet a person reads
+ * (recipe-sheet.js) keeps its order and says more: every field that sounds, in
+ * the words of the controls; tests/recipe-sheet-page.mjs holds it to this list.
  */
 export const RECIPE_FIELDS = Object.freeze([
   { path: 'bpm', label: 'Tempo', kind: 'number' },

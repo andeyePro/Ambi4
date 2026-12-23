@@ -18,6 +18,7 @@
  *   - removing the track that owned the source says which dial it freed, and
  *     undo brings both back;
  *   - a genre picked afterwards clears the engine's connections;
+ *   - the Recipe sheet names the connection, and its line opens its row;
  *   - piece-wide spreads have the same list; nothing in either paints past its box.
  */
 
@@ -147,6 +148,25 @@ export default async function drive(page) {
   await pick('bass.level', '');
   check('Its own drift disconnects, and the LFO dial goes with it', [await routing(), await page.locator(lfo).count()],
     [[{ source: 'param.bass.level', destination: 'pad.level' }], 0]);
+
+  // The Recipe sheet names it, and its line opens this very row, folds and all.
+  await page.evaluate(() => {
+    document.getElementById('ve-more-pad')?.click();
+    document.getElementById('recipe-toggle').click();
+  });
+  await page.waitForSelector('#recipe-lines .recipe-line');
+  const line = await page.evaluate(() => {
+    const el = [...document.querySelectorAll('.recipe-line')].find((l) => l.textContent.startsWith('What moves Level'));
+    const words = el && [el.tagName, el.querySelector('.recipe-value').textContent];
+    el?.click();
+    return words;
+  });
+  await page.waitForTimeout(900);
+  check('the Recipe sheet names the connection', line, ['BUTTON', 'Bass \u00b7 Level']);
+  check('…and its line lands on the row that sets it, on screen', await page.evaluate(() => {
+    const el = document.activeElement;
+    return [el.closest('.patch-row')?.dataset.address, el.getClientRects().length > 0];
+  }), ['pad.level', true]);
 
   // Shared: dotted, stamped, and playing on a fresh page.
   await page.evaluate(() => {

@@ -350,7 +350,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 - [ ] Open `/`, tap Play — audio starts. Note silent-switch behaviour (audio with switch on silent: yes/no).
 - [ ] Sliders/tabs/track controls usable with a thumb; nothing overflows or clips off-screen.
 - [ ] Finish works; lock the screen briefly — note whether audio survives (informational, not pass/fail).
-- [ ] (Dev unlock) Record while playing, then stop: the file is `ambi4-<time>.m4a` — Safari writes MP4, not WebM — and the phone opens it. Chrome writes `.webm` and Firefox `.ogg` (v0.0.286).
+- [ ] Record while playing, then stop: the file is `ambi4-<time>.m4a` — Safari writes MP4, not WebM — and the phone opens it. Chrome writes `.webm` and Firefox `.ogg` (v0.0.286).
 
 ## Report back
 
@@ -414,7 +414,7 @@ Sequencer 2.0 (Edit panel of melody / bass / arp / percussion)
 - [ ] Words with accents: an accented letter folds to its plain one instead of being dropped, so "café" is read as cafe, not caf (its syllables are still guessed, as for any English word).
 - [ ] Create → Write → **Beat**: `K H s H KH H S H` writes eight steps onto the kit — kicks on 1 and 5, hats on the odd steps and on 5 (the KH token), a QUIET snare on 3 and a hard one on 7. A line longer than a bar becomes tabs played In turn; `|` starts a new bar; letters that name no drum are reported and change nothing.
 - [ ] Import a MIDI file you have to hand (Create → Write → MIDI file → Import a MIDI file, picking an instrument): its notes appear as pinned steps on that grid, longer files become tabs played In turn, and the line under the buttons says how many notes landed plus anything that could not fit (chords sharing a step, bars past eight, a different time signature).
-- [ ] Under a melodic grid, press ÷2: the cells double in number, the readout names the note value (semiquavers → demi-semiquavers), and a step you draw on the fine grid sounds where you drew it. ×2 walks back up; the pair stops at crotchets and at hemi-demi-semiquavers.
+- [ ] Under a melodic grid, press ÷2: the cells double in number, the readout names the note value (semiquavers → demi-semiquavers), and a step you draw on the fine grid sounds where you drew it. What was already written keeps its place in the bar at every size (a four-on-the-floor kick is still four on the floor at crotchets and back); steps that land together become one, and Undo brings them back. ×2 walks back up; the pair stops at crotchets and at hemi-demi-semiquavers.
 - [ ] (Advanced → Music → more) Time signature → **Custom…**: the beat unit offers 2, 4, 8 and 16. Try 2/2 (16 cells at sixteenths, beat marks on beats 1 and 3), 7/16 (7 cells, marks grouped 2+2+3) and 20/16 (20 cells). Ask for 21/16 or 3/2 and the readout snaps back — five quarter-note beats is what a lane can hold.
 - [ ] A long note under the dials (drag Simple's Tempo sideways) stays up long enough to read to the end, and clicking it dismisses it.
 - [ ] Press **Triplets**: the readout keeps the note value and adds "triplets" (semiquavers → semiquaver triplets), the bar's cell count goes to three where two sat (8 → 12 at quavers in 4/4), the beat marks still land on the beats, and a step drawn there sounds where you drew it. ×2 / ÷2 now walk the triplet values; pressing Triplets again returns to straight time at the same value.
@@ -425,7 +425,7 @@ Sequencer 2.0 (Edit panel of melody / bass / arp / percussion)
 
 New dials
 - [ ] (Advanced → Sound → more) Reprise lives on Advanced and still works on its own.
-- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle. In 6/8 the two dotted beats stay exactly where they were (only the eighth after each beat shifts), and a mono melody's notes still join end to end.
+- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle, and in an open step grid the columns lean with it (long, short), each step drawn where it plays. In 6/8 the two dotted beats stay exactly where they were (only the eighth after each beat shifts), and a mono melody's notes still join end to end.
 - [ ] Every tuned track's Edit panel has a Dissonance dial (0 = strict to the chord). Push melody's up and it should stray.
 
 Everything else
@@ -474,8 +474,8 @@ Share links (Advanced → Presets → more)
 - [ ] Open the link in a fresh window: the shared settings are live BEFORE
       anything is drawn (dials, tracks, sequencers, voice patches all match), a
       note reads "Loaded misty-harbour-lantern, this link's name. Nothing from
-      it is stored on this device until you Save; your own setup is kept as it
-      was and comes back on your next visit" with the SAME three words the
+      it is stored on this device until you press Save (Advanced, Presets,
+      more); your own setup is kept as it was and comes back on your next visit" with the SAME three words the
       sender saw, and the `#p=…` has been stripped from the address bar.
       Switch to Advanced and move a dial, then reload: your own stored
       settings are back (on the tab you left), not the link's: a shared link
@@ -517,8 +517,8 @@ Dials
       field). They are views, not copies: turn one, its twin follows.
       Double-click resets on either.
 - [ ] Percussion lanes still render High at the top, Low at the bottom.
-- [ ] Transport is ONE row: Play / Pause / Back / Next / [Record / WAV, dev
-      unlock] / Create, the clock icon, and the Processor dial — which now reads "Processor" ABOVE the dial with its
+- [ ] Transport is ONE row: Play / Pause / Back / Next / Record / Save as
+      WAV / Create, the clock icon, and the Processor dial — which now reads "Processor" ABOVE the dial with its
       status ("Auto (med) · 22 notes · 30 fps") in small secondary text BELOW
       it, and no repeated caption on the knob itself.
 - [ ] Narrow the window to ~360 px: the transport wraps gracefully — the
@@ -542,7 +542,7 @@ Preset URLs
       (any card's name, lower case, hyphenated). It flashes a "Loading the …
       preset" line and lands on the generator WITH that preset applied — dials,
       tracks and voice editors all match — plus a note reading "Loaded the … preset.
-      Nothing from it is stored on this device until you Save…".
+      Nothing from it is stored on this device until you press Save…".
 - [ ] The address bar reads `/` afterwards, not `/deep-focus`, and Back leaves
       the site rather than bouncing through the redirect.
 - [ ] Reload: your own stored settings are back. A preset link is a visit, not a
@@ -612,7 +612,7 @@ Block editor (sequencer panels) (not in this build: blocks.js is not in the repo
 ## v12 delta — UI round (2026-07-25)
 *(Superseded in parts by later sections; the items below are corrected to today's app, 2026-11-06.)*
 - [ ] Double-click ANY knob resets it to its declared default — a voice-editor knob resets to that VOICE's own factory value (not just whatever value it happened to load with, e.g. from a saved preset); a track's Level knob resets to 80% and its Randomness knob to the range 35–65 %.
-- [ ] Voice editor Detune stays 0-50 cents (unipolar, no negative) and Octave stays -1/0/+1 — both intentionally NOT widened this round (the engine only accepts those ranges; a wider dial would silently clamp).
+- [ ] Voice editor Octave runs from -2 to +2 in whole stops, and End then Play is heard two octaves up. Resonance turns on a log curve: straight up is about 1.4, the whistling end is the last quarter.
 - [ ] Track rows: the track name is now a lamp button — click it (or Tab to it + Enter/Space) to cycle Off -> Auto -> On; the dot goes dark/grey/lit to match. (The Off/Auto/On pills in the editor head were removed in the 2026-10-03 UI review; the lamp is the one state control.)
 - [ ] Pick ABAB (or Journey) in Structure: its blocks show bar by bar under it; turn one block's intensity dial and Structure flips to Custom with the same blocks and the music carries on from the same bar. Waves / Drone / Build say they are curves, not blocks.
 - [ ] Structure block labels in the custom builder now read "Section A", "Section B" etc, not a bare letter.
@@ -626,7 +626,7 @@ Panel rule (applies everywhere — report ANY breach as a bug)
 - [ ] Nothing moves or resizes when text changes. Press Play and watch the
       transport: the key reads Play → Finish → Stop without changing
       width, and the Processor dial beside it never jumps to a second line.
-- [ ] (Dev unlock) Start recording: "Recording 0:07" appears in the status line without
+- [ ] Start recording: "Recording 0:07" appears in the status line without
       shifting the transport status beside it, and stops without shifting it
       back. Same for the sleep/alarm countdown badges on their icons.
 - [ ] The Processor status ("Auto (med) · 22 notes · 30 fps") is now its own
@@ -1224,8 +1224,8 @@ Pulse width and hard sync (AudioWorklet)
       hollow and square in the middle, thin again at the right. No zipper,
       no click at any note's start or end, and a slurred line glides.
 - [ ] Melody → voice → Sync lead. Sync ratio from 1 (a plain saw) upward: the
-      pitch stays the note while a bright, vocal peak climbs through it. Slave
-      Pulse: hollower, and now Width changes it; on Saw, Width does nothing
+      pitch stays the note while a bright, vocal peak climbs through it. Synced
+      wave Pulse: hollower, and now Width changes it; on Saw, Width does nothing
       (its hint says so). A phrase up to C7 stays clean, no whistling aliases.
 - [ ] The first note after Play may sound slightly different (the
       subtractive stand-in plays while the worklet loads). On a browser with
@@ -1235,12 +1235,12 @@ Pulse width and hard sync (AudioWorklet)
 
 A sound in mind (v0.0.185)
 - [ ] Under any tuned track's dials, behind "more", "A sound in mind?": press "bright" and
-      "glassy" on the melody — the answer reads "Try Bell (FM): …" with two
-      moves and why. Set it up: Bell is on the track and the named dials have
-      moved a third of the way; ⌘Z takes it back. Press "dark": "bright" is
+      "glassy" on the melody — Bell is on the track at once, the named dials moved a third
+      of the way, and the line reads "Set: Bell (FM): …" with the moves and why;
+      ⌘Z takes it back. Press "dark": "bright" is
       released (a pair is one or the other).
 - [ ] On the kit, every word answers plainly that nothing here is honestly
-      that word; there is no Set it up.
+      that word, and nothing changes.
 
 Chord length in beats (v0.0.241)
 - [ ] Advanced → Music → more → Chord length: 2 beats. Play: two chords a
@@ -1494,7 +1494,7 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       pills in the head; the row's lamp just above still cycles the state.
 - [ ] Under the patch dials there is one underlined "more". Words, the save
       row and "A sound in mind?" are hidden until you press it; it then reads
-      "less" and folds them away again. Press the finder's Set it up with it
+      "less" and folds them away again. Press a finder word with it
       open: the editor rebuilds and "more" stays open.
 - [ ] Set Rules show to "+ pool": an open editor's "more" opens at once, and
       every editor opened after that starts open. Back to "+ chance": they
@@ -1948,3 +1948,18 @@ Structure, chords, Write
       as "min X, max Y, drifting" and is not re-read as "now" changes; Tab
       away and back, the line under it still shows "now".
 - [ ] Automated: `node tests/page-boot.mjs` (the 2026-11-06 a11y block).
+
+## The Recipe sheet (2026-12-23)
+
+- [ ] Play Synthdrive and press Recipe, beside Rules: the sheet names Tempo,
+      Root, Scale and the chords, then each instrument, with what plays first
+      and "more" beside each heading.
+- [ ] Press a line under Bass's more, Filter Cutoff say: the sheet closes, the
+      Bass editor opens, and that dial is centred, flashing and focused. The
+      music does not change.
+- [ ] Copy as text, then paste into a note: the whole sheet, folded or not.
+- [ ] Follow the tour's chapter "Rebuild Synthdrive by hand" as far as the pad
+      and the bass: each line's name is the name on the control it sends you to.
+- [ ] On a phone the sheet fills the width, scrolls by itself, and long lines
+      (the kit's steps) wrap inside it.
+- [ ] Automated: `node tests/recipe-sheet-page.mjs`, `tests/recipe-sheet-drive.mjs`.
