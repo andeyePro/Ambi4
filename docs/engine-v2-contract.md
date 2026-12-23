@@ -2656,6 +2656,14 @@ most people associate with Lofi Beats."
   marked `continuous` (below), so it sounds all of the time at every Energy
   (100 % coverage at 0, 4 and 22 % in tests/engine-leftovers-smoke.mjs, against
   36-57 % before) and is quieter, not patchier, at low Energy.
+- **Genres keep their instruments** (27.0 beta 4). A track with no `voiceRule`
+  swaps its voice for any other in the bank as its Randomness allows, so a
+  genre drifted off the instruments it names. Every sounding track but the bass
+  in the ten hidden genres carries a rule whose Pool is its one voice, with
+  `chance` null. Never write 0 there: Chance 0 is how the page marks a voice as
+  the listener's, and Next would carry it into the following genre.
+  Far Rain and Breathe carry a one-chord `harmony.seed`.
+  `tests/listening-fixes-smoke.mjs`; how it was found: docs/listening-by-numbers.md.
 - **`tracks.texture.continuous`** (boolean, sparse: stored only when true; a sent
   false clears it, absence inherits; texture only). The texture editor's
   Drifts | Continuous pair, beside Poly | Mono. A generated texture strikes each
