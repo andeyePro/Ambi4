@@ -532,4 +532,6 @@ for (const [name, fn] of tests) {
   }
 }
 console.log(`${tests.length - failures}/${tests.length} passed`);
-if (failures) process.exit(1);
+// Explicit: a mock context left suspended mid reverb fade keeps that fade's
+// poll waiting for a resume that never comes, and the suite never ends.
+process.exit(failures ? 1 : 0);
