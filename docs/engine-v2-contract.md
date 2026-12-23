@@ -1085,6 +1085,12 @@ so the first note swelled or sank towards the second for its whole length, up to
 13 dB at velocities 0.4 and 0.9 (`tests/slur-level-render.mjs`). Before, the whole chain kept the level of the note that began it, so a
 0.25 approach note slurred over a 0.92 downbeat held every following note
 22.6 dB down (New Age seed 1001: 19 dB apart on two runs).
+A held note's length is in beats, so a tempo change moves its end (27.0 beta 5,
+`retimeHeld`): when the tempo slows, the note's handle is asked to `extend(until)`,
+which re-times its release alone, from the moment it was due. Before, a slowdown
+inside a bar ended the note early and the next one was struck afresh. The voices
+that can slur can hold on; a struck voice, a pad chord and Firefox (no
+cancelAndHoldAtTime) answer false and end where they would have.
 Defaults: melody mono:true glide:0.3; bass mono:true glide:0.15; all others mono:false.
 No UI exposure this iteration. Node counts must not rise materially.
 
@@ -1276,6 +1282,10 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   count, swing)` gives each slot's swung start, and the page sizes the columns,
   times the playhead and places the app's outlined steps from it (a spread
   swing is drawn at its middle). `tests/swing-grid-drive.mjs`.
+  A TRIPLET grid is never swung (27.0 beta 5, `isTripletStep`): the arp at
+  1/8T and a lane written on a triplet rung are even at any Swing. The law
+  bends a pair of eighths towards a triplet's long-short; bent by it, triplets
+  came out in three unequal lengths. `tests/feel-smoke.mjs`.
 - Kit editor (percussion per-instrument overrides): selector tabs
   Common | (instruments, HIGH at top ... LOW at bottom everywhere lanes render);
   dials show the common value as a GHOST pointer; editing with an instrument
@@ -2087,6 +2097,8 @@ params.userTracks = [{ id, label, family, voiceSet, colourToken, manifest? }]
     read-outs carry units and double-click-to-default works untouched.
   - `engineType` ← the named voice's own `engineType`; the "custom [engine]"
     selector-honesty rule (v17) applies unchanged.
+- On the Recipe sheet each manifest dial is a line that leads to the same dial
+  in the track's voice editor (27.0 beta 5).
 - A manifest is OPTIONAL. A user track without one is a perfectly good track:
   it gets its voiceSet's stock editor.
 
@@ -2847,8 +2859,8 @@ note stream — the events are emitted either way.
 Pure, exported, unit-testable without an AudioContext:
 
 ```js
-captureSlot(seconds, { origin, stepSeconds, stepCount, barSeconds? })   // → slot | null
-quantiseCapture(notes, { origin, stepSeconds, stepCount, barSeconds?, lanes? })
+captureSlot(seconds, { origin, stepSeconds, stepCount, barSeconds?, stepBeats?, swing?, timeSignature? })   // → slot | null
+quantiseCapture(notes, { ...the same, lanes? })
   // notes: [{ start, end, velocity, lane? }] → { steps, written }
 ```
 
@@ -2863,6 +2875,11 @@ quantiseCapture(notes, { origin, stepSeconds, stepCount, barSeconds?, lanes? })
   than a bar folds onto the grid, and a note played before the origin is as
   playable as one after it. An unreadable grid answers `null` and the note is
   dropped rather than written to slot 0.
+- Under swing the slots are where the steps SOUND (27.0 beta 5): the engine
+  passes the track's `swing` and the metre, an onset goes to the nearest of
+  `swungSlots`, and the gate is read back through the swing law, so a take
+  played with the swing plays back as it was played. On a straight ruler the
+  off-beat eighth at Swing 1 was written a step late. `tests/feel-smoke.mjs`.
 - The fold is the BAR (`barSeconds`, which the engine always passes), not
   `stepCount × stepSeconds` (2026-11-06). A lane need not fill its bar — 3/4
   on the 2/3-beat triplet grid is 4 slots for 3 beats, the arp in 7/8 at 1/4
@@ -3011,8 +3028,12 @@ other than triplets."
   stays all-on. The sanitiser itself moves nothing: a link or stored setup
   that carries a `stepBeats` was written on that grid. The arp's grid is
   counted in its Rate instead, so choosing another Rate moves it by the same law
-  (`regridArpSequencers`). While Auto chooses the Rate the steps are not moved.
-  `tests/regrid-smoke.mjs`.
+  (`regridArpSequencers`). The grid is always counted in the stored
+  `arp.rate`: while Auto plays another Rate the engine moves a copy of the lane
+  by that law for the bar it plans, and the stored grid stays as written (27.0
+  beta 5; before, slot 4 of an eighths grid played on beat 1 at sixteenths).
+  Taking over from Auto on the page moves the stored grid to Auto's Rate.
+  `tests/regrid-smoke.mjs`, `tests/feel-smoke.mjs`.
 - **Off-ladder asks keep the stored rung.** A value on neither ladder (junk, a
   string, 0.3) is not a resolution, and silently rounding it would resize
   lanes the caller did not ask to resize. Ladder membership is matched with a
@@ -3634,6 +3655,15 @@ calm end stays calm. A rung the genre writes (perTrack.autoThreshold, the
 at the floor 0.36, which keeps its sound exactly as it was (its texture waits
 for a build a drone never makes) until the owner rules. No draw, so the rng
 stream every genre compiles from is untouched.
+
+**Enters (27.0 beta 5).** `tracks[t].entersAt`, whole bars 0..16, sparse,
+built-in tracks only: how many bars into the piece the track may first sound,
+over its staged turn (`STAGE_BARS`: pad 0, bass 1, melody 2, texture 3, arp 4,
+kit 5). It binds On and Auto alike; an Auto track also waits for its rung, and
+steps written by hand on a track that is On still start at once. The genre's
+word is `perTrack.*.entersAt`, the Line-up's "Enters" dial, on the Recipe sheet
+and in the recipe. Lofi Beats, Downtempo, Deep House, Soul Groove and Acid Jazz
+set it on the kit, which used to come in last. `tests/feel-smoke.mjs`.
 
 ## The bass groove as a rule (v0.0.203)
 
