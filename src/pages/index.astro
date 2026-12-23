@@ -3262,6 +3262,9 @@ const VOICES: Record<string, [string, string][]> = {
     // params.polish in silence and would play the piece unpolished, the same
     // reason Drive took 3.
     const SHARE_SCHEMA_POLISHED = 6;
+    // And 6 — a link carrying a track's Enters (27.0 beta 5). An older build
+    // drops the bar and brings the track in on its staged turn, in silence.
+    const SHARE_SCHEMA_ENTERS = 6;
     const SHARE_SCHEMA_LATEST = 6;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
@@ -3378,6 +3381,13 @@ const VOICES: Record<string, [string, string][]> = {
         : (t.passingNotes !== undefined
           || SPREAD_FIELDS.some((field) => t[field] !== undefined && JSON.stringify(t[field]) !== JSON.stringify(fresh[field]))
           || (Array.isArray(t.macroPatch) && JSON.stringify(t.macroPatch) !== JSON.stringify(fresh.macroPatch)))));
+      // Read as the spread stamp is: only an Enters the link itself carries (on a
+      // track, or in a genre of the sender's own), not one a stock genre draws
+      // at the other end.
+      const ownGenre = compact && isPlainObject(carried[SHARE_GENRE_KEY]) ? carried[SHARE_GENRE_KEY] : null;
+      const enters = [spreadTracks, ownGenre?.essence?.instrumentation?.perTrack]
+        .some((tracks) => Object.values(isPlainObject(tracks) ? tracks : {}).some((t) => isPlainObject(t) && typeof t.entersAt === 'number'));
+      if (enters) return SHARE_SCHEMA_ENTERS;
       const stepRuled = isPlainObject(params.stepRule) && Object.keys(params.stepRule).length > 0;
       if (routed || sampled || stepRuled) return SHARE_SCHEMA_ADDRESSED;
       if (spread) return SHARE_SCHEMA_SPREAD;
@@ -24729,7 +24739,8 @@ const VOICES: Record<string, [string, string][]> = {
           el.classList.remove('voice-picker-flash');
           void el.offsetWidth;
           el.classList.add('voice-picker-flash');
-          el.addEventListener('blur', () => el.classList.remove('voice-picker-flash'), { once: true });
+          // focusout, which bubbles: a dial's focus is on the slider inside it.
+          el.addEventListener('focusout', () => el.classList.remove('voice-picker-flash'), { once: true });
           return true;
         }
 

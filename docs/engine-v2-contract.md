@@ -3667,7 +3667,9 @@ kit 5). It binds On and Auto alike; an Auto track also waits for its rung, and
 steps written by hand on a track that is On still start at once. The genre's
 word is `perTrack.*.entersAt`, the Line-up's "Enters" dial, on the Recipe sheet
 and in the recipe. Lofi Beats, Downtempo, Deep House, Soul Groove and Acid Jazz
-set it on the kit, which used to come in last. `tests/feel-smoke.mjs`.
+set it on the kit, which used to come in last. A share link carrying one is
+stamped schema 6: an older build drops it in silence. `tests/feel-smoke.mjs`,
+`tests/share-roundtrip.mjs`.
 
 ## The bass groove as a rule (v0.0.203)
 
