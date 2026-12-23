@@ -6203,9 +6203,18 @@ const VOICES: Record<string, [string, string][]> = {
       // They are fetched one after another in idle time once the page is up,
       // or at once if one is opened first. pageForParts() is everything the
       // page lends them.
+      // A part's own imports are only files the first visit already has: a
+      // browser that could not fetch one can remember that, and no retry of the
+      // part would ask for it again. What one part takes from another it `needs`.
       const PARTS = {
+        tour: {
+          words: 'the tour',
+          load: () => import('../scripts/page/tour-text.js'),
+          make: (m) => m,
+        },
         editor: {
           words: 'the editor',
+          needs: 'tour', // the engine lessons
           load: () => import('../scripts/page/track-editor.js'),
           make: (m) => m.createTrackEditor(pageForParts()),
         },
@@ -6226,11 +6235,6 @@ const VOICES: Record<string, [string, string][]> = {
           load: () => import('../scripts/page/recipe-view.js'),
           make: (m) => m.createRecipeView(pageForParts()),
         },
-        tour: {
-          words: 'the tour',
-          load: () => import('../scripts/page/tour-text.js'),
-          make: (m) => m,
-        },
       };
       const partReady = {}; // the parts that are here
       const partComing = {}; // the fetches under way
@@ -6243,9 +6247,11 @@ const VOICES: Record<string, [string, string][]> = {
 
       async function fetchPart(name) {
         const part = PARTS[name];
-        if (part.needs) await loadPart(part.needs);
+        const needed = part.needs ? loadPart(part.needs) : null;
+        needed?.catch(() => {}); // awaited below, once this part's own fetch is done
+        let module;
         try {
-          partReady[name] = part.make(await part.load());
+          module = await part.load();
         } catch (error) {
           // A browser can remember a module it failed to fetch and answer the
           // next import() from that memory, so the next try asks under another
@@ -6254,6 +6260,8 @@ const VOICES: Record<string, [string, string][]> = {
           if (url) part.load = () => import(/* @vite-ignore */ `${url}?again=${Date.now()}`);
           throw error;
         }
+        await needed;
+        partReady[name] = part.make(module);
         return partReady[name];
       }
 

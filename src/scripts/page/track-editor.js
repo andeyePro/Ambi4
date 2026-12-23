@@ -8,7 +8,6 @@ import { whyWords } from '../note-words.js';
 import * as wordsApi from '../patch-words.js';
 import * as finderApi from '../sound-finder.js';
 import * as sampleMatchApi from '../sample-match.js';
-import { LESSON_CHAPTERS } from './tour-text.js';
 
 export function createTrackEditor(page) {
   // Never reassigned on the page, so taken once. What the page can reassign is
@@ -7839,7 +7838,7 @@ export function createTrackEditor(page) {
     const key = engineId === 'hybrid'
       ? (isPlainObject(defaults.additive) ? 'additive' : isPlainObject(defaults.fm) ? 'fm' : 'subtractive')
       : engineId;
-    return LESSON_CHAPTERS.find((chapter) => chapter.engine === key) || null;
+    return page.partReady.tour.LESSON_CHAPTERS.find((chapter) => chapter.engine === key) || null;
   }
 
   /**
