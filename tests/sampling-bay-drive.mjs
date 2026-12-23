@@ -15,7 +15,7 @@
  *   - a drag up turns it to Every chord, and the engine samples per chord;
  *   - it is saved (localStorage) and shared (the link carries it, stamped,
  *     and a fresh page opening the link plays it);
- *   - Every note is refused, and says so under the dials;
+ *   - Every bar is the bottom of it: nothing is offered that cannot be played;
  *   - a tap hands it back to inherit;
  *   - the fourth bay is hidden on a continuous shape, appears on Step (hold),
  *     and its rule reaches the engine;
@@ -150,13 +150,13 @@ export default async function drive(page) {
     check('the stored setup still has it after the link visit', await engine(['sampling']), { 'pad.level': 'chord' });
   }
 
-  // Every note is refused, out loud.
+  // The bottom of the dial is Every bar: nothing faster is offered, because a
+  // spread moves once a bar at most.
   await page.evaluate((sel) => document.querySelector(`${sel} .knob-bay-left`).focus(), LEVEL);
   await page.keyboard.press('ArrowDown'); // chord -> bar
-  await page.keyboard.press('ArrowDown'); // bar -> note: refused
+  await page.keyboard.press('ArrowDown');
   await page.waitForTimeout(250);
-  check('Every note is refused and stays on Every bar', await bay('left'), { shown: true, token: 'bar', inherited: 'true' });
-  check('…and says why under the dials', await page.evaluate(() => document.getElementById('dial-confirm')?.textContent || ''), (t) => /not built yet/i.test(t));
+  check('Every bar is the bottom of the tiny dial', await bay('left'), { shown: true, token: 'bar', inherited: 'true' });
   check('turning back to Every bar IS inheriting (bar is never stored)', await engine(['sampling']), {});
 
   // A tap hands an explicit setting back to inherit.

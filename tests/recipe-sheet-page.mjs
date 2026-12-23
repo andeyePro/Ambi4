@@ -67,6 +67,8 @@ if (doc.querySelectorAll('.recipe-line').length !== lines.length) failures.push(
   if (copied !== recipeSheetText(win.__ambi4Recipe(), 'Synthdrive')) failures.push('Copy as text is not the sheet');
   for (const line of lines) if (!String(copied).includes(`\n${line.label}: ${line.value}`)) failures.push(`the copied text has no "${line.section} ${line.label}"`);
 }
+// Everything a link could carry past the page's controls has one now.
+if (lines.some((line) => /no control/.test(line.value))) failures.push('a line still says no control sets it');
 const before = JSON.stringify(engine.getParams());
 let dials = 0;
 for (const line of lines) {
@@ -104,6 +106,64 @@ for (const line of lines) {
 }
 if (dials < 60) failures.push(`only ${dials} lines landed on a dial`);
 if (JSON.stringify(engine.getParams()) !== before) failures.push('following the lines changed the engine');
+
+// ---- a drift's own rules have controls, and their lines lead there --------
+{
+  const key = (el, value) => { el.value = value; el.dispatchEvent(new win.Event('change', { bubbles: true })); };
+  const follow = async (label) => {
+    if (!doc.getElementById('recipe-sheet').hidden) toggle.click();
+    await openSheet();
+    const line = win.__ambi4Recipe().flatMap((s) => s.lines).find((l) => l.label === label && l.go?.track === 'pad');
+    if (!line) return null;
+    doc.querySelector(`.recipe-line[data-recipe="${line.id}"]`).click();
+    await waitUntil(() => doc.activeElement?.classList.contains('voice-picker-flash') && !doc.activeElement.closest('#recipe-sheet'), 3000);
+    const el = doc.activeElement;
+    return { value: line.value, el, hidden: Boolean(el.closest('[hidden]')) };
+  };
+  const box = doc.getElementById('voice-editor-pad');
+  await follow('Spread shape');
+  key(box.querySelector('.drift-shape select'), 'step');
+  const length = await follow('Spread length');
+  if (!length || length.hidden || length.el.querySelector('.knob-value')?.textContent !== length.value || length.value !== '8 bars') failures.push(`Spread length reads "${length?.value}" and lands on ${length?.el.className}`);
+  if (box.querySelector('.patch-path-number')?.hidden === false) failures.push('a path number shows before anyone asked for the same path');
+  key(box.querySelector('.patch-path select'), 'same');
+  if (!Number.isInteger(engine.getParams().tracks.pad.walkSeed)) failures.push('The same path each Play gave the engine no path');
+  key(box.querySelector('.patch-path-number'), '4821');
+  if (engine.getParams().tracks.pad.walkSeed !== 4821) failures.push(`path 4821 typed, the engine holds ${engine.getParams().tracks.pad.walkSeed}`);
+  const path = await follow('Path');
+  if (!path || path.hidden || !/4821/.test(path.value) || path.el.value !== 'same') failures.push(`Path reads "${path?.value}" and lands on ${path?.el.className}`);
+  key(box.querySelector('.patch-path select'), 'new');
+  if ('walkSeed' in engine.getParams().tracks.pad) failures.push('A new path each Play left the engine its path');
+  key(box.querySelector('.drift-shape select'), 'drift');
+  if (win.__ambi4Recipe().flatMap((s) => s.lines).some((l) => l.label === 'Spread length' && l.go.track === 'pad')) failures.push('a plain drift lists a Spread length it does not have');
+
+  // The arp's grid keeps its places when its Rate changes.
+  const beatsOf = { '1/4': 1, '1/8': 0.5, '1/16': 0.25, '1/8T': 1 / 3 };
+  const p = engine.getParams();
+  p.arp.mode = 'manual';
+  p.arp.rate = '1/8';
+  delete p.arp.steps;
+  engine.setParams(p);
+  toggle.click();
+  const arpEditor = doc.getElementById('voice-editor-arp');
+  if (arpEditor.hidden) doc.getElementById('voice-edit-toggle-arp').click();
+  await waitUntil(() => doc.getElementById('arp-rate') && arpEditor.querySelector('.seq-rows [role="gridcell"]'));
+  key(doc.getElementById('arp-rate'), '1/8');
+  const at = () => {
+    const live = engine.getParams();
+    const n = Math.ceil(4 / beatsOf[live.arp.rate] - 1e-6);
+    return live.tracks.arp.sequencers[0].steps.slice(0, n).flatMap((s, i) => (s.on ? [i * beatsOf[live.arp.rate]] : []));
+  };
+  // Tap the third and sixth steps off, which makes the line a person's.
+  for (const i of [2, 5]) {
+    const cell = arpEditor.querySelectorAll('.seq-rows [role="gridcell"]')[i];
+    cell.focus();
+    cell.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  }
+  const was = at();
+  key(doc.getElementById('arp-rate'), '1/16');
+  if (was.length === 8 || JSON.stringify(at()) !== JSON.stringify(was)) failures.push(`a new arp Rate moved its steps: beats ${was} became ${at()}`);
+}
 
 // ---- 1. nothing is left out ------------------------------------------------
 const sheet = () => recipeSheetText(win.__ambi4Recipe(), 'x');
@@ -157,7 +217,8 @@ const unheard = (path) => {
   const [, track, dial, i] = path.split('.');
   if (/^tracks\.\w+\.\w+$/.test(path) && MACRO_DIALS.includes(dial) && dial !== 'voiceWander') return !spreadDialsFor(track).includes(dial);
   if (dial === 'sequencers' && /weights/.test(path)) return base.tracks[track].sequencers.length < 2 && Number(i) === 0;
-  if (path === 'tracks.percussion.glide' || path === 'tracks.percussion.density') return true; // changed below, where they are heard
+  if (path === 'tracks.percussion.density') return true; // changed below, where it is heard
+  if (dial === 'driftBars') return true; // Drift has no pass to time; changed below under a shape that does
   // Read only by a cable; both are changed under one below.
   return ['lfo1.bars', 'macro1'].includes(path);
 };
@@ -254,7 +315,11 @@ for (const [key, value, words] of [['bpm', { min: 70, max: 90 }, 'Tempo: 70 bpm 
 }
 // The kit's density is heard only while the app writes the kit.
 change('tracks.percussion.density', [0.4], (p) => { for (const tab of p.tracks.percussion.sequencers) tab.mode = 'auto'; });
-change('tracks.percussion.glide', [0.4], (p) => { p.tracks.percussion.mono = true; });
+for (const id of Object.keys(base.tracks)) change(`tracks.${id}.driftBars`, [21], (p) => { p.tracks[id].driftShape = 'rise'; });
+// A kit sound's own envelope moves on its own address.
+change('sampling', [{ [`percussion.patch.${base.tracks.percussion.voice}.kindAdsr.decay`]: 'chord' }], (p) => {
+  put(p, `patches.percussion.${base.tracks.percussion.voice}.perKind.low.adsr.decay`, { min: 0.5, max: 2 });
+});
 change('lfo1.bars', [9], (p) => { p.routing = [{ source: 'lfo.1', destination: 'pad.level' }]; });
 change('macro1', [0.9], (p) => { p.routing = [{ source: 'macro.1', destination: 'pad.level' }]; });
 // A connection names its dial and its mover in the page's words, and leads to

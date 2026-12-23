@@ -568,13 +568,23 @@ Min-max dials
 - [ ] Spread a track's Level (v0.0.319, D4): a tiny dial appears at its
       lower left, dim on the bar icon (inherited). Drag it up: Every chord,
       then Every section, drawn bright, and the walk now moves only on a new
-      chord (or section). Drag it down past bar: Every note refuses and the
-      line under the dials says why. A tap on it goes back to dim. Collapse
+      chord (or section). One more is Never: it stands where it is until the next
+      Play, or longer if the track's Path is the same each Play. Every bar is the
+      bottom; nothing below it. A tap on it goes back to dim. Collapse
       the spread and reopen it: the setting is still there. Set the track's
       "between" shape to Step (hold): a second tiny dial appears at the lower
       right (Anywhere, Random walk, Walk up, Walk down, Ping-pong, Cycle); on
       any other shape it hides. A double-click on either tiny dial never
       resets the big one. Load a factory preset: both go back to inherit.
+- [ ] Change (Simple) and Variation (Advanced), dragged sideways, grow the same
+      tiny dial: it sets every track's Randomness at once. A kit sound's own tab
+      has it too, shared by every sound with its own value on that dial.
+- [ ] A track's own drift: Edit → more. Under the rows, Path reads "A new path
+      each Play". Pick The same path each Play: a number appears, and two Plays
+      start its spreads in the same places. Set "between" to Rise: a Spread
+      length dial appears in the same place (8 bars). On Drift it is gone.
+- [ ] Arp editor: write a few steps, change Rate from 1/8 to 1/16. The steps
+      stay on the same beats. `tests/spread-controls-drive.mjs`.
 - [ ] What moves each spread (27.0 beta): spread the pad's Level, then Edit →
       more. A row "Level" reads "Its own drift". Pick Complexity (Energy): from
       the next bar the Level's live pointer sits where Complexity stands, and
@@ -859,7 +869,8 @@ Kit lanes (Advanced → Percussion → Edit)
 Per-track feel (Advanced → any track → Edit)
 - [ ] Melody / Bass / Arp / Percussion have a Swing dial in their edit panel;
       Pad / Arp / Melody / Bass / Texture have a Density dial. Percussion has no
-      Density (it is a tuned-track control) and Pad/Texture no Swing.
+      Density (it is a tuned-track control) and Pad no Swing. Texture has one, and it moves only steps you write on its
+      own grid.
 - [ ] Both open at the left detent reading "Auto": Swing follows the global
       Swing dial, Density lets Complexity decide. Turn one and only THAT track
       changes — set the global Swing high and one track's Swing low, and that

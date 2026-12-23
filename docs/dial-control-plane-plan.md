@@ -369,8 +369,8 @@ a strong validation of the design.
 ### D4 — One modulation slot per dial; tiny dial and patch are mutually exclusive
 
 *Status: the sampling half (the When of a number: bar, chord, section) is
-shipped at the engine (v0.0.167, `params.sampling`); `note` is refused until
-per-note resolution exists. **The tiny dial shipped v0.0.319** (`knob.js`
+shipped at the engine (v0.0.167, `params.sampling`); `note` is not offered: a
+spread moves once a bar at most. **The tiny dial shipped v0.0.319** (`knob.js`
 `bays`, the page's `walkBays()`), on the existing gesture model rather than
 waiting for the phase-3 rebuild: it is the bottom-left bay of every spread
 dial the page can name an address for (the globals that walk under
@@ -385,13 +385,13 @@ piece), shipped v0.0.196.*
 to inherit. Inherited is drawn dim at the inherited position. Two departures
 from the text below, both forced by the engine: **Every bar is what every dial
 inherits today and is never stored**, so turning to bar IS inheriting and draws
-dim; and **Every note is drawn hollow and refused** — turning onto it stays put
-and says why under the dials (D9's teach-don't-hide), since the engine cannot
-resolve a walk per note. A bay never passes a gesture to the big dial: a
+dim; and **Every note is not a position** (it was drawn hollow and refused until
+27.0 beta 4), since the engine cannot resolve a walk per note. The fourth
+position is **Never**: the spread stands where it is (`tracks[t].walkHold`). A bay never passes a gesture to the big dial: a
 double-tap on it does not reset the dial. Not on Pan and Timing (they scatter
-per note and walk nothing), on the Simple tab's Change or Advanced's Variation
-(each fans out to every track's Randomness, so it has no one walk key), or on a
-kit sound's own tab (its override walks as `kindAdsr`). Held by
+per note and walk nothing). Since 27.0 beta 4 also on Change and Variation,
+which write every track's Randomness and so set all of them, and on a kit
+sound's own tab, whose envelope overrides share one walk (`kindAdsr`). Held by
 `tests/knob-bays-smoke.mjs` and `tests/sampling-bay-drive.mjs`.
 
 There is exactly **one modulation slot per dial**. Its default occupant is the
@@ -401,7 +401,8 @@ you ever want both?" is no by construction.
 
 Tiny dial specifics:
 
-- Four visible positions with icons: **note, bar, chord, section**.
+- Four visible positions with icons: **note, bar, chord, section** (as built:
+  bar, chord, section, never).
 - **Dim = inherited**, still showing the inherited icon. Turning it makes the
   setting explicit; tapping its centre returns it to inherit.
 - The setting persists across collapse and reopen.
@@ -573,7 +574,7 @@ the same commit.
 | Path levels | `dial` `voice` `instrument` `track` `bus` `master` | D7, this section |
 | Modulation sources | `env` `lfo` `macro` `param` | D4/D8 — per-voice envelopes, global LFOs, macros; `param` is another dial read as a source |
 | Utility modules | `sh` `mix` `mul` `slew` | The maths-module item: Sample & hold, Mix (signed sum), Multiply, Slew |
-| Sampling (when a stepped source fires) | `note` `bar` `chord` `section` | The sampling-control dial's four icon positions |
+| Sampling (when a stepped source fires) | `note` `bar` `chord` `section` | The sampling-control dial (`note` is reserved, not offered) |
 | Step rule (what value it takes) | `absolute` `walk` `up` `down` `pingpong` `cycle` | The fourth-bay step-rule item |
 
 **The address (27.0 beta, open questions 1a and 2a).** One separator, the dot,

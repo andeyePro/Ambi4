@@ -343,6 +343,25 @@ test('a held walk stands still while the rest of the track walks', () => hiddenT
   assert.ok(new Set(free).size > 1, 'bass.randomness is not held and must walk');
 }));
 
+test('a seeded track wanders the same path on every Play, whatever shape its spreads have', () => hiddenTab(async () => {
+  for (const driftShape of ['drift', 'step', 'rise']) {
+    const params = spreadParams();
+    for (const t of Object.values(params.tracks)) Object.assign(t, { driftShape, driftBars: 3 });
+    const engine = createEngine(params, { rng: seededRng(21) });
+    const plays = [];
+    for (let play = 0; play < 2; play++) {
+      const bars = recordWalks(engine);
+      await engine.start();
+      await advance(barSeconds(engine.getParams()) * (play ? 7 : 8)); // the first stops mid-pass
+      engine.stop();
+      await advance(4);
+      plays.push(bars.slice(0, 6).map((b) => b['pad.level']));
+    }
+    assert.equal(plays[0].length, 6);
+    assert.deepEqual(plays[1], plays[0], `${driftShape}: the second Play took another path`);
+  }
+}));
+
 test('an unseeded piece is untouched: its walks still draw from the piece rng', () => hiddenTab(async () => {
   // Two builds at the SAME rng seed, one before any of this existed in
   // spirit: no walkSeed, no walkHold — the positions must match exactly,
