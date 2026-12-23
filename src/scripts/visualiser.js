@@ -892,7 +892,7 @@ export function initVisualiser(canvas, engine) {
 
   function computeGeometry() {
     const width = cssWidth;
-    const labelWidth = clampRange(width * 0.22, MIN_LABEL_WIDTH, MAX_LABEL_WIDTH * textScale);
+    const labelWidth = clampRange(width * 0.22 * Math.min(textScale, 1.7), MIN_LABEL_WIDTH, MAX_LABEL_WIDTH * textScale);
     return { labelWidth, x0: labelWidth, w: Math.max(1, width - labelWidth) };
   }
 

@@ -139,6 +139,15 @@ const buildStamp =
     gap: 8px;
   }
 
+  /* A phone with its text size turned up: the version and the buttons take a
+     line under the title rather than running off the page. */
+  @media (max-width: 19em) {
+    .site-nav-row,
+    .site-actions {
+      flex-wrap: wrap;
+    }
+  }
+
   .top-version {
     font-size: 0.75rem;
     color: var(--secondary);
