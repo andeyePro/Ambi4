@@ -17,7 +17,7 @@
  * which reads a voice's dials off the voice editor's own builder.
  */
 
-import { energyFromComplexity } from './energy-map.js';
+import { energyFromComplexity, entersText } from './energy-map.js';
 
 /** Params (dotted, `*` is one key) the sheet leaves out, and why. */
 export const RECIPE_SHEET_OMITS = Object.freeze([
@@ -59,9 +59,6 @@ const swingText = (v) => (v <= 0.005 ? 'Straight' : pct(v));
 const holdText = (v) => (v <= 0.0001 ? 'Hold' : pct(v));
 const driveText = (v) => (v > 0 ? pct(v) : 'Off');
 const toneText = (v) => (v === 0 ? 'Flat' : v < 0 ? `Dark ${pct(-v)}` : `Bright ${pct(v)}`);
-
-/** A track's Enters, in the words its Rules dial shows. */
-export const entersText = (bars) => (bars > 0 ? `after ${bars} bar${bars === 1 ? '' : 's'}` : 'at once');
 
 const SAMPLING_WORDS = Object.freeze({ note: 'every note', chord: 'every chord', section: 'every section' });
 const STEP_RULE_WORDS = Object.freeze({

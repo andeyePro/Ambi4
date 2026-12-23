@@ -110,7 +110,7 @@ export default async function drive(page) {
       end: Math.round(r.responseEnd),
     }))
       // Fetched one by one in idle time, after the app is on screen: not the boot.
-      .filter((r) => !/\/(track-editor|genre-rules|create-doors|recipe-view|recipe-sheet|tour-text)\./.test(r.name))
+      .filter((r) => !/\/(track-editor|genre-rules|create-doors|recipe-view|tour-text)\./.test(r.name))
       .sort((a, b) => a.start - b.start);
     // How many of the fetches could only START once an earlier one had
     // finished: a dynamic import awaited in sequence costs one network round

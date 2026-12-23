@@ -3,7 +3,7 @@
  * Save genre. A part of the generator page (src/pages/index.astro), fetched after the
  * page is usable; `page` is what the page lends it.
  */
-import { entersText } from '../recipe-sheet.js';
+import { entersText } from '../energy-map.js';
 
 export function createGenreRules(page) {
   // Never reassigned on the page, so taken once. What the page can reassign is

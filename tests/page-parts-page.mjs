@@ -35,6 +35,12 @@ const html = readFileSync(new URL('index.html', dist), 'utf8');
     const name = file.replace(/\.js$/, '.');
     check(chunks.some((f) => f.startsWith(name)), `${file} is a chunk of its own`);
     check(!html.includes(`/_astro/${name}`), `${file} is not fetched before the page is usable`);
+    // A browser can remember a file it failed to fetch, and Try again only
+    // renews the part's own address.
+    const built = chunks.find((f) => f.startsWith(name));
+    const own = built ? [...readFileSync(new URL(`_astro/${built}`, dist), 'utf8').matchAll(/(?:\bfrom|\bimport)\s*["'`]\.\/([\w.-]+\.js)["'`]/g)].map((m) => m[1]) : [];
+    const late = own.filter((f) => !first.includes(f));
+    check(!late.length, `${file} imports only what the first visit has${late.length ? `, but not ${late.join(', ')}` : ''}`);
   }
 }
 
@@ -123,14 +129,13 @@ check($('genre-rules').querySelectorAll('*').length < 60, `a closed Rules panel 
 check(win.__ambi4Engine.getParams().bpm > 0, 'the engine is up without them');
 
 const doors = [
+  // First: the editor needs the lessons' words from it.
+  { what: 'the tour', part: 'tour-text', host: () => $('tutorial-panel'), open: () => $('tutorial-toggle').click(), built: () => /Press Play/.test($('tutorial-step-text').textContent) },
   { what: 'Edit', part: 'track-editor', host: () => $('voice-editor-pad'), open: () => $('voice-edit-toggle-pad').click(), built: () => $('voice-editor-pad').querySelector('.knob-cell[data-field]') },
   { what: 'Rules', part: 'genre-rules', host: () => $('genre-rules'), open: () => $('genre-rules-toggle').click(), built: () => $('genre-rules').querySelector('.rules-dial') },
   { what: 'Recipe', part: 'recipe-view', host: () => $('recipe-sheet'), open: () => $('recipe-toggle').click(), built: () => $('recipe-sheet').querySelector('.recipe-line') },
-  { what: 'the tour', part: 'tour-text', host: () => $('tutorial-panel'), open: () => $('tutorial-toggle').click(), built: () => /Press Play/.test($('tutorial-step-text').textContent) },
   { what: 'a Create door', part: 'create-doors', host: () => $('create-doors').parentElement, open: () => $('guided-start').click(), built: () => $('guided-choices').childElementCount > 1 },
 ];
-// The editor takes the lessons' words from the tour's file, so that one has to
-// be reachable while the editor is tried again.
 for (const door of doors) {
   door.open();
   check(/Loading/.test(door.host().textContent), `${door.what}: says it is loading`);
@@ -139,14 +144,12 @@ for (const door of doors) {
   check(/Could not load/.test(note?.textContent ?? ''), `${door.what}: a failed fetch says so`);
   check(!door.built(), `${door.what}: nothing half-built stands behind the message`);
   delete mode[door.part];
-  if (door.part === 'track-editor') delete mode['tour-text'];
   const before = asked.length;
   note?.querySelector('button')?.click();
   await waitUntil(() => door.built(), 8000);
   check(Boolean(door.built()), `${door.what}: Try again opens it`);
   check(!door.host().querySelector('.part-note'), `${door.what}: the message goes`);
-  if (door.part !== 'tour-text') check(asked.slice(before).some((url) => url.includes(`/${door.part}.`) && url.includes('?again=')), `${door.what}: the next try asks under a fresh address`);
-  if (door.part === 'track-editor') mode['tour-text'] = 'fail';
+  check(asked.slice(before).some((url) => url.includes(`/${door.part}.`) && url.includes('?again=')), `${door.what}: the next try asks under a fresh address`);
 }
 
 console.log(failures.length ? `\npage-parts-page: ${failures.length} FAILED` : '\npage-parts-page ok');
