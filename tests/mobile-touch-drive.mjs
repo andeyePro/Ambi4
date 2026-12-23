@@ -536,7 +536,7 @@ export default async function drive(harnessPage) {
       await page.waitForTimeout(100);
       await tap(cdp, ...at(play));
       await page.waitForTimeout(900);
-      const playing = await page.evaluate(() => ({ pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'), running: !!window.__ambi4Engine.isPlaying?.() || !!window.__ambi4Engine.isRunning?.() || document.getElementById('toggle-play').getAttribute('aria-pressed') === 'true' }));
+      const playing = await page.evaluate(() => ({ pressed: document.getElementById('toggle-play').getAttribute('data-on'), running: !!window.__ambi4Engine.isPlaying?.() || !!window.__ambi4Engine.isRunning?.() || document.getElementById('toggle-play').getAttribute('data-on') === 'true' }));
       notes.push({ P, playing });
       check(`${P} Play starts the engine by touch`, playing.running, true);
     }

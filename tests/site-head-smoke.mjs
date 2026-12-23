@@ -13,6 +13,9 @@
  *  - /playlists/ only redirects home, and no page links to it;
  *  - the shared stylesheet still styles the footer, panels and track colours;
  *  - the logo design-review page is not shipped;
+ *  - the generator's head names every module its boot waits for, so a slow
+ *    phone fetches them beside the page script instead of after it, and the
+ *    hashed files are cached for good;
  *  - no page ships an HTML comment: the templates' comments are notes to
  *    whoever edits them, and Astro copies them into view-source unless the
  *    build strips them (astro.config.mjs).
@@ -106,6 +109,29 @@ check(!existsSync(join(DIST, 'logo', 'preview.html')), 'the logo design-review p
     ...[1, 2, 3, 4, 5, 6].map((n) => [`.track-color-user-${n}`, '--track-accent']),
   ]) check(declares(selector, property), `the stylesheet gives ${selector} its ${property}`);
   check([...used].filter((c) => /^track-color-/.test(c)).length >= 6, 'all six built-in tracks carry a colour class');
+}
+
+// A slow phone: the page script, its static imports, and the modules init()
+// fetches first (with theirs) all start downloading from the head.
+{
+  const home = pages.find((p) => p.rel === 'index.html').doc;
+  const preloaded = [...home.querySelectorAll('head link[rel="modulepreload"]')].map((l) => l.getAttribute('href').replace('/_astro/', ''));
+  const source = readFileSync(join(ROOT, 'src/pages/index.astro'), 'utf8');
+  const warm = /for \(const warm of \[([\s\S]*?)\]\)/.exec(source)?.[1] ?? '';
+  const names = [...warm.matchAll(/scripts\/([\w-]+)\.js/g)].map((m) => m[1]);
+  check(names.length >= 10, `init() fetches its modules together (${names.length})`);
+  for (const name of names) check(preloaded.some((f) => f.startsWith(`${name}.`)), `the head preloads ${name}`);
+  const entry = home.querySelector('script[type="module"][src]').getAttribute('src').replace('/_astro/', '');
+  for (const chunk of new Set([entry, ...preloaded])) {
+    const file = join(DIST, '_astro', chunk);
+    check(existsSync(file), `preloaded ${chunk} exists`);
+    if (!existsSync(file)) continue;
+    const late = [...readFileSync(file, 'utf8').matchAll(/(?:\bfrom|\bimport)\s*["'`]\.\/([\w.-]+\.js)["'`]/g)].map((m) => m[1]).filter((dep) => !preloaded.includes(dep));
+    check(late.length === 0, `${chunk}: nothing it imports is found only after it arrives (${late.join(', ') || 'none'})`);
+  }
+  check(preloaded.length < 25, `only what the boot needs is preloaded (${preloaded.length})`);
+  const headers = existsSync(join(DIST, '_headers')) ? readFileSync(join(DIST, '_headers'), 'utf8') : '';
+  check(/^\/_astro\/\*\n\s+Cache-Control: .*max-age=31536000.*immutable/m.test(headers), 'the hashed files are cached for good');
 }
 
 // Editors' notes stay in the source. <script> and <style> bodies are skipped:

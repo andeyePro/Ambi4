@@ -102,10 +102,10 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   await focusEl('#pause-toggle');
   await page.keyboard.press(' ');
   await page.waitForTimeout(400);
-  check('Space on Pause pauses', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('aria-pressed'), paused: !!window.__ambi4Engine.paused, focus: document.activeElement?.id })), { pressed: 'true', paused: true, focus: 'pause-toggle' });
+  check('Space on Pause pauses', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('data-on'), paused: !!window.__ambi4Engine.paused, focus: document.activeElement?.id })), { pressed: 'true', paused: true, focus: 'pause-toggle' });
   await page.keyboard.press(' ');
   await page.waitForTimeout(400);
-  check('Space again resumes', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('aria-pressed'), running: window.__ambi4Engine.running })), { pressed: 'false', running: true });
+  check('Space again resumes', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('data-on'), running: window.__ambi4Engine.running })), { pressed: 'false', running: true });
   await page.evaluate(() => window.__ambi4Engine.stop());
   await page.waitForTimeout(600);
 
