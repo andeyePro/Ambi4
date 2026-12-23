@@ -2603,10 +2603,10 @@
               ],
               "mid": [
                 {
-                  "on": false,
+                  "on": true,
                   "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
+                  "vmin": 0.8,
+                  "vmax": 0.92
                 },
                 {
                   "on": false,
@@ -2627,10 +2627,10 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": false,
-                  "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
+                  "on": true,
+                  "prob": 0.4,
+                  "vmin": 0.55,
+                  "vmax": 0.7
                 },
                 {
                   "on": false,
@@ -2651,10 +2651,10 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": false,
+                  "on": true,
                   "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
+                  "vmin": 0.8,
+                  "vmax": 0.92
                 },
                 {
                   "on": false,
@@ -2675,10 +2675,10 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": false,
-                  "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
+                  "on": true,
+                  "prob": 0.4,
+                  "vmin": 0.55,
+                  "vmax": 0.7
                 },
                 {
                   "on": false,
@@ -2701,10 +2701,22 @@
               ],
               "high": [
                 {
-                  "on": true,
+                  "on": false,
                   "prob": 1,
-                  "vmin": 0.14,
-                  "vmax": 0.2
+                  "vmin": 0.5,
+                  "vmax": 0.9
+                },
+                {
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
+                },
+                {
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
                 },
                 {
                   "on": false,
@@ -2725,10 +2737,22 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": true,
-                  "prob": 0.4,
-                  "vmin": 0.09,
-                  "vmax": 0.13
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
+                },
+                {
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
+                },
+                {
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
                 },
                 {
                   "on": false,
@@ -2749,34 +2773,10 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": true,
-                  "prob": 1,
-                  "vmin": 0.14,
-                  "vmax": 0.2
-                },
-                {
                   "on": false,
                   "prob": 1,
                   "vmin": 0.5,
                   "vmax": 0.9
-                },
-                {
-                  "on": false,
-                  "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
-                },
-                {
-                  "on": false,
-                  "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
-                },
-                {
-                  "on": true,
-                  "prob": 0.4,
-                  "vmin": 0.09,
-                  "vmax": 0.13
                 },
                 {
                   "on": false,
@@ -3064,13 +3064,14 @@
       "complexity": 0.3,
       "repetition": 0.95,
       "structure": "drone",
+      "harmony": { "rhythm": 2, "seed": [{ "degree": 0, "extension": 0 }] },
       "volume": 0.7,
       "tracks": {
         "pad": {
           "state": "on",
           "voice": "warm",
           "level": 1,
-          "randomness": 0.08,
+          "randomness": 0,
           "dissonance": 0,
           "pan": {
             "min": -0.125,
@@ -3195,6 +3196,7 @@
       "complexity": 0.3,
       "repetition": 0.85,
       "structure": "drone",
+      "harmony": { "rhythm": "auto", "seed": [{ "degree": 0, "extension": 0 }] },
       "volume": 0.75,
       "reverbTail": 5.5,
       "tracks": {

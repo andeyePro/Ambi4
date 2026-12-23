@@ -53,12 +53,12 @@
     },
     "instrumentation": {
       "perTrack": {
-        "pad": { "state": "on", "voice": "strings", "level": 0.16, "randomness": 0.15 },
+        "pad": { "state": "on", "voice": "strings", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "strings", "weight": 1 }] }, "level": 0.34, "randomness": 0.15 },
         "arp": { "state": "off", "voice": "softPluck", "level": 0.09, "randomness": 0.2 },
-        "melody": { "state": "auto", "voice": "flute", "level": 0.08, "randomness": { "min": 0.2, "max": 0.4 } },
+        "melody": { "state": "auto", "voice": "flute", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "flute", "weight": 1 }] }, "level": 0.14, "randomness": { "min": 0.2, "max": 0.4 } },
         "bass": { "state": "on", "voice": "sub", "level": 0.14, "randomness": 0.1 },
-        "texture": { "state": "on", "voice": "wash", "level": { "min": 0.05, "max": 0.1 }, "randomness": 0.3 },
-        "percussion": { "state": "auto", "voice": "hand", "level": 0.13, "randomness": 0.15, "autoThreshold": 0.45 }
+        "texture": { "state": "on", "voice": "wash", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "wash", "weight": 1 }] }, "level": { "min": 0.05, "max": 0.1 }, "randomness": 0.3 },
+        "percussion": { "state": "auto", "voice": "hand", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "hand", "weight": 1 }] }, "level": 0.13, "randomness": 0.15, "autoThreshold": 0.45 }
       },
       "reverbTail": 5,
       "patches": {
