@@ -31753,6 +31753,14 @@ const VOICES: Record<string, [string, string][]> = {
 
     .scope-stage {
       position: relative;
+      /* The display's own colour under the chrome too, so what the legend is
+         read against is stated, not only painted by the canvas. */
+      background-color: var(--scope-bg, #10140f);
+      border-radius: var(--radius);
+    }
+
+    .scope-module.scope-collapsed .scope-stage {
+      background-color: transparent;
     }
 
     .scope-overlay {
@@ -31773,6 +31781,14 @@ const VOICES: Record<string, [string, string][]> = {
       );
       border-radius: var(--radius) var(--radius) 0 0;
       pointer-events: none;
+    }
+
+    /* The display is dark in both themes, so the words on it cannot take the
+       page's text colours: in the light theme the lit track names were 1.2:1
+       and the note 3:1. Collapsed, they sit on the page again. */
+    .scope-module:not(.scope-collapsed) .scope-overlay {
+      --text: #ede6d8;
+      --secondary: #a39c8d;
     }
 
     .scope-overlay > * {
@@ -31925,9 +31941,7 @@ const VOICES: Record<string, [string, string][]> = {
       border: 0;
       border-radius: 0;
       background: none;
-      /* The scope is dark in both themes, so its labels cannot take the page's
-         text colours: in the light theme the lit names were 1.2:1 on it. */
-      color: #a39c8d;
+      color: var(--secondary);
       padding: 3px 6px;
       font-family: var(--label-font, inherit);
       font-size: 11px;
@@ -31967,7 +31981,7 @@ const VOICES: Record<string, [string, string][]> = {
     }
 
     .scope-legend-track[aria-pressed='true'] {
-      color: #ede6d8;
+      color: var(--text);
     }
 
     .scope-legend-track[aria-pressed='true'] .scope-legend-dot {
