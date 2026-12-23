@@ -172,6 +172,24 @@ await press($('tab-advanced'));
   check(cards().length === n - 1 && doc.activeElement === cards()[n - 2].querySelector('.chord-chip-drop'), `removing a chord left focus on ${focusName()}`);
 }
 
+// ---- other lists that rebuild themselves -------------------------------------------
+{
+  await press($('hook-rule-pool'));
+  const addNow = $('hook-pool-add-now');
+  check(addNow && shown(addNow), 'the chord loop has no pool to add to');
+  if (addNow) {
+    await press(addNow);
+    check(!addNow.isConnected, 'the voicing pool no longer rebuilds: this check proves nothing');
+    check(focusName() === 'hook-pool-add-now', `adding to the voicing pool left focus on ${focusName()}`);
+  }
+  await press($('genre-rules-toggle'));
+  await waitUntil(() => $('genre-rules').querySelector('.rules-remove'));
+  const mode = [...$('genre-rules').querySelectorAll('.rules-add')].find((b) => /mode/i.test(b.textContent));
+  await press(mode);
+  check(/mode/i.test(doc.activeElement.textContent) && doc.activeElement.classList.contains('rules-add'), `adding a mode left focus on ${focusName()}, not Add a mode`);
+  await key('Escape');
+}
+
 // ---- Recipe ------------------------------------------------------------------------
 await press($('recipe-toggle'));
 await waitUntil(() => doc.querySelectorAll('.recipe-line').length > 20);

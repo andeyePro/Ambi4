@@ -6774,6 +6774,48 @@ const VOICES: Record<string, [string, string][]> = {
        * block (max-width: 1100px), so the box only docks where the panel docks.
        * No matchMedia (jsdom) reads as narrow: inline, as before.
        */
+      /**
+       * Many lists rebuild themselves on every press (the chord cards, a
+       * rule's pool, the kit's tabs, the motif's moves, the grid's dots), and
+       * the button pressed went with them: a keyboard was dropped at the top
+       * of the page after each one. One rule for all of them: when the button
+       * pressed has gone and nothing else took focus, its successor has it —
+       * the one with the same name, else the one in the same place among its
+       * kind, else the nearest button left. A mouse press is left alone.
+       */
+      let lastPress = null;
+      const nameOf = (el) => el.getAttribute('aria-label') || el.textContent.trim();
+      const isUp = (el) => el.isConnected && !el.closest('[hidden]') && !el.disabled;
+      document.addEventListener('click', (event) => {
+        lastPress = null;
+        const pressed = event.target instanceof Element ? event.target.closest('button') : null;
+        if (!pressed || byMouse(event)) return;
+        const homes = [];
+        for (let el = pressed.parentElement; el && el !== document.body; el = el.parentElement) homes.push(el);
+        const at = homes.map((home) => [...home.querySelectorAll('button')].filter((b) => b.className === pressed.className).indexOf(pressed));
+        const press = { pressed, name: nameOf(pressed), kind: pressed.className, homes, at };
+        lastPress = press;
+        // Twice: most lists rebuild at once, an editor's after a module loads.
+        for (const ms of [0, 300]) {
+          setTimeout(() => {
+            const focused = document.activeElement;
+            if (lastPress !== press || (focused && focused !== document.body && isUp(focused))) return;
+            pressSuccessor()?.focus({ preventScroll: true });
+          }, ms);
+        }
+      }, true);
+      /** What stands where the last pressed button stood, or null if it still does. */
+      function pressSuccessor() {
+        if (!lastPress) return null;
+        const { pressed, name, kind, homes, at } = lastPress;
+        if (pressed.isConnected && !pressed.closest('[hidden]')) return null;
+        const h = homes.findIndex((home) => home.isConnected && !home.closest('[hidden]') && home.querySelector('button'));
+        if (h < 0) return null;
+        const buttons = [...homes[h].querySelectorAll('button')].filter(isUp);
+        const kin = buttons.filter((b) => b.className === kind);
+        return buttons.find((b) => nameOf(b) === name) || kin[Math.min(at[h], kin.length - 1)] || buttons[0] || null;
+      }
+
       const infoDock = { owner: null, wired: false };
       /** A click made with a mouse, not a key, a tap or a screen reader. */
       function byMouse(event) {
@@ -8875,30 +8917,12 @@ const VOICES: Record<string, [string, string][]> = {
       }
 
       /**
-       * Which card and which of its buttons had focus, by place: every press on
-       * a card rebuilds them all, and the one pressed took focus with it.
-       */
-      function holdChipFocus() {
-        const at = document.activeElement;
-        if (!at || !progressionChords?.contains(at)) return () => {};
-        const chip = [...progressionChords.querySelectorAll('.chord-chip')].indexOf(at.closest('.chord-chip'));
-        const nth = chip < 0 ? -1 : [...at.closest('.chord-chip').querySelectorAll('button')].indexOf(at);
-        return () => {
-          const chips = progressionChords.querySelectorAll('.chord-chip');
-          const again = chip < 0 ? null : chips[Math.min(chip, chips.length - 1)]?.querySelectorAll('button')[nth];
-          const target = [again, progressionChords.querySelector('.chord-chip-add'), chips[0]?.querySelector('button')].find((el) => el && !el.disabled);
-          target?.focus({ preventScroll: true });
-        };
-      }
-
-      /**
        * The visual manipulator: one chip per chord, showing what it sounds
        * like rather than only what it is called.
        */
       function renderChordChips() {
         if (!progressionChords) return;
         stopChordPreview();
-        const returnFocus = holdChipFocus();
         progressionChords.replaceChildren();
         const slots = progressionSlots();
         const scale = currentScale();
@@ -9045,7 +9069,6 @@ const VOICES: Record<string, [string, string][]> = {
         trailing.append(hearAll);
 
         progressionChords.append(trailing);
-        returnFocus();
       }
 
       function renderProgression() {
@@ -26279,7 +26302,7 @@ const VOICES: Record<string, [string, string][]> = {
               : null;
             if (!pressed) return; // a press on text is not a move into a control
             const visible = (el) => !!el && popover.contains(el) && !el.closest('[hidden]') && !el.disabled && el.getClientRects().length > 0;
-            const target = visible(pressed) ? pressed : focusables().find(visible);
+            const target = visible(pressed) ? pressed : [pressSuccessor(), ...focusables()].find(visible);
             (target || popover).focus({ preventScroll: true });
           });
         });
