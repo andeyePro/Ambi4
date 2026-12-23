@@ -7069,12 +7069,32 @@ test('2026-10-30: a reverb fade caught by a suspend is not cut; it retires once 
   await reverbBuilt();
   const [old] = reverbTails(ctx);
   ctx.state = 'suspended';               // a pause lands mid-crossfade
-  await reverbFaded();
+  ctx.onstatechange?.();
+  // While suspended nothing wakes to look: the 250 ms poll this used to run
+  // went on for as long as the pause did.
+  const realSetTimeout = globalThis.setTimeout;
+  const wakes = [];
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    if (ms === 250) wakes.push(ms);
+    return realSetTimeout(fn, ms, ...rest);
+  };
+  try {
+    await reverbFaded();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  assert.equal(wakes.length, 0, `the retire timer polled ${wakes.length} times while the context was suspended`);
   assert.equal(old.ret.disconnects.length, 0,
     'the outgoing return was cut while the suspended clock had the fade stood still');
+  // Resumed with half a second of the fade left: it plays that out first.
+  ctx.currentTime += 1.5;
   ctx.state = 'running';
-  ctx.currentTime += 1;                  // the clock runs the fade out
+  ctx.onstatechange?.();
   await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(old.ret.disconnects.length, 0, 'resuming cut a fade that still had half a second to run');
+  ctx.currentTime += 0.6;                // the clock runs the fade out
+  await new Promise((resolve) => setTimeout(resolve, 400));
   assert.ok(old.ret.disconnects.length > 0, 'the faded return was never retired after the clock moved on');
   engine.stop();
 });

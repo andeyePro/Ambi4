@@ -5218,6 +5218,15 @@ const PAD_RELEASE = 3;
  */
 export const MONO_HANDOVER_FADE = 0.5;
 /**
+ * The same hand-over on the texture track. Its whistle (texture/call) falls
+ * 15.9 dB per 100 ms on its own, and 0.5 s on top of that made 32 dB per
+ * 100 ms, over the 30 dB law; 0.75 s makes 26.6 (STEAL_FADE's measurement,
+ * below). A texture is a wash, so the longer overlap does not blur a line.
+ */
+export const MONO_HANDOVER_FADE_TEXTURE = 0.75;
+/** How long the note a mono track replaces takes to leave, by the voice family it plays. */
+export const monoHandoverFade = (family) => (family === 'texture' ? MONO_HANDOVER_FADE_TEXTURE : MONO_HANDOVER_FADE);
+/**
  * 2026-12-18: the fade a note STOLEN by the power budget (stealForBudget)
  * leaves over, when it is sounding by the time the new note needs its room.
  * It used the voices' 50 ms cancel, a cut. A steal frees power, so a longer
@@ -6397,7 +6406,13 @@ export function createEngine(initialParams, options = {}) {
     const override = track && Number.isFinite(track.autoThreshold) ? track.autoThreshold : null;
     return override !== null ? override : layerAutoThresholdFor(name);
   };
-  const rng = options && typeof options.rng === 'function' ? options.rng : Math.random;
+  let rng = options && typeof options.rng === 'function' ? options.rng : Math.random;
+  /** Run `plan` with every draw it makes taken from `stream`, then hand the piece's rng back. */
+  function withStream(stream, plan) {
+    const piece = rng;
+    rng = stream;
+    try { return plan(); } finally { rng = piece; }
+  }
 
   let ctx = null;
   let graph = null;
@@ -8087,21 +8102,26 @@ export function createEngine(initialParams, options = {}) {
     // the return level — a hard cut of the whole wet signal per dial step.
     // The fade runs on the audio clock and the timer on the wall clock: while
     // the context is suspended (a pause) the fade stands still, so the timer
-    // waits rather than cutting a return still near full level (bug hunt).
+    // must not cut a return still near full level (bug hunt). It gives up
+    // there, and the context running again arms it afresh for what is left of
+    // the fade (handleStateChange): a paused page wakes for nothing.
     const fade = { convolver: graph.convolver, ret: previous, timer: null, endsAt: swap.endsAt };
-    const retire = () => {
-      if (ctx && ctx.state === 'suspended' && ctx.currentTime < fade.endsAt) {
-        fade.timer = setTimeout(retire, 250);
-        return;
-      }
-      endReverbFade(fade);
-    };
-    fade.timer = setTimeout(retire, (swap.endsAt - ctx.currentTime) * 1000 + 20);
     reverbFades.add(fade);
+    armReverbFade(fade);
     graph.convolver = next;
     graph.reverbReturn = nextReturn;
     graph.reverbSeconds = seconds;
     graph.reverbRise = swap.rise;
+  }
+
+  /** Retire `fade` once the audio clock has carried it to zero. */
+  function armReverbFade(fade) {
+    if (fade.timer !== null) clearTimeout(fade.timer);
+    fade.timer = setTimeout(() => {
+      fade.timer = null;
+      if (ctx && ctx.state !== 'running' && ctx.currentTime < fade.endsAt) return;
+      endReverbFade(fade);
+    }, Math.max(0, fade.endsAt - ctx.currentTime) * 1000 + 20);
   }
 
   /** Unwire one outgoing tail; its fade has reached zero. */
@@ -8727,7 +8747,7 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
-  function releaseMono(previous, at) {
+  function releaseMono(track, previous, at) {
     // Same trim as a legato handover: the note stops here, whatever span it
     // was scheduled with.
     if (previous.note) {
@@ -8736,7 +8756,7 @@ export function createEngine(initialParams, options = {}) {
     if (previous.handle) {
       try {
         // A crossfade, not the 50 ms cut (MONO_HANDOVER_FADE).
-        previous.handle.cancel(at, MONO_HANDOVER_FADE);
+        previous.handle.cancel(at, monoHandoverFade(voiceSetFor(track)));
       } catch {
         // A note that will not cancel is still just one note.
       }
@@ -8814,7 +8834,7 @@ export function createEngine(initialParams, options = {}) {
           previous.note.duration = Math.max(0.02, full.when - previous.note.when);
           previous.note = full;
         } else {
-          if (previous) releaseMono(previous, full.when);
+          if (previous) releaseMono(track, previous, full.when);
           // Every note is booked, handle or not: the cost meters count them
           // all. A handle also lets stop() and the power budget hard-stop the
           // note — a suspended context would otherwise freeze its tail, which
@@ -11900,8 +11920,6 @@ export function createEngine(initialParams, options = {}) {
   function planMelody(intensity) {
     if (isManual('melody')) return planMelodyManual();
     if (!motif) return emptyMelodyPlan();
-    const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
-    const scaleLength = scale().length;
     const op = phraseOp();
     const spread = trackRandomness('melody');
     // v21 density thins or thickens the line the only two ways a motif can
@@ -11912,11 +11930,25 @@ export function createEngine(initialParams, options = {}) {
     // Energy's top (owner item 80, "all instruments would be in, and showing
     // off"): from 0.85 the rest chance shrinks to nothing at full. The draw is
     // still made, so no stream moves; at or below 0.85 the factor is exactly 1.
-    const resting = phraseBar > 0 && phraseBar < PHRASE_BARS - 1
-      && rng() < clamp((0.1 + spread * 0.18) * (1 - intensity * 0.6) / Math.max(density, 0.05), 0, 1)
-        * (1 - energyTopOpen(params.complexity))
-      && spread > 0;
-    if (resting) return emptyMelodyPlan();
+    // A bar only Energy's top keeps in plays from a stream of its own, seeded
+    // by that same draw: its notes used to draw from the piece's rng, so every
+    // pad voicing after it changed too (Lofi's pad: 0.060 minor seconds a
+    // strike without the extra bars, 0.093 with them).
+    if (phraseBar > 0 && phraseBar < PHRASE_BARS - 1) {
+      const roll = rng();
+      const chance = clamp((0.1 + spread * 0.18) * (1 - intensity * 0.6) / Math.max(density, 0.05), 0, 1);
+      if (spread > 0 && roll < chance * (1 - energyTopOpen(params.complexity))) return emptyMelodyPlan();
+      if (spread > 0 && roll < chance) {
+        return withStream(seededStream(Math.floor(roll * 4294967296)), () => planMelodyCell(op, intensity, spread, density));
+      }
+    }
+    return planMelodyCell(op, intensity, spread, density);
+  }
+
+  /** The bar planMelody decided to play: its development, ornaments and leans. */
+  function planMelodyCell(op, intensity, spread, density) {
+    const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
+    const scaleLength = scale().length;
 
     const cell = developMotif(motif, op, { beatsPerBar: barBeats, scaleLength, rng });
     // A calm section shortens the cell from its tail rather than punching holes
@@ -13575,6 +13607,9 @@ export function createEngine(initialParams, options = {}) {
    * sit silent forever with running=true.
    */
   function handleStateChange() {
+    // The audio clock moves again: reverb tails caught mid-fade by a pause
+    // finish, and are unwired, after what their fades have left.
+    if (ctx && ctx.state === 'running') for (const fade of reverbFades) armReverbFade(fade);
     // A pause suspends the context deliberately; waking it here would unfreeze
     // the clock the pause exists to stop.
     if (!ctx || !isRunning || paused || ctx.state === 'running') return;
