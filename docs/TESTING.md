@@ -242,7 +242,7 @@ gestures; its header says how the page is put on an offline clock and what
 that cannot see — an audio-thread underrun on a busy Mac, or a context
 glitch, exists only on a real device; the nearest measure from here is a
 real-time worklet tap like `live-click-drive`'s plus the engine's
-`getStats().late`), `onset-render` (onset steps, slur chains, cancels, the mono hand-over crossfade, the steal and key-release fades held to 30 dB per 100 ms, sums),
+`getStats().late`), `onset-render` (onset steps, slur chains, cancels, the mono hand-over crossfade, the steal and key-release fades held to 30 dB per 100 ms, sums), `slur-level-render` (a slur leaves its first note alone and brings the second to its own level in 5 to 60 ms),
 `wash-sweep-render` (the wash holds its band), `call-breath-render` (the call
 is a rising whistle, alone), `polish-render` (Glue's gain reduction and
 held quiet level, Drive's THD, Tone's slope in dB/octave, and no step when
@@ -430,7 +430,7 @@ Sequencer 2.0 (Edit panel of melody / bass / arp / percussion)
 
 New dials
 - [ ] (Advanced → Sound → more) Reprise lives on Advanced and still works on its own.
-- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle, and in an open step grid the columns lean with it (long, short), each step drawn where it plays. In 6/8 the two dotted beats stay exactly where they were (only the eighth after each beat shifts), and a mono melody's notes still join end to end.
+- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle, and in an open step grid the columns lean with it (long, short), each step drawn where it plays. In 6/8 the two dotted beats stay exactly where they were (only the eighth after each beat shifts), and a mono melody's notes still join end to end. Draw two neighbouring eighths on the bass at Swing 100%: the long one reaches the short one, and the short one stops at the next beat.
 - [ ] Every tuned track's Edit panel has a Dissonance dial (0 = strict to the chord). Push melody's up and it should stray.
 
 Everything else

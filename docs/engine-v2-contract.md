@@ -1059,9 +1059,12 @@ sounding note per track (previous note released at new onset, over MONO_HANDOVER
 abutting mono notes retarget pitch (setTargetAtTime) without envelope retrigger.
 The slurred note holds ITS OWN velocity's level (open question 49, 2026-12-18):
 glide() scales the held level by (v_new / v_held)^2, the level() law, and
-re-holds each declared parallel layer at its own `at(v)`, reaching it by a ramp
-of at least 20 ms from the level the envelope has (cancelAndHoldAtTime) — never
-a step. Before, the whole chain kept the level of the note that began it, so a
+re-holds each declared parallel layer at its own `at(v)`, reaching it over at
+least 20 ms from the level the envelope has (cancelAndHoldAtTime, then
+setTargetAtTime) — never a step. Never a ramp either (27.0 beta 4): a ramp
+starts at the PREVIOUS event, which for a held note is the end of its own decay,
+so the first note swelled or sank towards the second for its whole length, up to
+13 dB at velocities 0.4 and 0.9 (`tests/slur-level-render.mjs`). Before, the whole chain kept the level of the note that began it, so a
 0.25 approach note slurred over a 0.92 downbeat held every following note
 22.6 dB down (New Age seed 1001: 19 dB apart on two runs).
 Defaults: melody mono:true glide:0.3; bass mono:true glide:0.15; all others mono:false.
@@ -1244,7 +1247,13 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   swung grid too: the bass spans to the swung next onset, and a trimmed mono
   melody note is measured from its swung onset to its swung end (open question
   55; up to v0.0.318 it was trimmed to the straight gap, so the long half of
-  a pair left a hole and the short half ran into the next note).
+  a pair left a hole and the short half ran into the next note). Since 27.0
+  beta 4 the same holds for every length a note names for itself, on every
+  track (`swungSpan`): a drawn step, a gate, a tie, the arp's gate, a chord
+  length in beats. Its end is on the swung grid as its start is, so a drawn
+  short step no longer runs into the next one. The pad's half-bar breath and a
+  chord that starts on an off-beat eighth (3/4, 7/8; beat 2 of 6/8) move with
+  that eighth, and the phase copy's lag is measured from where the lead sounds.
   The step grid is drawn on the same law: `swungSlots(timeSignature, stepBeats,
   count, swing)` gives each slot's swung start, and the page sizes the columns,
   times the playhead and places the app's outlined steps from it (a spread

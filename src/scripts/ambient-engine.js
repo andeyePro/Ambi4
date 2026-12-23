@@ -11149,10 +11149,15 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
-  /** How many beats the bar's chord at `index` holds (harmony.beats only). */
-  function barChordBeats(index) {
+  /**
+   * How many beats the bar's chord at `index` holds (harmony.beats only), as
+   * `track` swings them: a chord that starts on an off-beat (beat 2 of 6/8)
+   * starts, and ends the one before it, where the kit plays that eighth.
+   */
+  function barChordBeats(index, track = 'pad') {
     const next = barChords[index + 1];
-    return (next ? next.beat : bar.beats) - barChords[index].beat;
+    const { beat } = barChords[index];
+    return swungSpan(beat, (next ? next.beat : bar.beats) - beat, track);
   }
 
   /** The current chord, voiced upward from `baseOctave` with no crossings. */
@@ -11264,12 +11269,14 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
-  function playChordVoicing(time, duration, plan, source = 'voicing') {
+  function playChordVoicing(time, duration, plan, source = 'voicing', fromBeat = 0) {
     attackChord(time, duration, plan, 1, source);
     if (!plan.reattack) return;
     // The breath: the same voicing struck again, softer, half a bar in and
-    // ringing to the end of the chord span.
-    const half = bar.duration * 0.5;
+    // ringing to the end of the chord span. Half of a 3/4 bar is the "and" of
+    // two, so under swing it moves with the eighth everybody else plays there.
+    const halfBeats = bar.beats * 0.5;
+    const half = bar.duration * 0.5 + (swungSpan(fromBeat, halfBeats, 'pad') - halfBeats) * bar.secPerBeat;
     if (duration - half < 0.2) return;
     attackChord(time + half, duration - half, plan, PAD_REATTACK_LEVEL, source === 'voicing' ? 'breath' : source);
   }
@@ -11392,6 +11399,18 @@ export function createEngine(initialParams, options = {}) {
    */
   const swung = (beat, track = null) => {
     return swungInBar(beat, track === null ? bar.swing : bar.swings[track] ?? bar.swing, bar);
+  };
+
+  /**
+   * How long `beats` written from `beat` last once the bar is swung: a note's
+   * END is on the swung grid exactly as its start is. Counted straight, the
+   * short half of a swung pair ran into the next step and the long half left a
+   * hole before it, on every track whose length is its own (a drawn step, a
+   * gate, a tie). With no swing it is `beats`, to the bit.
+   */
+  const swungSpan = (beat, beats, track = null) => {
+    const extra = (swung(beat + beats, track) - (beat + beats)) - (swung(beat, track) - beat);
+    return extra === 0 ? beats : Math.max(0, beats + extra);
   };
 
   /** Which pulse of the current bar a beat position falls in. */
@@ -11843,13 +11862,14 @@ export function createEngine(initialParams, options = {}) {
         // measured 1.8 s either way at 120 bpm, which is what he reported.
         // Sustain is now something the grid says: tie the steps, or set a gate.
         const at = swung(step.beat, 'bass');
-        const gatedBeats = drawnSpan(step, trackStepBeats('bass'));
         const stepBeats = trackStepBeats('bass');
+        const gatedBeats = swungSpan(step.beat, drawnSpan(step, stepBeats), 'bass');
+        const slotBeats = swungSpan(step.beat, stepBeats, 'bass');
         const tones = tonesAt(step.beat);
         queueBass(step.beat, at, step.nudge, (spb) => (
           // As the melody's: a floor of at most 60 % of the slot, so a short
           // gate at a fast rung does not reach the next onset and slur.
-          Math.max(Math.min(0.08, 0.6 * stepBeats * spb), gatedBeats * spb)
+          Math.max(Math.min(0.08, 0.6 * slotBeats * spb), gatedBeats * spb)
         ), {
           midi: step.pinned ?? (step.fifth ? tones.fifth : tones.root),
           velocity: step.velocity,
@@ -11943,8 +11963,8 @@ export function createEngine(initialParams, options = {}) {
       barChords.forEach((chord, i) => {
         // The pocket is drawn HERE, at the plan, in the order it always was.
         const nudge = bassPocketFor();
-        const beats = barChordBeats(i);
-        queueBass(chord.beat, chord.beat, nudge, (spb) => beats * spb * 0.95, {
+        const beats = barChordBeats(i, 'bass');
+        queueBass(chord.beat, swung(chord.beat, 'bass'), nudge, (spb) => beats * spb * 0.95, {
           midi: tonesAt(chord.beat).root,
           velocity: 0.8,
           source: 'owed-root',
@@ -13182,10 +13202,10 @@ export function createEngine(initialParams, options = {}) {
     if (barChords) {
       barChords.forEach((chord, i) => {
         if (i === 0 || chord.beat < from - 1e-9 || chord.beat >= to - 1e-9) return;
-        const at = time + (chord.beat - from) * bar.secPerBeat;
+        const at = time + (swung(chord.beat, 'pad') - from) * bar.secPerBeat;
         withChordAt(chord.beat, () => {
           if (barPadPlan && isActive('pad')) {
-            playChordVoicing(at, barChordBeats(i) * bar.secPerBeat, barPadPlan);
+            playChordVoicing(at, barChordBeats(i) * bar.secPerBeat, barPadPlan, 'voicing', chord.beat);
           }
           emitChord(currentBarNumber, at, chord.beat);
         });
@@ -13239,7 +13259,9 @@ export function createEngine(initialParams, options = {}) {
         // open question 55: a trimmed note's length is measured AFTER swing, as
         // the bass's is. Trimmed to the straight gap, the long half of a swung
         // pair left a hole and the short half ran into the next note.
-        const heldBeats = gap === Infinity ? note.duration
+        // 27.0 beta 4: a gated or polyphonic note's too, which has no gap to be
+        // trimmed to but ends on the same swung grid.
+        const heldBeats = gap === Infinity ? swungSpan(note.beat, note.duration, 'melody')
           : swung(note.beat + Math.min(note.duration, gap), 'melody') - swung(note.beat, 'melody');
         let midi;
         if (note.pinned != null) {
@@ -13261,7 +13283,8 @@ export function createEngine(initialParams, options = {}) {
         // was longer than a slot at fast rungs, so a short gate overlapped the
         // next onset and the mono track slurred into it (2026-11-06 hunt:
         // 4,746 overlaps, all from these floors). The auto line keeps 0.1 s.
-        const melodyFloor = isManual('melody') ? Math.min(0.1, 0.6 * trackStepBeats('melody') * bar.secPerBeat) : 0.1;
+        const melodyFloor = isManual('melody')
+          ? Math.min(0.1, 0.6 * swungSpan(note.beat, trackStepBeats('melody'), 'melody') * bar.secPerBeat) : 0.1;
         const melodyDuration = clamp(heldBeats * bar.secPerBeat * overlap, melodyFloor, 3);
         playNote(responder ?? 'melody', {
           midi,
@@ -13310,7 +13333,7 @@ export function createEngine(initialParams, options = {}) {
           playNote('texture', {
             midi,
             when: time + (swung(event.beat, 'texture') - from) * bar.secPerBeat + (event.nudge ?? 0),
-            duration: Math.max(0.05, event.beats * bar.secPerBeat),
+            duration: Math.max(0.05, swungSpan(event.beat, event.beats, 'texture') * bar.secPerBeat),
             velocity: event.velocity,
             pan: event.pan,
             source: 'step',
@@ -13372,8 +13395,9 @@ export function createEngine(initialParams, options = {}) {
         const midi = foldIntoRange(
           figure[seqIndex % figure.length] + 12 * (step.octave ?? 0), ARP_LOW, ARP_HIGH,
         );
-        const when = time + (swung(step.beat, 'arp') - from) * bar.secPerBeat + (step.nudge ?? 0);
-        const duration = Math.max(0.05, step.gateBeats * bar.secPerBeat);
+        const at = swung(step.beat, 'arp');
+        const when = time + (at - from) * bar.secPerBeat + (step.nudge ?? 0);
+        const duration = Math.max(0.05, swungSpan(step.beat, step.gateBeats, 'arp') * bar.secPerBeat);
         playNote('arp', {
           midi,
           when,
@@ -13393,12 +13417,14 @@ export function createEngine(initialParams, options = {}) {
             velocity: step.velocity * ARP_PHASE_VELOCITY,
             pan: -(step.pan ?? 0),
           };
-          if (step.beat + offset < bar.beats - 1e-6) {
+          // Measured from where the lead SOUNDS: a swung last eighth plus the
+          // lag can be past the barline when the written step plus it is not.
+          if (at + offset < bar.beats - 1e-6) {
             playNote('arp', { ...copy, when: when + offset * bar.secPerBeat, phase: true, source: 'phase' });
           } else if (!finishRequest) {
             // Late past the barline: it belongs to the next bar's first beat.
             // Not owed into a closing bar, which is pad and bass alone.
-            arpPhaseCarry.push({ ...copy, beat: step.beat + offset - bar.beats, nudge: step.nudge ?? 0 });
+            arpPhaseCarry.push({ ...copy, beat: at + offset - bar.beats, nudge: step.nudge ?? 0 });
           }
         }
         // A doubling that folds back onto its own note is not a doubling: it
@@ -13471,7 +13497,7 @@ export function createEngine(initialParams, options = {}) {
         playNote(name, {
           midi,
           when: time + (swung(note.beat, name) - from) * bar.secPerBeat + (note.nudge ?? 0),
-          duration: Math.max(0.05, note.duration * bar.secPerBeat),
+          duration: Math.max(0.05, swungSpan(note.beat, note.duration, name) * bar.secPerBeat),
           velocity: note.velocity,
           pan: note.pan,
           source: 'step',
