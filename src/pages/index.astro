@@ -249,6 +249,21 @@ const VOICES: Record<string, [string, string][]> = {
             </span>
             <span>Next</span>
           </button>
+        </div>
+        <!-- v0.0.157 (his 136, reversing v0.0.96's one-block merge): the dial
+             sits last in the button row, pushed right, level with Play. -->
+        <div class="dial-slot dial-label-external" id="processor-dial"></div>
+        <!-- The second row: the files, Save or share, Create and the clock. Its
+             own line where there is room (it was two orphaned icons once
+             Record and Save as WAV showed); on a phone the wrapper dissolves
+             and every button wraps in one flow. -->
+        <!-- v0.0.40: one clock for both timers, and the play-along keyboard
+             joins them as a peer icon instead of a strip below the genre
+             picker. Sleep and Schedule-start are the same kind of thing (when
+             does the music happen) and were two identical clock faces side by
+             side; merged, the row reads as three distinct jobs rather than
+             five ambiguous glyphs. -->
+        <div class="transport-second">
           <button id="record-toggle" type="button" class="transport-button record-button" data-transport="record" aria-pressed="false">
             <span class="transport-glyph record-dot" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="12" cy="12" r="6" /></svg>
@@ -263,15 +278,31 @@ const VOICES: Record<string, [string, string][]> = {
             </span>
             <span class="wav-label">Save as WAV</span>
           </button>
-        </div>
-        <!-- v0.0.40: one clock for both timers, and the play-along keyboard
-             joins them as a peer icon instead of a strip below the genre
-             picker. Sleep and Schedule-start are the same kind of thing (when
-             does the music happen) and were two identical clock faces side by
-             side; merged, the row reads as three distinct jobs rather than
-             five ambiguous glyphs. -->
+          <!-- Save or share: the way in to Presets' Save and Share from where a
+               first-time listener is (they sat three levels down). One button
+               here, a panel like the clock's; the controls it presses stay in
+               Advanced, Presets. -->
+          <div class="popover-anchor row-anchor">
+            <button id="keep-open" type="button" class="transport-button" data-transport="keep" aria-haspopup="dialog" aria-expanded="false" aria-controls="keep-panel">
+              <span class="transport-glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6 4h12v16l-6-4.5L6 20Z" /></svg>
+              </span>
+              <span>Save or share</span>
+            </button>
+            <div id="keep-panel" class="popover module-panel keep-panel" role="dialog" aria-labelledby="keep-title" hidden>
+              <span class="panel-label popover-title" id="keep-title">Save or share</span>
+              <div class="preset-row">
+                <label for="keep-name" class="visually-hidden">Name</label>
+                <input id="keep-name" type="text" placeholder="Name this piece" maxlength="60" />
+                <button type="button" id="keep-save" class="secondary-button">Save</button>
+                <button type="button" id="keep-share" class="secondary-button">Copy link</button>
+              </div>
+              <p class="hint">Save keeps this setup on this device, under Presets on the Advanced tab. Copy link makes a link that opens it anywhere; nothing is uploaded.</p>
+              <p id="keep-status" class="hint keep-status" role="status"></p>
+            </div>
+          </div>
         <div class="transport-icons">
-          <div class="popover-anchor">
+          <div class="popover-anchor row-anchor">
             <!-- v0.0.89 (his 103): icon-only, back in the icon row, CREATE
                  in the tooltip — the wide in-row button forced the transport
                  onto two lines. The id stays play-along-open (wired
@@ -560,7 +591,8 @@ const VOICES: Record<string, [string, string][]> = {
           </p>
         </div>
           </div>
-          <div class="popover-anchor">
+          <div class="popover-anchor row-anchor">
+            <div class="chip-anchor">
             <button
               type="button"
               id="timers-toggle"
@@ -580,6 +612,7 @@ const VOICES: Record<string, [string, string][]> = {
             </button>
             <span id="sleep-chip" class="countdown-chip" aria-hidden="true" hidden></span>
             <span id="alarm-chip" class="countdown-chip countdown-chip-alarm" aria-hidden="true" hidden></span>
+            </div>
             <div id="timers-popover" class="popover module-panel" role="dialog" aria-labelledby="timers-popover-title" hidden>
               <span class="panel-label popover-title" id="timers-popover-title">Timers</span>
 
@@ -621,9 +654,7 @@ const VOICES: Record<string, [string, string][]> = {
           </div>
 
         </div>
-        <!-- v0.0.157 (his 136, reversing v0.0.96's one-block merge): the dial
-             sits last in the button row, pushed right, level with Play. -->
-        <div class="dial-slot dial-label-external" id="processor-dial"></div>
+        </div>
       </div>
 
       <!-- v26 genre transport: the genre picker sits directly UNDER the
@@ -4357,6 +4388,12 @@ const VOICES: Record<string, [string, string][]> = {
       // stood before the link was applied, or null when the device held none
       // (then nothing at all is stored until Save). null = not holding.
       let linkHold = null;
+      // True once Save has made the link's piece the visitor's own: Back and
+      // ⌘Z to it then find their piece, not a visit (holdLinkAgain).
+      let linkSaved = false;
+      // The arrival note's words, rebuilt when the hold changes; null until a
+      // link has announced itself.
+      let arrivalNote = null;
       // The three-word name of the link this visit arrived on — the same name
       // the sender saw when they copied it (both ends hash the same payload).
       // A /[slug] factory route has a real name of its own and gets none.
@@ -4901,16 +4938,36 @@ const VOICES: Record<string, [string, string][]> = {
           storeSettings();
         }
       }
-      // Save on a held link visit: the link's setup becomes the visitor's own
-      // from here on, stored now and by every later change.
-      function releaseLinkHold() {
+      // The hold ends when the setup playing is the visitor's own: Save makes
+      // the link's piece theirs ({ saved: true }), and so does choosing a
+      // different piece (a genre, Next, a preset, Blank slate), called AFTER
+      // that piece is loaded. Stored now and by every later change. A dial
+      // moved on the link's piece ends nothing.
+      function releaseLinkHold({ saved = false } = {}) {
+        if (saved) linkSaved = true;
         if (!linkHold) return;
         linkHold = null;
         if (persistTimer !== null) {
           clearTimeout(persistTimer);
           persistTimer = null;
         }
-        persistKey('generator', settings);
+        const kept = persistKey('generator', settings);
+        arrivalNote?.say(
+          kept
+            ? 'This piece is yours now, and is kept on this device.'
+            : prefs.consent() === 'granted' || !prefs.storageWorks()
+              ? 'This piece is yours now, for this visit: this device is not storing it.'
+              : 'This piece is yours now. It is kept on this device only if you choose Save on this device.'
+        );
+      }
+      // Back or ⌘Z has returned to the link's own piece, which is still not
+      // stored until Save: hold it again, over the setup being left. Called
+      // BEFORE the load, so what is stored is that setup.
+      function holdLinkAgain() {
+        if (linkHold || linkSaved) return;
+        flushPersistSettings();
+        linkHold = { own: structuredClone(settings) };
+        arrivalNote?.arrived();
       }
 
       // ---- visualiser (optional decoration) -----------------------------
@@ -21553,7 +21610,7 @@ const VOICES: Record<string, [string, string][]> = {
         resumeGlyph.hidden = !paused;
         setCostPolling(running);
         setResolvedPolling(running);
-        refreshRecordAvailability();
+        refreshCaptureAvailability();
         if (!running) clearPlayhead();
         try {
           if ('mediaSession' in navigator) {
@@ -21873,7 +21930,7 @@ const VOICES: Record<string, [string, string][]> = {
         }
       }
 
-      function applyGenre(genre, seed = randomSeed(), { factory = false } = {}) {
+      function applyGenre(genre, seed = randomSeed(), { factory = false, samePiece = factory } = {}) {
         const compiled = compileGenreParams(genre, seed);
         if (!compiled) return false;
         if (!factory) parkEditedVoices();
@@ -21945,6 +22002,9 @@ const VOICES: Record<string, [string, string][]> = {
         next.origin = { kind: 'genre', id: genre.slug, seed };
         loadParamsSnapshot(next);
         recordCleanGenreKit();
+        // A different piece is the visitor's own; the link's genre put back to
+        // factory, or to its own rules, is still the link's piece.
+        if (!samePiece) releaseLinkHold();
         return true;
       }
 
@@ -23649,6 +23709,9 @@ const VOICES: Record<string, [string, string][]> = {
         if (Object.keys(overrides).length) next.genreRules = overrides;
         loadParamsSnapshot(next);
         recordCleanGenreKit();
+        // A genre built from blank is a new piece; rules edited on the link's
+        // own genre are an edit of the link's piece.
+        if (landWholeLineUp) releaseLinkHold();
         say(null);
         rulesModelDirty = false;
         syncGenreRulesUI();
@@ -23888,7 +23951,7 @@ const VOICES: Record<string, [string, string][]> = {
         }
         rulesModelDirty = false;
         const seed = Number.isFinite(settings.origin?.seed) ? settings.origin.seed : randomSeed();
-        applyGenre(genre, seed);
+        applyGenre(genre, seed, { samePiece: true });
         const errorEl = document.getElementById('genre-rules-error');
         if (errorEl) errorEl.hidden = true;
         syncGenreRulesUI();
@@ -24527,6 +24590,8 @@ const VOICES: Record<string, [string, string][]> = {
        */
       const HISTORY_LIMIT = 24;
       const setupHistory = [];
+      // The remembered setups that are a held link's piece (see holdLinkAgain).
+      const linkSetups = new WeakSet();
       const rewindButton = document.getElementById('rewind');
 
       function syncRewind() {
@@ -24536,7 +24601,9 @@ const VOICES: Record<string, [string, string][]> = {
       /** Remember the setup as it stands, immediately before replacing it. */
       function rememberSetup() {
         try {
-          setupHistory.push(paramsSnapshot());
+          const setup = paramsSnapshot();
+          if (linkHold) linkSetups.add(setup);
+          setupHistory.push(setup);
           if (setupHistory.length > HISTORY_LIMIT) setupHistory.shift();
           syncRewind();
         } catch {
@@ -24577,6 +24644,9 @@ const VOICES: Record<string, [string, string][]> = {
       const undoStack = [];
       const redoStack = [];
       let undoBaseline = null;
+      // Whether the baseline was a held link's piece: an undo back to it holds
+      // the link again, and a redo away from it lets go.
+      let undoBaselineHeld = false;
       let undoSuspended = 0;
       let undoTimer = null;
 
@@ -24628,18 +24698,19 @@ const VOICES: Record<string, [string, string][]> = {
           if (undoSuspended) return;
           let now;
           try { now = paramsSnapshot(); } catch { return; }
-          if (!undoBaseline) { undoBaseline = now; return; }
+          if (!undoBaseline) { undoBaseline = now; undoBaselineHeld = Boolean(linkHold); return; }
           const changed = changedTopKeys(undoBaseline, now);
           if (!changed.length) return;
           const keys = {};
           for (const key of changed) {
             keys[key] = key in undoBaseline ? structuredClone(undoBaseline[key]) : undefined;
           }
-          undoStack.push({ keys });
+          undoStack.push({ keys, held: undoBaselineHeld });
           // A fresh edit ends the redo branch, which is what every editor does
           // and what anyone who has used one expects.
           redoStack.length = 0;
           undoBaseline = now;
+          undoBaselineHeld = Boolean(linkHold);
         };
         undoTimer = setTimeout(() => { if (undoPending) undoPending(); }, 300);
       }
@@ -24654,11 +24725,13 @@ const VOICES: Record<string, [string, string][]> = {
         for (const key of Object.keys(entry.keys)) {
           inverse[key] = key in current ? structuredClone(current[key]) : undefined;
         }
-        to.push({ keys: inverse });
+        to.push({ keys: inverse, held: Boolean(linkHold) });
         const next = applyUndoEntry(entry);
         undoSuspended += 1;
         try {
+          if (entry.held) holdLinkAgain();
           loadParamsSnapshot(next, { keepDrafts: false });
+          if (!entry.held) releaseLinkHold();
           syncGenreUI();
         } finally {
           undoBaseline = null;
@@ -24666,7 +24739,7 @@ const VOICES: Record<string, [string, string][]> = {
           // persist and the sync it triggers must not be read as a new edit.
           setTimeout(() => {
             undoSuspended -= 1;
-            try { undoBaseline = paramsSnapshot(); } catch {}
+            try { undoBaseline = paramsSnapshot(); undoBaselineHeld = Boolean(linkHold); } catch {}
           }, 0);
         }
         return true;
@@ -24712,7 +24785,10 @@ const VOICES: Record<string, [string, string][]> = {
         const previous = setupHistory.pop();
         syncRewind();
         if (!previous) return;
+        const linkPiece = linkSetups.has(previous);
+        if (linkPiece) holdLinkAgain();
         loadParamsSnapshot(previous);
+        if (!linkPiece) releaseLinkHold();
         syncGenreUI();
       });
 
@@ -24844,6 +24920,7 @@ const VOICES: Record<string, [string, string][]> = {
           recordButton.setAttribute('aria-pressed', 'false');
           recordButton.classList.remove('recording');
           updateRecordStatus();
+          refreshCaptureAvailability();
           // A take with no data (stopped at once, or the stream gave nothing)
           // used to download an empty .webm/.m4a; say so instead, as the WAV
           // path does (2026-11-06 hunt).
@@ -24875,28 +24952,48 @@ const VOICES: Record<string, [string, string][]> = {
         updateRecordStatus();
       }
 
-      function refreshRecordAvailability() {
-        if (recorder) return;
-        const ready = canRecord && !!engineOutputStream();
-        recordButton.disabled = !ready;
+      // Record and Save as WAV are greyed and ready TOGETHER: both capture the
+      // music as it plays, so both wait for it. aria-disabled, not disabled,
+      // so a press (a phone has no tooltip) or a Tab still says why.
+      const captureHints = new Set();
+      /** Why neither can start now, or '' when the music is sounding. */
+      function captureWait(what) {
+        if (engine.running && !paused) return '';
+        return `Press ${paused ? 'Resume' : 'Play'} first: ${what} captures the music as it plays.`;
+      }
+      function sayCaptureWait(el, text) {
+        captureHints.add(el);
+        setQuietStatus(el, text);
+      }
+      function refreshCaptureAvailability() {
+        const waiting = Boolean(captureWait(''));
+        const grey = (button, on) => {
+          if (on) button.setAttribute('aria-disabled', 'true');
+          else button.removeAttribute('aria-disabled');
+        };
+        // A take under way can always be stopped.
+        grey(recordButton, !recorder && (!canRecord || waiting || !engineOutputStream()));
+        grey(wavButton, !wavCapture && (!canTapWav || waiting || !wavOutputNode()));
+        if (!waiting) {
+          for (const el of captureHints) setQuietStatus(el, '');
+          captureHints.clear();
+        }
       }
 
-      recordButton.disabled = true;
       // Record is visible and free for everyone, so it always has its tooltip.
       {
         describe(
           recordButton,
           canRecord
-            ? 'Records the mix to an audio file on this device: .webm in Chrome and Edge, .ogg in Firefox, .m4a in Safari, which has no WebM. Greyed until the piece has started, when the engine has an output to tap.'
+            ? 'Records the mix to an audio file on this device: .webm in Chrome and Edge, .ogg in Firefox, .m4a in Safari, which has no WebM. Greyed until the music is playing: press Play first.'
             : 'This browser has no MediaRecorder, so recording is unavailable here.'
         );
-        if (canRecord) {
-          recordButton.addEventListener('click', () => {
-            if (recorder) stopRecording();
-            else startRecording();
-          });
-          refreshRecordAvailability();
-        }
+        recordButton.addEventListener('click', () => {
+          if (recorder) { stopRecording(); return; }
+          const wait = canRecord ? captureWait('Record') : 'This browser has no MediaRecorder, so recording is unavailable here.';
+          if (wait) { sayCaptureWait(recordStatus, wait); return; }
+          startRecording();
+        });
       }
 
 
@@ -24916,6 +25013,7 @@ const VOICES: Record<string, [string, string][]> = {
       const wavStatus = document.getElementById('wav-status');
       const wavLabel = wavButton.querySelector('.wav-label');
       const WAV_MAX_MINUTES = 10;
+      const canTapWav = typeof window.AudioWorkletNode === 'function' || typeof window.ScriptProcessorNode === 'function';
       let wavModules = null;
       let wavCapture = null;
       let wavBusy = false;
@@ -24955,6 +25053,7 @@ const VOICES: Record<string, [string, string][]> = {
         let result = null;
         try { result = await capture.stop(); } catch { result = null; } finally { wavBusy = false; }
         wavPressed(false);
+        refreshCaptureAvailability();
         if (!result || !result.frames) {
           wavSay('Nothing reached the tap, so there was nothing to save.');
           return;
@@ -24975,8 +25074,8 @@ const VOICES: Record<string, [string, string][]> = {
         try {
           const m = await loadWavModules();
           const node = wavOutputNode();
-          const problem = m.wavCaptureProblem(node);
-          if (problem) { wavSay(problem); return; }
+          const problem = (canTapWav && captureWait('Save as WAV')) || m.wavCaptureProblem(node);
+          if (problem) { sayCaptureWait(wavStatus, problem); return; }
           wavShownSecond = -1;
           wavCapture = await m.startWavCapture(node, {
             maxSeconds: WAV_MAX_MINUTES * 60,
@@ -25029,8 +25128,10 @@ const VOICES: Record<string, [string, string][]> = {
             `Press to start, press again to stop and save; it stops and saves by itself at ${WAV_MAX_MINUTES} minutes (about 110 MB). ` +
             'It is the music only (the engine’s own mix, anything you play along included, no other sound on the device), ' +
             'taken after the Volume dial and the limiter, so it is at your listening level. A pause is left out. ' +
-            'It records from the moment you press it; it cannot reach back.'
+            'It records from the moment you press it; it cannot reach back. ' +
+            (canTapWav ? 'Greyed until the music is playing: press Play first.' : 'This browser cannot hand raw audio to the page, so it is unavailable here.')
         );
+        refreshCaptureAvailability();
       }
 
       // ---- v28 play along (computer keyboard + MIDI) + Capture -------------
@@ -26248,6 +26349,7 @@ const VOICES: Record<string, [string, string][]> = {
           clearEnginePatches();
           loadParamsSnapshot(buildBlankParams());
           clearGenreTag();
+          releaseLinkHold();
           presetName.value = '';
           if (guidedTip) {
             guidedTip.textContent =
@@ -28028,6 +28130,35 @@ const VOICES: Record<string, [string, string][]> = {
         if (shareNameValue) shareNameValue.textContent = name || '—';
       }
 
+      // ---- Save or share (the transport's own door to both) ---------------
+      // A second view of Presets' Save and Share, as a pinned dial is of its
+      // twin: its buttons press those, so there is one Save and one Share. Its
+      // own line says what happened, because on a laptop the notes under the
+      // displays and the dials are below the fold.
+      const keepName = document.getElementById('keep-name');
+      const keepStatus = document.getElementById('keep-status');
+      function sayKeep(text) { if (keepStatus) keepStatus.textContent = text || ''; }
+      {
+        const keepSave = document.getElementById('keep-save');
+        const keepShare = document.getElementById('keep-share');
+        document.getElementById('keep-open').addEventListener('click', () => {
+          sayKeep('');
+          keepName.value = presetName.value;
+        });
+        keepName.addEventListener('input', () => { presetName.value = keepName.value; });
+        keepName.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' || event.isComposing) return;
+          event.preventDefault();
+          keepSave.click();
+        });
+        keepSave.addEventListener('click', () => {
+          presetName.value = keepName.value;
+          presetSave.click();
+        });
+        keepShare.addEventListener('click', () => presetShare.click());
+        setupPopover('keep-open', 'keep-panel');
+      }
+
       let presets = [];
       try {
         presets = cleanPresets(prefs.get('presets'));
@@ -28146,6 +28277,13 @@ const VOICES: Record<string, [string, string][]> = {
         presetSave.click();
       });
       presetSave.addEventListener('click', () => {
+        // What went wrong, said under the dials and in the Save or share panel.
+        let told = false;
+        const tell = (text, ...rest) => {
+          told = true;
+          sayUnderDials(text, ...rest);
+          sayKeep(text);
+        };
         // v0.0.279: a NEW name is cut to PRESET_NAME_MAX and refused at
         // PRESET_CAP, as a layout is. A name that already exists is looked up
         // FIRST, as typed (2026-10-30, bug hunt): a stored name longer than
@@ -28157,7 +28295,7 @@ const VOICES: Record<string, [string, string][]> = {
         if (existing < 0) existing = presets.findIndex((p) => p.name === name);
         const entry = { name, params: paramsSnapshot() };
         if (existing < 0 && presets.length >= PRESET_CAP) {
-          sayUnderDials(`This device holds ${PRESET_CAP} presets already \u2014 delete one to make room.`);
+          tell(`This device holds ${PRESET_CAP} presets already \u2014 delete one to make room.`);
           return;
         }
         if (existing >= 0) presets[existing] = entry;
@@ -28170,21 +28308,26 @@ const VOICES: Record<string, [string, string][]> = {
         if (!kept && storageIsDead()) {
           // fc-43: a private window or a locked-down browser is not "full":
           // the real reason, and no advice to delete things to make room.
-          sayUnderDials(`${name} is listed for this visit only: ${STORAGE_DEAD_WHY}, so it goes when this tab closes. A share link keeps it anywhere.`, 9000, { hold: true });
+          tell(`${name} is listed for this visit only: ${STORAGE_DEAD_WHY}, so it goes when this tab closes. A share link keeps it anywhere.`, 9000, { hold: true });
         } else if (!kept && prefs.consent() === 'granted') {
-          sayUnderDials(`${name} is listed for this visit only: this device\u2019s storage is full, so it could not be kept. Delete a preset or a layout to make room, then Save again.`, 9000, { hold: true });
+          tell(`${name} is listed for this visit only: this device\u2019s storage is full, so it could not be kept. Delete a preset or a layout to make room, then Save again.`, 9000, { hold: true });
         } else if (!kept && (prefs.consent() === 'denied' || deniedThisSession)) {
           // Save under No thanks listed the preset and said nothing, and the
           // next visit had no such preset (2026-10-30, browser bug hunt,
           // tests/first-visit-drive). The answer was honoured; the Save has
           // to say what honouring it means.
-          sayUnderDials(`${name} is listed for this visit only \u2014 you chose not to keep settings on this device, so it goes when this tab closes. A share link keeps it anywhere.`, 9000, { hold: true });
+          tell(`${name} is listed for this visit only \u2014 you chose not to keep settings on this device, so it goes when this tab closes. A share link keeps it anywhere.`, 9000, { hold: true });
         }
         // fc-37/52: the Save the arrival note asks for is what makes a link's
         // setup the visitor's own; until it, the funnel kept their own stored.
         // Last, so the message above reads the PRESET write's failure reason
         // (fc-43), not this one's.
-        releaseLinkHold();
+        releaseLinkHold({ saved: true });
+        if (!told) {
+          sayKeep(kept
+            ? `Saved as ${name}. It is under Presets, on the Advanced tab.`
+            : `${name} is listed for this visit. To keep it on this device, choose Save on this device below.`);
+        }
       });
 
       /**
@@ -28236,6 +28379,7 @@ const VOICES: Record<string, [string, string][]> = {
         const preset = presets[index];
         if (!preset) return;
         loadParamsSnapshot(preset.params);
+        releaseLinkHold();
         presetName.value = preset.name;
       });
 
@@ -28387,6 +28531,7 @@ const VOICES: Record<string, [string, string][]> = {
           clearEnginePatches();
           loadParamsSnapshot(buildBlankParams());
           clearGenreTag();
+          releaseLinkHold();
           presetName.value = '';
         });
       }
@@ -28410,6 +28555,7 @@ const VOICES: Record<string, [string, string][]> = {
       function loadFactoryPreset(preset, { factory = false } = {}) {
         if (!factory) parkEditedVoices();
         loadParamsSnapshot(factoryPresetParams(preset));
+        if (!factory) releaseLinkHold();
         presetName.value = preset.name;
         syncGenreUI();
       }
@@ -29371,6 +29517,7 @@ const VOICES: Record<string, [string, string][]> = {
           name = shareNameFor(fragment, SHARE_WORDS);
         } catch {
           presetShare.textContent = 'Share failed';
+          sayKeep('This setup could not be made into a link.');
           setTimeout(() => {
             presetShare.textContent = 'Share';
           }, 2000);
@@ -29389,6 +29536,7 @@ const VOICES: Record<string, [string, string][]> = {
               : 'Share link copied — it carries your settings, never any code.';
             shareNote.hidden = false;
           }
+          sayKeep(shareNote?.textContent);
         } catch {
           presetShare.textContent = 'Copy failed';
           if (shareNote) {
@@ -29397,6 +29545,7 @@ const VOICES: Record<string, [string, string][]> = {
               : `Copy this link: ${url}`;
             shareNote.hidden = false;
           }
+          sayKeep(shareNote?.textContent);
         }
         setTimeout(() => {
           presetShare.textContent = 'Share';
@@ -29431,7 +29580,7 @@ const VOICES: Record<string, [string, string][]> = {
         {
           tab: 'simple',
           target: '#toggle-play',
-          text: 'Press Play — sound starts within a second, and the button becomes Finish (a musical ending) and then Stop. Pause holds the piece where it is; Next jumps to a new setup drawn from the genre\'s rules; Back returns to the one before. Record and Save as WAV keep what you hear, from one press to the next, as a file on this device. ⌘Z (Ctrl-Z) undoes anything at all, and ⇧⌘Z redoes it. Press ? for the other keys: 1–9 load a favourite or preset.',
+          text: 'Press Play — sound starts within a second, and the button becomes Finish (a musical ending) and then Stop. Pause holds the piece where it is; Next jumps to a new setup drawn from the genre\'s rules; Back returns to the one before. While it plays, Record and Save as WAV keep what you hear, from one press to the next, as a file on this device. ⌘Z (Ctrl-Z) undoes anything at all, and ⇧⌘Z redoes it. Press ? for the other keys: 1–9 load a favourite or preset.',
         },
         {
           tab: 'simple',
@@ -29446,7 +29595,7 @@ const VOICES: Record<string, [string, string][]> = {
         {
           tab: 'simple',
           target: '#factory-presets',
-          text: 'Factory presets sit under the Simple dials: starting points, not presets in the locked sense — load one and change anything. Hover one to read why it is built the way it is. Each has its own web address, so you can link straight to it. Change anything and the card says · edited ↺: press it, or ↺ Back to factory by the genre picker, to go back. Save your own under Presets on Advanced.',
+          text: 'Factory presets sit under the Simple dials: starting points, not presets in the locked sense — load one and change anything. Hover one to read why it is built the way it is. Each has its own web address, so you can link straight to it. Change anything and the card says · edited ↺: press it, or ↺ Back to factory by the genre picker, to go back. Save or share, beside Create, keeps or sends your own.',
         },
         {
           tab: 'simple',
@@ -30055,6 +30204,7 @@ const VOICES: Record<string, [string, string][]> = {
       // of every session had nothing to return to and did nothing.
       try {
         undoBaseline = paramsSnapshot();
+        undoBaselineHeld = Boolean(linkHold);
       } catch {}
       activateTab(settings.ui.activeTab, { persist: false });
       applyDensityScale();
@@ -30094,9 +30244,10 @@ const VOICES: Record<string, [string, string][]> = {
         // fc-37/52: the words say exactly what the funnel does (linkHold):
         // nothing from the link is stored until Save, and the visitor's own
         // stored setup, when there is one, is left as it was.
-        const holdNote = linkHold && linkHold.own
-          ? ' Nothing from it is stored on this device until you press Save (Advanced, Presets, more); your own setup is kept as it was and comes back on your next visit.'
-          : ' Nothing from it is stored on this device until you press Save (Advanced, Presets, more).';
+        // Choosing another piece is the visitor's own choice, and is stored.
+        const holdNote = () => (linkHold && linkHold.own
+          ? ' Nothing from it is stored on this device until you press Save (under Save or share); your own setup is kept as it was and comes back on your next visit, unless you choose another piece here.'
+          : ' Nothing from it is stored on this device until you press Save (under Save or share).');
         // Modulation-graph error state: a connection the link carries that
         // cannot work here is SAID, not dropped in silence. Refused ones never
         // reach the engine; an edge naming a track this piece lacks is kept
@@ -30117,12 +30268,23 @@ const VOICES: Record<string, [string, string][]> = {
           }
         } catch {}
         const routingNote = routingArrivalNote(arrivedRouting.refused, arrivedRouting.total, unplaced);
-        shareNote.textContent = (routePreset
+        const loadedNote = routePreset
           ? `Loaded the ${routePreset.name} preset.`
           : arrivedShareName
             ? `Loaded ${arrivedShareName}, this link's name.`
-            : 'Loaded shared preset.') + holdNote + madeNote + newerNote + baseNote + routingNote;
-        shareNote.hidden = false;
+            : 'Loaded shared preset.';
+        let shown = '';
+        const show = (text) => {
+          shown = text;
+          shareNote.textContent = text;
+          shareNote.hidden = false;
+        };
+        arrivalNote = {
+          arrived: () => show(loadedNote + holdNote() + madeNote + newerNote + baseNote + routingNote),
+          // Only over the note's own words: a copied link's line stays.
+          say: (text) => { if (shareNote.textContent === shown) show(text); },
+        };
+        arrivalNote.arrived();
       }
       // v29: a link announces itself by name in the Share row too, and offers
       // that name for the Save the note just asked for.
@@ -30347,7 +30509,8 @@ const VOICES: Record<string, [string, string][]> = {
       outline-offset: 2px;
     }
 
-    .transport-button:disabled {
+    .transport-button:disabled,
+    .transport-button[aria-disabled='true'] {
       opacity: 0.45;
       cursor: not-allowed;
     }
@@ -30443,9 +30606,35 @@ const VOICES: Record<string, [string, string][]> = {
        button and icon is a direct child of one wrapping row, sharing one set of
        line boxes. They can then only ever wrap as equals. */
     .transport-buttons,
-    .transport-icons {
+    .transport-icons,
+    .transport-second {
       display: contents;
     }
+    /* Where there is room the second row is a line of its own, so Record, Save
+       as WAV, Save or share, Create and the clock sit together and the
+       Processor dial stays level with Play. Below 560px it dissolves again. */
+    @media (min-width: 561px) {
+      .transport-second {
+        display: flex;
+        flex: 0 0 100%;
+        gap: 8px 12px;
+      }
+      .transport-second .transport-icons { gap: 12px; }
+      /* This row's popovers hang from its left edge, not from their button:
+         right-aligned to a button this far left they ran out of the panel. */
+      .transport-second { position: relative; }
+      .transport-second .row-anchor { position: static; }
+      .row-anchor > .popover { left: 0; right: auto; }
+      .keep-panel.popover { width: 420px; }
+    }
+    /* On a phone the dial is the last thing in the flow, as the clock's
+       neighbour, not a dial dropped between Next and Record. */
+    @media (max-width: 560px) {
+      .transport-main > #processor-dial { order: 1; }
+    }
+    .keep-panel input[type='text'] { flex: 1 1 160px; }
+    .keep-status { overflow-wrap: anywhere; }
+    .keep-status:empty { display: none; }
 
     /* v0.0.157 (his 136): the processor is a right-aligned COLUMN across the
        panel's three rows — title beside TRANSPORT on the heading row, dial
@@ -30476,8 +30665,21 @@ const VOICES: Record<string, [string, string][]> = {
       .genre-row {
         flex-wrap: wrap;
       }
+      /* The picker takes the line, so its buttons sit together under it
+         rather than Recipe dropping to a line alone. */
+      .transport-module .genre-row > .genre-select {
+        flex: 1 0 100%;
+        max-width: 100%;
+      }
       .genre-row .processor-readout {
         flex: 0 0 100%;
+      }
+    }
+    /* Between a phone and the full column the row has the same problem (at
+       600px the readout ran past the page): let it wrap when it must. */
+    @media (min-width: 561px) and (max-width: 720px) {
+      .genre-row {
+        flex-wrap: wrap;
       }
     }
     /* v0.0.249 (D10): wraps, unlike the readout above it — it is a sentence,
@@ -30979,7 +31181,7 @@ const VOICES: Record<string, [string, string][]> = {
     /* Reserved box: present (and empty) while idle, so "Recording 0:07"
        appearing never re-flows the line it shares. */
     .record-status {
-      flex: 0 0 auto;
+      flex: 0 1 auto;
       min-width: 15ch;
       text-align: right;
       color: var(--text);
@@ -31221,7 +31423,8 @@ const VOICES: Record<string, [string, string][]> = {
       background: var(--accent-warm, var(--link));
       color: #14100b;
     }
-    .popover-anchor {
+    .popover-anchor,
+    .chip-anchor {
       position: relative;
     }
 
@@ -31946,7 +32149,8 @@ const VOICES: Record<string, [string, string][]> = {
       gap: 8px;
     }
 
-    .presets-group input[type='text'] {
+    .presets-group input[type='text'],
+    .keep-panel input[type='text'] {
       padding: 6px 8px;
       font-size: 14px;
       color: var(--text);
@@ -33606,6 +33810,13 @@ const VOICES: Record<string, [string, string][]> = {
     .progression-input {
       flex: 1 1 220px;
       min-width: 0;
+      /* The page's own field: the box the selects above it wear. */
+      padding: 8px;
+      font-size: 16px;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
       font-family: var(--label-font, inherit);
       letter-spacing: 0.06em;
     }

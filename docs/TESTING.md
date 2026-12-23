@@ -196,6 +196,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | dial-drive | pointer gestures on the dials |
 | spread-all-drive | every rangeable dial takes a spread, engine-verified |
 | simple-tempo-drive | Simple's Tempo view moves engine bpm; beat/bar landing |
+| keep-share-drive | the transport's two rows, the Save or share panel at both sizes, Record and Save as WAV greyed and ready together with the reason said, the chord box's field styling |
 | create-drive | the Create door: two doors (Start, Write), blank slate silences (incl. FX), Strip a layer, seeding, Write → Tap a rhythm, silent-under-Play |
 | play-along-drive | musical typing reaches noteOn/noteOff; typing guards; stays armed on close |
 | jam-drive | Jam through a fake Web MIDI input: held D F A -> engine degree 1, band plays Dm, status "Following you: Dm"; back to its own chords two bars after the last onset; wind mode feature-detected; unplug releases every held note |
@@ -381,7 +382,7 @@ The six most valuable things to tell the orchestrator:
 *(Superseded in parts by later sections; the items below are corrected to today's app, 2026-11-06.)*
 
 Transport strip
-- [ ] The row reads: Play / Pause / Back / Next / Record / Save as WAV / Create / one clock icon (Timers) / Processor. The Timers popover behaves as before.
+- [ ] Desktop, two rows: Play / Pause / Back / Next with the Processor dial at the right; then Record / Save as WAV / Save or share / Create / one clock icon (Timers). The Timers popover behaves as before.
 - [ ] Playing: the button reads "Finish" with a final-barline icon AFTER the word; the triangle is gone. One key does it all: Play → Finish → Stop; pressing it while it reads Stop cuts the outro, and while paused, Finish stops at once. There is no separate Stop button (gone v0.0.41).
 - [ ] Record and Save as WAV are there for everyone, on both tabs.
 - [ ] All transport buttons show on BOTH tabs this build.
@@ -464,7 +465,12 @@ Front-page oscilloscope (above the piano roll; it keeps drawing on Advanced)
 - [ ] If this build ships against an older scope.js, the whole panel is absent
       rather than dead — expected, not a bug.
 
-Share links (Advanced → Presets → more)
+Save or share (the transport, on both tabs)
+- [ ] Press Save or share: a panel opens with a name, Save and Copy link. Save
+      says "Saved as … It is under Presets, on the Advanced tab", and it is.
+      Copy link does what Share does, below, and says so in the panel.
+
+Share links (Save or share, or Advanced → Presets → more)
 - [ ] "Share" copies a link to the clipboard and confirms on the button. Paste it
       somewhere: it starts `https://ambi4.work/#p=` and is short — a base plus
       a diff plus the base's pinned draws (v0.0.319), around three hundred
@@ -479,13 +485,18 @@ Share links (Advanced → Presets → more)
 - [ ] Open the link in a fresh window: the shared settings are live BEFORE
       anything is drawn (dials, tracks, sequencers, voice patches all match), a
       note reads "Loaded misty-harbour-lantern, this link's name. Nothing from
-      it is stored on this device until you press Save (Advanced, Presets,
-      more); your own setup is kept as it was and comes back on your next visit" with the SAME three words the
+      it is stored on this device until you press Save (under Save or share);
+      your own setup is kept as it was and comes back on your next visit,
+      unless you choose another piece here" with the SAME three words the
       sender saw, and the `#p=…` has been stripped from the address bar.
       Switch to Advanced and move a dial, then reload: your own stored
       settings are back (on the tab you left), not the link's: a shared link
       is a visit, not a takeover, until you Save it (fc-37/52). Open it again
       and Save it as a preset, then reload: now the link's setup is yours.
+- [ ] Open the link again and choose another piece (a genre, Next, a factory
+      or saved preset, Blank slate): the note says "This piece is yours now,
+      and is kept on this device", and a reload plays it. Back or ⌘Z to the
+      link's piece: it is a visit again, and a reload plays the piece you chose.
 - [ ] Mangle the fragment (delete some characters) and open it: the page boots
       normally on your own settings, no error shown. Silence is correct here.
 - [ ] The link never carries code — only params (per the v10 boundary). If the
@@ -522,8 +533,9 @@ Dials
       field). They are views, not copies: turn one, its twin follows.
       Double-click resets on either.
 - [ ] Percussion lanes still render High at the top, Low at the bottom.
-- [ ] Transport is ONE row: Play / Pause / Back / Next / Record / Save as
-      WAV / Create, the clock icon, and the Processor dial — which now reads "Processor" ABOVE the dial with its
+- [ ] Transport is TWO rows: Play / Pause / Back / Next, then Record / Save
+      as WAV / Save or share / Create / the clock icon. The Processor dial is
+      level with Play and reads "Processor" ABOVE the dial with its
       status ("Auto (med) · 22 notes · 30 fps") in small secondary text BELOW
       it, and no repeated caption on the knob itself.
 - [ ] Narrow the window to ~360 px: the transport wraps gracefully — the
@@ -1767,8 +1779,10 @@ Visible and free for everyone, like Record.
       tooltip says: 16-bit stereo, nothing uploaded, stops by itself at 10
       minutes, the music only, after the Volume dial and the limiter (your
       listening level), a pause left out, records from the press onwards.
-- [ ] Stopped, press it: the line beside the transport status says "Press
-      Play first" and nothing is pressed. Nothing else in the row moves.
+- [ ] Stopped or paused, it and Record are greyed alike. Press either: the
+      line beside the transport status says "Press Play first" (Resume, when
+      paused) and nothing is pressed. Nothing else in the row moves, and Play
+      clears the line.
 - [ ] Play, press it: it reads Stop and save, highlighted like Record, and
       the line counts "WAV 0:07 of 10:00". Press again: a file named
       ambi4-<date>T<time>.wav downloads and the line says "Saved 0:12 as …".
@@ -1788,7 +1802,7 @@ Visible and free for everyone, like Record.
       byte length, ±1 and beyond-range clamp, round trip, the tap's cap and
       mono-to-stereo, the writer sealing Blobs a segment at a time, and the
       worklet's real source keeping every frame of a take stopped while
-      suspended) and page-boot (the button exists, is hidden pre-launch,
+      suspended) and page-boot (the button exists,
       and in a browser with nothing to tap says "neither AudioWorklet nor
       ScriptProcessor" rather than throwing). That a real AudioWorklet hands
       over the same samples is the manual pass above: nothing in Node or jsdom
