@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-23
+
+- [x] **27.0 beta 2: any dial can move another, a Recipe sheet, Polish, and level presets**
+  - **What moves each spread** (`wave/patching`, open questions 1 and 2): a dial with a spread can be moved by a slow wave, a macro or any other dial. Open an editor's more, or Advanced Sound's more for the piece-wide dials. A connection that would go round in a loop is refused in words, and removing a track names the dials it was moving. Every address is now spelled one way (`pad.level`); links and setups from earlier versions open as before. Picking a genre after opening a link with connections now clears them.
+  - **Recipe** (`wave/recipe`, open question 5): a button beside Rules lists everything the playing piece is made of. Press a line to go to its control, or copy it all as text. A tour chapter rebuilds Synthdrive by hand from it. `recipe-sheet-page` changes each parameter in turn and finds it on the sheet.
+  - **Polish** (`wave/engine`, open question 29): Glue (a compressor) and Tone (darker to brighter) join Drive at the end of Advanced Sound. Both start off, so no stock piece changes.
+  - **Dials that tell the truth** (`wave/dials`): Resonance turns on a log curve, finer at the low end; Octave shows the two octaves each way the engine always played. Grid columns and the playhead sit where swung notes sound. A step keeps its place in time when the step size changes. A sound-finder word applies at once, with Undo. The scale picker steers a genre's own loop off diminished chords; typed loops play as written. "Slave" is now Synced wave.
+  - **Engine** (`wave/engine`): the bass follows a tempo change mid-bar; a repeat that opens in the middle of a chord strikes it again; a mono texture or call hands over as slowly as the fade rule asks; Lofi at full Energy passes its original clash test (0.08) again.
+  - **Needs the owner's ear**: the twelve factory presets are levelled by one factor each. Six now sit within 1 dB of the two public genres. Open Plan, Glass Office, Long Read, Breathe, Far Rain and Dawn Song are as loud as their Levels go and stay 5 to 19 dB quieter.
+  - **From the independent review of beta 1** (`wave/review`, `wave/chair`): oscilloscope track names are readable in the light theme; a share link's note says where Save is; "Saved" is no longer recording red; the tour covers Record and Save as WAV; a saved WAV fades over 10 ms at each end; old `/playlists/` links go to the generator; and if `prefs.js` fails to load the page plays on without saving, where it used to die.
+  - **TODO** triaged row by row, with "What is left" at the top.
+
 ## 2026-12-22
 
 - [x] **27.0 beta 1 — the new numbering, a Beta label, Record and Save as WAV for everyone, and a Reverb tail that could refuse to change**
@@ -10,6 +22,7 @@
   - **The /playlists/ page is removed** — the page, its content collection (`src/content/playlists/`, `src/content.config.ts`), its components (`ServiceEmbed`, `PresetCover`, `services.ts`) and `tests/content-check.mjs` are gone. The old `/ambient/eno`, `/classical/mozart` and `/instrumental/xander` URLs now redirect to `/`. `tests/site-head-smoke.mjs` asserts that no `/playlists/` page is built and nothing links to one; README and `docs/TESTING.md` follow.
   - **Build**: with the playlists page gone, Vite moved its dynamic-import helper into the page's own script, so loading the engine loaded the page a second time and controls answered twice or not at all. Caught before it shipped by `vary-migration-smoke` and seven page suites; the helper has its own chunk now.
   - **Security advisories**: `npm audit` is at 0. css-what (three moderate, CVE-2026-141399, -141400, -141401) moves to 8.1.0 with css-select 7.0.0, by an override inside svgo, which has not yet released with them; parse5 (high, GHSA-wp8c-jm64-5g84) moves to 8.1.1 inside jsdom. This closes the four v0.0.318 left open. The vite one (critical) was already fixed in v0.0.318. All are build and test tools: the built site is byte-identical with and without the change.
+  - **Styling**: taking the playlists page out had also taken the shared styles of the panels, footer, pop-ups and track colours. Restored before it reached either site, and `site-head-smoke` now checks for them.
   - **Tests**: `keyboard-only-drive` and `sound-edges-drive` expected a reset to give the app's own default; since v0.0.319 it gives the genre's, and they now say so. The WAV drives no longer switch anything on first.
 
 ## 2026-12-18

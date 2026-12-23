@@ -1020,13 +1020,29 @@ const VOICES: Record<string, [string, string][]> = {
             <div class="dial-slot" id="reverb-tail-dial"></div>
           </div>
 
-          <!-- v0.0.254: tape-style saturation on the whole mix. Shown only
-               where the engine sanitiser keeps a drive (probe below). -->
-          <div class="control simple-dial" id="dial-drive" hidden>
+          <!-- Polish: Glue, Drive and Tone, the master's three finishing
+               stages, side by side at the end of Sound's more. Each is off
+               until turned, and each is shown only where the engine keeps it
+               (probes below). Drive (v0.0.254) is the tape-style warmth. -->
+          <div class="control simple-dial" id="dial-glue" data-polish hidden>
+            <div class="control-label-row">
+              <label for="glue" class="panel-label">Glue</label>
+            </div>
+            <div class="dial-slot" id="glue-dial"></div>
+          </div>
+
+          <div class="control simple-dial" id="dial-drive" data-polish hidden>
             <div class="control-label-row">
               <label for="drive" class="panel-label">Drive</label>
             </div>
             <div class="dial-slot" id="drive-dial"></div>
+          </div>
+
+          <div class="control simple-dial" id="dial-tone" data-polish hidden>
+            <div class="control-label-row">
+              <label for="tone" class="panel-label">Tone</label>
+            </div>
+            <div class="dial-slot" id="tone-dial"></div>
           </div>
           <!-- What moves each piece-wide spread; empty until one is spread. -->
           <div class="adv-patching" id="adv-patching"></div>
@@ -1744,8 +1760,8 @@ const VOICES: Record<string, [string, string][]> = {
     // before the listing code itself.
     const SETUP_FIELD_LABELS = {
       bpm: 'Tempo', root: 'Key', mode: 'Scale', timeSignature: 'Time signature',
-      swing: 'Swing', complexity: 'Complexity', repetition: 'Recall', randomness: 'Variation',
-      volume: 'Volume', reverbTail: 'Reverb tail', structure: 'Structure',
+      swing: 'Swing', complexity: 'Complexity', repetition: 'Reprise', randomness: 'Variation',
+      volume: 'Volume', reverbTail: 'Reverb tail', drive: 'Drive', polish: 'Polish', structure: 'Structure',
       customStructure: 'Structure blocks', arp: 'Arp', harmony: 'Chords', userTracks: 'Your tracks',
       routing: 'What moves the spreads', lfo1: 'LFO 1', macro1: 'Macro 1',
       sampling: 'When the spreads move', stepRule: 'How the spreads step',
@@ -2634,6 +2650,18 @@ const VOICES: Record<string, [string, string][]> = {
       // v0.0.254: the master Drive — sparse, present only while above 0.
       if (typeof s.drive === 'number' && Number.isFinite(s.drive) && s.drive > 0) s.drive = clamp(s.drive, 0, 1);
       else delete s.drive;
+      // Polish (Glue, Tone) — sparse the same way: present only while a field
+      // is off its zero, holding only the fields that are.
+      {
+        const p = isPlainObject(s.polish) ? s.polish : {};
+        const glue = typeof p.glue === 'number' && Number.isFinite(p.glue) && p.glue > 0 ? clamp(p.glue, 0, 1) : 0;
+        const tone = typeof p.tone === 'number' && Number.isFinite(p.tone) ? clamp(p.tone, -1, 1) : 0;
+        if (glue > 0 || tone !== 0) {
+          s.polish = {};
+          if (glue > 0) s.polish.glue = glue;
+          if (tone !== 0) s.polish.tone = tone;
+        } else delete s.polish;
+      }
       s.harmony = isPlainObject(s.harmony) ? s.harmony : {};
       s.harmony.rhythm = CHORD_LENGTHS.includes(s.harmony.rhythm) ? s.harmony.rhythm : 'auto';
       // v0.0.241: chord length in beats — sparse, a whole number of beats.
@@ -3179,7 +3207,11 @@ const VOICES: Record<string, [string, string][]> = {
     // rest, so only a new number makes one say the link is newer than it is.
     // Links minted with the old spelling open here exactly as they did.
     const SHARE_SCHEMA_ADDRESSED = 6;
-    const SHARE_SCHEMA_LATEST = SHARE_SCHEMA_ADDRESSED;
+    // Also 6 — a link carrying Polish (Glue or Tone). An older build reads past
+    // params.polish in silence and would play the piece unpolished, the same
+    // reason Drive took 3.
+    const SHARE_SCHEMA_POLISHED = 6;
+    const SHARE_SCHEMA_LATEST = 6;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
     const SHARE_VERSION_KEY = 'v';
@@ -3261,6 +3293,10 @@ const VOICES: Record<string, [string, string][]> = {
         && Object.values(bank).some((patch) => isPlainObject(patch) && isPlainObject(patch.filter) && patch.filter.type === 'vowel'));
       const textureGrid = isPlainObject(tracks.texture) && ((Array.isArray(tracks.texture.sequencers) && tracks.texture.sequencers.length > 0)
         || isPlainObject(tracks.texture.sequencer));
+      const polished = isPlainObject(params.polish)
+        && ((typeof params.polish.glue === 'number' && params.polish.glue > 0)
+          || (typeof params.polish.tone === 'number' && params.polish.tone !== 0));
+      if (polished) return SHARE_SCHEMA_POLISHED;
       // v0.0.275: the spread stamp reads what the link CARRIES, not what the
       // settings hold. A compact link names an origin the receiver rebuilds
       // with its own compiler and presets — an older build rebuilds a
@@ -4029,6 +4065,12 @@ const VOICES: Record<string, [string, string][]> = {
         const probed = probeParams({ tracks: { texture: { continuous: true } } });
         engineCaps.textureContinuous = isPlainObject(probed) && isPlainObject(probed.tracks)
           && probed.tracks.texture?.continuous === true;
+      }
+      // Polish: an engine that keeps both a glue and a tone builds the stages.
+      {
+        const probed = probeParams({ polish: { glue: 0.5, tone: -0.5 } });
+        engineCaps.polish = isPlainObject(probed) && isPlainObject(probed.polish)
+          && probed.polish.glue === 0.5 && probed.polish.tone === -0.5;
       }
 
       const { prefs, consentPrompt } = await loadPrefsModule();
@@ -4984,6 +5026,8 @@ const VOICES: Record<string, [string, string][]> = {
       let swingDial = null;
       let reverbTailDial = null;
       let driveDial = null;
+      let glueDial = null;
+      let toneDial = null;
       let processorDial = null;
       const rootSelect = document.getElementById('root');
       const modeSelect = document.getElementById('mode');
@@ -5130,6 +5174,15 @@ const VOICES: Record<string, [string, string][]> = {
         if (typeof p.reverbTail === 'number') p.reverbTail = cappedReverbTail();
         // v0.0.254: the master Drive, by the same law as the track ones.
         p.drive = typeof p.drive === 'number' && p.drive > 0 ? p.drive : 0;
+        // Polish by the same law: both fields said out loud, so a load
+        // without them clears the last piece's glue and tone.
+        {
+          const polish = isPlainObject(p.polish) ? p.polish : {};
+          p.polish = {
+            glue: typeof polish.glue === 'number' && polish.glue > 0 ? polish.glue : 0,
+            tone: typeof polish.tone === 'number' && Number.isFinite(polish.tone) ? polish.tone : 0,
+          };
+        }
         // "Chord loop as voiced": the voicing and the loop rule are stated on
         // EVERY push, as the genre tag is — the sanitiser keeps a stored one
         // when the key is missing, so a preset or link without them would
@@ -6453,7 +6506,7 @@ const VOICES: Record<string, [string, string][]> = {
       const advFolds = new Map();
       const advMoreOpen = new Map();
       for (const [name, words] of [
-        ['sound', 'Reprise, Swing, Reverb tail and what moves each spread'],
+        ['sound', 'Reprise, Swing, Reverb tail, Polish and what moves each spread'],
         ['music', 'time signature, chord length and structure'],
         ['presets', 'saving, sharing and submitting presets'],
       ]) {
@@ -8380,6 +8433,72 @@ const VOICES: Record<string, [string, string][]> = {
           }
         );
         describe(driveDial.el, dialHint('Saturated', 'Off', null, registryRowHint('master.drive'), null));
+      }
+
+      // ---- Polish: Glue and Tone (global; Advanced → Sound, behind "more") --
+      // The master's glue compressor and tilt EQ, either side of Drive. Both
+      // are off at 0 and build nothing in the engine; every move ramps there
+      // (ambient-engine.js § Polish). One value each, not a spread, for
+      // Drive's reason — and the dial says so when it is dragged sideways.
+      const GLUE_REFUSED_WORDS = 'Glue holds one steady value — a squeeze that wandered bar to bar ' +
+        'would pump the tone of the mix. Drag it up or down to set how hard it holds.';
+      const TONE_REFUSED_WORDS = 'Tone holds one steady value — a tilt that wandered bar to bar ' +
+        'would pump the tone of the mix. Drag it up or down to set how bright it is.';
+      /** Commit one polish field: settings stay sparse, the engine hears the whole pair. */
+      const commitPolish = (field, v) => {
+        const next = isPlainObject(settings.polish) ? { ...settings.polish } : {};
+        if (v !== 0) next[field] = v;
+        else delete next[field];
+        if (Object.keys(next).length) settings.polish = next;
+        else delete settings.polish;
+        engine.setParams({ polish: { glue: next.glue || 0, tone: next.tone || 0 } });
+        persistSettings();
+      };
+      const storedPolish = (field, lo) => {
+        const v = isPlainObject(settings.polish) ? settings.polish[field] : undefined;
+        return typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, 1) : 0;
+      };
+      if (engineCaps.polish) {
+        for (const id of ['dial-glue', 'dial-tone']) {
+          const control = document.getElementById(id);
+          if (control) control.hidden = false;
+        }
+        glueDial = buildSimpleDial(
+          'glue-dial',
+          {
+            id: 'glue',
+            label: 'Glue',
+            min: 0,
+            max: 1,
+            step: 0.01,
+            value: storedPolish('glue', 0),
+            format: (v) => (v > 0 ? `${Math.round(v * 100)}%` : 'Off'),
+            parse: pctParse,
+            defaultValue: 0,
+            allowRange: false,
+            onRangeRefused: () => sayUnderDials(GLUE_REFUSED_WORDS, undefined, { hold: true }),
+          },
+          (value) => commitPolish('glue', clamp(rangeMid(value), 0, 1))
+        );
+        describe(glueDial.el, dialHint('Squeezed', 'Off', null, registryRowHint('polish.glue'), null));
+        toneDial = buildSimpleDial(
+          'tone-dial',
+          {
+            id: 'tone',
+            label: 'Tone',
+            min: -1,
+            max: 1,
+            step: 0.01,
+            value: storedPolish('tone', -1),
+            format: (v) => (v === 0 ? 'Flat' : v < 0 ? `Dark ${Math.round(-v * 100)}%` : `Bright ${Math.round(v * 100)}%`),
+            parse: (n) => (Math.abs(n) >= 1 ? n / 100 : n),
+            defaultValue: 0,
+            allowRange: false,
+            onRangeRefused: () => sayUnderDials(TONE_REFUSED_WORDS, undefined, { hold: true }),
+          },
+          (value) => commitPolish('tone', clamp(rangeMid(value), -1, 1))
+        );
+        describe(toneDial.el, dialHint('Bright', 'Dark', 'Flat', registryRowHint('polish.tone'), null));
       }
 
       // ---- v21 chord length (harmony.rhythm; Advanced tab, near Structure) --
@@ -29367,7 +29486,7 @@ const VOICES: Record<string, [string, string][]> = {
         {
           tab: 'advanced',
           target: '#preset-share',
-          text: 'Advanced comes in three sections — Sound, Music, Presets — each showing the essentials, with more beside its heading for the rest. Presets\' more holds Share, which copies a link of the style it grew from plus your own changes: nothing is uploaded and no code travels, so it pastes anywhere. Each link gets a three-word name, shown below it. Save keeps a setup on this device. A link you open is stored only once you Save it.',
+          text: 'Advanced comes in three sections — Sound, Music, Presets — each showing the essentials, with more beside its heading for the rest. Sound\'s more ends on Polish: Glue, Drive and Tone for the whole mix, off until you turn them. Presets\' more holds Share, a link of the style it grew from plus your changes: nothing is uploaded, so it pastes anywhere, under a three-word name. Save keeps a setup on this device. A link you open is stored only once you Save it.',
         },
         {
           target: null,
@@ -29854,6 +29973,8 @@ const VOICES: Record<string, [string, string][]> = {
           applyReverbTail();
         }
         driveDial?.set(typeof settings.drive === 'number' ? settings.drive : 0);
+        glueDial?.set(isPlainObject(settings.polish) && typeof settings.polish.glue === 'number' ? settings.polish.glue : 0);
+        toneDial?.set(isPlainObject(settings.polish) && typeof settings.polish.tone === 'number' ? settings.polish.tone : 0);
         rootSelect.value = settings.root;
         modeSelect.value = settings.mode;
         {

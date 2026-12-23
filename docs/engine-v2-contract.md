@@ -148,7 +148,8 @@ when (ctx time), pan -1..1, kind }`:
   note over its own 0.5 s fade. (2026-12-15: the 50 ms default on a sustained chord is
   a cut — the owner heard Far Rain's chord "cut out abruptly" at Finish's closing bar.)
   2026-12-18: a mono track's re-struck note leaves over MONO_HANDOVER_FADE (0.5 s, 16 dB
-  per 100 ms: a crossfade under the new note's attack), and Play pressed during an ending
+  per 100 ms: a crossfade under the new note's attack; a track playing the texture voices
+  takes MONO_HANDOVER_FADE_TEXTURE, 0.75 s, by the 30 dB per 100 ms law below), and Play pressed during an ending
   ends the outro's sounding notes over Stop's 0.5 s fade. Later the same day a note the
   power budget steals while it sounds leaves over STEAL_FADE (0.75 s; a note it steals
   before it has begun is silenced at once and never starts), and a key the player lets go
@@ -375,7 +376,8 @@ Patch = {
   'note' event carries one, from `NOTE_SOURCES` (exported) for its track. Pad:
   `voicing` (the chord struck on its span), `breath` (the half-bar re-attack),
   `double` (the energy octave double above its top voice, from complexity 0.85),
-  `cover`, `closing`. Bass: `groove-root` / `groove-fifth` / `groove-octave` (a
+  `cover`, `closing`, `restrike` (a repeat's replay striking again the chord its
+  opening bar sits inside; see the repeat brackets below). Bass: `groove-root` / `groove-fifth` / `groove-octave` (a
   groove step, by the tone it asked for — the fifth is a perfect fifth, interval
   7, wherever the mode has one; where it does not, as on a pentatonic chord
   built on the mode's fifth, the chord's own fifth, else the octave, so the
@@ -669,6 +671,10 @@ interlinks, sleep/alarm, hardening) preserved.
   extra. 2026-12-18: a manual bass grid draws from the same stream (each step's Chance,
   the fifth, the velocity and the pocket), seeded on its first bar whether or not a step
   is on, so turning a step on or off, or moving its Chance, changes only the bass.
+  The bar's bass is planned whole at the barline, every draw made there, but each note is
+  SENT by the pulse it falls in, timed at the tempo then in force: a mid-bar Tempo change
+  reaches the rest of that bar's bass, and none of it lands past the moved barline. A bass
+  switched Off mid-bar sends no more. A Jam chord moves the notes still waiting too.
 - 2026-12-18, Energy's top for the instruments (owner item 80: "all instruments would be in,
   and showing off ... doubling in many for a wall of sound"). On `energyTopOpen(complexity)`,
   0 at and below 0.85 and a smoothstep to 1 at full: the melody's phrase-breathing rest and
@@ -677,7 +683,10 @@ interlinks, sleep/alarm, hardening) preserved.
   adds its top voice's octave above (source `double`), at 0.6 × open of that voice's
   velocity, mirrored across the field — the arp was the only instrument that doubled, so a
   piece without one had no doubling at any Energy. Deterministic, no draw; a mono pad has
-  none. Held by tests/energy-clauses-smoke.mjs B and C.
+  none. Held by tests/energy-clauses-smoke.mjs B and C. A melody bar only Energy's top
+  keeps in plays from a stream of its own, seeded by the rest draw it overruled, so the
+  pad, chords and kit are the ones the same seed plays without it
+  (tests/lofi-consonance-smoke.mjs: Lofi's pad back under its 0.08 bar at Energy 100).
 - v0.0.316, the bass's calm floor: below complexity 0.15 (Energy 9%) the groove plays 'held'
   and its velocities scale from 0.6× at 0 to 1× at the threshold (bassCalmScale). No stock
   genre or preset sits below it, so their sound is unchanged.
@@ -1046,7 +1055,7 @@ tones limited to fifth/octave, off strong beats only.
 ## Mono + legato (engine + voices)
 Params: tracks[t].mono bool, tracks[t].glide 0-1 (maps ~0.02-0.12 s). Mono = max one
 sounding note per track (previous note released at new onset, over MONO_HANDOVER_FADE —
-0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut). Legato: overlapping/
+0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut; 0.75 s on the texture voices). Legato: overlapping/
 abutting mono notes retarget pitch (setTargetAtTime) without envelope retrigger.
 The slurred note holds ITS OWN velocity's level (open question 49, 2026-12-18):
 glide() scales the held level by (v_new / v_held)^2, the level() law, and
@@ -1288,6 +1297,13 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   the close mark again (or the open mark to cancel). Engine API:
   engine.setLoopRegion(startBar, endBar) / engine.clearLoopRegion(); visualiser
   draws the brackets + dims bars outside; 'bar' events carry loop info.
+  At the loop's start on every replay the pad still sounding is released over
+  PAD_RELEASE. When the open bracket sits MID-chord (the chord over its first
+  bar was struck before the loop) each replay strikes that chord again at the
+  loop's start, source `restrike`, with the plan it was struck with: the first
+  pass captures that plan and draws nothing new. It rings for the bars that
+  chord runs inside the loop. This is the one onset a replay has that the first
+  pass did not; without it every replay opened with no pad.
 
 ---
 
@@ -4133,4 +4149,98 @@ no download.
   engine; the seventh, the identical graph at 0, is the invariant and passes
   on both) and page-boot (both dials type a value that the
   ENGINE then holds, and 0 clears it).
+
+## Polish: Glue, Drive and Tone
+
+TODO.md "Default-sound improvements that are actually cheap": master-bus
+compression, tape/console saturation and a per-genre EQ curve, a few Web Audio
+nodes each, nothing to download. All three sit together as **Polish**, at the
+end of Advanced → Sound's "more": **Glue**, **Drive** and **Tone**, in that
+order. Drive is the master saturation above — one saturator on the master,
+not two — so Polish adds two stages, the glue compressor and the tilt EQ.
+
+- **Params.** `polish.glue` (0–1) and `polish.tone` (−1–1), registry rows
+  `polish.glue` and `polish.tone`, scope `master`, living at
+  `params.polish`. **Sparse** as Drive is: `params.polish` is absent unless
+  a field is off its zero, and holds only the fields that are. A field the
+  partial names clamps and replaces it; null or 0 clears that field;
+  `polish: null` clears both; junk keeps the stored value; a field the
+  partial does not name keeps its stored value.
+- **Not rangeable**, for Drive's reason: a squeeze or a tilt that wandered
+  bar to bar would pump the mix, and a span played as its midpoint would be
+  a lying control. Both dials refuse the sideways drag and SAY why.
+- **No nodes at 0.** Neither stage exists until its dial leaves zero. With
+  polish absent or zero the recorded graph AND every automation event on
+  every bus and track-chain node are identical to an engine without them
+  (compared under the mock, three configurations), and
+  `tests/audio-reference.mjs` is unmoved 24/24.
+- **Where.** `master ─(drive)─► safety compressor ─(tone)─► makeup
+  ─(glue)─► fader ─► limiter`. Tone hangs beside the compressor → makeup
+  wire, Glue beside makeup → fader, so the three run in SERIES (Tone feeds
+  the node Glue hangs off) while each keeps Drive's crossfade beside an
+  untouched wire. The scope's master tap is on the safety compressor, so it
+  shows the music before Polish.
+- **Glue law.** A DynamicsCompressor after the makeup, where programme sits
+  near −20 dBFS RMS with peaks about −9. `g` moves threshold −10 → −28 dB
+  and ratio 1 → 4 (both linear in `g`); knee 12 dB, attack 20 ms, release
+  250 ms, fixed. Web Audio's compressor adds its own makeup,
+  `(1 / curve(1))^0.6` by the spec's static curve; `compressorMakeupDb`
+  recomputes that curve (the spec's exponential knee, k by the same 15-step
+  bisection) and a trim gain cancels it, so material below the threshold
+  leaves at the level it arrived and only the loud moments come down. The
+  compressor's ~6 ms look-ahead means the 0.15 s fade in or out is a brief
+  crossfade between the signal and a slightly later copy of itself: no
+  step (measured below), just the two summing for that moment. A NEWBORN
+  compressor's look-ahead line starts empty, so its output begins with a
+  step when the line fills; the first fade-in therefore starts
+  `GLUE_SETTLE` (20 ms) late, at exactly 0. Starting it at once put a
+  second-difference spike five times the sine's own into the mix.
+- **Tone law.** A low shelf and a high shelf, both at 800 Hz (the
+  geometric centre of 100 Hz–6.4 kHz), gains `−6t` and `+6t` dB. Web
+  Audio's shelves are the cookbook's (S = 1), half their gain at the
+  corner, so they cancel at the pivot and the spectrum tips around it.
+- **The ramp.** Drive's: each stage is built beside its wire with `wet` and
+  `cancel` born at 0 and moved together (`cancel = −wet`); every move — the
+  crossfade, threshold, ratio, the trim, both shelf gains — is
+  `setTargetAtTime`, τ = 0.05 s. No `setValueAtTime`, no disconnect, no
+  reconnect on a sounding path. Back at 0 the stage fades out and stays,
+  adding exact zeros.
+- **Measured** on real Web Audio (node-web-audio-api, OfflineAudioContext,
+  through `connectGlueStage` / `connectDriveStage` / `connectToneStage`,
+  `tests/polish-render.mjs`):
+
+  | what | result |
+  |---|---|
+  | Glue 1, a −6 dBFS 375 Hz burst | 11.1 dB of gain reduction |
+  | Glue 0.25 / 0.5 / 1, a −40 dBFS sine | +0.11 / +0.05 / −0.11 dB (makeup cancelled) |
+  | Drive 0 / 0.5 / 1, a sine at the −30 dBFS reference | THD 0.00% / 7.8% / 30.0% |
+  | Tone +1, slope fitted 100 Hz–6.4 kHz | +2.51 dB/octave (−6.0 dB at 100 Hz, +6.0 at 6.4 kHz) |
+  | Tone −1 | −2.51 dB/octave; the 800 Hz pivot moves 0.00 dB either way |
+  | Glue 0 → 1 → 0, Drive 0 → 1 → 0, Tone 0 → −1 → +1 → 0, mid-sine (220 Hz, peak 0.35) | neither the steepest step nor the sharpest bend (second difference) in the 0.4 s after a move exceeds 1.25× the sine's own either side of it; the closest is Glue's fade-in at 1.11× |
+
+  The bend is what catches a jump: a shelf gain set instantly from −1 to
+  +1 measures 3.6× the sine's own bend (fails), while its first difference
+  hides under the louder signal before the move (passes).
+
+- **UI.** Glue ("Off", then a percentage) and Tone ("Dark n%" / "Flat" /
+  "Bright n%") are simple dials with the existing grammar, beside Drive,
+  read their tooltips from the registry rows, and are hidden on an engine
+  whose sanitiser drops polish. Settings keep polish sparse as the engine
+  does, and every whole-settings push states both fields (0 when unset), so
+  a load without them clears the last piece's.
+- **Share links** carry `polish` like any master setting; a link carrying
+  either field is stamped **schema 6**, since an older build reads past
+  `params.polish` and would play the piece unpolished in silence.
+- **Recipe.** `polish.glue` ("Master glue") and `polish.tone` ("Master
+  tone"), numbers, named only when set.
+- **Per-genre EQ.** The TODO asked for a per-genre curve. Tone is the curve,
+  one number; a genre file setting it is a separate, deliberate change,
+  because it would move how that stock genre sounds — which this one does
+  not.
+- Gated by `tests/polish-smoke.mjs` (9 checks: sparse graph and automation,
+  placement and series order, the laws, every move a glide, the sanitiser,
+  the recipe, the registry rows), `tests/polish-render.mjs` (the table
+  above) and page-boot (both dials type a value the ENGINE then holds, a
+  share link carries them under schema 6, an arriving link sets both dials,
+  0 clears, and both refuse a spread out loud).
 
