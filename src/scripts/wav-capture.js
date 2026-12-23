@@ -16,10 +16,12 @@
  * reaches no destination is never run.
  */
 
-import { createWavWriter } from './wav-export.js';
+import { createWavWriter, withFadedEdges } from './wav-export.js';
 
 export const WAV_CHANNELS = 2;
 const CHUNK_FRAMES = 4096;
+/** Each end of a take fades over this, so it neither starts nor stops on a click. */
+export const WAV_EDGE_SECONDS = 0.01;
 
 // Every render quantum is posted as it is rendered, nothing held back: a
 // context suspended by a pause never answers a flush, so anything a worklet
@@ -110,10 +112,11 @@ export async function startWavCapture(node, { maxSeconds = 600, onProgress, onFu
   if (problem) throw new Error(problem);
   const ctx = node.context;
   const sampleRate = Math.round(ctx.sampleRate);
-  const writer = createWavWriter({
-    sampleRate, channelCount: WAV_CHANNELS, maxFrames: Math.floor(maxSeconds * sampleRate),
+  const maxFrames = Math.floor(maxSeconds * sampleRate);
+  const writer = withFadedEdges(createWavWriter({
+    sampleRate, channelCount: WAV_CHANNELS, maxFrames,
     Blob: typeof g.Blob === 'function' ? g.Blob : null,
-  });
+  }), { edge: Math.round(WAV_EDGE_SECONDS * sampleRate), maxFrames });
   let fullSent = false;
   let stopped = false;
   const accept = (channels) => {
