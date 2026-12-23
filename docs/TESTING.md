@@ -120,6 +120,7 @@ sat red for ~30 versions and `power-smoke` since the Node 22 move, both unnotice
 node tests/engine-smoke.mjs        # engine core against a mock AudioContext
 node tests/voices-smoke.mjs        # the voice library
 node tests/genre-smoke.mjs         # genre compiler + every genre played
+node tests/listening-fixes-smoke.mjs  # hidden genres stay on their own instruments; one-chord presets hold one chord
 node tests/knobscope-smoke.mjs     # knob.js + scope.js
 node tests/visualiser-smoke.mjs    # piano roll
 # blocks-smoke.mjs went with the block editor when that code left
