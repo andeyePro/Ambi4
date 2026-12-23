@@ -359,8 +359,7 @@ test('the page reads every dial\'s hint from the registry, not from a literal of
 // --------------------------------------------------------------------------
 // Phase 2c — the voice editors state no fact the registry row already holds.
 // Every registry-backed dial is built from registryDial(path), which reads
-// the row's domain, curve, unit and rangeable (and applies DIAL_DEPARTURES,
-// the named list of places a shipped dial disagrees with its row). A literal
+// the row's domain, curve, unit and rangeable. A literal
 // bound, curve, tick list or allowRange flag back in either editor is a
 // second source that can drift from the first, which is what 2c removed.
 //
@@ -395,7 +394,7 @@ test('phase 2c: neither voice editor hand-writes a domain, curve, tick list or a
     [/\bclamp\([^()]*?,\s*-?\d[\d.]*\s*,\s*-?\d[\d.]*\s*\)/, 'a clamp to two literal bounds — clamp to the dial\'s min/max'],
     [/\ballowRange:(?!\s*dial\.allowRange\b)/, 'an allowRange that is not the row\'s rangeable (dial.allowRange)'],
     // (A `log: true` chosen BY the dial's own curve — `d.log ? { log: true }` — is the row speaking.)
-    [/\blog:\s*(?:true|false)\b|\bcurve:\s*'/, 'a hand-set curve — the row\'s curve, or a DIAL_DEPARTURES entry', /\.log\s*\?/],
+    [/\blog:\s*(?:true|false)\b|\bcurve:\s*'/, 'a hand-set curve — the row\'s curve', /\.log\s*\?/],
     [/\bmarks:\s*\[\s*-?\d/, 'a literal tick list — derive the marks from the dial\'s ends'],
     [/\bfallback:\s*\[/, 'a pre-registry fallback domain'],
     [/\b(?:patchDomain|regDomain|registryEnum|engineCaps\.patch(?:V19Range|NoiseRange|DetuneBipolar))\b/, 'a retired accessor that carried its own copy of a row fact'],
@@ -424,31 +423,20 @@ test('phase 2c: neither voice editor hand-writes a domain, curve, tick list or a
     'registryDial no longer derives allowRange from the row\'s rangeable');
 });
 
-test('phase 2c: DIAL_DEPARTURES is exactly the known, still-real disagreements', () => {
+test('phase 2c: no dial departs from its row (open questions 10 and 11)', () => {
   const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
-  const start = page.indexOf('const DIAL_DEPARTURES = Object.freeze({');
-  assert.ok(start > 0, 'DIAL_DEPARTURES is not in the page — this gate is watching the wrong name');
-  const end = page.indexOf('\n      });', start);
-  const block = page.slice(start, end);
-  const entries = Object.fromEntries([...block.matchAll(/^\s*'([A-Za-z0-9_.]+)':\s*Object\.freeze\((\{[^}]*\})\)/gm)]
-    .map((m) => [m[1], Function(`return (${m[2]});`)()]));
-  // A new departure is a dial that disagrees with its row on purpose — that
-  // is a ruling to record (and list in docs/dial-control-plane-plan.md), not
-  // a literal to slip in, so the set is pinned.
-  assert.deepEqual(Object.keys(entries).sort(), ['filter.q', 'source.octave'],
-    `DIAL_DEPARTURES lists ${JSON.stringify(Object.keys(entries))}; a change to this set is a ruling, update this gate and the plan with it`);
-  for (const [path, departure] of Object.entries(entries)) {
-    const row = PARAM_REGISTRY[`patch.${path}`];
-    assert.ok(row && row.kind === 'number', `DIAL_DEPARTURES names ${path}, which has no numeric registry row`);
-    // Each must still DEPART — a row that came round to the dial makes the
-    // entry dead weight that hides the agreement.
-    const departs = (departure.min !== undefined && departure.min !== row.domain[0])
-      || (departure.max !== undefined && departure.max !== row.domain[1])
-      || (departure.log !== undefined && departure.log !== (row.curve === 'log'));
-    assert.ok(departs, `DIAL_DEPARTURES['${path}'] ${JSON.stringify(departure)} no longer differs from its row — delete the entry`);
-    if (departure.min !== undefined) assert.ok(departure.min >= row.domain[0] && departure.max <= row.domain[1],
-      `DIAL_DEPARTURES['${path}'] draws past what the sanitiser accepts [${row.domain}]`);
+  // The octave dial's ±1 and Resonance drawn linear were the two named
+  // departures. registryDial() now hands on the row's own ends and curve, and
+  // a new exception is a ruling to record, not a table to grow back.
+  assert.ok(!page.includes('DIAL_DEPARTURES'), 'the page has a table of departures from the registry again');
+  const start = page.indexOf('function registryDial(path) {');
+  assert.ok(start > 0, 'registryDial is not where this gate expects it');
+  const body = page.slice(start, page.indexOf('\n      }\n', start));
+  for (const want of ['min: row.domain[0]', 'max: row.domain[1]', "log: row.curve === 'log'"]) {
+    assert.ok(body.includes(want), `registryDial no longer reads \`${want}\` straight off the row`);
   }
+  assert.deepEqual([...PARAM_REGISTRY['patch.source.octave'].domain], [-2, 2]);
+  assert.equal(PARAM_REGISTRY['patch.filter.q'].curve, 'log');
 });
 
 let failures = 0;

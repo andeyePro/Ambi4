@@ -88,6 +88,18 @@ test('accented letters fold to their base letter instead of vanishing', () => {
   assert.deepEqual(scanLine('café au lait').words, ['cafe', 'au', 'lait']);
 });
 
+test('a sung accent and the loan words English writes without one are counted', () => {
+  for (const [word, want] of [['café', 2], ['cafe', 2], ['naïve', 2], ['naive', 2], ['Noël', 2], ['Zoë', 2],
+    ['résumé', 3], ['cliché', 2], ['safe', 1], ['née', 1], ['über', 2], ['waive', 1], ['glaive', 1]]) {
+    assert.equal(syllableCount(word), want, `${word} should be ${want} syllables`);
+  }
+  assert.equal(stressIndex('naïve'), 1, 'na-IVE');
+  // Through the line, where the accents used to be folded away before the count.
+  const { words, syllables } = scanLine('Café naïve');
+  assert.deepEqual(words, ['cafe', 'naive']);
+  assert.equal(syllables.length, 4);
+});
+
 test('scan drops blank lines and keeps the rest in order', () => {
   const lines = scan('One line\n\n  \nAnother line\n');
   assert.equal(lines.length, 2);

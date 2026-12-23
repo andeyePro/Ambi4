@@ -5395,6 +5395,36 @@ const VOICES: Record<string, [string, string][]> = {
         }
       }
 
+      /**
+       * The loop to play when the scale changes to `mode`, or null to leave it
+       * alone. A loop the genre or preset wrote meets the steer a mode added in
+       * Rules does (genre-compiler.js loopInMode), so no scale picked here
+       * turns one of its chords diminished; a loop the person wrote is played
+       * as written, the diminished chord included. Always worked from the
+       * loop as the origin wrote it, so going back to its own scale brings its
+       * own chords back.
+       */
+      function writtenLoopIn(mode) {
+        const seed = settings.harmony && settings.harmony.seed;
+        if (!Array.isArray(seed) || !seed.length || !genreCompiler || typeof genreCompiler.loopInMode !== 'function') return null;
+        const origin = originNow();
+        const own = origin && origin.base && origin.base.harmony ? loopSlots(origin.base.harmony.seed) : null;
+        if (!own) return null;
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const genre = origin.genre;
+        const loopIn = (m) => (m === origin.base.mode ? { seed: own, moved: [] } : genreCompiler.loopInMode(own, m, genre));
+        const now = loopSlots(seed);
+        if (!same(now, loopIn(settings.mode).seed)) return null;
+        const next = loopIn(mode);
+        if (same(now, next.seed)) return null;
+        const numeral = (degree) => NUMERALS[degree].toUpperCase();
+        const seen = new Set();
+        const words = next.moved.filter(({ from }) => !seen.has(from) && seen.add(from))
+          .map(({ from, to }) => `${numeral(from)} falls on a diminished chord, so it plays as ${numeral(to)}`).join('; ');
+        const label = (modeSelect.selectedOptions?.[0]?.textContent || mode).replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase();
+        return { seed: next.seed, words: words ? `In ${label}, ${words}.` : '' };
+      }
+
       for (const [select, key] of [
         [rootSelect, 'root'],
         [modeSelect, 'mode'],
@@ -5402,8 +5432,11 @@ const VOICES: Record<string, [string, string][]> = {
       ]) {
         select.addEventListener('change', () => {
           if (key === 'timeSignature' && select.value === 'custom') return;
+          const loop = key === 'mode' ? writtenLoopIn(select.value) : null;
           settings[key] = select.value;
-          engine.setParams({ [key]: select.value });
+          if (loop) settings.harmony = { ...settings.harmony, seed: loop.seed };
+          engine.setParams({ [key]: select.value, ...(loop ? { harmony: { seed: loop.seed } } : {}) });
+          if (loop && loop.words) sayUnderDials(loop.words);
           if (key === 'timeSignature') {
             // Metre drives steps-per-bar: re-render any open step grids.
             for (const ed of openEditors.values()) {
@@ -5666,9 +5699,38 @@ const VOICES: Record<string, [string, string][]> = {
                 if (patchIsEdited(id, leaving)) resetVoiceToFactory(id, leaving, { quiet: true });
               }
               applyVoicePick(id, value, { settled: settled.has(id) });
+              settleStockPick(id, settings.tracks[id]?.voice === value);
             },
-            cancel: () => refreshVoiceSelect(id),
+            cancel: () => {
+              refreshVoiceSelect(id);
+              settleStockPick(id, false);
+            },
           });
+        });
+      }
+
+      /**
+       * A stock voice picked for the person by the sound finder or Match a
+       * sample, exactly as the picker would. Resolves true once the track
+       * plays it, false when they kept the voice they had: leaving an edited
+       * voice asks first, and dials set before the answer were parked and
+       * reset with the pick itself.
+       */
+      const stockPicks = new Map();
+      function settleStockPick(track, took) {
+        const settle = stockPicks.get(track);
+        stockPicks.delete(track);
+        if (settle) settle(took);
+      }
+      function pickStockVoice(track, voice) {
+        const select = document.getElementById(`track-voice-${track}`);
+        if (!select || select.value === voice) return Promise.resolve(true);
+        settleStockPick(track, false);
+        return new Promise((resolve) => {
+          stockPicks.set(track, resolve);
+          revealStockVoice(track, voice);
+          select.value = voice;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
         });
       }
 
@@ -7085,13 +7147,22 @@ const VOICES: Record<string, [string, string][]> = {
       // diff is taken against — so a Next or a preset load moves it with no
       // dial rebuilt. Edited genre Rules are part of that genre's draw.
       function originResetValue(key) {
+        const now = originNow();
+        const value = now && now.base ? now.base[key] : undefined;
+        if (!isNumberOrRange(value)) return null;
+        return { value, whose: now.kind === 'genre' ? 'the genre\u2019s' : 'the preset\u2019s' };
+      }
+
+      /** The tree the origin rebuilds to, edited Rules included, and its genre. */
+      function originNow() {
         const o = originSnapshot();
         if (o.kind !== 'genre' && o.kind !== 'preset') return null;
         let base = null;
+        let genre = o.kind === 'genre' ? genreBySlug(o.id) || null : null;
         try {
           if (o.kind === 'genre' && genreRulesEdited() && settings.genre === o.id && Number.isFinite(o.seed)) {
-            const genre = genreBySlug(o.id);
-            const compiled = genre ? compileGenreParams(genreWithOverrides(genre, settings.genreRules), o.seed) : null;
+            if (genre) genre = genreWithOverrides(genre, settings.genreRules);
+            const compiled = genre ? compileGenreParams(genre, o.seed) : null;
             base = compiled ? settingsFromGenre(compiled, o.id, { keepUser: false }) : null;
           } else {
             base = originBase();
@@ -7099,9 +7170,7 @@ const VOICES: Record<string, [string, string][]> = {
         } catch {
           base = null;
         }
-        const value = base ? base[key] : undefined;
-        if (!isNumberOrRange(value)) return null;
-        return { value, whose: o.kind === 'genre' ? 'the genre\u2019s' : 'the preset\u2019s' };
+        return { base, genre, kind: o.kind };
       }
 
       /**
@@ -7854,6 +7923,7 @@ const VOICES: Record<string, [string, string][]> = {
           (value) => {
             settings.swing = value;
             engine.setParams({ swing: value });
+            syncGridSwing();
             persistSettings();
           }
         );
@@ -7993,7 +8063,7 @@ const VOICES: Record<string, [string, string][]> = {
         '',
         'Every chord is the scale\u2019s own: whether it sounds major or minor comes from the scale, not from how you write it, so i and I are the same chord. A plain numeral is a step narrower than Complexity plays it, a 7 is as played, and a 9 a step wider.',
         '',
-        'Each scale has one tense, unstable chord, the diminished one (vii in a major key). A chord you write is played as written, that one included; when the app writes or changes the loop itself, it steps round it. And a ninth that would sit a semitone above the chord\u2019s root is left out, so a wide chord never grinds against the bass.',
+        'Each scale has one tense, unstable chord, the diminished one (vii in a major key). A chord you write is played as written, that one included; when the app writes or changes the loop itself, or you pick another scale under a genre\u2019s or preset\u2019s own loop, it steps round it. And a ninth that would sit a semitone above the chord\u2019s root is left out, so a wide chord never grinds against the bass.',
         '',
         'So "i VI III VII" is a common minor loop, and "I IV V IV" is about as ordinary as music gets.',
         '',
@@ -8183,10 +8253,11 @@ const VOICES: Record<string, [string, string][]> = {
 
       /** The stored loop's degrees and colour alone, as the seed holds them. */
       function progressionSeedSlots() {
-        const seed = settings.harmony && settings.harmony.seed;
-        if (!Array.isArray(seed) || !seed.length) return null;
         const scale = currentScale();
-        const length = scale ? scale.length : 7;
+        return loopSlots(settings.harmony && settings.harmony.seed, scale ? scale.length : 7);
+      }
+      function loopSlots(seed, length = 7) {
+        if (!Array.isArray(seed) || !seed.length) return null;
         return seed.map((entry) => {
           if (entry && typeof entry === 'object') {
             return {
@@ -10604,6 +10675,7 @@ const VOICES: Record<string, [string, string][]> = {
           const value = feelValueFromRaw(raw, max);
           settings.tracks[track][key] = value;
           engine.setParams({ tracks: { [track]: { [key]: value } } });
+          if (key === 'swing') syncGridSwing();
           // v0.0.57: moving ONE track off its auto detent is what makes the
           // global dial per-instrument, so the Universal | Per instrument
           // control re-reads rather than being told.
@@ -10803,6 +10875,7 @@ const VOICES: Record<string, [string, string][]> = {
               trackStates[id] = { [key]: next };
             }
             engine.setParams({ tracks: trackStates });
+            syncGridSwing();
             syncAllTrackExtras();
             persistSettings();
             // syncScopeControls, not refresh: the switch has to re-apply
@@ -11217,6 +11290,37 @@ const VOICES: Record<string, [string, string][]> = {
         return currentStepsPerBar();
       }
 
+      /** The swing this track's grid is drawn with: its own, else the global
+       *  dial's; the middle of a spread one, so the columns hold still. */
+      function gridSwing(track) {
+        const own = settings.tracks[track] && settings.tracks[track].swing;
+        return clamp(rangeMid(own === null || own === undefined ? settings.swing : own) || 0, 0, 1);
+      }
+
+      /**
+       * Where each step of a track's bar starts, in beats, and where the last
+       * one ends (n + 1 numbers): the engine's own swing law (swungSlots), so
+       * the columns, the playhead and the app's outlined steps all sit where
+       * the engine plays. Straight when there is no swing or no engine.
+       */
+      function slotEdgesFor(track) {
+        const n = stepsPerBarFor(track);
+        const beats = track === 'arp'
+          ? 4 * (ARP_RATE_WHOLE_FRACTION[settings.arp.rate] || ARP_RATE_WHOLE_FRACTION['1/8'])
+          : trackStepBeats(track);
+        if (engineModule && typeof engineModule.swungSlots === 'function') {
+          return engineModule.swungSlots(settings.timeSignature, beats, n, gridSwing(track));
+        }
+        return Array.from({ length: n + 1 }, (_, i) => i * beats);
+      }
+
+      /** A swing dial moved: every open grid's columns follow. */
+      function syncGridSwing() {
+        for (const ed of openEditors.values()) {
+          try { ed.seq?.syncSwing(); } catch {}
+        }
+      }
+
       function pulseStartsFor(track, n) {
         if (track === 'arp') return arpPulseStarts(n);
         const beats = trackStepBeats(track);
@@ -11440,7 +11544,8 @@ const VOICES: Record<string, [string, string][]> = {
         'the lane uses plus an EMPTY one for the next: press the empty dot to start a new ' +
         'group, press a coloured one to put that step in that group — gaps are fine — and ' +
         'press the dot a step already holds to take it out. Inside a group ' +
-        'each step in turn only gets its chance if the previous member actually sounded.';
+        'each step in turn only gets its chance if the previous member actually sounded. ' +
+        'Under Swing the columns are as wide as their steps last, so a step is drawn where it plays.';
 
       // v21: the third per-step axis only exists where the engine takes it, so
       // its keys are only documented there too.
@@ -11726,8 +11831,8 @@ const VOICES: Record<string, [string, string][]> = {
         // The glyph stays in the name so a voice user can say what they see.
         resCoarser.setAttribute('aria-label', 'Coarser grid ×2');
         resFiner.setAttribute('aria-label', 'Finer grid ÷2');
-        describe(resCoarser, 'Coarser grid: each step covers twice the time (fewer, longer steps).');
-        describe(resFiner, 'Finer grid: each step covers half the time.');
+        describe(resCoarser, 'Coarser grid: each step covers twice the time (fewer, longer steps). What you wrote keeps its place in the bar; steps that land together become one.');
+        describe(resFiner, 'Finer grid: each step covers half the time. What you wrote keeps its place in the bar.');
         describe(resTriplet, 'Triplets: three steps in the time of two, at the note value you are on. Press again for straight time.');
 
         const RES_STRAIGHT = engineModule && Array.isArray(engineModule.STEP_RESOLUTIONS)
@@ -11759,10 +11864,19 @@ const VOICES: Record<string, [string, string][]> = {
         // The ENGINE resizes the lanes: it owns how many slots a resolution
         // stores, so the page asks and then adopts the answer rather than
         // guessing at a length (the readout-lying failure class).
+        // open question 58: every step keeps its place in TIME. The lanes used
+        // to keep each step's slot number, so four on the floor at semiquavers
+        // became one kick a bar at crotchets. Only this press moves a grid; a
+        // setup or link that arrives on another step size was written there.
         function applyResolution(next, beats) {
           if (!Number.isFinite(next) || sameRung(next, beats)) return;
+          const partial = { stepBeats: next };
+          if (engineModule && typeof engineModule.regridSequencers === 'function') {
+            partial.sequencers = engineModule.regridSequencers(
+              settings.tracks[track].sequencers, beats, next, settings.timeSignature);
+          }
           settings.tracks[track].stepBeats = next;
-          engine.setParams({ tracks: { [track]: { stepBeats: next } } });
+          engine.setParams({ tracks: { [track]: partial } });
           try {
             const live = engine.getParams()?.tracks?.[track];
             if (live && Array.isArray(live.sequencers)) {
@@ -13318,6 +13432,25 @@ const VOICES: Record<string, [string, string][]> = {
           commitSequencer(track);
         });
 
+        /**
+         * The grid drew even columns while the engine played them swung. Each
+         * column is now as wide as its step lasts; the narrowest keeps the
+         * 22 px every column has always been allowed, so a swung bar scrolls a
+         * little sooner on a phone. No swing: the stylesheet's even columns.
+         */
+        function syncSwing() {
+          const edges = slotEdgesFor(track);
+          const widths = edges.slice(1).map((edge, i) => edge - edges[i]);
+          const least = Math.min(...widths);
+          if (!(least > 0) || widths.every((w) => Math.abs(w - least) < 1e-6)) {
+            root.style.removeProperty('--seq-columns');
+            return;
+          }
+          root.style.setProperty('--seq-columns', widths
+            .map((w) => `minmax(${Math.round((22 * w) / least)}px, ${+(w / least).toFixed(3)}fr)`)
+            .join(' '));
+        }
+
         function render() {
           // A structural redraw — tab switch, metre change, lane add/remove —
           // invalidates the paint selection: activeGroup is keyed by lane
@@ -13330,6 +13463,7 @@ const VOICES: Record<string, [string, string][]> = {
           const pulseStarts = pulseStartsFor(track, n);
           const pulseSet = new Set(pulseStarts);
           root.style.setProperty('--seq-cols', String(n));
+          syncSwing();
           beatsEl.innerHTML = '';
           gridEl.innerHTML = '';
           cellRefs = lanes.map(() => []);
@@ -13773,7 +13907,7 @@ const VOICES: Record<string, [string, string][]> = {
         }
 
         render();
-        return { refresh: render, setPlayhead, noteChosen, clearChosen, destroy };
+        return { refresh: render, syncSwing, setPlayhead, noteChosen, clearChosen, destroy };
       }
 
       // ---- v6: arpeggiator section (lives in the Arp track's Edit panel) --
@@ -14645,25 +14779,6 @@ const VOICES: Record<string, [string, string][]> = {
       }
 
       /**
-       * Phase 2c: where a shipped dial deliberately departs from its registry
-       * row. Each entry is a REAL disagreement between the page and the row,
-       * found by the refactor that made every dial read its row and kept
-       * because that refactor was not allowed to change behaviour — each is
-       * an open ruling, not a design. registryDial() applies them, so no
-       * editor restates a domain or a curve; tests/registry-contract.mjs pins
-       * this exact set, so a new departure is a reviewed act, not a literal.
-       */
-      const DIAL_DEPARTURES = Object.freeze({
-        // v12: the octave dial ships ±1, while the row, the sanitiser and
-        // every voice's OCTAVES table take ±2. No reason for the cap survives
-        // (docs/engine-v2-contract.md states all three bounds).
-        'source.octave': Object.freeze({ min: -1, max: 1 }),
-        // v0.0.192: Resonance has always been drawn LINEAR, though its row
-        // says log (TODO: the q log/linear discrepancy).
-        'filter.q': Object.freeze({ log: false }),
-      });
-
-      /**
        * Phase 2c: a registry field's DIAL — everything the row knows about
        * drawing it, from the row and nowhere else: its ends, its curve, its
        * unit and whether it may spread (`rangeable`, once a literal passed at
@@ -14684,13 +14799,12 @@ const VOICES: Record<string, [string, string][]> = {
           const values = row.domain.slice();
           return { field: path, kind: 'enum', values, min: 0, max: values.length - 1, log: false, unit: row.unit, allowRange: row.rangeable === true };
         }
-        const departure = DIAL_DEPARTURES[path] || {};
         return {
           field: path,
           kind: 'number',
-          min: departure.min ?? row.domain[0],
-          max: departure.max ?? row.domain[1],
-          log: departure.log ?? row.curve === 'log',
+          min: row.domain[0],
+          max: row.domain[1],
+          log: row.curve === 'log',
           unit: row.unit,
           allowRange: row.rangeable === true,
         };
@@ -14707,7 +14821,8 @@ const VOICES: Record<string, [string, string][]> = {
        */
       const MATERIAL_LABELS = { metal: 'Metal', wood: 'Wood', glass: 'Glass', bell: 'Bell' };
       const materialLabel = (id) => MATERIAL_LABELS[id] || id;
-      // The Sync lead's slave shapes, as its Slave dial and select show them.
+      // The Sync lead's synced shapes, as its Synced wave dial and select show
+      // them. The stored field stays `pulse.slave`: links and setups carry it.
       const SLAVE_LABELS = { saw: 'Saw', pulse: 'Pulse' };
 
       function registryHint(path) {
@@ -14829,7 +14944,7 @@ const VOICES: Record<string, [string, string][]> = {
           veSelect(source, 'Octave', {
             hint: registryHint('source.octave'),
             field: sOctave.field,
-            // The dial's stops (DIAL_DEPARTURES holds it to ±1), signed.
+            // The dial's stops, signed.
             options: integerMarks(sOctave).map((n) => [String(n), n > 0 ? `+${n}` : String(n)]),
             value: String(patch.source.octave),
             onChange: (v) => {
@@ -15060,7 +15175,7 @@ const VOICES: Record<string, [string, string][]> = {
         }
 
         // The Pulse & sync section (see the knob editor's copy): only the
-        // fields the voice publishes — Width on Pulse bass; Sync ratio, Slave
+        // fields the voice publishes — Width on Pulse bass; Sync ratio, Synced wave
         // and Width on Sync lead.
         const pulseSpecS = controlsSectionSpec(controls, 'pulse');
         const pulseOnS = defaults && isPlainObject(defaults.pulse) && isPlainObject(patch.pulse) && controlsSectionVisible(pulseSpecS);
@@ -15080,7 +15195,7 @@ const VOICES: Record<string, [string, string][]> = {
         }
         const pulseSlaveS = registryDial('pulse.slave');
         if (pulseSlaveS && pulseHas('slave')) {
-          veSelect(pulseS, 'Slave', {
+          veSelect(pulseS, 'Synced wave', {
             hint: registryHint('pulse.slave'),
             field: pulseSlaveS.field,
             options: pulseSlaveS.values.map((m) => [m, SLAVE_LABELS[m] || m]),
@@ -15107,8 +15222,7 @@ const VOICES: Record<string, [string, string][]> = {
         // the log) and unit (the format) from the row; per control only the
         // label, the initial value a stored patch without the field shows,
         // the slider step, and cutoff's whole-hertz write (phase 2c deleted
-        // the pre-registry fallback domains, and Resonance's linear drawing
-        // moved into DIAL_DEPARTURES). Witnessed byte-identical by page-boot's
+        // the pre-registry fallback domains). Witnessed byte-identical by page-boot's
         // fallback fixture (tests/fixtures/editor-controls-fallback.json).
         const SLIDER_DIALS = [
           ['filter', 'Filter', filterSpec, [
@@ -15116,7 +15230,7 @@ const VOICES: Record<string, [string, string][]> = {
             // v0.0.257: the Vowel filter's position — on the surface only
             // while Vowel is the type, in Cutoff's place (filterDialLive).
             ['vowel', 'Vowel', { initial: 2, format: vowelFormat, withType: true }],
-            ['q', 'Resonance', { initial: 0.7, step: 0.1 }],
+            ['q', 'Resonance', { initial: 0.7 }],
             ['envAmount', 'Env amount', { initial: 0.3 }],
           ]],
           ['adsr', 'Envelope', adsrSpec, [
@@ -15195,9 +15309,7 @@ const VOICES: Record<string, [string, string][]> = {
        */
       function buildKnobEditor(container, patch, commit, knobs, controls, defaults, ghost = null, track = null, detuneMode = null, walkPrefix = null) {
         // Phase 2c: every registry-backed dial is its registryDial() — field,
-        // ends and whether it may spread come from the row (through
-        // DIAL_DEPARTURES, where the shipped dial and its row disagree), and
-        // `facts` is the one place they are handed to createKnob. No dial
+        // ends and whether it may spread come from the row, and `facts` is the one place they are handed to createKnob. No dial
         // here states a domain, a curve or allowRange of its own;
         // tests/registry-contract.mjs scans this function to hold that.
         const facts = (dial) => ({ field: dial.field, min: dial.min, max: dial.max, allowRange: dial.allowRange });
@@ -15550,19 +15662,9 @@ const VOICES: Record<string, [string, string][]> = {
         const sourceEditable = (field) =>
           allowed(sourceSpec, field) || allowed(sourceSpec, 'octave');
 
-        // v12: the octave DIAL ships ±1 — and it is the only thing that
-        // does. v0.0.171 corrected the reason written here, which had been
-        // false since long before it was written: the registry row and the
-        // sanitiser derived from it both take ±2, and every voice's own
-        // OCTAVES table (engine-voices.js, "v12: two octaves either way") is
-        // [-2, -1, 0, 1, 2]. So a ±2 dial WOULD reach ±2, and a hand-edited
-        // link carrying octave 2 sounds today while this dial draws +1. The
-        // narrow dial is a deliberate but UNEXPLAINED cap: no reason for it
-        // survives in the code or the plan, so it is documented as what it is
-        // rather than justified by a clamp that does not exist. See
-        // docs/engine-v2-contract.md, which states all three bounds.
-        // Phase 2c: the ±1 is DIAL_DEPARTURES['source.octave'] now — one named
-        // disagreement both editors read, rather than three literals here.
+        // open question 11: the dial spans the row's two octaves either way, as
+        // the sanitiser and every voice's OCTAVES table do. It stopped at one,
+        // so a link carrying +2 played at +2 under a dial reading +1.
         const octaveDial = registryDial('source.octave');
         if (source && octaveDial && !pitchInPlaceOfOctave && allowed(sourceSpec, 'octave')) {
           addKnob(source, {
@@ -15873,7 +15975,7 @@ const VOICES: Record<string, [string, string][]> = {
         // -- Pulse & sync -- a band-limited oscillator on an AudioWorklet,
         // on a voice that publishes `pulse` (Pulse bass, Sync lead) and no
         // other: the disclosure rule again, and only the fields that voice
-        // publishes. Sync ratio is a log dial (three octaves); Slave is an
+        // publishes. Sync ratio is a log dial (three octaves); Synced wave is an
         // enumeration dial like Material; Width is a plain percentage, and on
         // a saw slave its hint says it does nothing rather than hiding it.
         const pulseSpec = controlsSectionSpec(controls, 'pulse');
@@ -15899,7 +16001,7 @@ const VOICES: Record<string, [string, string][]> = {
           const slaves = pulseSlaveDial.values;
           const top = pulseSlaveDial.max;
           addKnob(pulseRow, {
-            label: 'Slave',
+            label: 'Synced wave',
             ...facts(pulseSlaveDial),
             ghostMap: (v) => Math.max(0, slaves.indexOf(v)),
             step: 1,
@@ -15936,9 +16038,9 @@ const VOICES: Record<string, [string, string][]> = {
         // is the row's `rangeable`, derived rather than hand-passed. What
         // stays per dial is what is genuinely a page fact: its label, whether
         // it opens as a span by default (cutoff and the sends, since v7), and
-        // cutoff's whole-hertz write. Phase 2c deleted the pre-registry
-        // fallback domains and moved Resonance's linear drawing into
-        // DIAL_DEPARTURES, so each dial is its registryDial() and nothing else.
+        // cutoff's whole-hertz write. Each dial is its registryDial() and
+        // nothing else (Resonance turns on its row's log curve since open
+        // question 10: the useful end below 2 has most of the travel).
         // The Type dial (an enumeration) and the kit's envelope note keep
         // their own code, inside the loop's own section.
         const PATCH_DIALS = [
@@ -15950,7 +16052,7 @@ const VOICES: Record<string, [string, string][]> = {
             // rides with Type (`withType`): a voice offering the type menu
             // offers its vowel. Letters for a readout, a tick per vowel.
             ['vowel', 'Vowel', { initial: 2, format: vowelFormat, marks: true, withType: true }],
-            ['q', 'Resonance', { initial: 0.7, step: 0.1 }],
+            ['q', 'Resonance', { initial: 0.7 }],
             ['envAmount', 'Env amount', { initial: 0.3 }],
           ]],
           ['adsr', 'Envelope', adsrSpec, [
@@ -16060,7 +16162,7 @@ const VOICES: Record<string, [string, string][]> = {
        */
       /**
        * An editor rebuild throws its DOM away, and focus with it: a keyboard
-       * or screen-reader user who pressed Match, Set it up, Add a step grid
+       * or screen-reader user who pressed Match, a finder word, Add a step grid
        * or Write was dropped on <body>. The wrapper below remembers where
        * focus was and puts it on the same control in the new editor, else the first
        * thing the editor offers.
@@ -16094,11 +16196,23 @@ const VOICES: Record<string, [string, string][]> = {
         }
         if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
       }
+      // The sound finder's pressed words per track, and the sound they left.
+      const finderRuns = new Map();
+      const finderMark = (track) => JSON.stringify([settings.tracks[track]?.voice, settings.patches[track] || {}]);
+      const editorFocusOwed = new Map();
       async function renderVoiceEditor(track, opts = {}) {
         const container = document.getElementById(`voice-editor-${track}`);
-        const hint = editorFocusHint(container);
+        // A press can rebuild twice in a row (a voice pick, then its dials): the
+        // second finds focus already on <body>, so it inherits what the first
+        // owed, and only the build that stands pays it back.
+        const owed = editorFocusOwed.get(track);
+        const lost = !document.activeElement || document.activeElement === document.body;
+        const mine = { hint: editorFocusHint(container) || (lost && owed ? owed.hint : null) };
+        editorFocusOwed.set(track, mine);
         await renderVoiceEditorBuild(track, opts);
-        restoreEditorFocus(container, hint);
+        if (editorFocusOwed.get(track) !== mine) return;
+        editorFocusOwed.delete(track);
+        restoreEditorFocus(container, mine.hint);
       }
       async function renderVoiceEditorBuild(track, opts = {}) {
         const container = document.getElementById(`voice-editor-${track}`);
@@ -16523,7 +16637,7 @@ const VOICES: Record<string, [string, string][]> = {
         // primitive's own "more" style — the dials are the editor's basic
         // layer; these are the next one down. Open by default only at the
         // Rules show "+ pool" (expert) level; whatever the person last chose
-        // for this track survives a re-render (the finder's Set it up
+        // for this track survives a re-render (a finder word
         // rebuilds the editor, and must not fold its own answer away).
         const moreToggle = document.createElement('button');
         moreToggle.type = 'button';
@@ -16558,7 +16672,7 @@ const VOICES: Record<string, [string, string][]> = {
         infoButton(
           moreInfo,
           'the voice editor\u2019s more',
-          'The next layer down, for when the dials are not enough. It holds the sound described in words; Save voice (keeps this voice, with every dial as it is, under a name you choose, on this device) and Forget this voice; Hide this voice (takes it out of the voice picker); \u201cA sound in mind?\u201d, which turns words you pick into a voice setting; and Match a sample, which measures one recording you give it, in your browser and uploading nothing, and sets this track\u2019s dials to the closest stock voice. It starts open only when Rules show is at + pool.'
+          'The next layer down, for when the dials are not enough. It holds the sound described in words; Save voice (keeps this voice, with every dial as it is, under a name you choose, on this device) and Forget this voice; Hide this voice (takes it out of the voice picker); \u201cA sound in mind?\u201d, which sets the voice and dials that say the words you press, at once (Undo takes it back); and Match a sample, which measures one recording you give it, in your browser and uploading nothing, and sets this track\u2019s dials to the closest stock voice. It starts open only when Rules show is at + pool.'
         );
         moreRow.append(moreToggle, moreInfo);
         container.append(moreRow, moreBox);
@@ -16640,8 +16754,9 @@ const VOICES: Record<string, [string, string][]> = {
         saveRow.append(voiceName, saveVoice, forgetVoice, hideVoice);
         moreBox.append(saveRow);
 
-        // v0.0.185 (unit 16): "What sound do you have in mind?" — pick words,
-        // read what the table says for THIS track, set it up in one press.
+        // v0.0.185 (unit 16): "What sound do you have in mind?" — press words
+        // and the voice that says them is set at once, as Match a sample's is
+        // (open question 15); Undo takes it back.
         // A kit gets the row too, and the honest answer that no word fits.
         if (finderApi) {
           const finder = document.createElement('div');
@@ -16651,14 +16766,14 @@ const VOICES: Record<string, [string, string][]> = {
           finderLabel.textContent = 'A sound in mind?';
           const chips = document.createElement('div');
           chips.className = 've-finder-words';
-          const picked = new Set();
+          // The words pressed outlive the editor, which every press rebuilds.
+          // They hold only while the track still sounds as they left it: an
+          // undo, a dial or another voice, and the next press starts afresh.
+          const kept = finderRuns.get(track);
+          const run = kept && kept.left === finderMark(track) ? kept : { picked: new Set(), from: null, voice: null, left: null };
+          const picked = run.picked;
           const answer = document.createElement('p');
           answer.className = 'hint ve-finder-answer';
-          const setUp = document.createElement('button');
-          setUp.type = 'button';
-          setUp.className = 'secondary-button ve-finder-go';
-          setUp.textContent = 'Set it up';
-          setUp.hidden = true;
           let found = null;
           const exposes = (voice, field) => {
             const entry = voicesTable && voicesTable[voiceSetOf(track)] && voicesTable[voiceSetOf(track)][voice];
@@ -16679,22 +16794,22 @@ const VOICES: Record<string, [string, string][]> = {
             }
             return true;
           };
-          const refreshAnswer = () => {
-            found = finderApi.findSound([...picked], voiceSetOf(track), { exposes });
-            if (!picked.size) {
-              answer.textContent = 'Pick a word or two, and the table says where to start.';
-              setUp.hidden = true;
-              return;
+          const readWords = () => {
+            found = picked.size ? finderApi.findSound([...picked], voiceSetOf(track), { exposes }) : null;
+            for (const el of chips.querySelectorAll('.ve-finder-word')) {
+              el.setAttribute('aria-pressed', String(picked.has(el.dataset.word)));
             }
-            if (!found.voice) {
+            if (!found) {
+              answer.textContent = run.voice
+                ? `No word pressed. ${voiceLabel(track, run.voice)} stays as the words left it; Undo takes it back.`
+                : 'Press a word or two, and the voice and dials that say it are set at once.';
+            } else if (!found.voice) {
               answer.textContent = found.why;
-              setUp.hidden = true;
-              return;
+            } else {
+              const engineName = voiceEngineType(track, found.voice);
+              const moves = found.moves.map((m) => `${m.direction === 'up' ? '↑' : '↓'} ${m.note}`).join(', ');
+              answer.textContent = `Set: ${voiceLabel(track, found.voice)}${engineName ? ` (${engineName})` : ''}: ${moves}. ${found.why}`;
             }
-            const engine = voiceEngineType(track, found.voice);
-            const moves = found.moves.map((m) => `${m.direction === 'up' ? '↑' : '↓'} ${m.note}`).join(', ');
-            answer.textContent = `Try ${voiceLabel(track, found.voice)}${engine ? ` (${engine})` : ''}: ${moves}. ${found.why}`;
-            setUp.hidden = false;
           };
           for (const [a, b] of finderApi.wordPairs()) {
             for (const word of [a, b]) {
@@ -16705,34 +16820,49 @@ const VOICES: Record<string, [string, string][]> = {
               chip.textContent = word;
               chip.setAttribute('aria-pressed', 'false');
               chip.addEventListener('click', () => {
+                if (run.left !== null && run.left !== finderMark(track)) {
+                  picked.clear();
+                  run.from = run.voice = run.left = null;
+                }
                 const opposite = word === a ? b : a;
                 if (picked.has(word)) picked.delete(word);
                 else {
                   picked.add(word);
                   picked.delete(opposite);
                 }
-                for (const el of chips.querySelectorAll('.ve-finder-word')) {
-                  el.setAttribute('aria-pressed', String(picked.has(el.dataset.word)));
-                }
-                refreshAnswer();
+                readWords();
+                if (found && found.voice) setFound();
               });
               chips.append(chip);
             }
           }
-          describe(setUp, 'Puts that voice on this track and moves the dials it names a third of the way, so you hear the words become a sound. Undo takes it back.');
-          setUp.addEventListener('click', () => {
-            if (!found || !found.voice || !engineModule) return;
+          describe(chips, 'Pressing a word puts the voice that says it on this track and moves the dials it names a third of the way, so you hear the words become a sound. Undo takes it back.');
+          const setFound = async () => {
+            if (!engineModule) return;
+            const want = found;
             const registry = engineModule.PARAM_REGISTRY || {};
-            // The voice first, exactly as the picker would pick it.
-            const select = document.getElementById(`track-voice-${track}`);
-            if (select && select.value !== found.voice) {
-              revealStockVoice(track, found.voice);
-              select.value = found.voice;
-              select.dispatchEvent(new Event('change', { bubbles: true }));
+            // Every press works from the sound the first one found, never from
+            // the last press's answer, so words do not pile their moves up.
+            if (!run.from) run.from = structuredClone(settings.patches[track] || {});
+            if (!settings.patches[track]) settings.patches[track] = {};
+            for (const voice of new Set([run.voice, want.voice])) {
+              if (!voice) continue;
+              if (run.from[voice]) settings.patches[track][voice] = structuredClone(run.from[voice]);
+              else delete settings.patches[track][voice];
+              if (voice !== want.voice) sendPatch(track, voice, resolveTrackPatch(track, voice));
+            }
+            // The voice first: a pick puts an edited voice back to its stock
+            // sound, so the moves have to land after it.
+            if (!(await pickStockVoice(track, want.voice))) {
+              if (found !== want) return; // a later word is being set
+              picked.clear();
+              run.from = run.voice = run.left = null;
+              readWords();
+              return;
             }
             // Then the moves, on the resolved patch, a third of the way each.
-            const live = resolveTrackPatch(track, found.voice);
-            for (const move of found.moves) {
+            const live = resolveTrackPatch(track, want.voice);
+            for (const move of want.moves) {
               const row = registry[`patch.${move.field}`];
               if (!row || row.kind !== 'number') continue;
               const [section, key] = move.field.split('.');
@@ -16740,17 +16870,20 @@ const VOICES: Record<string, [string, string][]> = {
               live[section][key] = finderApi.moveValue(live[section][key], move.direction, row.domain);
             }
             if (!settings.patches[track]) settings.patches[track] = {};
-            settings.patches[track][found.voice] = live;
-            sendPatch(track, found.voice, live);
+            settings.patches[track][want.voice] = live;
+            sendPatch(track, want.voice, live);
+            run.voice = want.voice;
+            run.left = finderMark(track);
+            finderRuns.set(track, run);
             persistSettings();
             refreshVoiceSelect(track);
             renderVoiceEditor(track);
-            sayUnderDials(`${voiceLabel(track, found.voice)}, moved towards ${found.words.join(' and ')}. ⌘Z takes it back.`);
-          });
-          finder.append(finderLabel, chips, answer, setUp);
+            sayUnderDials(`${voiceLabel(track, want.voice)}, moved towards ${want.words.join(' and ')}. ⌘Z takes it back.`);
+          };
+          finder.append(finderLabel, chips, answer);
           moreBox.append(finder);
           refreshRuleChapterHighlight();
-          refreshAnswer();
+          readWords();
         }
 
         // v0.0.229: "Match a sample" — the sound finder's other half. Words
@@ -16804,7 +16937,7 @@ const VOICES: Record<string, [string, string][]> = {
             'fm.ratio': 'Ratio', 'fm.depth': 'Depth', 'fm.bite': 'Bite',
             'additive.stretch': 'Stretch', 'modal.material': 'Material', 'modal.hardness': 'Hardness', 'modal.damping': 'Damping',
             'pluck.damping': 'Damping', 'pluck.brightness': 'Brightness', 'pluck.position': 'Position',
-            'pulse.width': 'Width', 'pulse.ratio': 'Sync ratio', 'pulse.slave': 'Slave',
+            'pulse.width': 'Width', 'pulse.ratio': 'Sync ratio', 'pulse.slave': 'Synced wave',
           };
           const nameOf = (field) => FIELD_NAMES[field] || (/^additive\.p(\d)$/.test(field) ? `P${field.slice(-1)}` : field.split('.')[1]);
           const fieldExposed = (voice, field) => {
@@ -17003,11 +17136,9 @@ const VOICES: Record<string, [string, string][]> = {
               }
               // Apply exactly as the picker and the finder do: the voice
               // first, then the dials on its resolved patch.
-              const select = document.getElementById(`track-voice-${track}`);
-              if (select && select.value !== best.id) {
-                revealStockVoice(track, best.id);
-                select.value = best.id;
-                select.dispatchEvent(new Event('change', { bubbles: true }));
+              if (!(await pickStockVoice(track, best.id))) {
+                say(`${sampleMatchApi.describeMatch(target, result, nameOf)} You kept the voice you had, so nothing was set.`);
+                return;
               }
               const live = resolveTrackPatch(track, best.id);
               for (const f of candidates.find((c) => c.id === best.id).fields) {
@@ -18717,10 +18848,12 @@ const VOICES: Record<string, [string, string][]> = {
         for (const [track, ed] of openEditors) {
           if (!ed.seq) continue;
           const n = stepsPerBarFor(track);
-          const stepSeconds = barSeconds / n;
+          // Lit where the step sounds: the swung slot edges, in beats.
+          const edges = slotEdgesFor(track);
+          const secPerBeat = 60 / liveBpm;
           for (let i = 0; i < n; i++) {
-            const delayMs = (barTime + i * stepSeconds - engine.now()) * 1000;
-            if (delayMs < -stepSeconds * 1000) continue; // already past
+            const delayMs = (barTime + edges[i] * secPerBeat - engine.now()) * 1000;
+            if (delayMs < (edges[i] - edges[i + 1]) * secPerBeat * 1000) continue; // already past
             playheadTimers.push(
               setTimeout(() => {
                 try {
@@ -25181,7 +25314,13 @@ const VOICES: Record<string, [string, string][]> = {
           if (!(barSeconds > 0)) return;
           const bar = Math.floor((event.time - lastBarTime) / barSeconds);
           const within = ((event.time - lastBarTime) % barSeconds + barSeconds) % barSeconds;
-          const step = Math.round((within / barSeconds) * n) % n;
+          // The nearest step as SWUNG: read off a straight ruler, a hard swing
+          // put the off-beat eighth on the step after its own.
+          const at = (within / barSeconds) * beats;
+          const edges = slotEdgesFor(event.track);
+          let step = 0;
+          for (let i = 1; i < n; i++) if (Math.abs(edges[i] - at) < Math.abs(edges[step] - at)) step = i;
+          if (Math.abs(beats - at) < Math.abs(edges[step] - at)) step = 0; // the next downbeat, a touch early
           try {
             ed.seq.noteChosen(step, event.lane ?? null, lastBarIndex + Math.max(0, bar), event.midi, event.role ?? null, event.source ?? null, event.development ?? null);
           } catch {}
@@ -28785,7 +28924,7 @@ const VOICES: Record<string, [string, string][]> = {
           steps: [
             {
               target: '#voice-editor-melody .ve-finder',
-              text: 'Melody is on Keys, and its more fold is open. A sound in mind? turns words into a voice. Press a word, say bright or soft; the line below names the voice it would try and the dials it would move. Set it up puts that voice on the track and moves those dials a third of the way. Listen for the change; Undo takes it back.',
+              text: 'Melody is on Keys, and its more fold is open. A sound in mind? turns words into a voice. Press a word, say bright or warm: the voice that says it goes on the track at once, with the dials it names moved a third of the way, and the line below says which. Press another to add to it. Undo takes it back.',
             },
             {
               target: '#voice-editor-melody .ve-sample-match',
@@ -29057,6 +29196,7 @@ const VOICES: Record<string, [string, string][]> = {
         randomnessDial?.set(changeDialValueFromState());
         variationDial?.set(trackRandomnessValue());
         swingDial?.set(settings.swing);
+        syncGridSwing();
         complexityDial?.set(settings.complexity);
         if (reverbTailDial && isNumberOrRange(settings.reverbTail)) {
           reverbTailDial.set(settings.reverbTail);
@@ -29687,6 +29827,10 @@ const VOICES: Record<string, [string, string][]> = {
     /* Two lines of height, held whether or not there is anything to say: the
        note under this row changes as the state does, and a line that grows
        would push the whole panel below it down. */
+    #guided-tip {
+      min-height: 2.8em;
+    }
+
     .play-along-note {
       min-height: 2.8em;
       margin: 0 0 12px;
@@ -32405,7 +32549,7 @@ const VOICES: Record<string, [string, string][]> = {
     .seq-beats,
     .seq-lane {
       display: grid;
-      grid-template-columns: repeat(var(--seq-cols, 16), minmax(22px, 1fr));
+      grid-template-columns: var(--seq-columns, repeat(var(--seq-cols, 16), minmax(22px, 1fr)));
       gap: 3px;
     }
 
