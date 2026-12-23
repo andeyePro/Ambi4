@@ -77,7 +77,7 @@ export default async function drive(page) {
   for (const theme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: theme });
     await page.waitForTimeout(300);
-    const worst = await page.evaluate(() => {
+    const measure = (selector, on = null) => page.evaluate(([selector, on]) => {
       const parse = (s) => {
         const m = /rgba?\(([^)]+)\)/.exec(s || '');
         if (!m) return s === 'transparent' || !s ? [0, 0, 0, 0] : null;
@@ -96,7 +96,7 @@ export default async function drive(page) {
       const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
       let min = Infinity;
       let count = 0;
-      for (const el of document.querySelectorAll('#progression-chords .chord-chip-notes')) {
+      for (const el of document.querySelectorAll(selector)) {
         const cs = getComputedStyle(el);
         const chain = [];
         for (let n = el; n; n = n.parentElement) chain.push(n);
@@ -110,13 +110,27 @@ export default async function drive(page) {
           const c = parse(s.backgroundColor);
           if (c && c[3] > 0) bg = over([c[0], c[1], c[2], c[3] * (+s.opacity || 1)], bg);
         }
+        // `on`: a canvas behind the text, which no ancestor's background shows.
+        if (on) {
+          const probe = document.createElement('i');
+          probe.style.color = `var(${on})`;
+          el.append(probe);
+          bg = parse(getComputedStyle(probe).color);
+          probe.remove();
+        }
         let fg = parse(cs.color);
         fg = over([fg[0], fg[1], fg[2], fg[3] * opacity], bg);
         min = Math.min(min, ratio(fg, bg));
         count += 1;
       }
       return { count, min: +min.toFixed(2), dark: matchMedia('(prefers-color-scheme: dark)').matches };
-    });
+    }, [selector, on]);
+    const worst = await measure('#progression-chords .chord-chip-notes');
+    // The oscilloscope is dark in both themes, so its track names cannot take
+    // the page's text colours (they were 1.2:1 in the light theme).
+    const legend = await measure('#front-scope-legend .scope-legend-label', '--scope-bg');
+    check(`oscilloscope track names reach 4.5:1 in the ${theme} theme (${legend.count} names, worst ${legend.min}:1)`,
+      legend.count > 0 && legend.min >= 4.5, true);
     check(`the ${theme} theme is in force`, worst.dark, theme === 'dark');
     check(`chord note names reach 4.5:1 in the ${theme} theme (${worst.count} chips, worst ${worst.min}:1)`,
       worst.count > 0 && worst.min >= 4.5, true);

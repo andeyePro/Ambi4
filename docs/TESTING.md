@@ -350,7 +350,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 - [ ] Open `/`, tap Play — audio starts. Note silent-switch behaviour (audio with switch on silent: yes/no).
 - [ ] Sliders/tabs/track controls usable with a thumb; nothing overflows or clips off-screen.
 - [ ] Finish works; lock the screen briefly — note whether audio survives (informational, not pass/fail).
-- [ ] (Dev unlock) Record while playing, then stop: the file is `ambi4-<time>.m4a` — Safari writes MP4, not WebM — and the phone opens it. Chrome writes `.webm` and Firefox `.ogg` (v0.0.286).
+- [ ] Record while playing, then stop: the file is `ambi4-<time>.m4a` — Safari writes MP4, not WebM — and the phone opens it. Chrome writes `.webm` and Firefox `.ogg` (v0.0.286).
 
 ## Report back
 
@@ -474,8 +474,8 @@ Share links (Advanced → Presets → more)
 - [ ] Open the link in a fresh window: the shared settings are live BEFORE
       anything is drawn (dials, tracks, sequencers, voice patches all match), a
       note reads "Loaded misty-harbour-lantern, this link's name. Nothing from
-      it is stored on this device until you Save; your own setup is kept as it
-      was and comes back on your next visit" with the SAME three words the
+      it is stored on this device until you press Save (Advanced, Presets,
+      more); your own setup is kept as it was and comes back on your next visit" with the SAME three words the
       sender saw, and the `#p=…` has been stripped from the address bar.
       Switch to Advanced and move a dial, then reload: your own stored
       settings are back (on the tab you left), not the link's: a shared link
@@ -517,8 +517,8 @@ Dials
       field). They are views, not copies: turn one, its twin follows.
       Double-click resets on either.
 - [ ] Percussion lanes still render High at the top, Low at the bottom.
-- [ ] Transport is ONE row: Play / Pause / Back / Next / [Record / WAV, dev
-      unlock] / Create, the clock icon, and the Processor dial — which now reads "Processor" ABOVE the dial with its
+- [ ] Transport is ONE row: Play / Pause / Back / Next / Record / Save as
+      WAV / Create, the clock icon, and the Processor dial — which now reads "Processor" ABOVE the dial with its
       status ("Auto (med) · 22 notes · 30 fps") in small secondary text BELOW
       it, and no repeated caption on the knob itself.
 - [ ] Narrow the window to ~360 px: the transport wraps gracefully — the
@@ -542,7 +542,7 @@ Preset URLs
       (any card's name, lower case, hyphenated). It flashes a "Loading the …
       preset" line and lands on the generator WITH that preset applied — dials,
       tracks and voice editors all match — plus a note reading "Loaded the … preset.
-      Nothing from it is stored on this device until you Save…".
+      Nothing from it is stored on this device until you press Save…".
 - [ ] The address bar reads `/` afterwards, not `/deep-focus`, and Back leaves
       the site rather than bouncing through the redirect.
 - [ ] Reload: your own stored settings are back. A preset link is a visit, not a
@@ -615,7 +615,7 @@ Panel rule (applies everywhere — report ANY breach as a bug)
 - [ ] Nothing moves or resizes when text changes. Press Play and watch the
       transport: the key reads Play → Finish → Stop without changing
       width, and the Processor dial beside it never jumps to a second line.
-- [ ] (Dev unlock) Start recording: "Recording 0:07" appears in the status line without
+- [ ] Start recording: "Recording 0:07" appears in the status line without
       shifting the transport status beside it, and stops without shifting it
       back. Same for the sleep/alarm countdown badges on their icons.
 - [ ] The Processor status ("Auto (med) · 22 notes · 30 fps") is now its own

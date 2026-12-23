@@ -96,7 +96,7 @@ else {
   if (win.__ambi4Engine.getParams().genre !== 'techno-tools') fail(`the link did not play Techno (${win.__ambi4Engine.getParams().genre})`);
   const note = win.document.getElementById('share-note');
   const said = note && !note.hidden ? note.textContent : '';
-  if (!/Nothing from it is stored on this device until you Save; your own setup is kept as it was and comes back on your next visit\./.test(said)) {
+  if (!/Nothing from it is stored on this device until you press Save \(Advanced, Presets, more\); your own setup is kept as it was and comes back on your next visit\./.test(said)) {
     fail(`the arrival note does not say what the visit keeps: ${JSON.stringify(said)}`);
   }
   if (/Save to keep it/.test(said)) fail('the arrival note still says "Save to keep it"');
@@ -170,7 +170,7 @@ else {
   const { win } = visit;
   const note = win.document.getElementById('share-note');
   const said = note && !note.hidden ? note.textContent : '';
-  if (!/Nothing from it is stored on this device until you Save\./.test(said) || /your own setup/.test(said)) {
+  if (!/Nothing from it is stored on this device until you press Save \(Advanced, Presets, more\)\./.test(said) || /your own setup/.test(said)) {
     fail(`a fresh device's arrival note is not exact: ${JSON.stringify(said)}`);
   }
   win.document.getElementById('tab-advanced').click();
