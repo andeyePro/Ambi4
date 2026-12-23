@@ -142,6 +142,7 @@ npm run build && node tests/hostile-prefs.mjs    # corrupt stored presets (and l
 npm run build && node tests/hostile-structure.mjs # a page-minted link (and a stored setup) with every STRUCTURE (step lists, rules, motif, custom structure, routing, …) and list entry set to junk: boots, editors open, page and engine agree, the Save is what the engine keeps
 npm run build && node tests/routing-link-page.mjs # a link whose modulation connections cannot all work here: the engine keeps what it can, the share note counts the rest per reason
 npm run build && node tests/tutorial-smoke.mjs   # the guided tour
+node tests/text-size-smoke.mjs         # no text size or column rule in px, so the browser's text-size setting is followed (the layout at 200 %: tests/text-size-drive.mjs)
 npm run build && node tests/first-minutes-a11y-page.mjs # the first two minutes by ear or by keyboard: heading outline, skip link, one voice per control, what Play says, focus after the tour, an ⓘ, Back and the chord cards
 npm run build && node tests/page-boot.mjs        # the built page in jsdom (above)
 ```
@@ -1455,8 +1456,8 @@ owed to the bridge key (open question 13).
 ## v0.0.198–199 delta — live numbers and the recipe (2026-09-25)
 
 - [ ] Spread any dial (drag sideways) and press Play: under its label a small
-      "now 0.42" follows the walk each bar; a screen reader hears "min, max,
-      now". Collapse the spread: the line goes.
+      "now 0.42" follows the walk each bar; a screen reader hears "from X to
+      Y, now Z". Collapse the spread: the line goes.
 - [ ] Automated: `node tests/recipe-roundtrip.mjs` prints the secret-layers
       table — what the recipe names and what the engine still decides in
       secret; `node tests/all.mjs` 29 suites.

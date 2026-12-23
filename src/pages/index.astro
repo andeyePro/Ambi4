@@ -30766,6 +30766,12 @@ const VOICES: Record<string, [string, string][]> = {
       margin-bottom: 8px;
     }
 
+    @media (max-width: 19em) {
+      .transport-head {
+        flex-wrap: wrap;
+      }
+    }
+
     /* ONE transport row: Play/Stop/Record, the sleep+schedule icons and the
        Processor dial all live on the same line. `wrap` is the narrow-screen
        escape hatch — at ~360 px the dial drops to a second line rather than
@@ -30833,6 +30839,12 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-block;
       min-width: 11ch;
       text-align: center;
+    }
+
+    @media (max-width: 19em) {
+      .play-toggle-label {
+        min-width: 0;
+      }
     }
 
     /* Both glyphs are the same 18px box, so swapping ▶ for 𝄂 moves nothing. */
@@ -34751,7 +34763,7 @@ const VOICES: Record<string, [string, string][]> = {
 
     .factory-preset-row {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(11.25rem, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(11.25rem, 100%), 1fr));
       gap: 8px;
     }
 
