@@ -7219,11 +7219,14 @@ const VOICES: Record<string, [string, string][]> = {
         reportConnections();
         refreshPatchLists();
       }
-      /** Settings keep what the ENGINE kept; an empty list is no key at all. */
+      /** Settings keep what the ENGINE kept. */
       function adoptEngineRouting() {
         const kept = engine.getParams().routing || [];
+        // An empty list that was already stored stays (a loaded preset can bring
+        // one), so undoing an added track puts the store back exactly. One that
+        // has just emptied goes: a connection made and unmade is no change.
         if (kept.length) settings.routing = structuredClone(kept);
-        else delete settings.routing;
+        else if (settings.routing?.length) delete settings.routing;
       }
 
       /** LFO 1's length and Macro 1's value: shown where something uses them. */
@@ -23407,7 +23410,10 @@ const VOICES: Record<string, [string, string][]> = {
         const cleanCompile = compileGenreParams(edited, seed);
         if (!cleanCompile) return;
         const anchor = clamp(rangeMid(cleanCompile.complexity ?? 0.5), 0, 1);
-        const kc = kitComplexityFor(complexityValue, anchor);
+        // Rounded BEFORE the compile, because the origin records it rounded: a
+        // kit shaped at 0.7587 and rebuilt at 0.759 has another fill weight,
+        // and that put the whole kit into the link or submission.
+        const kc = Math.round(kitComplexityFor(complexityValue, anchor) * 1000) / 1000;
         const compiled = Math.abs(kc - 0.5) < 1e-9
           ? cleanCompile
           : compileGenreParams(edited, seed, { kitComplexity: kc });
@@ -23431,7 +23437,7 @@ const VOICES: Record<string, [string, string][]> = {
         // made real).
         if (isPlainObject(settings.origin) && settings.origin.kind === 'genre') {
           if (Math.abs(kc - 0.5) < 1e-9) delete settings.origin.kitAt;
-          else settings.origin.kitAt = Math.round(kc * 1000) / 1000;
+          else settings.origin.kitAt = kc;
         }
         recordCleanGenreKit();
         const editor = document.getElementById('voice-editor-percussion');
