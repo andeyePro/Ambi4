@@ -2,10 +2,13 @@
 interface Props {
   title: string;
   description?: string;
+  /** The site title is this page's h1 (the generator, which has no other). */
+  titleHeading?: boolean;
   /** Keep this page out of search results (a parked page). */
   noindex?: boolean;
 }
-const { title, description = 'Customisable endless music generated just for you, to help you work.', noindex = false } = Astro.props;
+const { title, description = 'Customisable endless music generated just for you, to help you work.', titleHeading = false, noindex = false } = Astro.props;
+const TitleTag = titleHeading ? 'h1' : 'div';
 import '../styles/global.css';
 import pkg from '../../package.json';
 import { displayVersion } from '../scripts/version.js';
@@ -73,8 +76,11 @@ const buildStamp =
     <title>{title}</title>
   </head>
   <body>
+    <!-- First in the Tab order: a page with a long run of controls puts its
+         way past them here. -->
+    <slot name="skip" />
     <header class="site-header">
-      <a class="site-title" href="/">Ambi4: Ambience for Work</a>
+      <TitleTag class="site-heading"><a class="site-title" href="/">Ambi4: Ambience for Work</a></TitleTag>
       <!-- v0.0.41: the nav row carries page-level actions on its right. The
            guided-tour `?` lives here rather than in the transport panel, where
            it sat beside the Processor label and read as documentation for the
@@ -108,6 +114,13 @@ const buildStamp =
 </html>
 
 <style>
+  /* The heading is for assistive technology; the look is .site-title's. */
+  .site-heading {
+    margin: 0;
+    font: inherit;
+    line-height: inherit;
+  }
+
   .site-nav-row {
     display: flex;
     align-items: flex-end;
