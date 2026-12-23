@@ -125,6 +125,7 @@ node tests/visualiser-smoke.mjs    # piano roll
 # blocks-smoke.mjs went with the block editor when that code left
 # this repository (2026-07-29). It lives with that code, not here.
 node tests/power-smoke.mjs         # the governor
+node tests/power-budget-smoke.mjs  # what playing costs: wakes, frames, canvas calls, DOM writes (--report prints the table)
 node tests/prefs-smoke.mjs         # consent + persistence
 node tests/share-name-smoke.mjs    # three-word link names
 node tests/energy-measure.mjs      # the Energy dial's own measurements (D5: the ladder at 0 / default / max, filters open at the top)
