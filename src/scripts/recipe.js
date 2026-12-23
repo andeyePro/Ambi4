@@ -153,8 +153,8 @@ export const RECIPE_FIELDS = Object.freeze([
   // v0.0.228: the additive process — { every, mode }. Sparse the same way.
   { path: 'arp.additive', label: 'Arp additive', kind: 'json' },
   { path: 'patches', label: 'Patches', kind: 'json' },
-  // v0.0.216: the live position (0..1) inside every min-max walk, by walk key
-  // ('pad:level', 'melody:patch.keys.filter.cutoff'). Engine state rather than
+  // v0.0.216: the live position (0..1) inside every min-max walk, by the
+  // dial's address ('pad.level', 'melody.patch.keys.filter.cutoff'). Engine state rather than
   // params: getRecipe writes it, applyRecipe lands it at the next barline,
   // recipeFromParams never sees it.
   { path: 'walks', label: 'Walk positions', kind: 'json' },

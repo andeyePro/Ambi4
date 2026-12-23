@@ -21,7 +21,7 @@
  * Cases: an untouched setup and an edited one as compact links; a whole-tree
  * link (the permanent legacy branch — the page mints one itself when its
  * origin cannot be rebuilt); a link carrying a genre of the person's own (g);
- * and one link for each schema stamp 1-5, checked against what shareSchemaFor
+ * and one link for each schema stamp 1-6, checked against what shareSchemaFor
  * should pick, the compact spread stamp included (it reads the DIFF, not the
  * settings: an untouched genre whose base has a spread is still a 1).
  *
@@ -458,7 +458,7 @@ if (!untouchedPayload || !untouchedPayload.o || !('d' in untouchedPayload)) {
 }
 
 // ==========================================================================
-// The stamps, 1-5 — each the untouched setup plus the one thing that should
+// The stamps, 1-6 — each the untouched setup plus the one thing that should
 // raise it to that number, minted through the page.
 // ==========================================================================
 const stampCases = [];
@@ -478,9 +478,12 @@ const variants = [
   { want: 2, label: 'macro 1 moved', edit: (p) => { p.macro1 = p.macro1 === 0.8 ? 0.2 : 0.8; } },
   { want: 3, label: 'master Drive on', edit: (p) => { p.drive = 0.4; } },
   { want: 4, label: 'bass on the Pulse voice', edit: (p) => { p.tracks.bass.voice = 'pulse'; } },
-  // v0.0.314: a step rule alone — today's stamp was 1, so EVERY older build
-  // read it as its own; one before v0.0.231 plays the rule as a fresh draw.
-  { want: 3, label: 'a step rule alone', edit: (p) => { p.stepRule = { 'pad:level': 'up' }; } },
+  // Anything that names a dial carries its dotted address, which every build
+  // before schema 6 drops in silence. The presets here still hold the old
+  // colon spelling: what the page mints from one is stamped for the new.
+  { want: 6, label: 'a step rule alone', edit: (p) => { p.stepRule = { 'pad:level': 'up' }; } },
+  { want: 6, label: 'a chord-sampled walk alone', edit: (p) => { p.sampling = { 'pad:level': 'chord' }; } },
+  { want: 6, label: 'a connection alone', edit: (p) => { p.routing = [{ source: 'param.@global.complexity', destination: 'pad.level' }]; } },
   { want: 5, label: 'one track\'s Octave wander in the diff', edit: (p) => { p.tracks.melody.octaveWander = 0.45; } },
   // 2026-10-30 (bug hunt): a user track arrives WHOLE in a diff; at its
   // default dials an older build plays it the same, so it is not stamp 5.
@@ -500,14 +503,20 @@ for (const variant of variants) {
 // a pingpong as a fresh draw in silence. Schema 3 is the first number those
 // builds do not know. The link is also opened below, so the rule (and a
 // chord-sampled walk with it) is proved to ARRIVE, not just to be stamped.
-const STEP_RULE_EDIT = { 'pad:level': 'pingpong', 'bass:level': 'walk' };
-const SAMPLING_EDIT = { 'pad:level': 'chord' };
+const STEP_RULE_EDIT = { 'pad.level': 'pingpong', 'bass.level': 'walk' };
+const SAMPLING_EDIT = { 'pad.level': 'chord' };
+const ROUTING_EDIT = [{ source: 'macro.1', destination: 'arp.level' }];
+/** The same three as every build before the dotted address wrote them. */
+const oldKey = (address) => address.replace('.', ':');
+const oldKeys = (map) => Object.fromEntries(Object.entries(map).map(([key, value]) => [oldKey(key), value]));
+const oldEdges = (edges) => edges.map((edge) => ({ ...edge, destination: oldKey(edge.destination) }));
 let stepRuleLink = null;
 let stepRuleSent = null;
 {
   const params = structuredClone(untouched);
-  params.stepRule = { ...STEP_RULE_EDIT };
-  params.sampling = { ...SAMPLING_EDIT };
+  params.stepRule = oldKeys(STEP_RULE_EDIT); // a preset stored by an older build
+  params.sampling = oldKeys(SAMPLING_EDIT);
+  params.routing = oldEdges(ROUTING_EDIT);
   load('roundtrip step rule', params);
   const live = sengine.getParams();
   if (JSON.stringify(live.stepRule) !== JSON.stringify(STEP_RULE_EDIT)) {
@@ -515,7 +524,23 @@ let stepRuleSent = null;
   }
   stepRuleLink = await share();
   stepRuleSent = structuredClone(sengine.getParams());
-  stampCases.push({ want: 3, label: 'a step rule and a chord-sampled walk', payload: decodeLink(stepRuleLink) });
+  stampCases.push({ want: 6, label: 'a step rule, a chord-sampled walk and a connection', payload: decodeLink(stepRuleLink) });
+}
+
+// The link the live site minted for that same setup before the dotted address:
+// colon keys, stamped 3. It never expires, and must open the same piece.
+let oldSpellingLink = null;
+{
+  const payload = decodeLink(stepRuleLink);
+  const diff = payload?.d;
+  if (!diff?.stepRule || !diff.sampling || !diff.routing) {
+    failures.push(`the step rule link's diff does not carry all three maps: ${Object.keys(diff ?? {}).join(', ')}`);
+  } else {
+    if (/"(pad|bass|arp):/.test(JSON.stringify(diff))) failures.push('a minted link still spells an address with a colon');
+    Object.assign(diff, { stepRule: oldKeys(diff.stepRule), sampling: oldKeys(diff.sampling), routing: oldEdges(diff.routing) });
+    payload.v = 3;
+    oldSpellingLink = `https://ambi4.work/#p=${Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')}`;
+  }
 }
 
 // ==========================================================================
@@ -580,6 +605,7 @@ for (const [label, link, sent] of [
   ['whole tree', wholeLink, wholeSent],
   ['own genre (g)', ownLink, ownSent],
   ['step rule', stepRuleLink, stepRuleSent],
+  ['step rule, old spelling', oldSpellingLink, stepRuleSent],
 ]) {
   const { params, said } = await receive(link, label.replace(/\W+/g, '-'));
   if (verbose) {
@@ -587,7 +613,8 @@ for (const [label, link, sent] of [
     console.log(`  ${label}: ${link.length} chars, ${payload.o ? `compact, diff keys ${Object.keys(payload.d).join(',')}` : 'whole tree'}, ${diffPaths(sent, params).length} difference(s)`);
   }
   excluded += compare(label, sent, params);
-  if (label === 'step rule') {
+  if (label === 'step rule' || label === 'step rule, old spelling') {
+    if (JSON.stringify(params.routing) !== JSON.stringify(ROUTING_EDIT)) failures.push(`${label}: the connection arrived as ${JSON.stringify(params.routing)}, not ${JSON.stringify(ROUTING_EDIT)}`);
     if (JSON.stringify(params.stepRule) !== JSON.stringify(STEP_RULE_EDIT)) failures.push(`the step rule arrived as ${JSON.stringify(params.stepRule)}, not ${JSON.stringify(STEP_RULE_EDIT)}`);
     if (JSON.stringify(params.sampling) !== JSON.stringify(SAMPLING_EDIT)) failures.push(`the sampling map arrived as ${JSON.stringify(params.sampling)}, not ${JSON.stringify(SAMPLING_EDIT)}`);
   }
@@ -716,5 +743,5 @@ if (failures.length) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log(`share-roundtrip ok — 5 links opened end to end (untouched, edited, whole tree, own genre, step rule), 3 of them again on an altered build (pins), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
+console.log(`share-roundtrip ok — 6 links opened end to end (untouched, edited, whole tree, own genre, step rule, the same in the old address spelling), 3 of them again on an altered build (pins), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
 process.exit(0);

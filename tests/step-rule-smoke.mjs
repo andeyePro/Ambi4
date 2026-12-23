@@ -186,7 +186,7 @@ const STEP = 0.15;
 
 test('sanitiser: the five non-default tokens are kept, absolute and junk are not stored', () => {
   const engine = createEngine({ stepRule: { 'pad:level': 'pingpong', 'bass:level': 'absolute', 'melody:level': 'random', 'nonsense': 'up', 'arp:level': 'cycle' } });
-  assert.deepEqual(engine.getParams().stepRule, { 'pad:level': 'pingpong', 'arp:level': 'cycle' });
+  assert.deepEqual(engine.getParams().stepRule, { 'pad.level': 'pingpong', 'arp.level': 'cycle' });
   assert.deepEqual(createEngine({}).getParams().stepRule, {}, 'absent is empty');
 });
 

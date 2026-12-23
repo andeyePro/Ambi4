@@ -297,10 +297,10 @@ Patch = {
   destination wins; the newest patch REPLACES the internal randomiser — nothing
   sums), capped at 64 edges (`ambient-engine.js`, `source.slice(0, 64)`) — a
   route past the cap is silently dropped, the same shape as the LFO bars cap
-  just below. Sources today: `lfo.1` (a global sine over `params.lfo1.bars` bars, 1–64,
-  advanced once a bar) and `macro.1` (`params.macro1`, 0–1). A destination is a
-  walk key — which includes the `@global` pseudo-track the spread global dials
-  walk on, and may name a track the piece no longer has, because a stored link
+  just below. Sources: `lfo.1` (a global sine over `params.lfo1.bars` bars, 1–64,
+  advanced once a bar) and `macro.1` (`params.macro1`, 0–1), and any dial (below). A destination is a
+  dial's address, `<owner>.<dial>` (`src/scripts/dial-address.js`) — the owner
+  includes the `@global` pseudo-track the spread global dials walk on, and may name a track the piece no longer has, because a stored link
   outlives the setup it was made in. An edge whose destination addresses no
   live track is INERT, never fatal: nothing that is not a track can be frozen
   or held, and the edges beside it still deliver (v0.0.170 — before it, asking
@@ -310,16 +310,36 @@ Patch = {
   live readouts and the dial's own mark all follow for free — and hold/freeze
   and `params.sampling` gate a routed value exactly as they gate a walk, so a
   section-sampled route holds its delivered value all section. Envelopes
-  (per-voice), more LFOs/macros, params-as-sources and the socket UI are later
-  phases; supplying `routing` replaces the list, absent inherits.
+  (per-voice) and more LFOs/macros are later phases; supplying `routing`
+  replaces the list, absent inherits, so a load states it (`[]` for none).
+  **Addresses.** Every address the engine hands out (routing, `sampling`,
+  `stepRule`, a recipe's `walks`) is dotted, `pad.level`. The colon spelling
+  older links and stored setups carry (`pad:level`) is accepted everywhere one
+  is read, for ever, and means the same dial; it is never written. The
+  internal walk key keeps the colon: a seeded walk's path is a hash of it.
+  A link naming any address is stamped share schema 6, since an older build
+  drops a dotted one in silence.
+  **A dial as a source.** `param.<address>` (`param.@global.complexity`) delivers
+  where that dial stands in its own domain, 0–1, read once a bar: a spread dial
+  at its walk (or its own source), an Auto dial at the Randomness it follows, a
+  log-curve patch dial by its travel, an untouched voice dial at the voice's own
+  default. Readable: the `NUMERIC_RANGES` piece dials, the track dials in
+  `SOURCE_TRACK_DIALS`, every numeric `patch.<voice>.<section>.<field>` row;
+  anything else is `unknown-source`. A chain is delivered whole on the barline,
+  whatever order the edges are listed in. A source on a track the piece lacks is
+  inert and the destination drifts on its own.
   Error states (v0.0.211): a track that is removed takes every edge whose
-  destination names it, and every `params.sampling` override keyed on it, with
-  it — a later track reusing the id inherits nothing. An offered edge the
-  sanitiser drops (unknown source, a destination off the walk-key grammar,
+  destination OR source names it, and every `params.sampling` and `stepRule`
+  override keyed on it, with it — a later track reusing the id inherits nothing. An offered edge the
+  sanitiser drops (unknown source, a destination that is no address, `circular`,
   malformed, past the cap) is REPORTED: `routingRefusals(list)` lists each with
-  its index and reason, and `setParams` emits `routing-refused`. A cycle through
-  a source is unspellable rather than handled — a destination's track part
-  cannot contain a dot, so no destination can name `lfo.1` or `macro.1`.
+  its index and reason, and `setParams` emits `routing-refused`. A loop of
+  dials driving dials is refused (`circular`): of the last edge to name each
+  destination, taken in list order, the one that would close the loop goes and
+  the earlier ones stay. No loop runs through an LFO or a macro, because
+  `lfo.1`-shaped words are refused as destinations. A loop closed by an Auto dial
+  (Randomness driven by the Dynamics that follows it) is spelled by no edge, so
+  it is not refused: it reads the last bar's value and stays inside its span.
   The page SAYS it when a share link arrives (2026-12-18): the shared-preset
   note gains one sentence counting the link's connections that cannot work
   here, per reason — sources this version does not have (named, so a newer
@@ -393,7 +413,7 @@ Patch = {
   Step; a load states the map like sampling's. It has always ridden a
   share link (the page's settings carry the map whole, like sampling), but
   until v0.0.314 nothing stamped it, so a v0.0.230-or-older build played the
-  rule as a fresh draw in silence; a link carrying one is now stamped schema 3,
+  rule as a fresh draw in silence; a link carrying one was stamped schema 3 (6 since the dotted address),
   the first number such a build does not know. `tests/share-roundtrip.mjs`
   opens a step-rule link end to end and holds the stamp.
 - Raw takes (v0.0.164): `getLastTake()` / `setLastTake(take)` move the beat-domain
@@ -766,8 +786,8 @@ read: the field map, the domains and the decode shim.
 On Pan and Timing the spread IS the randomisation — it is drawn per note and
 never walked, the v7 "per-note-natured" case. On the amount dials a span walks
 per bar like any other dial, under the walk keys vary used (`vary.volume`,
-`vary.pitch`, `vary.voice`) — walk keys are wire (walkHold, sampling and routing
-name them), and serialised keys never rename.
+`vary.pitch`, `vary.voice`) — the dial half of an address is wire (walkHold,
+sampling and routing name it), and those words never rename.
 
 **Defaults** are the old defaults moved: every dial patched to the macro, except
 the engine's explicit voice wander on pad and texture (0.15) and the bass (0).
@@ -3749,7 +3769,7 @@ wandered elsewhere and nothing could say where a dial stood.
 - `walkHold` — sparse, up to 64 param halves of walk keys (`level`,
   `patch.keys.filter.cutoff`) whose walk stands still where it is.
 - `getRecipe().walks` — the live position (0–1) inside every min–max walk, by
-  walk key in track order, named only while the engine runs (a stopped
+  the dial's address in track order, named only while the engine runs (a stopped
   engine's last positions are nobody's next ones; `start()` begins every
   performance on fresh walks). `@global` spans are not recipe fields, so their
   walks are not either. `applyRecipe` lands the positions at the next

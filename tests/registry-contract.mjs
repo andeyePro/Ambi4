@@ -199,7 +199,7 @@ test("reserved sampling tokens 'chord' and 'section' are honoured verbatim", () 
     `RESERVED_TOKENS.sampling [${RESERVED_TOKENS.sampling.join(', ')}] must list 'section'`);
   for (const token of ['chord', 'section']) {
     const out = sanitiseParams({ sampling: { 'pad:level': token } });
-    assert.equal(out.sampling['pad:level'], token,
+    assert.equal(out.sampling['pad.level'], token,
       `sampling token '${token}' (from RESERVED_TOKENS.sampling) must round-trip through sanitiseParams, got ${JSON.stringify(out.sampling)}`);
   }
 });
@@ -208,7 +208,7 @@ test("reserved sampling token 'bar' stays the unstored default (v0.0.167), never
   assert.ok(RESERVED_TOKENS.sampling.includes('bar'),
     `RESERVED_TOKENS.sampling [${RESERVED_TOKENS.sampling.join(', ')}] must list 'bar'`);
   const out = sanitiseParams({ sampling: { 'pad:level': 'bar' } });
-  assert.equal(out.sampling['pad:level'], undefined,
+  assert.equal(out.sampling['pad.level'], undefined,
     "sampling token 'bar' is documented as the unstored default — an explicit write of it must still be dropped, or a future explicit 'bar' would silently mean something different from absent");
 });
 
@@ -216,13 +216,13 @@ test("reserved sampling token 'note' stays refused until per-note resolution exi
   assert.ok(RESERVED_TOKENS.sampling.includes('note'),
     `RESERVED_TOKENS.sampling [${RESERVED_TOKENS.sampling.join(', ')}] must list 'note'`);
   const out = sanitiseParams({ sampling: { 'pad:level': 'note' } });
-  assert.equal(out.sampling['pad:level'], undefined,
+  assert.equal(out.sampling['pad.level'], undefined,
     "sampling token 'note' must be refused (not silently played as 'bar') until the per-note resolution path lands — this fails the day it starts being accepted without that work shipping alongside it");
 });
 
 test('a sampling token outside the reserved vocabulary is dropped', () => {
   const out = sanitiseParams({ sampling: { 'pad:level': 'week' } });
-  assert.equal(out.sampling['pad:level'], undefined,
+  assert.equal(out.sampling['pad.level'], undefined,
     `sampling token 'week' is not in RESERVED_TOKENS.sampling [${RESERVED_TOKENS.sampling.join(', ')}] and must be dropped, got ${JSON.stringify(out.sampling)}`);
 });
 
@@ -233,7 +233,7 @@ test('reserved modulation-source namespaces lfo and macro are the routing source
   }
   for (const source of ['lfo.1', 'macro.1']) {
     const out = sanitiseParams({ routing: [{ source, destination: 'pad:level' }] });
-    assert.deepEqual(out.routing, [{ source, destination: 'pad:level' }],
+    assert.deepEqual(out.routing, [{ source, destination: 'pad.level' }],
       `routing source '${source}' must round-trip through sanitiseParams, got ${JSON.stringify(out.routing)}`);
   }
 });

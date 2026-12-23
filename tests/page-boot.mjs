@@ -8781,8 +8781,7 @@ try {
   // what has to round-trip is storage: a stored 'low-med' reaches the governor
   // on the next visit, a share link arriving on top does not clobber it, and a
   // change persists as the same string. The link also carries more modulation
-  // connections (D10) than either tier of that span is budgeted for — the only
-  // route by which edges reach the engine today, there being no socket UI —
+  // connections (D10) than either tier of that span is budgeted for,
   // and the page must say so in words near the dial.
   await (async () => {
     const edges = Array.from({ length: 20 }, (_, i) => ({ source: i % 2 ? 'lfo.1' : 'macro.1', destination: `pad:p${i}` }));

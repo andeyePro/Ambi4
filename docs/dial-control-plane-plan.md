@@ -18,7 +18,8 @@ assist on a fine pointer only (v0.0.65/66), grip-look rules, zero-on-hub-tap
 and double-click-to-default, click-to-type, spread SHAPES (Drift/Rise/Fall/
 Swell, v0.0.72), and the refusal-with-a-reason for the one dial ruled to stay
 single (v0.0.102). NOT built: sources (envelopes, LFOs, macros) driving
-arbitrary destinations, one slot per destination, patch sockets on the dials —
+arbitrary destinations, one slot per destination, patch sockets on the dials
+(since shipped but for envelopes and sockets: § 7, phase 5) —
 the "rest of the patching system" TODO item, which also owns Energy's
 filter-openness axis. The UX brief this serves is kept in the
 project's private notes.
@@ -349,7 +350,7 @@ shipped at the engine (v0.0.167, `params.sampling`); `note` is refused until
 per-note resolution exists. **The tiny dial shipped v0.0.319** (`knob.js`
 `bays`, the page's `walkBays()`), on the existing gesture model rather than
 waiting for the phase-3 rebuild: it is the bottom-left bay of every spread
-dial the page can name a walk key for (the globals that walk under
+dial the page can name an address for (the globals that walk under
 `@global`, and each track's Level, Randomness, Swing, Density, Dissonance,
 Glide, Dynamics, Octave wander, voice wander, Passing notes and its voice
 editor's spreadable sound dials). The patch half is not built.
@@ -499,9 +500,10 @@ overhead. Instead:
 
 ### D6 — Envelopes per voice; LFOs and macros global
 
-*Status: decided 2026-07-27. Engine slice only: `lfo.1` and `macro.1` as
-routing sources (v0.0.168); envelopes as sources, the panels and the sockets
-are not built.*
+*Status: decided 2026-07-27. `lfo.1` and `macro.1` as routing sources
+(v0.0.168), reachable from the page, with any dial as a source, in the 27.0
+beta (§ 7, phase 5); envelopes as sources, the panels and the sockets are not
+built.*
 
 **Settled.** ENV 1 always exists and controls amplitude; users add more through
 the same mechanism. The universal-then-localised model (ENV 1 becoming ENV L1
@@ -546,10 +548,21 @@ the same commit.
 | Namespace | Reserved tokens | Source of the list |
 |---|---|---|
 | Path levels | `dial` `voice` `instrument` `track` `bus` `master` | D7, this section |
-| Modulation sources | `env` `lfo` `macro` | D4/D8 — per-voice envelopes, global LFOs, macros |
+| Modulation sources | `env` `lfo` `macro` `param` | D4/D8 — per-voice envelopes, global LFOs, macros; `param` is another dial read as a source |
 | Utility modules | `sh` `mix` `mul` `slew` | The maths-module item: Sample & hold, Mix (signed sum), Multiply, Slew |
 | Sampling (when a stepped source fires) | `note` `bar` `chord` `section` | The sampling-control dial's four icon positions |
 | Step rule (what value it takes) | `absolute` `walk` `up` `down` `pingpong` `cycle` | The fourth-bay step-rule item |
+
+**The address (27.0 beta, open questions 1a and 2a).** One separator, the dot,
+in `src/scripts/dial-address.js`, which every writer goes through. A dial is
+`<owner>.<dial>`: `pad.level`, `melody.patch.keys.filter.cutoff`, and
+`@global.complexity` for a piece-wide dial. A source is `lfo.1`, `macro.1`, or
+`param.` plus a dial's address (`param.@global.complexity`). `params.routing`,
+`params.sampling`, `params.stepRule` and a recipe's `walks` all use it. The old
+colon spelling (`pad:level`) is read for ever and never written. The six level
+words stay reserved for the levels that are not addressable yet; an owner today
+is a track id or `@global`, and a track may really be called "bus", so a level
+will need a spelling no track id can take (as `@global` has).
 
 Two spellings ruled out on sight, so nobody books them by accident: `inst`
 (ambiguous against a future `instance`) and `random` (says less than
@@ -714,9 +727,17 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    (`params.macro1`) as sources; one-slot-per-destination enforced at the
    sanitiser (last wins); a routed walk key's position IS the source value,
    gated by hold/freeze and composed with v0.0.167 sampling. Still to come
-   in this phase: envelopes as sources (per-voice), LFO 2+/macro 2+,
-   params-as-sources and the socket UI (after the phase-3 ruling). The D10
-   power-governor accounting shipped v0.0.249.
+   in this phase: envelopes as sources (per-voice), LFO 2+/macro 2+ and the
+   drawn sockets of D5. The D10 power-governor accounting shipped v0.0.249.
+   **SECOND SLICE SHIPPED (27.0 beta)**: the dotted address (D7), any dial as a
+   source (`param.<address>`), loops refused, and the first UI. That UI is a
+   list rather than sockets: "What moves each spread", one row per spread dial
+   with one select (its own drift, LFO 1, Macro 1, or a dial), behind the voice
+   editor's existing "more" and, for piece-wide dials, Advanced Sound's. It adds
+   nothing to the surface and no gesture. A choice that would close a loop is
+   greyed in words; LFO 1's length and Macro 1's value are dials in the list,
+   shown only while a row there uses them. Held by `tests/routing-contract.mjs`,
+   `tests/routing-link-page.mjs` and `tests/patching-drive.mjs`.
 6. **Dissolve the Randomise row (D8).** Volume, Timing and Pan become spreads
    on their own dials; Pitch splits into Passing notes and Octave wander; Voice
    becomes a probability dial. `vary.*` migrates: `null` becomes a MACRO patch,

@@ -299,7 +299,7 @@ const expect = (label, ok, detail) => { checks += 1; check(label, ok, detail); }
   const r = await arrive('clean', [{ source: 'macro.1', destination: `${T}:level` }]);
   if (r.failed) failures.push(`clean: ${r.failed}`);
   else {
-    expect('clean', same(dests(r.routing), [`macro.1>${T}:level`]), `engine routing ${JSON.stringify(r.routing)}`);
+    expect('clean', same(dests(r.routing), [`macro.1>${T}.level`]), `engine routing ${JSON.stringify(r.routing)}`);
     expect('clean', r.note.length > 0, 'the shared-preset note did not show');
     expect('clean', !/modulation connection/.test(r.note), `a link whose connections all arrived must not mention them: "${r.note}"`);
   }
@@ -318,7 +318,7 @@ const expect = (label, ok, detail) => { checks += 1; check(label, ok, detail); }
   ]);
   if (r.failed) failures.push(`mixed: ${r.failed}`);
   else {
-    expect('mixed engine', same(dests(r.routing), [`lfo.1>${GHOST}:level`, `macro.1>${T}:level`].sort()),
+    expect('mixed engine', same(dests(r.routing), [`lfo.1>${GHOST}.level`, `macro.1>${T}.level`].sort()),
       `the engine must keep the good edge and the inert one, nothing else; holds ${JSON.stringify(r.routing)}`);
     expect('mixed note', r.note.includes('5 of this link’s 6 modulation connections cannot work here'),
       `the count is missing or wrong: "${r.note}"`);
@@ -351,6 +351,22 @@ const expect = (label, ok, detail) => { checks += 1; check(label, ok, detail); }
     expect('not-a-list engine', r.routing.length === 0, `engine holds ${JSON.stringify(r.routing)}`);
     expect('not-a-list note', r.note.includes('modulation connections could not be read'),
       `an unreadable list is not said: "${r.note}"`);
+  }
+}
+// 5. Dials driving dials: one whole round is one connection too many, and a
+//    source on a track the piece lacks waits as a destination there does.
+{
+  const r = await arrive('loop', [
+    { source: `param.${T}.randomness`, destination: `${T}.level` },
+    { source: `param.${T}.level`, destination: `${T}.randomness` },
+    { source: `param.${GHOST}.level`, destination: '@global.volume' },
+  ]);
+  if (r.failed) failures.push(`loop: ${r.failed}`);
+  else {
+    expect('loop engine', same(dests(r.routing), [`param.${GHOST}.level>@global.volume`, `param.${T}.randomness>${T}.level`].sort()),
+      `engine holds ${JSON.stringify(r.routing)}`);
+    expect('loop note', r.note.includes('2 of this link’s 3 modulation connections cannot work here: 1 would drive a dial from itself, round a loop; 1 names a track this piece does not have'),
+      `the loop and the missing track are not said: "${r.note}"`);
   }
 }
 forgetDevice();
