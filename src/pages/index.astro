@@ -756,6 +756,32 @@ const VOICES: Record<string, [string, string][]> = {
             <button type="button" id="genre-rules-reset" class="secondary-button" hidden>Back to the genre's rules</button>
           </div>
         </div>
+        <!-- The Recipe sheet: what is playing, read only, each line a link to
+             the control that sets it. Filled when it opens. -->
+        <button
+          type="button"
+          id="recipe-toggle"
+          class="secondary-button genre-rules-toggle"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="recipe-sheet"
+          hidden
+        >Recipe</button>
+        <div
+          id="recipe-sheet"
+          class="popover module-panel recipe-sheet"
+          role="dialog"
+          aria-labelledby="recipe-title"
+          hidden
+        >
+          <div class="recipe-head">
+            <span class="panel-label popover-title" id="recipe-title">Recipe</span>
+            <span id="recipe-info"></span>
+            <button type="button" id="recipe-copy" class="secondary-button">Copy as text</button>
+          </div>
+          <p class="hint">What is playing, rule by rule. Press a line to go to the control that sets it.</p>
+          <div id="recipe-lines"></div>
+        </div>
         <!-- v0.0.157 (his 136): the processor readout closes the right-aligned
              processor column, on the genre picker's own row. -->
         <span id="processor-readout" class="value-readout processor-readout" aria-live="off"></span>
@@ -1228,6 +1254,7 @@ const VOICES: Record<string, [string, string][]> = {
     <div class="tutorial-chapters">
       <button type="button" id="tutorial-chapter-hold" class="secondary-button">Chapter: hold the melody's voice</button>
       <button type="button" id="tutorial-chapter-sound" class="secondary-button">Chapter: make a sound of your own</button>
+      <button type="button" id="tutorial-chapter-rebuild" class="secondary-button">Chapter: rebuild Synthdrive by hand</button>
     </div>
     <div class="tutorial-nav">
       <button type="button" id="tutorial-prev" class="secondary-button">Back</button>
@@ -1283,6 +1310,8 @@ const VOICES: Record<string, [string, string][]> = {
     // decode-side shim every stored piece and old share link goes through.
     // Pure data and arithmetic, needed the instant a shared link lands.
     import { MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY, foldLegacyVary, foldPartialDissolved, cleanMacroPatch, spreadDialsFor } from '../scripts/spread-dials.js';
+    // The Recipe sheet's lines: pure words over the engine's own params.
+    import { buildRecipeSheet, recipeSheetText } from '../scripts/recipe-sheet.js';
     // Rebuild gaps (v0.0.317): a stored genre in this build's shape — the
     // retired legacy loop list folded into rows (the same draw), defiance gone.
     import { foldLegacyGenre } from '../scripts/genre-fields.js';
@@ -23678,6 +23707,266 @@ const VOICES: Record<string, [string, string][]> = {
         'See and edit the rules this genre draws from — its chord grammar, kit patterns and syncopation cells. Applying re-draws the piece from your rules with the same dice. With no genre in play it holds a blank genre to build your own from.'
       );
       syncGenreRulesUI();
+
+      // ---- The Recipe sheet -------------------------------------------------
+      // Read only: the playing piece's rules in recipe order, each line a link
+      // to the control that sets it, and one button that copies the lot. The
+      // words are recipe-sheet.js's; this hands it the engine's own params and
+      // walks a pressed line to its control.
+      {
+        const recipeToggle = document.getElementById('recipe-toggle');
+        const recipeLines = document.getElementById('recipe-lines');
+        const recipeCopy = document.getElementById('recipe-copy');
+        const optionNames = (id) => Object.fromEntries([...document.querySelectorAll(`#${id} option`)].map((o) => [o.value, o.textContent]));
+
+        /**
+         * One voice's dials as its editor draws them, read off the editor's
+         * own builder so the sheet's words cannot drift from the dials': the
+         * knob constructor is swapped for one that notes what it was asked to
+         * draw, for the length of one synchronous call into a detached box.
+         */
+        function readSoundDials(track, voiceId, patch, kind) {
+          const entry = voicesTable?.[voiceSetOf(track)]?.[voiceId];
+          const defaults = deepMerge(FALLBACK_PATCH, (entry && entry.defaults) || {});
+          const box = document.createElement('div');
+          const live = knobApi;
+          knobApi = {
+            createKnob: (cell, opts) => {
+              cell.__recipeDial = opts;
+              return { el: cell, set() {} };
+            },
+          };
+          try {
+            buildKnobEditor(box, structuredClone(patch), () => {}, [], (entry && entry.controls) || null, defaults, null, track,
+              (entry && entry.detuneMode) || null, null);
+          } finally {
+            knobApi = live;
+          }
+          const out = [];
+          for (const block of box.querySelectorAll('.knob-section')) {
+            const section = block.querySelector('.panel-label').textContent;
+            for (const cell of block.querySelectorAll('.knob-cell')) {
+              if (cell.hidden) continue;
+              const osc2 = cell.querySelector('.osc2-toggle');
+              if (osc2) {
+                if (osc2.getAttribute('aria-pressed') !== 'true') out.push({ section, label: 'OSC 2', text: 'Off', field: 'source.shape2', sel: '.patch-controls .osc2-toggle' });
+                continue;
+              }
+              const dial = cell.__recipeDial;
+              if (!dial) continue;
+              // As knob.js stores it, so both readouts round the same number.
+              const words = (n) => String(dial.format(+(dial.step
+                ? dial.min + Math.round((n - dial.min) / dial.step) * dial.step : n).toPrecision(12)));
+              const v = dial.value;
+              const [lo, hi] = isPlainObject(v) ? [words(v.min), words(v.max)] : [words(v), words(v)];
+              out.push({
+                section, label: dial.label, text: lo === hi ? lo : `${lo} – ${hi}`, field: cell.dataset.field,
+                sel: `.patch-controls .knob-cell[data-field="${cell.dataset.field}"] .knob`,
+              });
+            }
+          }
+          return kind ? out.map((dial) => ({ ...dial, kind: kind.key, kindLabel: kind.label })) : out;
+        }
+
+        function recipeSoundDials(p, track, voiceId, changedOnly) {
+          const base = voiceBasePatch(track, voiceId);
+          const patch = normalisedPatch(deepMerge(base, (p.patches[track] || {})[voiceId] || {}));
+          const differing = (mine, stock) => mine.filter((dial) => !stock.some((o) => o.field === dial.field && o.text === dial.text));
+          const all = readSoundDials(track, voiceId, patch, null);
+          const out = changedOnly ? differing(all, readSoundDials(track, voiceId, base, null)) : all;
+          // A kit sound's own tab: only what it sets apart from the kit's own.
+          if (track === 'percussion') {
+            const strip = ({ perKind, ...rest }) => rest;
+            for (const lane of laneListFor(track, p.tracks[track])) {
+              const stock = deepMerge(strip(patch), (base.perKind && base.perKind[lane.key]) || {});
+              const own = deepMerge(stock, (patch.perKind && patch.perKind[lane.key]) || {});
+              if (JSON.stringify(own) === JSON.stringify(stock)) continue;
+              out.push(...differing(readSoundDials(track, voiceId, own, lane), readSoundDials(track, voiceId, stock, null)));
+            }
+          }
+          return out;
+        }
+
+        function recipeSections() {
+          const p = engine.getParams();
+          // Under a saving Processor tier the engine is SENT a shorter tail and
+          // quieter texture and arp; the piece is what the dials say.
+          if (cappedReverbTail() !== settings.reverbTail && isNumberOrRange(settings.reverbTail)) {
+            if (isPlainObject(settings.reverbTail)) p.spans.reverbTail = settings.reverbTail;
+            else { delete p.spans.reverbTail; p.reverbTail = settings.reverbTail; }
+          }
+          for (const id of POWER_SCALED_TRACKS) {
+            if (scaledLevel(id, 1) < 1 && p.tracks[id] && settings.tracks[id]) p.tracks[id].level = settings.tracks[id].level;
+          }
+          let hook = null;
+          try { hook = engine.getResolved().hook; } catch {}
+          const rulesReach = !document.getElementById('genre-rules-toggle')?.hidden;
+          return buildRecipeSheet({
+            params: p,
+            recipe: engine.getRecipe(),
+            hook,
+            tracks: TRACK_IDS.map((id) => ({
+              id,
+              label: TRACK_LABELS[id] || id,
+              tuned: TUNED_TRACKS.includes(id),
+              sequenced: SEQ_TRACKS.includes(id),
+              percussive: isPercussiveTrack(id),
+              user: (p.userTracks || []).find((entry) => entry.id === id) || null,
+            })),
+            names: {
+              mode: optionNames('mode'),
+              structure: optionNames('structure'),
+              voice: (track, id) => {
+                const mine = id === settings.tracks[track]?.voice && userVoiceById(settings.tracks[track]?.userVoice?.id);
+                return mine ? `${mine.name} (${voiceLabel(track, id)})` : voiceLabel(track, id);
+              },
+              voiceSet: (id) => TRACK_LABELS[id] || id,
+              laneKind: Object.fromEntries(PERC_LANE_KINDS),
+            },
+            bank: (track) => voiceBankIds(track).filter((id) => id === p.tracks[track].voice || !isOptInVoice(track, id)),
+            spreadDials: (track) => spreadDialsFor(track, USER_TRACK_BY_ID.get(track)?.family || null),
+            stepsPerBar: stepsPerBarFor,
+            soundDials: (track, voice, changedOnly) => recipeSoundDials(p, track, voice, changedOnly),
+            // Only the genre's Rules set this; a track of your own has the lamp's word.
+            joins: (track) => (rulesReach && TRACK_IDS_BUILTIN.includes(track)
+              ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.${track}.autoThreshold"] .knob` }
+              : { sel: `#track-lamp-${track}` }),
+            kitDensity: () => (rulesReach
+              ? { rules: true, sel: '#genre-rules [data-field="essence.densityBias"] .knob' }
+              : { sel: '#track-lamp-percussion' }),
+          });
+        }
+        const recipeName = () => currentGenre()?.name || currentFactoryPreset()?.name || 'a piece of your own';
+
+        /** Bring the control a line names on screen, folds and all, and focus it. */
+        async function followRecipe(go) {
+          recipePopover.close({ refocus: false });
+          if (go.rules) {
+            const rules = document.getElementById('genre-rules');
+            if (rules.hidden) document.getElementById('genre-rules-toggle').click();
+          } else {
+            activateTab(go.simple ? 'simple' : 'advanced');
+          }
+          let root = document;
+          if (go.track) {
+            root = document.getElementById(`voice-editor-${go.track}`);
+            const fresh = root.hidden;
+            if (fresh) {
+              focusOpenDisarmed.delete(go.track);
+              openTrackEditor(go.track);
+            }
+            // The editor builds after an await; its dials are the last thing in.
+            for (let i = 0; i < 100 && !root.querySelector('.patch-controls .knob-section, .patch-controls .control'); i += 1) {
+              await new Promise((resolve) => { setTimeout(resolve, 20); });
+            }
+          }
+          const press = (id) => {
+            const input = document.getElementById(id);
+            if (input && !input.checked) input.click();
+          };
+          if (go.tab !== undefined) press(`seq-pick-${go.track}-${go.tab}`);
+          // The sound's own tab, or back to Common for the kit's.
+          if (go.track === 'percussion' && go.sel.startsWith('.patch-controls')) press(`kit-kind-percussion-${go.kind || 'common'}`);
+          const shown = (el) => el && !el.closest('[hidden]:not(.adv-more-box):not(.rule-layer)');
+          const all = [...root.querySelectorAll(go.sel)];
+          let el = go.lane ? all.find((cell) => (cell.getAttribute('aria-label') || '').startsWith(`${go.lane} lane, step 1:`)) : all[go.nth || 0];
+          if (!shown(el) && go.fallback) el = root.querySelector(go.fallback);
+          if (!el) return false;
+          revealFoldFor(el);
+          const layer = el.closest('.rule-layer');
+          const more = el.closest('.rule')?.querySelector(':scope > .rule-more');
+          for (let i = 0; i < 2 && layer && layer.hidden && more; i += 1) more.click();
+          try { el.scrollIntoView({ block: 'center' }); } catch {}
+          el.focus({ preventScroll: true });
+          el.classList.remove('voice-picker-flash');
+          void el.offsetWidth;
+          el.classList.add('voice-picker-flash');
+          el.addEventListener('blur', () => el.classList.remove('voice-picker-flash'), { once: true });
+          return true;
+        }
+
+        const recipeOpen = new Set();
+        function renderRecipe() {
+          recipeLines.replaceChildren();
+          document.getElementById('recipe-title').textContent = `Recipe: ${recipeName()}`;
+          for (const { id, title, lines } of recipeSections()) {
+            const head = document.createElement('div');
+            head.className = 'recipe-section-head';
+            const name = document.createElement('span');
+            name.className = 'panel-label';
+            name.textContent = title;
+            head.append(name);
+            const boxes = [true, false].map((now) => {
+              const list = document.createElement('ul');
+              list.className = 'recipe-list';
+              for (const line of lines.filter((entry) => entry.now === now)) {
+                const item = document.createElement('li');
+                const row = document.createElement(line.go ? 'button' : 'span');
+                row.className = 'recipe-line';
+                row.dataset.recipe = line.id;
+                if (line.go) {
+                  row.type = 'button';
+                  row.addEventListener('click', () => followRecipe(line.go));
+                }
+                const label = document.createElement('span');
+                label.className = 'recipe-label';
+                label.textContent = line.label;
+                const value = document.createElement('span');
+                value.className = 'recipe-value';
+                value.textContent = line.value;
+                row.append(label, ' ', value);
+                item.append(row);
+                list.append(item);
+              }
+              return list;
+            });
+            recipeLines.append(head, boxes[0]);
+            if (!boxes[1].childElementCount) continue;
+            boxes[1].id = `recipe-more-${id}`;
+            recipeLines.append(boxes[1]);
+            if (!ruleApi || typeof ruleApi.bindMore !== 'function') continue;
+            const more = document.createElement('button');
+            more.type = 'button';
+            head.append(more);
+            ruleApi.bindMore(more, boxes[1], {
+              label: (open) => `${title}: ${open ? 'fold away' : 'show'} the rest of its rules`,
+              open: recipeOpen.has(id) || ruleLevel() === 'expert',
+              onToggle: (open) => { if (open) recipeOpen.add(id); else recipeOpen.delete(id); },
+            });
+          }
+        }
+
+        const recipePopover = setupPopover('recipe-toggle', 'recipe-sheet');
+        const recipeSheet = document.getElementById('recipe-sheet');
+        recipeToggle.addEventListener('click', async () => {
+          if (recipeSheet.hidden) return;
+          await getVoicesTable();
+          if (!recipeSheet.hidden) renderRecipe();
+        });
+        recipeCopy.addEventListener('click', async () => {
+          try {
+            await getVoicesTable();
+            await navigator.clipboard.writeText(recipeSheetText(recipeSections(), recipeName()));
+            recipeCopy.textContent = 'Copied';
+          } catch {
+            recipeCopy.textContent = 'Copy failed';
+          }
+          setTimeout(() => { recipeCopy.textContent = 'Copy as text'; }, 2000);
+        });
+        infoButton(document.getElementById('recipe-info'), 'the recipe', [
+          'Every rule behind the piece in play, in the order you would set them: the piece, its chords, then each instrument. Nothing here changes the music.',
+          '',
+          'Each instrument starts with what plays; more shows its chances, pools, dials, steps and sound. Press any line and the app opens the control that sets it.',
+          '',
+          'Copy as text takes the whole sheet, folded or not. With it beside you, a Blank slate can be built up by hand into the same piece. A dial showing two ends drifts between them, so a rebuild is the same rules rather than the same notes.',
+        ].join('\n'));
+        describe(recipeToggle, 'What is this playing? Every rule of the piece in play, each a link to the control that sets it.');
+        recipeToggle.hidden = false;
+        // A deliberate test seam, like window.__ambi4Engine: the sheet as it
+        // would open now, so a test can change one parameter and look for it.
+        if (typeof window !== 'undefined') window.__ambi4Recipe = recipeSections;
+      }
+
       const favouritesList = document.getElementById('genre-favourites-list');
       const hideOthersToggle = document.getElementById('genre-hide-others');
 
@@ -28946,6 +29235,38 @@ const VOICES: Record<string, [string, string][]> = {
             },
           ],
         },
+        {
+          id: 'rebuild',
+          button: 'tutorial-chapter-rebuild',
+          label: 'Rebuild Synthdrive by hand',
+          genre: 'g:synthwave',
+          steps: [
+            {
+              target: '#recipe-toggle',
+              text: 'Synthdrive is on. Recipe lists every rule it is playing by, in the order you would set them. Open it, press Copy as text, and paste the sheet somewhere you can see it: the next step empties the app. Nothing on the sheet is secret, so you can build this piece again from nothing.',
+            },
+            {
+              target: '#blank-slate',
+              text: 'Press Blank slate. Every instrument goes Off, the grids clear and the genre goes. Undo brings Synthdrive back if you change your mind. From here, every sound is one you put there.',
+            },
+            {
+              target: '#root',
+              text: 'Start with the lines under Piece. Root and Scale are here, Tempo is in Sound above, and Time signature and Structure are behind more. A dial takes a typed value: click the number under it and type the one on your sheet, or two numbers such as 40-60 for a dial that drifts between two ends.',
+            },
+            {
+              target: '.progression-input',
+              text: 'Type the Chords line here just as it is written, then press Enter. Voicing, under the cards, says which note of each chord is lowest: set each one to match its line, then the Loop chance and its pool. Press Play once an instrument is on, and the loop is already Synthdrive\'s.',
+            },
+            {
+              target: '#track-lamp-pad',
+              text: 'Now the instruments, one at a time. Press the lamp until it reads the State on your sheet, pick the Voice, then set Level and Randomness on the same row. You will hear the piece fill up in the order you add them. Joins at belongs to the genre\'s Rules, so leave it until last.',
+            },
+            {
+              target: '#voice-edit-toggle-pad',
+              text: 'Edit holds the rest of that instrument\'s lines: its chances and pools, its feel, its steps and every dial of its sound. When you have done them all, open Recipe again and compare. It plays by the same rules now, so it is the same piece of music, though never note for note.',
+            },
+          ],
+        },
       ];
 
       /** The chapter an editor's chip opens, by the engine and the sections the voice publishes. */
@@ -29101,7 +29422,7 @@ const VOICES: Record<string, [string, string][]> = {
             voiceSelect.dispatchEvent(new Event('change', { bubbles: true }));
           }
         }
-        openTrackEditor(chapter.track);
+        if (chapter.track) openTrackEditor(chapter.track);
         releaseInfoDock(false);
         lesson = { track: chapter.track, chapter, step: 0 };
         settings.ui.tutorialOpen = true;
@@ -29857,6 +30178,47 @@ const VOICES: Record<string, [string, string][]> = {
       max-height: min(72vh, 640px);
       overflow-y: auto;
     }
+
+    /* The Recipe sheet: label and value on one line, quiet until pointed at. */
+    .recipe-sheet {
+      width: min(560px, calc(100vw - 32px));
+      max-height: min(72vh, 640px);
+      overflow-y: auto;
+    }
+    .recipe-head,
+    .recipe-section-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .recipe-head .popover-title { margin: 0; }
+    .recipe-head #recipe-copy { margin-left: auto; }
+    .recipe-section-head { margin-top: 12px; }
+    .recipe-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .recipe-line {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: 0 12px;
+      width: 100%;
+      padding: 5px 4px;
+      border: none;
+      border-radius: 4px;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-size: 0.88rem;
+      line-height: 1.35;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    button.recipe-line { cursor: pointer; }
+    button.recipe-line:hover .recipe-label,
+    button.recipe-line:focus-visible .recipe-label { text-decoration: underline; }
+    .recipe-label { color: var(--muted); }
 
     .genre-rules-label {
       display: block;
