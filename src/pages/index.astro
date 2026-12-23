@@ -21814,8 +21814,8 @@ const VOICES: Record<string, [string, string][]> = {
         const moved = settings.arp.rate !== rateWas && typeof engineModule?.regridArpSequencers === 'function';
         if (moved) {
           t.sequencers = engineModule.regridArpSequencers(t.sequencers, rateWas, settings.arp.rate, settings.timeSignature);
-          const n = Math.min(16, arpStepsPerBar());
-          settings.arp.steps = Array.from({ length: 16 }, (unused, i) => i < n && Boolean(t.sequencers[0].steps[i].on));
+          // The legacy mask, written as a load writes it, so Redo lands on it.
+          settings.arp.steps = t.sequencers[0].steps.slice(0, 16).map((step) => Boolean(step.on));
         }
         engine.setParams({
           ...(moved ? { tracks: { arp: { sequencers: structuredClone(t.sequencers) } } } : {}),
