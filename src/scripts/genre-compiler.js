@@ -412,6 +412,37 @@ function steerNumeral(token, scale, map, written = token) {
 }
 
 /**
+ * A written loop taken into another mode: the Main page's scale picker asks
+ * this for a loop the genre or preset wrote, so choosing dorian there meets
+ * the same steer as adding dorian in Rules (steerNumeral). `seed` is the
+ * engine's `{ degree, extension }` slots; only a chord the new mode makes
+ * diminished moves, first to the genre's own stand-in for that mode
+ * (modeNumerals) and else to the chord a third below; every other slot is
+ * returned as it was. `moved` lists `{ from, to }` degrees, one per chord
+ * changed. A loop the mode has no degrees for is parked by the engine and is
+ * returned whole.
+ */
+export function loopInMode(seed, mode, genreJson = null) {
+  const scale = SCALES[mode];
+  const slots = Array.isArray(seed) ? seed : [];
+  const moved = [];
+  if (!scale || slots.some((slot) => !isObject(slot) || !(slot.degree < scale.length))) return { seed: slots, moved };
+  const language = isObject(genreJson) && isObject(genreJson.essence) ? genreJson.essence.chordLanguage : null;
+  const map = isObject(language) && isObject(language.modeNumerals) ? language.modeNumerals[mode] : null;
+  const out = slots.map((slot) => {
+    const from = slot.degree;
+    if (from === 0 || !diminishedDegree(from, scale)) return slot;
+    const written = ORDINAL_NUMERALS[from];
+    const played = modeNumeral(written, map);
+    const to = parseChordToken(steerNumeral(played, scale, map, written).token).degree % scale.length;
+    if (to === from) return slot;
+    moved.push({ from, to });
+    return { ...slot, degree: to };
+  });
+  return { seed: moved.length ? out : slots, moved };
+}
+
+/**
  * Every chord a genre can WRITE that the engine would stack as diminished:
  * each mode it lists, each seed of the grammar, each token as
  * every substitution rule that can fire on it may leave it, after the mode's
