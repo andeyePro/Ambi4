@@ -5792,7 +5792,8 @@ test("groupedProb: a later note in a probability group only sounds when the grou
     engine.stop();
 
     const byBar = log.byBar('bass');
-    const bars = [...byBar.keys()].filter((b) => b >= TRACK_ORDER.indexOf('bass') + 1).sort((a, b) => a - b);
+    // The log's last bar is only part-sent: the bass goes out a pulse at a time.
+    const bars = [...byBar.keys()].filter((b) => b >= TRACK_ORDER.indexOf('bass') + 1 && b < log.bars.at(-1).bar).sort((a, b) => a - b);
     assert.ok(bars.length >= 20, `only ${bars.length} bass bars to judge`);
     const secPerBeat = 60 / (120 * 2);
     let sawFirstThenSecond = 0;
@@ -5824,7 +5825,8 @@ test('randomness 0 is a full hold on its own: consecutive bars are byte-identica
     engine.stop();
 
     const byBar = log.byBar('bass');
-    const bars = [...byBar.keys()].filter((b) => b >= TRACK_ORDER.indexOf('bass') + 2).sort((a, b) => a - b);
+    // The log's last bar is only part-sent: the bass goes out a pulse at a time.
+    const bars = [...byBar.keys()].filter((b) => b >= TRACK_ORDER.indexOf('bass') + 2 && b < log.bars.at(-1).bar).sort((a, b) => a - b);
     assert.ok(bars.length >= 20, `only ${bars.length} bass bars to judge`);
     // Rhythm and dynamics only — pitch is deliberately excluded: harmony keeps
     // advancing underneath a frozen groove (ruling 5), so the chord root can
@@ -7184,7 +7186,8 @@ test('v21: the range default drives every consumer, and a zeroed range freezes t
       await advance(40, FAST);
       held.stop();
       const byBar = log.byBar('bass');
-      const bars = [...byBar.keys()].filter((b) => b >= TRACK_ORDER.indexOf('bass') + 2)
+      // The log's last bar is only part-sent: the bass goes out a pulse at a time.
+      const bars = [...byBar.keys()].filter((b) => b >= TRACK_ORDER.indexOf('bass') + 2 && b < log.bars.at(-1).bar)
         .sort((a, b) => a - b);
       assert.ok(bars.length >= 20, `only ${bars.length} bass bars to judge`);
       return new Set(bars.map((bar) => byBar.get(bar)

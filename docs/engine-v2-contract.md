@@ -148,7 +148,8 @@ when (ctx time), pan -1..1, kind }`:
   note over its own 0.5 s fade. (2026-12-15: the 50 ms default on a sustained chord is
   a cut — the owner heard Far Rain's chord "cut out abruptly" at Finish's closing bar.)
   2026-12-18: a mono track's re-struck note leaves over MONO_HANDOVER_FADE (0.5 s, 16 dB
-  per 100 ms: a crossfade under the new note's attack), and Play pressed during an ending
+  per 100 ms: a crossfade under the new note's attack; a track playing the texture voices
+  takes MONO_HANDOVER_FADE_TEXTURE, 0.75 s, by the 30 dB per 100 ms law below), and Play pressed during an ending
   ends the outro's sounding notes over Stop's 0.5 s fade. Later the same day a note the
   power budget steals while it sounds leaves over STEAL_FADE (0.75 s; a note it steals
   before it has begun is silenced at once and never starts), and a key the player lets go
@@ -650,6 +651,10 @@ interlinks, sleep/alarm, hardening) preserved.
   extra. 2026-12-18: a manual bass grid draws from the same stream (each step's Chance,
   the fifth, the velocity and the pocket), seeded on its first bar whether or not a step
   is on, so turning a step on or off, or moving its Chance, changes only the bass.
+  The bar's bass is planned whole at the barline, every draw made there, but each note is
+  SENT by the pulse it falls in, timed at the tempo then in force: a mid-bar Tempo change
+  reaches the rest of that bar's bass, and none of it lands past the moved barline. A bass
+  switched Off mid-bar sends no more. A Jam chord moves the notes still waiting too.
 - 2026-12-18, Energy's top for the instruments (owner item 80: "all instruments would be in,
   and showing off ... doubling in many for a wall of sound"). On `energyTopOpen(complexity)`,
   0 at and below 0.85 and a smoothstep to 1 at full: the melody's phrase-breathing rest and
@@ -658,7 +663,10 @@ interlinks, sleep/alarm, hardening) preserved.
   adds its top voice's octave above (source `double`), at 0.6 × open of that voice's
   velocity, mirrored across the field — the arp was the only instrument that doubled, so a
   piece without one had no doubling at any Energy. Deterministic, no draw; a mono pad has
-  none. Held by tests/energy-clauses-smoke.mjs B and C.
+  none. Held by tests/energy-clauses-smoke.mjs B and C. A melody bar only Energy's top
+  keeps in plays from a stream of its own, seeded by the rest draw it overruled, so the
+  pad, chords and kit are the ones the same seed plays without it
+  (tests/lofi-consonance-smoke.mjs: Lofi's pad back under its 0.08 bar at Energy 100).
 - v0.0.316, the bass's calm floor: below complexity 0.15 (Energy 9%) the groove plays 'held'
   and its velocities scale from 0.6× at 0 to 1× at the threshold (bassCalmScale). No stock
   genre or preset sits below it, so their sound is unchanged.
@@ -1027,7 +1035,7 @@ tones limited to fifth/octave, off strong beats only.
 ## Mono + legato (engine + voices)
 Params: tracks[t].mono bool, tracks[t].glide 0-1 (maps ~0.02-0.12 s). Mono = max one
 sounding note per track (previous note released at new onset, over MONO_HANDOVER_FADE —
-0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut). Legato: overlapping/
+0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut; 0.75 s on the texture voices). Legato: overlapping/
 abutting mono notes retarget pitch (setTargetAtTime) without envelope retrigger.
 The slurred note holds ITS OWN velocity's level (open question 49, 2026-12-18):
 glide() scales the held level by (v_new / v_held)^2, the level() law, and
