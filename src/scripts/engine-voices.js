@@ -682,7 +682,37 @@ function createRig(ctx, destination, note) {
     },
   };
 
-  const handle = () => ({ cancel, glide });
+  const handle = () => ({ cancel, glide, extend });
+
+  /**
+   * Hold this still-sounding note on to `until`, at the level it has: a tempo
+   * that slows mid-bar moves the end a held note was given (see retimeHeld in
+   * the engine). Only the release is re-timed, from the moment it was due, so
+   * the note is untouched up to there and nothing steps. True when it took.
+   *
+   * False for a struck voice (it has no hold), for a note already releasing or
+   * cancelled, and without cancelAndHoldAtTime (Firefox): that is glide()'s
+   * rule, and there a mono line re-strikes at every note as it is.
+   */
+  function extend(until) {
+    if (cleaned || cancelled || !held || !(until > held.until)) return false;
+    if (held.until <= ctx.currentTime) return false;
+    const params = [{ param: held.amp, release: held.release }, ...alsoHeld];
+    if (params.some(({ param }) => typeof param.cancelAndHoldAtTime !== 'function')) return false;
+    for (const { param, release } of params) {
+      param.cancelAndHoldAtTime(held.until);
+      param.setTargetAtTime(SILENCE, until, release / 5);
+    }
+    held.until = until;
+    const stopAt = until + held.release + 0.05;
+    for (const source of sources) {
+      // A layer that ends by itself (a pluck's click) keeps its own end.
+      if (source.stop !== null || source.stopTime >= stopAt) continue;
+      source.stopTime = stopAt;
+      source.node.stop(stopAt);
+    }
+    return true;
+  }
 
   /**
    * Take this still-sounding note over at a new pitch (v12 mono legato):

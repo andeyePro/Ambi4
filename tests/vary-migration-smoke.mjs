@@ -306,6 +306,9 @@ function sketchbookMigrated() {
  * the instrument it names; six rebalanced), breathe and far-rain (one chord),
  * night-shift (its tick), and first-light (its pad no longer rests on the
  * opening chord). Synthdrive, Machine Tools and the other eight presets: as were.
+ * Re-taken for 27.0 beta 5, on purpose: first-light, sketchbook, bossa,
+ * acid-jazz and soul-groove (triplet arps are no longer swung); lofi-beats,
+ * downtempo, deep-house, soul-groove and acid-jazz (their kit enters earlier).
  * Re-taken 2026-12-18 (engine leftovers), preset:far-rain alone, on purpose:
  * its texture is marked continuous (tracks.texture.continuous), so the rain
  * plays every pulse that would otherwise open a gap. With the flag removed
@@ -377,31 +380,31 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:open-plan': 'd61414eb0dd126116ce90a618111094fed3415cf60ab7936a02ac4f9c19e8297',
   'preset:glass-office': 'c90988ee722469002ce9d3ea433577f574cc42ae623c8a84152dfb0c71d23fa1',
   'preset:long-read': '5cfdc6a1be3e6a9cca410c59d18b31c53ca5442966f3a9ca58359e2039759d43',
-  'preset:first-light': '765df758a1445b26170d9dce3e0d43081ecfd22fc650c4177ad010d30a76701a',
+  'preset:first-light': '255ef054f83952c3c49128d65c33b1d34df4da81c4fd2d5807cf2ea175715ad4',
   'preset:push': '15fe0929ff311293f928143e0e71039b661a4fdc3fcdf86a5b2bd6af8e16e2dd',
-  'preset:sketchbook': 'd807699d27a408caa6a005bc7b9321e56ffc5f663f89396940963284bb08021f',
+  'preset:sketchbook': '8507085a03b4dcfb7b9f8ecc2d041c8bd96118b95c30b0992252260874a2934b',
   'preset:night-shift': '655eb01ebb2ce4d1d6b651d77f876183d16b010bd04c8bdd0123aee77202c0d9',
   'preset:wind-down': '23bd26387f14f8459b3a1f49843908362d67566c979fc8aee0016d8ed4bec422',
   'preset:breathe': 'c43c315e78ef788030fb34ce2b55acf4b1acbccb9a8c4b76e9ef37fe774bd703',
   'preset:far-rain': 'ac340a539d98385a64d7c600ed6b5144720d91067e1843d592b428216c3da7fb',
   'preset:dawn-song': 'd8b3cc6f965ab2e2e4a74c88cd40085bc530e07223d1e827b4e47354ef535b08',
-  'genre:acid-jazz': 'aa97f6606845eeec17f2712bf7dff763b6761107f59ce0bcb8ea45c77f218fca',
+  'genre:acid-jazz': '35ae80770f3b8a1cfdd89ed61f83abab40f3c5e551551bde5fc6fb973bfefc1d',
   'genre:ambient': 'd389543d40f8b2c4e8e3d00cd8fc83b299163935b73e06cbd47a4d66f799a6d8',
-  'genre:bossa': '187275355081058807fdac782a68e92dbc47e964104cea136784b92aaee1655d',
+  'genre:bossa': '6a2f5f73ddf330423fc8464fafbbc16ae637b729174a2b069d7bf15796ed01fc',
   'genre:cinematic': 'ebca96fc042dfa6a2aa72981675b61e8ca0aab223ca91854ce021513f918a614',
-  'genre:deep-house': '79a82c2e230b5bd89c717bf6f3337bfc145cdb3d47fb4af3ac533a1aa1501d5a',
-  'genre:downtempo': 'e8bb4e99f013bb9480727250255988a25841dcae578e3580a21c9e220038739f',
-  'genre:lofi-beats': '025b28726d5dc85329e2e816c5286171043986cd96f001dae3e50b4339fff420',
+  'genre:deep-house': '10ce824a9326b6a2e6a6a4c00fa2c0871c17e245779fec14081a793279340d53',
+  'genre:downtempo': 'ef1bf1f47859c9cd4476653160fa547b732801c295bdc7a86d3d130a36b0bc0f',
+  'genre:lofi-beats': 'cf7e84fd179b589773b260561da672d0b7d06ede3529a8ad52b5e89713d07275',
   'genre:minimalism': 'b825797ea1365a9ca545de3dc6166561f3fdf4d65ea34eef00ec2d9d0aea021d',
   'genre:new-age': '49524e58e6128e2f3af4a50b183ca1c4de5d47ab55a27b3f62dc0d8fd85015ff',
-  'genre:soul-groove': 'eac7151ad74e020e4873a31bfd919213c07bde257f2ab95b0f0c1eb0ebb9bdb5',
+  'genre:soul-groove': '2115edb6752c774a35dc858581abc1194a5078d0be14c7d51fe160fb25b1f264',
   'genre:synthwave': 'e500f9803e692544cd226c67f1c06ecee524bdf9ebe664d5b355cc440a552021',
   'genre:techno-tools': '3d13670af56a9d9023d3ba477407e5188a1e3a0a4ea846605959375d88e03a0e',
 });
 
 const FROZEN = {
   // open question 55: re-taken; a trimmed mono melody note now spans its swung gap.
-  sketchbook: '19f78a256eae5f9561647957ad144917f1816b602f09107dfccfe4a004a8982a',
+  sketchbook: '7360b0f72733114c492cdb1df6a154815ff828f2953eb8226f31698fe366175e',
   // v0.0.317: re-taken; its walk met a diminished chord (see FROZEN_SHIPPED).
   hand: 'c8d0a0fd277f773fb97bec676166b9dfaef8d8e16c8ab33948e29e61e0089c37',
 };

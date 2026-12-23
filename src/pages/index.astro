@@ -1377,7 +1377,7 @@ const VOICES: Record<string, [string, string][]> = {
     // Pure data and arithmetic, needed the instant a shared link lands.
     import { MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY, foldLegacyVary, foldPartialDissolved, cleanMacroPatch, spreadDialsFor } from '../scripts/spread-dials.js';
     // The Recipe sheet's lines: pure words over the engine's own params.
-    import { buildRecipeSheet, recipeSheetText } from '../scripts/recipe-sheet.js';
+    import { buildRecipeSheet, entersText, recipeSheetText } from '../scripts/recipe-sheet.js';
     // Rebuild gaps (v0.0.317): a stored genre in this build's shape — the
     // retired legacy loop list folded into rows (the same draw), defiance gone.
     import { foldLegacyGenre } from '../scripts/genre-fields.js';
@@ -5214,7 +5214,7 @@ const VOICES: Record<string, [string, string][]> = {
             for (const key of ['voiceRule', 'voiceWeights', 'grooveRule', 'variantRule', 'fillRule']) {
               if (!isPlainObject(t[key])) t[key] = null;
             }
-            for (const key of ['autoThreshold', 'walkSeed']) {
+            for (const key of ['autoThreshold', 'entersAt', 'walkSeed']) {
               if (typeof t[key] !== 'number') t[key] = null;
             }
             if (!Array.isArray(t.walkHold)) t.walkHold = null;
@@ -8636,7 +8636,7 @@ const VOICES: Record<string, [string, string][]> = {
         describe(
           swingDial.el,
           dialHint('Swung', 'Straight', null,
-            'Delays the off-beat eighth inside each beat — straight at 0, a classic long-short shuffle at the top. The beats themselves never move, in any time signature: in 6/8 the third eighth of each beat stays straight, and in 7/16 or 11/16, whose beats are only an eighth or a dotted eighth long, there is no eighth inside a beat to swing. Every step grid, the arp and percussion follow it, and each note is held to its swung length: a step you draw lasts as long as its box. Double-click or Backspace: back to the genre\u2019s or preset\u2019s swing.',
+            'Delays the off-beat eighth inside each beat — straight at 0, a classic long-short shuffle at the top. The beats themselves never move, in any time signature: in 6/8 the third eighth of each beat stays straight, and in 7/16 or 11/16, whose beats are only an eighth or a dotted eighth long, there is no eighth inside a beat to swing. Triplets stay even too. Every step grid, the arp and percussion follow it, and each note is held to its swung length: a step you draw lasts as long as its box. Double-click or Backspace: back to the genre\u2019s or preset\u2019s swing.',
             'Vary the swing')
         );
       }
@@ -11409,7 +11409,7 @@ const VOICES: Record<string, [string, string][]> = {
       // 1–21 map onto the param's own range. Neither is rangeable: the engine
       // reads both as plain scalars (or null), so a {min,max} would be dropped.
       const TRACK_SWING_HINT =
-        'This track’s own swing. At the left detent it follows the global Swing dial; anywhere else overrides it for this track alone.';
+        'This track’s own swing. At the left detent it follows the global Swing dial; anywhere else overrides it for this track alone. Triplet steps stay even at any setting.';
       const TRACK_DENSITY_HINT =
         'How busy this track is, on top of Complexity. At the left detent Complexity decides; 1 is that same rate, 2 is twice it.';
       const FEEL_STEPS = 21;
@@ -14758,13 +14758,13 @@ const VOICES: Record<string, [string, string][]> = {
             // Owner ruling 2026-09-25: auto writes its ACTUAL choice into Now
             // rather than switching to whatever Manual was last left at, so
             // the sound does not jump on the mode toggle either.
-            seedArpManualFromResolved(m === 'manual' && settings.arp.mode === 'auto');
+            if (m === 'manual') {
+              touchArpManual({});
+              return;
+            }
             settings.arp.mode = m;
-            engine.setParams({ arp: m === 'manual'
-              ? { mode: m, pattern: settings.arp.pattern, rate: settings.arp.rate, octaves: settings.arp.octaves }
-              : { mode: m } });
+            engine.setParams({ arp: { mode: m } });
             syncArpUI();
-            updateComplexityDisplay();
             persistSettings();
           });
           modeGroup.append(input, lab);
@@ -14772,7 +14772,8 @@ const VOICES: Record<string, [string, string][]> = {
         }
         panel.append(modeGroup);
         describe(modeGroup, 'Auto decides Pattern, Rate and Octaves from Complexity, and writes what it '
-          + 'chose here — Now. Touching a field below takes over from there, starting from what Auto just played.');
+          + 'chose here — Now. Touching a field below takes over from there, starting from what Auto just played. '
+          + 'Steps you wrote keep their place in the bar at any Rate.');
 
         // v0.0.201: no longer hidden in auto — the manual fields double as the
         // live "Now" readout for what auto is actually playing (see
@@ -14912,12 +14913,6 @@ const VOICES: Record<string, [string, string][]> = {
         });
         const rateField = arpSelect('Rate', ARP_RATES, settings.arp.rate, (v) => {
           touchArpManual({ rate: v });
-          updateComplexityDisplay();
-          // The arp lane's length/pulse-marks are rate-derived (v8 ruling):
-          // re-render its sequencer grid, same as a time-signature change.
-          try {
-            openEditors.get('arp')?.seq?.refresh();
-          } catch {}
         });
         const pattern = patternField.select;
         const rate = rateField.select;
@@ -21790,8 +21785,8 @@ const VOICES: Record<string, [string, string][]> = {
       /** Touching Pattern/Rate/Octaves: seed from auto's Now, apply the one
        *  field the user actually touched, and land in manual. */
       function touchArpManual(patch) {
+        const rateWas = settings.arp.rate; // the Rate the grid is written in, whatever Auto plays
         seedArpManualFromResolved(settings.arp.mode === 'auto');
-        const rateWas = settings.arp.rate;
         Object.assign(settings.arp, patch);
         settings.arp.mode = 'manual';
         // Its grid is counted in the Rate, so a new Rate moves every step to
@@ -21820,6 +21815,8 @@ const VOICES: Record<string, [string, string][]> = {
           t.sequencer = t.sequencers[0];
         }
         syncArpUI();
+        // The grid's length and pulse marks come from the Rate.
+        if (moved) try { openEditors.get('arp')?.seq?.refresh(); } catch {}
         persistSettings();
       }
 
@@ -22450,7 +22447,7 @@ const VOICES: Record<string, [string, string][]> = {
 
       // The Line-up row keys the Rules form models; everything else in a row
       // is carried through it as `extra`.
-      const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'densityScale']);
+      const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale']);
       // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
       // compiler's non-groove density tracks (the bass and the kit follow
       // their grooves; the pad has no event rate).
@@ -22550,6 +22547,8 @@ const VOICES: Record<string, [string, string][]> = {
               // v0.0.198: the auto ladder. null means no override — the row
               // shows the registry's own floor value and edits FROM it.
               autoThreshold: Number.isFinite(spec.autoThreshold) ? spec.autoThreshold : null,
+              // The same for the bar it enters: null shows the staged turn.
+              entersAt: Number.isFinite(spec.entersAt) ? spec.entersAt : null,
               // Rebuild gaps: the track's share of the density. null is none
               // written — the dial shows 1, the compiler's own reading.
               densityScale: Number.isFinite(spec.densityScale) ? spec.densityScale : null,
@@ -23014,6 +23013,12 @@ const VOICES: Record<string, [string, string][]> = {
             rulesSpanDial(row, `essence.perTrack.${id}.autoThreshold`, spanOf(spec.autoThreshold ?? autoThresholdFloor(id)), (pair) => { spec.autoThreshold = pair[0]; }, {
               label: 'Joins at', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
               hint: 'The energy at which this track joins when it is on Auto: 0 is always, 1 is only at full energy. Left at its default, a piece that never builds this far brings the track in at its own peak instead (the lamp says where); set it, and it waits for exactly this.',
+            });
+            // 27.0 beta 5: the bars before the track may enter. No override shows
+            // the staged turn every piece has (the pad first, the kit last).
+            rulesSpanDial(row, `essence.perTrack.${id}.entersAt`, spanOf(spec.entersAt ?? engineModule?.STAGE_BARS?.[id] ?? 0), (pair) => { spec.entersAt = pair[0]; }, {
+              label: 'Enters', min: 0, max: 16, step: 1, span: false, format: entersText,
+              hint: 'How many bars into the piece this track may first sound: 0 is at once. Left alone, a piece opens on the pad and the others follow a bar apart, the kit last, after 5. A track on Auto also waits for its Joins at. Steps you write yourself on a track that is On start at once.',
             });
             // Rebuild gaps (v0.0.317): the track's share of the Density dial
             // above — only where the compiler reads one, so no dial here
@@ -23555,6 +23560,7 @@ const VOICES: Record<string, [string, string][]> = {
             if (isPlainObject(spec.motifRule)) out.motifRule = structuredClone(spec.motifRule);
             if (isPlainObject(spec.motif)) out.motif = structuredClone(spec.motif);
             if (Number.isFinite(spec.autoThreshold)) out.autoThreshold = spec.autoThreshold;
+            if (Number.isFinite(spec.entersAt)) out.entersAt = spec.entersAt;
             if (Number.isFinite(spec.densityScale)) out.densityScale = spec.densityScale;
             return [id, out];
           })),
@@ -23986,6 +23992,7 @@ const VOICES: Record<string, [string, string][]> = {
           // v0.0.198: the auto ladder rides the same "a fresh row wins,
           // otherwise the sound already built survives" rule as level/randomness.
           if (!sets('autoThreshold') && mine.autoThreshold !== undefined) track.autoThreshold = mine.autoThreshold;
+          if (!sets('entersAt') && !landWholeLineUp && mine.entersAt !== undefined) track.entersAt = mine.entersAt;
           if (mine.mono !== undefined) track.mono = mine.mono;
         }
         // Patches are the sound outright: carried over whole, and a patch for a
@@ -24647,6 +24654,9 @@ const VOICES: Record<string, [string, string][]> = {
             // Only the genre's Rules set this; a track of your own has the lamp's word.
             joins: (track) => (rulesReach && TRACK_IDS_BUILTIN.includes(track)
               ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.${track}.autoThreshold"] .knob` }
+              : { sel: `#track-lamp-${track}` }),
+            enters: (track) => (rulesReach && TRACK_IDS_BUILTIN.includes(track)
+              ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.${track}.entersAt"] .knob` }
               : { sel: `#track-lamp-${track}` }),
             kitDensity: () => (rulesReach
               ? { rules: true, sel: '#genre-rules [data-field="essence.densityBias"] .knob' }
@@ -29903,7 +29913,7 @@ const VOICES: Record<string, [string, string][]> = {
         {
           tab: 'simple',
           target: '#genre-select',
-          text: 'Pick a genre and the whole setup is drawn from its rules — tempo, chords, kit and voices, a different piece each time. Rules, beside the picker, opens every one of those rules as controls, each changeable, addable or removable — and Apply re-draws with the same dice, so only what you change, changes. Surprise me, under More, picks from every genre you have not hidden. The ☆ beside it keeps favourites and hides genres.',
+          text: 'Pick a genre and the whole setup is drawn from its rules — tempo, chords, kit and voices, a different piece each time. Rules, beside the picker, opens every one of those rules as controls, each changeable, addable or removable, down to when a track enters — and Apply re-draws with the same dice, so only what you change, changes. Surprise me, under More, picks from every genre you have not hidden. The ☆ beside it keeps favourites and hides genres.',
         },
         {
           tab: 'simple',

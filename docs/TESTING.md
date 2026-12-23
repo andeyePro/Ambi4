@@ -121,6 +121,7 @@ node tests/engine-smoke.mjs        # engine core against a mock AudioContext
 node tests/voices-smoke.mjs        # the voice library
 node tests/genre-smoke.mjs         # genre compiler + every genre played
 node tests/listening-fixes-smoke.mjs  # hidden genres stay on their own instruments; one-chord presets hold one chord
+node tests/feel-smoke.mjs          # swung takes, triplets, slowdowns under a slur, the arp grid under Auto, Enters
 node tests/knobscope-smoke.mjs     # knob.js + scope.js
 node tests/visualiser-smoke.mjs    # piano roll
 # blocks-smoke.mjs went with the block editor when that code left
@@ -1197,6 +1198,9 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       "more" lists six melody opening cells (the first: your own, steps
       4 4 2 at beats 0.5 1.5 3.5 lasting 0.25 0.25 0.5), and Mood beside Save
       genre reads Drive. Minimalism's "Arp process" more shows Phase 1.5%.
+- [ ] Reach Lofi Beats: its Line-up kit row has an Enters dial reading "after
+      2 bars", and the beat comes in there. Set it to 0 and Apply, then Play
+      from the start: the kit is in from the first bar.
 - [ ] On a blank genre set the melody Share, add an opening cell, set Phase,
       Additive and its Shape, pick a Mood; Apply: the melody opens on the
       cell, the arp editor shows the Phase and Additive. Save genre and Next:
