@@ -166,6 +166,8 @@ async function measureOne(browser, base, { kind, id, seed }) {
     if (barDb.length < BARS - 4) throw new Error(`only ${barDb.length} bars tapped`);
     const heard = raw.k.filter((f) => f.kt >= raw.bars[1] && f.kt < raw.bars[BARS]);
     const gr = raw.gr;
+    // No looks at all would read as "never limited".
+    if (gr.length < BARS) throw new Error(`the limiter was looked at only ${gr.length} times`);
     return { id, seed, lufs: +integratedLufs(heard.map((f) => f.k)).toFixed(2), peakDb: +dB(Math.max(...heard.map((f) => f.peak))).toFixed(1),
       limitedShare: +(gr.filter((g) => g < -1).length / Math.max(1, gr.length)).toFixed(3), limiterDeepestDb: +Math.min(0, ...gr).toFixed(1), volume: held.volume, topLevel: held.topLevel, medianDb: +median(barDb).toFixed(2), loudestDb: +Math.max(...barDb).toFixed(1) };
   } finally {
