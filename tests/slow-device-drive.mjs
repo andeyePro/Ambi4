@@ -288,7 +288,7 @@ export default async function drive(page) {
       const k = [...document.querySelectorAll('#panel-advanced .knob')].find((el) => el.getAttribute('aria-label') === 'Tempo');
       return {
         readout: k.querySelector('.knob-value')?.textContent.trim(),
-        valuenow: k.getAttribute('aria-valuenow'),
+        valuenow: k.querySelector('.knob-dial')?.getAttribute('aria-valuenow'),
         bpm: window.__ambi4Engine.getParams().bpm,
       };
     });

@@ -204,7 +204,7 @@ const boxOf = (page, sel, label) =>
       x: r.left + r.width / 2,
       y: r.top + (knob ? r.width / 2 : r.height / 2),
       left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height,
-      valuetext: el.getAttribute('aria-valuetext'),
+      valuetext: el.querySelector('.knob-dial')?.getAttribute('aria-valuetext'),
     };
   }, [sel, label]);
 
@@ -328,7 +328,7 @@ export default async function drive(harnessPage) {
           await sleep(300);
           await page.keyboard.press(key);
           await sleep(300);
-          tails.push(await page.evaluate(() => [window.__ambi4Engine.getParams().reverbTail, [...document.querySelectorAll('#panel-advanced .knob')].find((k) => k.getAttribute('aria-label') === 'Reverb tail')?.getAttribute('aria-valuetext')]));
+          tails.push(await page.evaluate(() => [window.__ambi4Engine.getParams().reverbTail, [...document.querySelectorAll('#panel-advanced .knob')].find((k) => k.getAttribute('aria-label') === 'Reverb tail')?.querySelector('.knob-dial')?.getAttribute('aria-valuetext')]));
         }
         // Every outgoing fade lasts at most 2 s and is retired by its own
         // timer; a leaked tail never is. Poll rather than guess the wait.

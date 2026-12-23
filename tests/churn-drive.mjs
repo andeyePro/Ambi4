@@ -136,7 +136,7 @@ const knobAt = (page, scope, label) =>
     if (!k) return null;
     k.scrollIntoView({ block: 'center' });
     const r = k.getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.getAttribute('aria-valuetext') };
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
   }, [scope, label]);
 
 const drag = async (page, k, dx, dy) => {

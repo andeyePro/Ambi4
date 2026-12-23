@@ -84,7 +84,7 @@ async function typeInto(page, slotId, text) {
 }
 
 const readout = (page, slotId) =>
-  page.evaluate((id) => document.getElementById(id)?.querySelector('.knob')?.getAttribute('aria-valuetext') ?? null, slotId);
+  page.evaluate((id) => document.getElementById(id)?.querySelector('.knob')?.querySelector('.knob-dial')?.getAttribute('aria-valuetext') ?? null, slotId);
 
 const numberIn = (text) => {
   const m = /-?[\d.]+/.exec(text || '');
@@ -332,8 +332,8 @@ export default async function drive(page) {
   check('…and the genre took', (await engine(page)).genre, 'techno-tools');
   check('…with the picker agreeing', await page.evaluate(() => document.getElementById('genre-select').value), 'g:techno-tools');
   check('…and both Tempo views reading the engine’s new bpm', await page.evaluate(() => [
-    document.querySelector('#speed-dial .knob')?.getAttribute('aria-valuetext'),
-    document.querySelector('#speed-dial-adv .knob')?.getAttribute('aria-valuetext'),
+    document.querySelector('#speed-dial .knob')?.querySelector('.knob-dial')?.getAttribute('aria-valuetext'),
+    document.querySelector('#speed-dial-adv .knob')?.querySelector('.knob-dial')?.getAttribute('aria-valuetext'),
   ]), (v) => v[0] === v[1] && numberIn(v[0]) > 0);
   check('…which is the bpm the engine holds', numberIn(await readout(page, 'speed-dial')), (await engine(page)).bpm);
 

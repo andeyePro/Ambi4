@@ -301,28 +301,29 @@ function makeTestKnob(overrides = {}) {
   return { container, knob, inputs };
 }
 
-test('knob: aria slider contract on the focusable root', () => {
+test('knob: aria slider contract on the face, inside a named group', () => {
   const { container, knob } = makeTestKnob();
   const el = knob.el;
   assert.equal(container.children[0], el);
-  assert.equal(el.getAttribute('role'), 'slider');
-  assert.equal(el.getAttribute('tabindex'), '0');
+  assert.equal(el.getAttribute('role'), 'group');
+  assert.equal(el.children[0].getAttribute('role'), 'slider');
+  assert.equal(el.children[0].getAttribute('tabindex'), '0');
   assert.equal(el.getAttribute('aria-label'), 'Cutoff');
-  assert.equal(el.getAttribute('aria-valuemin'), '0');
-  assert.equal(el.getAttribute('aria-valuemax'), '10');
-  assert.equal(el.getAttribute('aria-valuenow'), '5');
-  assert.equal(el.getAttribute('aria-valuetext'), '5');
+  assert.equal(el.children[0].getAttribute('aria-valuemin'), '0');
+  assert.equal(el.children[0].getAttribute('aria-valuemax'), '10');
+  assert.equal(el.children[0].getAttribute('aria-valuenow'), '5');
+  assert.equal(el.children[0].getAttribute('aria-valuetext'), '5');
   knob.destroy();
 });
 
 test('knob: set() updates value + aria silently (no onInput)', () => {
   const { knob, inputs } = makeTestKnob();
   knob.set(3);
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '3');
-  assert.equal(knob.el.getAttribute('aria-valuetext'), '3');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '3');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), '3');
   assert.deepEqual(inputs, []);
   knob.set(99); // clamps
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '10');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '10');
   assert.deepEqual(inputs, []);
   knob.destroy();
 });
@@ -339,7 +340,7 @@ test('knob: keyboard events fire onInput per change and clamp at ends', () => {
   el.dispatch('keydown', { key: 'PageDown' });    // 10 → 0
   el.dispatch('keydown', { key: 'z' });           // unhandled key: ignored
   assert.deepEqual(inputs, [6, 10, 0, 10, 0]);
-  assert.equal(el.getAttribute('aria-valuenow'), '0');
+  assert.equal(el.children[0].getAttribute('aria-valuenow'), '0');
   knob.destroy();
 });
 
@@ -363,7 +364,7 @@ test('knob: reset returns to the INITIAL value and fires onInput', () => {
   const { knob, inputs } = makeTestKnob();
   knob.el.dispatch('keydown', { key: 'End' }); // → 10
   knob.el.dispatch('keydown', { key: 'Backspace' });
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '5');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '5');
   assert.deepEqual(inputs, [10, 5]);
   knob.el.dispatch('keydown', { key: 'Backspace' }); // already at initial: no extra onInput
   assert.deepEqual(inputs, [10, 5]);
@@ -396,8 +397,8 @@ function clickKnob(el, x = 50, y = 50) {
 test('knob v7: number-only knob ignores clicks as mode toggles', () => {
   const { knob, inputs } = makeTestKnob(); // no allowRange
   clickKnob(knob.el);
-  assert.equal(knob.el.getAttribute('aria-valuetext'), '5', 'must stay in single mode');
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '5');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), '5', 'must stay in single mode');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '5');
   assert.deepEqual(inputs, [], 'a click on a number-only knob must not emit');
   knob.destroy();
 });
@@ -411,16 +412,16 @@ test('knob v0.0.56: a tap no longer toggles range mode', () => {
   const el = knob.el;
   clickKnob(el);
   assert.deepEqual(inputs, [], 'a tap must not emit');
-  assert.equal(el.getAttribute('aria-valuetext'), '5', 'a tap must not open a span');
+  assert.equal(el.children[0].getAttribute('aria-valuetext'), '5', 'a tap must not open a span');
   knob.destroy();
 });
 
 test('knob v7: {min,max} initial value renders range mode', () => {
   const { knob, inputs } = makeTestKnob({ allowRange: true, value: { min: 2, max: 8 } });
   const el = knob.el;
-  assert.equal(el.getAttribute('aria-valuenow'), '2');
-  assert.equal(el.getAttribute('aria-valuetext'), 'min 2, max 8, drifting');
-  assert.equal(el.children[2].textContent, '2 – 8', 'readout shows "min – max"');
+  assert.equal(el.children[0].getAttribute('aria-valuenow'), '2');
+  assert.equal(el.children[0].getAttribute('aria-valuetext'), 'from 2 to 8, drifting');
+  assert.equal(el.children[1].textContent, '2 – 8', 'readout shows "min – max"');
   assert.deepEqual(inputs, []);
   knob.destroy();
 });
@@ -437,7 +438,7 @@ test('knob v7: plain arrows move min, Shift-arrows move max', () => {
   el.dispatch('keydown', { key: 'ArrowDown' });                 // min 7 → 6
   el.dispatch('keydown', { key: 'ArrowDown', shiftKey: true }); // max 7 → 6
   assert.deepEqual(inputs.slice(4), [{ min: 6, max: 7 }, { min: 6, max: 6 }]);
-  assert.equal(el.getAttribute('aria-valuetext'), '6 (range collapsed)');
+  assert.equal(el.children[0].getAttribute('aria-valuetext'), '6, both ends the same');
   knob.destroy();
 });
 
@@ -450,14 +451,14 @@ test('knob v16: keyed push-through — min past max carries max up, max past min
   assert.deepEqual(inputs, [{ min: 5, max: 6 }, { min: 6, max: 6 }, { min: 7, max: 7 }]);
   el.dispatch('keydown', { key: 'ArrowUp' }); // min 7 → 8: still collapsed — pushes max to 8 again
   assert.deepEqual(inputs[3], { min: 8, max: 8 }, 'min pushing past max must carry max along, not clamp');
-  assert.equal(el.getAttribute('aria-valuetext'), '8 (range collapsed)');
+  assert.equal(el.children[0].getAttribute('aria-valuetext'), '8, both ends the same');
   el.dispatch('keydown', { key: 'ArrowDown', shiftKey: true }); // max 8 → 7: PAST min(8) — pushes min to 7
   assert.deepEqual(inputs[4], { min: 7, max: 7 }, 'max pushing past min must carry min along, not clamp');
   el.dispatch('keydown', { key: 'ArrowDown', shiftKey: true }); // max 7 → 6: still below min(7) — pushes min to 6
   assert.deepEqual(inputs[5], { min: 6, max: 6 });
   el.dispatch('keydown', { key: 'ArrowDown' }); // min 6 → 5: below max(6), no push — ordinary move
   assert.deepEqual(inputs[6], { min: 5, max: 6 });
-  assert.equal(el.getAttribute('aria-valuetext'), 'min 5, max 6, drifting');
+  assert.equal(el.children[0].getAttribute('aria-valuetext'), 'from 5 to 6, drifting');
   knob.destroy();
 });
 
@@ -479,12 +480,12 @@ test('knob v7: onInput payload is a number in single mode, {min,max} in range mo
 test('knob v7: set({min,max}) and set(number) switch mode silently', () => {
   const { knob, inputs } = makeTestKnob({ allowRange: true });
   knob.set({ min: 2, max: 8 });
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'min 2, max 8, drifting');
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '2');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 2 to 8, drifting');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '2');
   assert.deepEqual(inputs, [], 'set() must not emit');
   knob.set(4);
-  assert.equal(knob.el.getAttribute('aria-valuetext'), '4');
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '4');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), '4');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '4');
   assert.deepEqual(inputs, []);
   knob.destroy();
 });
@@ -495,7 +496,7 @@ test('knob v0.0.56: reset restores the INITIAL value AND spread', () => {
   a.knob.el.dispatch('keydown', { key: 'ArrowRight', shiftKey: true }); // → {4,6}
   assert.deepEqual(a.inputs[0], { min: 4, max: 6 });
   a.knob.el.dispatch('keydown', { key: 'Backspace' });
-  assert.equal(a.knob.el.getAttribute('aria-valuetext'), '5');
+  assert.equal(a.knob.el.children[0].getAttribute('aria-valuetext'), '5');
   assert.equal(a.inputs[a.inputs.length - 1], 5);
   a.knob.destroy();
   // Range initial narrowed to a single value → reset returns to range {2,8}.
@@ -504,7 +505,7 @@ test('knob v0.0.56: reset restores the INITIAL value AND spread', () => {
   assert.equal(b.inputs[b.inputs.length - 1], 5, 'narrowed all the way, it collapses to the midpoint');
   b.knob.el.dispatch('keydown', { key: 'Backspace' });
   assert.deepEqual(b.inputs[b.inputs.length - 1], { min: 2, max: 8 });
-  assert.equal(b.knob.el.getAttribute('aria-valuetext'), 'min 2, max 8, drifting');
+  assert.equal(b.knob.el.children[0].getAttribute('aria-valuetext'), 'from 2 to 8, drifting');
   const settled = b.inputs.length;
   b.knob.el.dispatch('keydown', { key: 'Backspace' }); // already at initial form: no extra onInput
   assert.equal(b.inputs.length, settled);
@@ -517,21 +518,21 @@ test('knob v7: aria-valuetext + readout apply the format fn to both ends', () =>
     value: { min: 2, max: 8 },
     format: (v) => `${v}Hz`,
   });
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'min 2Hz, max 8Hz, drifting');
-  assert.equal(knob.el.children[2].textContent, '2Hz – 8Hz');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 2Hz to 8Hz, drifting');
+  assert.equal(knob.el.children[1].textContent, '2Hz – 8Hz');
   knob.destroy();
 });
 
 test('knob v7: rangeDefault splits a numeric initial into min=max=value', () => {
   const { knob, inputs } = makeTestKnob({ allowRange: true, rangeDefault: true });
-  assert.equal(knob.el.getAttribute('aria-valuetext'), '5 (range collapsed)');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), '5, both ends the same');
   // fc-38: both ends agree, so the readout shows the one value.
-  assert.equal(knob.el.children[2].textContent, '5');
+  assert.equal(knob.el.children[1].textContent, '5');
   assert.deepEqual(inputs, []);
   // reset restores the range form (rangeDefault IS the initial mode).
   knob.el.dispatch('keydown', { key: 'End', shiftKey: true });
   knob.el.dispatch('keydown', { key: 'Backspace' });
-  assert.equal(knob.el.getAttribute('aria-valuetext'), '5 (range collapsed)');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), '5, both ends the same');
   knob.destroy();
 });
 
@@ -543,7 +544,7 @@ test('knob v12: defaultValue overrides the reset target (single mode)', () => {
   const { knob, inputs } = makeTestKnob({ value: 5, defaultValue: 2 });
   knob.el.dispatch('keydown', { key: 'End' }); // → 10
   knob.el.dispatch('keydown', { key: 'Backspace' });
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '2', 'must reset to defaultValue, not initial 5');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '2', 'must reset to defaultValue, not initial 5');
   assert.deepEqual(inputs, [10, 2]);
   knob.el.dispatch('keydown', { key: 'Backspace' }); // already at default: no extra onInput
   assert.deepEqual(inputs, [10, 2]);
@@ -554,7 +555,7 @@ test('knob v12: defaultValue as {min,max} switches mode+values on reset', () => 
   const { knob, inputs } = makeTestKnob({ allowRange: true, value: 5, defaultValue: { min: 1, max: 3 } });
   knob.el.dispatch('keydown', { key: 'End' }); // single → 10
   knob.el.dispatch('keydown', { key: 'Backspace' });
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'min 1, max 3, drifting');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 1 to 3, drifting');
   assert.deepEqual(inputs[inputs.length - 1], { min: 1, max: 3 });
   knob.destroy();
 });
@@ -563,7 +564,7 @@ test('knob v12: a scalar defaultValue collapses a range-mode knob back to single
   const { knob, inputs } = makeTestKnob({ allowRange: true, value: { min: 2, max: 8 }, defaultValue: 4 });
   knob.el.dispatch('keydown', { key: 'ArrowUp', shiftKey: true }); // max 8 → 9, still range
   knob.el.dispatch('keydown', { key: 'Backspace' });
-  assert.equal(knob.el.getAttribute('aria-valuetext'), '4');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), '4');
   assert.equal(inputs[inputs.length - 1], 4);
   knob.destroy();
 });
@@ -572,7 +573,7 @@ test('knob v12: omitted defaultValue keeps the pre-v12 initial-value/mode reset'
   const { knob, inputs } = makeTestKnob({ allowRange: true, value: { min: 2, max: 8 } });
   knob.el.dispatch('keydown', { key: 'ArrowUp' }); // still range, min moves
   knob.el.dispatch('keydown', { key: 'Backspace' });
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'min 2, max 8, drifting');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 2 to 8, drifting');
   assert.deepEqual(inputs[inputs.length - 1], { min: 2, max: 8 });
   knob.destroy();
 });
@@ -587,7 +588,7 @@ test('knob v12: markGlyphs draws a glyph group at a matching major mark, plain t
     marks: [0, 1, 2, 3],
     markGlyphs: { '0': '<path d="M0 0"/>', '2': '<path d="M2 2"/>' },
   });
-  const svg = knob.el.children[0];
+  const svg = knob.el.children[0].children[0];
   const ticksGroup = svg.children.find((c) => c.tagName === 'g' && !c.attributes.transform);
   const glyphNodes = ticksGroup.children.filter((c) => c.tagName === 'g' && c.attributes.transform);
   assert.equal(glyphNodes.length, 2, 'exactly the two marks with a markGlyphs entry get a glyph <g>');
@@ -607,20 +608,20 @@ test('knob v12: glyph(value) prepends a no-text glyph span; readout text is unch
     format: (v) => `v${Math.round(v)}`,
     glyph: (v) => `<svg><path d="glyph-${Math.round(v)}"/></svg>`,
   });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   assert.equal(valueEl.children.length, 2, 'a glyph span plus the text node');
   const glyphSpan = valueEl.children[0];
   assert.equal(glyphSpan.className, 'knob-value-glyph');
   assert.ok(glyphSpan.innerHTML.includes('glyph-1'));
   const textNode = valueEl.children[1];
   assert.equal(textNode.textContent, 'v1');
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'v1', 'aria-valuetext is unaffected by the glyph');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'v1', 'aria-valuetext is unaffected by the glyph');
   knob.destroy();
 });
 
 test('knob v12: glyph returning null draws no glyph span, just the text node', () => {
   const { knob } = makeTestKnob({ value: 5, glyph: () => null });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   assert.equal(valueEl.children.length, 1);
   assert.equal(valueEl.children[0].textContent, '5');
   knob.destroy();
@@ -633,7 +634,7 @@ test('knob v12: a throwing glyph() degrades to text-only, never breaks the knob'
       throw new Error('boom');
     },
   });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   assert.equal(valueEl.children.length, 1);
   assert.equal(valueEl.children[0].textContent, '5');
   knob.destroy();
@@ -644,11 +645,11 @@ test('knob v12: a throwing glyph() degrades to text-only, never breaks the knob'
 // --------------------------------------------------------------------------
 
 function ghostPointerOf(knob) {
-  const svg = knob.el.children[0];
+  const svg = knob.el.children[0].children[0];
   return svg.children.find((c) => c.attributes['data-role'] === 'ghost-pointer');
 }
 function ghostArcOf(knob) {
-  const svg = knob.el.children[0];
+  const svg = knob.el.children[0].children[0];
   return svg.children.find((c) => c.attributes['data-role'] === 'ghost-arc');
 }
 
@@ -676,7 +677,7 @@ test('knob: setGhost(v) moves the ghost pointer without touching the live value/
   assert.equal(pointer.attributes.transform, 'rotate(-81 50 50)'); // degFor(2) = -135+270*0.2 = -81
   knob.setGhost(8);
   assert.equal(pointer.attributes.transform, 'rotate(81 50 50)'); // degFor(8) = -135+270*0.8 = 81
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '3', 'the live value is unaffected');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '3', 'the live value is unaffected');
   assert.deepEqual(inputs, [], 'a ghost move never fires onInput');
   knob.destroy();
 });
@@ -717,7 +718,7 @@ test('knob: ghostValue clamps into [min,max] like a live value would', () => {
 
 test('knob: the ghost pointer draws behind the live pointer/max-thumb in DOM order (z-order)', () => {
   const { knob } = makeTestKnob({ allowRange: true, value: { min: 2, max: 8 }, ghostValue: 5 });
-  const svg = knob.el.children[0];
+  const svg = knob.el.children[0].children[0];
   const ghostIndex = svg.children.indexOf(ghostPointerOf(knob));
   const arcIndex = svg.children.indexOf(ghostArcOf(knob));
   // Both ghost nodes are appended once, right after the face — well before
@@ -830,11 +831,11 @@ test('knob v14: Shift remains a secondary max alias when face geometry is unavai
 
 test('knob v14: the readout is a focusable button; click swaps it for a pre-filled input', () => {
   const { knob } = makeTestKnob({ value: 5, min: 0, max: 10, step: 1 });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   assert.equal(valueEl.tagName, 'button');
   valueEl.dispatch('click');
   assert.equal(valueEl.style.display, 'none', 'the readout button must hide while editing');
-  const input = knob.el.children[3];
+  const input = knob.el.children[2];
   assert.equal(input.tagName, 'input');
   assert.equal(input.value, '5', 'single mode pre-fills the plain current value');
   knob.destroy();
@@ -842,41 +843,41 @@ test('knob v14: the readout is a focusable button; click swaps it for a pre-fill
 
 test('knob v14: Enter commits a typed value through the clamp path and fires onInput', () => {
   const { knob, inputs } = makeTestKnob({ value: 5, min: 0, max: 10, step: 1 });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   valueEl.dispatch('click');
-  const input = knob.el.children[3];
+  const input = knob.el.children[2];
   input.value = '99'; // out of range — must clamp through the normal commit path
   input.dispatch('keydown', { key: 'Enter' });
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '10', 'must clamp at max like any other commit');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '10', 'must clamp at max like any other commit');
   assert.deepEqual(inputs, [10]);
   assert.equal(valueEl.style.display, '', 'the readout button must reappear after commit');
-  assert.equal(knob.el.children.length, 3, 'the input must be removed after commit');
+  assert.equal(knob.el.children.length, 2, 'the input must be removed after commit');
   knob.destroy();
 });
 
 test('knob v14: blur commits exactly like Enter', () => {
   const { knob, inputs } = makeTestKnob({ value: 5, min: 0, max: 10, step: 1 });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   valueEl.dispatch('click');
-  const input = knob.el.children[3];
+  const input = knob.el.children[2];
   input.value = '7';
   input.dispatch('blur');
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '7');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '7');
   assert.deepEqual(inputs, [7]);
   knob.destroy();
 });
 
 test('knob v14: Esc cancels the edit without committing or emitting', () => {
   const { knob, inputs } = makeTestKnob({ value: 5, min: 0, max: 10, step: 1 });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   valueEl.dispatch('click');
-  const input = knob.el.children[3];
+  const input = knob.el.children[2];
   input.value = '9';
   input.dispatch('keydown', { key: 'Escape' });
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '5', 'value must be unchanged');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '5', 'value must be unchanged');
   assert.deepEqual(inputs, [], 'Esc must not fire onInput');
   assert.equal(valueEl.style.display, '', 'the readout button must reappear after cancel');
-  assert.equal(knob.el.children.length, 3, 'the input must be removed after cancel');
+  assert.equal(knob.el.children.length, 2, 'the input must be removed after cancel');
   knob.destroy();
 });
 
@@ -888,20 +889,20 @@ test('knob v14: range text parse accepts "a-b" and "a to b", order-independent, 
     max: 1,
     value: { min: 0.1, max: 0.9 },
   });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   valueEl.dispatch('click');
-  let input = knob.el.children[3];
+  let input = knob.el.children[2];
   assert.equal(input.value, '0.1-0.9', 'range mode pre-fills "min-max"');
   input.value = '0.2-0.7';
   input.dispatch('keydown', { key: 'Enter' });
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'min 0.2, max 0.7, drifting');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 0.2 to 0.7, drifting');
   assert.deepEqual(inputs[inputs.length - 1], { min: 0.2, max: 0.7 });
 
   valueEl.dispatch('click');
-  input = knob.el.children[3];
+  input = knob.el.children[2];
   input.value = '0.9 to 0.3'; // reversed order — must sort into min/max
   input.dispatch('keydown', { key: 'Enter' });
-  assert.equal(knob.el.getAttribute('aria-valuetext'), 'min 0.3, max 0.9, drifting');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 0.3 to 0.9, drifting');
   assert.deepEqual(inputs[inputs.length - 1], { min: 0.3, max: 0.9 });
   knob.destroy();
 });
@@ -914,10 +915,10 @@ test('knob v14: a lone number in range mode sets the ACTIVE thumb only', () => {
     max: 10,
     value: { min: 2, max: 8 },
   });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   // Default active thumb is min.
   valueEl.dispatch('click');
-  let input = knob.el.children[3];
+  let input = knob.el.children[2];
   input.value = '3';
   input.dispatch('keydown', { key: 'Enter' });
   assert.deepEqual(inputs[inputs.length - 1], { min: 3, max: 8 }, 'a lone number must move min only, by default');
@@ -926,7 +927,7 @@ test('knob v14: a lone number in range mode sets the ACTIVE thumb only', () => {
   // amount doesn't matter here — the typed edit below overwrites it).
   knob.el.dispatch('keydown', { key: 'ArrowUp', shiftKey: true });
   valueEl.dispatch('click');
-  input = knob.el.children[3];
+  input = knob.el.children[2];
   input.value = '6';
   input.dispatch('keydown', { key: 'Enter' });
   assert.deepEqual(inputs[inputs.length - 1], { min: 3, max: 6 }, 'active thumb switched to max must be the one moved');
@@ -942,20 +943,20 @@ test('knob v16: a typed lone number past the other thumb pushes it along, never 
     value: { min: 2, max: 8 },
   });
   const el = knob.el;
-  const valueEl = el.children[2];
+  const valueEl = el.children[1];
   // Active thumb is min by default: typing a value ABOVE the current max
   // must push max along, not swap min/max or clamp at the old max.
   valueEl.dispatch('click');
-  let input = el.children[3];
+  let input = el.children[2];
   input.value = '9';
   input.dispatch('keydown', { key: 'Enter' });
   assert.deepEqual(inputs[inputs.length - 1], { min: 9, max: 9 }, 'typed min > max must push max, not swap');
-  assert.equal(el.getAttribute('aria-valuetext'), '9 (range collapsed)');
+  assert.equal(el.children[0].getAttribute('aria-valuetext'), '9, both ends the same');
 
   // Switch active thumb to max, then type a value BELOW the current min.
   el.dispatch('keydown', { key: 'ArrowDown', shiftKey: true }); // max active, still collapsed
   valueEl.dispatch('click');
-  input = el.children[3];
+  input = el.children[2];
   input.value = '5';
   input.dispatch('keydown', { key: 'Enter' });
   assert.deepEqual(inputs[inputs.length - 1], { min: 5, max: 5 }, 'typed max < min must push min, not swap');
@@ -964,35 +965,35 @@ test('knob v16: a typed lone number past the other thumb pushes it along, never 
 
 test('knob v14: unparsable typed text is discarded silently, value unchanged', () => {
   const { knob, inputs } = makeTestKnob({ value: 5, min: 0, max: 10, step: 1 });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   valueEl.dispatch('click');
-  const input = knob.el.children[3];
+  const input = knob.el.children[2];
   input.value = 'banana';
   input.dispatch('keydown', { key: 'Enter' });
-  assert.equal(knob.el.getAttribute('aria-valuenow'), '5');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuenow'), '5');
   assert.deepEqual(inputs, []);
   knob.destroy();
 });
 
 test('knob v14: the readout is keyboard-reachable — Enter/Space open the editor with no pointer', () => {
   const { knob } = makeTestKnob({ value: 5, min: 0, max: 10, step: 1 });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   valueEl.dispatch('keydown', { key: 'Enter' });
-  assert.equal(knob.el.children.length, 4, 'Enter on the readout must open the editor');
-  assert.equal(knob.el.children[3].value, '5');
-  knob.el.children[3].dispatch('keydown', { key: 'Escape' });
-  assert.equal(knob.el.children.length, 3);
+  assert.equal(knob.el.children.length, 3, 'Enter on the readout must open the editor');
+  assert.equal(knob.el.children[2].value, '5');
+  knob.el.children[2].dispatch('keydown', { key: 'Escape' });
+  assert.equal(knob.el.children.length, 2);
 
   valueEl.dispatch('keydown', { key: ' ' });
-  assert.equal(knob.el.children.length, 4, 'Space on the readout must also open the editor');
+  assert.equal(knob.el.children.length, 3, 'Space on the readout must also open the editor');
   knob.destroy();
 });
 
 test('knob v14: a readout click never collides with the face click-to-toggle-mode gesture', () => {
   const { knob, inputs } = makeTestKnob({ allowRange: true, value: 5 });
-  const valueEl = knob.el.children[2];
+  const valueEl = knob.el.children[1];
   valueEl.dispatch('click');
-  assert.equal(knob.el.getAttribute('aria-valuetext'), '5', 'a readout click must open the editor, never toggle range mode');
+  assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), '5', 'a readout click must open the editor, never toggle range mode');
   assert.deepEqual(inputs, []);
   knob.destroy();
 
@@ -1002,10 +1003,10 @@ test('knob v14: a readout click never collides with the face click-to-toggle-mod
   // the readout as `target` on a root-dispatched click-shaped pointer pair,
   // and assert onPointerDown's e.target guard suppresses the toggle.
   const { knob: knob2, inputs: inputs2 } = makeTestKnob({ allowRange: true, value: 5 });
-  const valueEl2 = knob2.el.children[2];
+  const valueEl2 = knob2.el.children[1];
   knob2.el.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 10, clientY: 10, target: valueEl2 });
   knob2.el.dispatch('pointerup', { pointerId: 1, clientX: 10, clientY: 10, target: valueEl2 });
-  assert.equal(knob2.el.getAttribute('aria-valuetext'), '5', 'a bubbled readout pointerdown must not drive the face drag/toggle logic');
+  assert.equal(knob2.el.children[0].getAttribute('aria-valuetext'), '5', 'a bubbled readout pointerdown must not drive the face drag/toggle logic');
   assert.deepEqual(inputs2, []);
   knob2.destroy();
 });

@@ -222,10 +222,10 @@ export default async function drive(page) {
         const rect = k.getBoundingClientRect();
         return {
           x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.width / 2),
-          role: k.getAttribute('role'), tabindex: k.getAttribute('tabindex'),
-          now: k.getAttribute('aria-valuenow'), min: k.getAttribute('aria-valuemin'), max: k.getAttribute('aria-valuemax'),
-          valuetext: k.getAttribute('aria-valuetext'), text: k.querySelector('.knob-value')?.textContent?.trim() || '',
-          focused: document.activeElement === k,
+          role: k.querySelector('.knob-dial')?.getAttribute('role'), tabindex: k.querySelector('.knob-dial')?.getAttribute('tabindex') ?? null,
+          now: k.querySelector('.knob-dial')?.getAttribute('aria-valuenow'), min: k.querySelector('.knob-dial')?.getAttribute('aria-valuemin'), max: k.querySelector('.knob-dial')?.getAttribute('aria-valuemax'),
+          valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext'), text: k.querySelector('.knob-value')?.textContent?.trim() || '',
+          focused: !!k.querySelector('.knob-dial') && document.activeElement === k.querySelector('.knob-dial'),
         };
       },
       focusDial: (scope, key, exclEditors) => {
@@ -236,7 +236,7 @@ export default async function drive(page) {
           if (!vis(el) || (exclEditors && el.closest('[id^="voice-editor-"]'))) continue;
           const label = el.getAttribute('aria-label') || '?';
           const n = (count.get(label) || 0) + 1; count.set(label, n);
-          if (`${label}#${n}` === key) { el.focus(); return document.activeElement === el; }
+          if (`${label}#${n}` === key) { el.focus(); return document.activeElement === el.querySelector('.knob-dial'); }
         }
         return false;
       },
@@ -472,10 +472,10 @@ export default async function drive(page) {
     if (!s.valuetext) return false;
     if (/–/.test(s.text)) {
       const [lo, hi] = s.text.split('–').map((x) => x.trim());
-      if (lo === hi) return s.valuetext === `${lo} (range collapsed)`; // v16: a collapsed span reads as one value, by design
-      return s.valuetext === `min ${lo}, max ${hi}, drifting` || s.valuetext.startsWith(`min ${lo}, max ${hi}, now `);
+      if (lo === hi) return s.valuetext === `${lo}, both ends the same`; // v16: a collapsed span reads as one value, by design
+      return s.valuetext === `from ${lo} to ${hi}, drifting` || s.valuetext.startsWith(`from ${lo} to ${hi}, now `);
     }
-    return s.valuetext === s.text || s.valuetext === `${s.text} (range collapsed)`;
+    return s.valuetext === s.text || s.valuetext === `${s.text}, both ends the same`;
   };
   const engineAgrees = (s, v, via) => {
     if (v === undefined) return true;
