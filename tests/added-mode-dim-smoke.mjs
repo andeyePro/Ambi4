@@ -29,7 +29,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 globalThis.document = { hidden: true, addEventListener() {} };
-const { compileGenre, applyGenreOverrides, genreChordFaults, diminishedChordWords } = await import('../src/scripts/genre-compiler.js');
+const { compileGenre, applyGenreOverrides, genreChordFaults, diminishedChordWords, loopInMode } = await import('../src/scripts/genre-compiler.js');
 const { SCALES, buildHook, mutateHook, voiceHookChord } = await import('../src/scripts/ambient-engine.js');
 
 const GENRE_DIR = new URL('../src/data/genres/', import.meta.url);
@@ -147,6 +147,34 @@ test('Rules words: one line per mode and numeral, saying what it plays as', () =
   assert.deepEqual(diminishedChordWords(mended), [], 'a stand-in onto a consonant chord leaves nothing to say');
   const octa = diminishedChordWords(applyGenreOverrides(lofi, { modes: [{ value: 'diminished', weight: 1 }] }));
   assert.ok(octa.length && octa.every((w) => /no other chord to play there/.test(w)), JSON.stringify(octa));
+});
+
+// 3b -- the Main page's scale picker: the same steer, on a loop already written
+
+test('loopInMode: a written loop taken to any mode holds no diminished chord but the tonic\'s, colour kept', () => {
+  const bad = new Set();
+  for (const [mode, scale] of Object.entries(SCALES)) {
+    if (scale.length !== 7 || !steerable(scale)) continue;
+    const seed = [0, 1, 2, 3, 4, 5, 6].map((degree) => ({ degree, extension: degree % 2 }));
+    const { seed: out, moved } = loopInMode(seed, mode);
+    out.forEach((slot, i) => {
+      assert.equal(slot.extension, seed[i].extension);
+      if (diminished(i, scale) && i !== 0) {
+        if (diminished(slot.degree, scale)) bad.add(`${NUMERALS[i]} in ${mode}`);
+        assert.ok(moved.some((m) => m.from === i && m.to === slot.degree));
+      } else assert.equal(slot.degree, i, `${NUMERALS[i]} in ${mode} is consonant and moved`);
+    });
+  }
+  assert.deepEqual([...bad], []);
+});
+
+test('loopInMode: a genre\'s own stand-in answers first, and a loop the mode cannot hold is left whole', () => {
+  const seed = [{ degree: 0, extension: 0 }, { degree: 5, extension: 0 }];
+  const genre = { essence: { chordLanguage: { modeNumerals: { dorian: { VI: 'ii' } } } } };
+  assert.deepEqual(loopInMode(seed, 'dorian', genre).seed.map((s) => s.degree), [0, 1]);
+  assert.deepEqual(loopInMode(seed, 'dorian').seed.map((s) => s.degree), [0, 3]);
+  assert.equal(loopInMode(seed, 'majorPentatonic').seed, seed);
+  assert.equal(loopInMode(seed, 'ionian').seed, seed);
 });
 
 // 4 -- stock genres are not moved ----------------------------------------------

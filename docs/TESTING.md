@@ -414,7 +414,7 @@ Sequencer 2.0 (Edit panel of melody / bass / arp / percussion)
 - [ ] Words with accents: an accented letter folds to its plain one instead of being dropped, so "café" is read as cafe, not caf (its syllables are still guessed, as for any English word).
 - [ ] Create → Write → **Beat**: `K H s H KH H S H` writes eight steps onto the kit — kicks on 1 and 5, hats on the odd steps and on 5 (the KH token), a QUIET snare on 3 and a hard one on 7. A line longer than a bar becomes tabs played In turn; `|` starts a new bar; letters that name no drum are reported and change nothing.
 - [ ] Import a MIDI file you have to hand (Create → Write → MIDI file → Import a MIDI file, picking an instrument): its notes appear as pinned steps on that grid, longer files become tabs played In turn, and the line under the buttons says how many notes landed plus anything that could not fit (chords sharing a step, bars past eight, a different time signature).
-- [ ] Under a melodic grid, press ÷2: the cells double in number, the readout names the note value (semiquavers → demi-semiquavers), and a step you draw on the fine grid sounds where you drew it. ×2 walks back up; the pair stops at crotchets and at hemi-demi-semiquavers.
+- [ ] Under a melodic grid, press ÷2: the cells double in number, the readout names the note value (semiquavers → demi-semiquavers), and a step you draw on the fine grid sounds where you drew it. What was already written keeps its place in the bar at every size (a four-on-the-floor kick is still four on the floor at crotchets and back); steps that land together become one, and Undo brings them back. ×2 walks back up; the pair stops at crotchets and at hemi-demi-semiquavers.
 - [ ] (Advanced → Music → more) Time signature → **Custom…**: the beat unit offers 2, 4, 8 and 16. Try 2/2 (16 cells at sixteenths, beat marks on beats 1 and 3), 7/16 (7 cells, marks grouped 2+2+3) and 20/16 (20 cells). Ask for 21/16 or 3/2 and the readout snaps back — five quarter-note beats is what a lane can hold.
 - [ ] A long note under the dials (drag Simple's Tempo sideways) stays up long enough to read to the end, and clicking it dismisses it.
 - [ ] Press **Triplets**: the readout keeps the note value and adds "triplets" (semiquavers → semiquaver triplets), the bar's cell count goes to three where two sat (8 → 12 at quavers in 4/4), the beat marks still land on the beats, and a step drawn there sounds where you drew it. ×2 / ÷2 now walk the triplet values; pressing Triplets again returns to straight time at the same value.
@@ -425,7 +425,7 @@ Sequencer 2.0 (Edit panel of melody / bass / arp / percussion)
 
 New dials
 - [ ] (Advanced → Sound → more) Reprise lives on Advanced and still works on its own.
-- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle. In 6/8 the two dotted beats stay exactly where they were (only the eighth after each beat shifts), and a mono melody's notes still join end to end.
+- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle, and in an open step grid the columns lean with it (long, short), each step drawn where it plays. In 6/8 the two dotted beats stay exactly where they were (only the eighth after each beat shifts), and a mono melody's notes still join end to end.
 - [ ] Every tuned track's Edit panel has a Dissonance dial (0 = strict to the chord). Push melody's up and it should stray.
 
 Everything else
@@ -601,7 +601,7 @@ Block editor (sequencer panels) (not in this build: blocks.js is not in the repo
 ## v12 delta — UI round (2026-07-25)
 *(Superseded in parts by later sections; the items below are corrected to today's app, 2026-11-06.)*
 - [ ] Double-click ANY knob resets it to its declared default — a voice-editor knob resets to that VOICE's own factory value (not just whatever value it happened to load with, e.g. from a saved preset); a track's Level knob resets to 80% and its Randomness knob to the range 35–65 %.
-- [ ] Voice editor Detune stays 0-50 cents (unipolar, no negative) and Octave stays -1/0/+1 — both intentionally NOT widened this round (the engine only accepts those ranges; a wider dial would silently clamp).
+- [ ] Voice editor Octave runs from -2 to +2 in whole stops, and End then Play is heard two octaves up. Resonance turns on a log curve: straight up is about 1.4, the whistling end is the last quarter.
 - [ ] Track rows: the track name is now a lamp button — click it (or Tab to it + Enter/Space) to cycle Off -> Auto -> On; the dot goes dark/grey/lit to match. (The Off/Auto/On pills in the editor head were removed in the 2026-10-03 UI review; the lamp is the one state control.)
 - [ ] Pick ABAB (or Journey) in Structure: its blocks show bar by bar under it; turn one block's intensity dial and Structure flips to Custom with the same blocks and the music carries on from the same bar. Waves / Drone / Build say they are curves, not blocks.
 - [ ] Structure block labels in the custom builder now read "Section A", "Section B" etc, not a bare letter.
@@ -1213,8 +1213,8 @@ Pulse width and hard sync (AudioWorklet)
       hollow and square in the middle, thin again at the right. No zipper,
       no click at any note's start or end, and a slurred line glides.
 - [ ] Melody → voice → Sync lead. Sync ratio from 1 (a plain saw) upward: the
-      pitch stays the note while a bright, vocal peak climbs through it. Slave
-      Pulse: hollower, and now Width changes it; on Saw, Width does nothing
+      pitch stays the note while a bright, vocal peak climbs through it. Synced
+      wave Pulse: hollower, and now Width changes it; on Saw, Width does nothing
       (its hint says so). A phrase up to C7 stays clean, no whistling aliases.
 - [ ] The first note after Play may sound slightly different (the
       subtractive stand-in plays while the worklet loads). On a browser with
@@ -1224,12 +1224,12 @@ Pulse width and hard sync (AudioWorklet)
 
 A sound in mind (v0.0.185)
 - [ ] Under any tuned track's dials, behind "more", "A sound in mind?": press "bright" and
-      "glassy" on the melody — the answer reads "Try Bell (FM): …" with two
-      moves and why. Set it up: Bell is on the track and the named dials have
-      moved a third of the way; ⌘Z takes it back. Press "dark": "bright" is
+      "glassy" on the melody — Bell is on the track at once, the named dials moved a third
+      of the way, and the line reads "Set: Bell (FM): …" with the moves and why;
+      ⌘Z takes it back. Press "dark": "bright" is
       released (a pair is one or the other).
 - [ ] On the kit, every word answers plainly that nothing here is honestly
-      that word; there is no Set it up.
+      that word, and nothing changes.
 
 Chord length in beats (v0.0.241)
 - [ ] Advanced → Music → more → Chord length: 2 beats. Play: two chords a
@@ -1483,7 +1483,7 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       pills in the head; the row's lamp just above still cycles the state.
 - [ ] Under the patch dials there is one underlined "more". Words, the save
       row and "A sound in mind?" are hidden until you press it; it then reads
-      "less" and folds them away again. Press the finder's Set it up with it
+      "less" and folds them away again. Press a finder word with it
       open: the editor rebuilds and "more" stays open.
 - [ ] Set Rules show to "+ pool": an open editor's "more" opens at once, and
       every editor opened after that starts open. Back to "+ chance": they

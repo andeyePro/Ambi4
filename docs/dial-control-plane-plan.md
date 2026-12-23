@@ -653,8 +653,8 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    bounds writing NaN into the patch. **v0.0.171** made that a refusal instead
    — `overlayRegistryDomains` drops the dial and says so in the console, and
    `tests/registry-contract.mjs` scans both spec tables against the registry
-   so a rowless dial cannot reach a build at all. The octave DIAL is
-   a second, separate gap, already present before 2a: it still ships ±1 while
+   so a rowless dial cannot reach a build at all. The octave DIAL was
+   a second, separate gap (closed 2026-12-23), already present before 2a: it shipped ±1 while
    the registry, the sanitiser and every voice's own OCTAVES table
    (`engine-voices.js`, "v12: two octaves either way" — `[-2, -1, 0, 1, 2]`)
    all accept the full ±2. Whatever justified the ±1 cap when it was written
@@ -671,13 +671,12 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    `patchDetuneBipolar`/`DETUNE_MAX` copies are gone, as are `patchDomain()`'s
    and `registryEnum()`'s pre-registry fallback literals, shape1/shape2's
    `0, 3` among them). Enumerations (filter type, material) are index dials
-   over the row's value list, so `FILTER_ORDER` went too. Where the shipped
-   dial disagrees with its row the disagreement is NAMED, in
-   `DIAL_DEPARTURES`, rather than restated as a literal: the octave dial's
-   ±1 (row ±2) and Resonance drawn linear (row log) — both open rulings.
+   over the row's value list, so `FILTER_ORDER` went too. No
+   dial disagrees with its row: the octave dial's ±1 (row ±2) and Resonance
+   drawn linear (row log) were the last two, closed 2026-12-23 (open questions
+   11 and 10), and the `DIAL_DEPARTURES` table that named them is gone.
    `tests/registry-contract.mjs` scans both editors for any literal bound,
-   clamp, curve, tick list, option list or allowRange and pins the
-   departures set; `tests/fixtures/editor-dials.json` and
+   clamp, curve, tick list, option list or allowRange; `tests/fixtures/editor-dials.json` and
    `editor-controls-fallback.json` held unchanged across the refactor. What
    stays per dial is a page fact: label, format, step, tick marks in the
    sculpt/call tables, the value a patch without the field shows.

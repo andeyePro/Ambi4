@@ -220,8 +220,8 @@ export const PARAM_REGISTRY = Object.freeze({
   // hard sync" row): a band-limited oscillator on an AudioWorklet
   // (src/scripts/pulse-kernel.js). Read only by a voice whose defaults
   // publish `pulse`, and only the fields it publishes: Pulse bass has Width,
-  // Sync lead has Ratio, Slave and Width (which shapes it only on a pulse
-  // slave, as its hint says). Ratio is the slave's frequency over the note,
+  // Sync lead has Ratio, Synced wave (`slave` on the wire) and Width (which
+  // shapes it only on a synced pulse, as its hint says). Ratio is the slave's frequency over the note,
   // three octaves on a log dial.
   'patch.pulse.width': number(0.05, 0.95, { hint: 'How wide the pulse is: thin and nasal near either end, hollow and square in the middle. On a synced saw it does nothing.' }),
   'patch.pulse.ratio': number(1, 8, { curve: 'log', hint: 'The synced pitch over the note: 1 is a plain tone, higher drags a bright, vocal peak up through the harmonics.' }),
