@@ -395,8 +395,12 @@ export function consentPrompt(container, message) {
 
   pendingPrompts.set(container, promise);
   container.appendChild(card);
+  // Focus only when the visitor asked for the choice (reask). The first ask
+  // comes by itself, as the page boots or a dial moves: taking focus then
+  // pulled a keyboard visitor past the skip link and the heading, or off the
+  // dial under their hand. The page's slot is a polite live region instead.
   try {
-    if (typeof card.focus === 'function') card.focus({ preventScroll: true });
+    if (reask && typeof card.focus === 'function') card.focus({ preventScroll: true });
   } catch (_) { /* focus is best-effort */ }
 
   return promise;

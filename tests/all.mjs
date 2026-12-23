@@ -59,8 +59,9 @@ const peakKb = (pid) => {
   return peak;
 };
 
-/** Minutes one suite may take; the slowest needs about four. */
-const SUITE_LIMIT_MIN = 15;
+/** Minutes one suite may take: four on a free machine, but page-boot took 17 on
+ *  one starved to under a processor, and was killed after it had passed. */
+const SUITE_LIMIT_MIN = 40;
 
 const run = (name) =>
   new Promise((resolve) => {
