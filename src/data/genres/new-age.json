@@ -54,11 +54,11 @@
     },
     "instrumentation": {
       "perTrack": {
-        "pad": { "state": "on", "voice": "choir", "level": 0.22, "randomness": 0.2 },
-        "arp": { "state": "on", "voice": "crystal", "level": 0.18, "randomness": 0.2 },
-        "melody": { "state": "auto", "voice": "flute", "level": 0.16, "randomness": 0.35 },
+        "pad": { "state": "on", "voice": "choir", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "choir", "weight": 1 }] }, "level": 0.22, "randomness": 0.2 },
+        "arp": { "state": "on", "voice": "crystal", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "crystal", "weight": 1 }] }, "level": 0.18, "randomness": 0.2 },
+        "melody": { "state": "auto", "voice": "flute", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "flute", "weight": 1 }] }, "level": 0.16, "randomness": 0.35 },
         "bass": { "state": "auto", "voice": "round", "level": 0.18, "randomness": 0.1 },
-        "texture": { "state": "auto", "voice": "chimes", "level": { "min": 0.06, "max": 0.13 }, "randomness": 0.3 },
+        "texture": { "state": "auto", "voice": "chimes", "voiceRule": { "chance": null, "when": "section", "order": "weight", "pool": [{ "id": "chimes", "weight": 1 }] }, "level": { "min": 0.06, "max": 0.13 }, "randomness": 0.3 },
         "percussion": { "state": "off", "voice": "hand", "level": 0.1, "randomness": 0.2 }
       },
       "reverbTail": 3.5
