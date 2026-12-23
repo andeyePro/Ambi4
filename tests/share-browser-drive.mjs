@@ -261,7 +261,7 @@ export default async function drive(page) {
   results.push({ name: 'newer note', ok: true, got: newerNote, want: '(informational)' });
   await storedIntact('arriving on a newer-stamp link');
 
-  // ---- 6. unreadable links: the page boots on its stored setup, silently ---
+  // ---- 6. unreadable links: the page boots on its stored setup and says so -
   for (const [label, hash] of [
     ['not base64', '#p=%%%not-a-link%%%'],
     ['a JSON array', `#p=${btoa('[1,2,3]')}`],
@@ -269,6 +269,7 @@ export default async function drive(page) {
   ]) {
     await boot(home + hash);
     check(`an unreadable link (${label}) still boots`, await booted(), true);
+    check(`an unreadable link (${label}) says so`, /cut short or changed on its way here/.test(await noteText()), true);
   }
   check('and the stored setup is what plays after them (differing paths)', settingDiffs(edited, await engineParams(page)), []);
   await storedIntact('arriving on unreadable links');

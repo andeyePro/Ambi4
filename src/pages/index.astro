@@ -309,6 +309,15 @@ const VOICES: Record<string, [string, string][]> = {
                 <button type="button" id="keep-share" class="secondary-button">Copy link</button>
               </div>
               <p class="hint">Save keeps this setup on this device, under Presets on the Advanced tab. Copy link makes a link that opens it anywhere; nothing is uploaded.</p>
+              <button type="button" id="keep-more" class="rule-more" aria-expanded="false" aria-controls="keep-more-box">more</button>
+              <div id="keep-more-box" hidden>
+                <div class="preset-row">
+                  <button type="button" id="keep-copy-out" class="secondary-button">Save everything to a file</button>
+                  <button type="button" id="keep-copy-in" class="secondary-button">Open a file</button>
+                  <input type="file" id="keep-copy-file" accept=".json,application/json" class="visually-hidden" tabindex="-1" aria-label="A file of everything you saved" />
+                </div>
+                <p class="hint">The file holds every preset, voice, genre and layout you have saved, with your favourites, pins and hidden list. Clearing this browser&rsquo;s data deletes them here; the file stays yours. Opening it, here or on another device, adds what is missing and replaces nothing. The piece playing goes in once you Save it.</p>
+              </div>
               <p id="keep-status" class="hint keep-status" role="status"></p>
             </div>
           </div>
@@ -1367,7 +1376,11 @@ const VOICES: Record<string, [string, string][]> = {
     // data and pure arithmetic, no feature to detect, and both are needed the
     // instant a shared link lands (see § v29 share names).
     import WORDLIST from '../data/wordlist.json';
+    // What v0.0.318 built a link on where this build differs (see linkBaseOf).
+    import LINK_BASES_0318 from '../data/link-bases-0318.json';
     import { shareNameFor, wordPoolFrom } from '../scripts/share-name.js';
+    // What a person has kept: two tabs merged, and the one file out and in.
+    import { byId, byName, buildCopy, freeName, marks, mergeKept, readCopy, shapeOf } from '../scripts/keepsakes.js';
     import { version as APP_VERSION } from '../../package.json';
     // Follow my chords: pure arithmetic over held notes, no imports of its own.
     import { followDegree } from '../scripts/chord-follow.js';
@@ -1976,6 +1989,9 @@ const VOICES: Record<string, [string, string][]> = {
      */
     const USER_VOICE_PREFIX = 'v-';
     const USER_VOICE_CAP = 50;
+    // As for presets: the cap is Save's. Two tabs, or a copy opened, can hold
+    // more between them, and the read must not take away what is there.
+    const USER_READ_CAP = 1000;
     const USER_VOICE_VALUE_PREFIX = 'mine:';
     let USER_VOICES = [];
     const isUserVoiceId = (id) => typeof id === 'string' && id.startsWith(USER_VOICE_PREFIX);
@@ -2000,9 +2016,22 @@ const VOICES: Record<string, [string, string][]> = {
         // As for genres: a stored `transient` is not this visit's link visitor.
         const { transient: _transient, ...kept } = entry;
         out.push({ ...kept, name: entry.name.trim().slice(0, 40) });
-        if (out.length >= USER_VOICE_CAP) break;
+        if (out.length >= USER_READ_CAP) break;
       }
       return out;
+    }
+
+    /**
+     * Voices stored by a newer Ambi4, built on a stock voice this build does
+     * not have: not listed, since nothing here can play them, but carried
+     * through every write, so that opening this build does not delete them.
+     */
+    function unplayableVoices(list) {
+      return (Array.isArray(list) ? list : []).filter((entry) => isPlainObject(entry)
+        && isUserVoiceId(entry.id) && USER_ID_SHAPE(USER_VOICE_PREFIX).test(entry.id)
+        && typeof entry.name === 'string' && entry.name.trim() && isPlainObject(entry.patch)
+        && typeof entry.voice === 'string' && isPlainObject(VOICE_LABELS[entry.voiceSet])
+        && !isStockVoice(entry.voiceSet, entry.voice)).slice(0, USER_READ_CAP);
     }
 
     /** v0.0.190: what reaches storage — never an entry a link brought and nobody saved. */
@@ -2031,7 +2060,7 @@ const VOICES: Record<string, [string, string][]> = {
         // Rebuild gaps (v0.0.317): and in this build's shape (foldLegacyGenre).
         const { transient: _transient, ...kept } = entry;
         out.push({ ...foldLegacyGenre(kept), name: entry.name.trim().slice(0, 40) });
-        if (out.length >= USER_GENRE_CAP) break;
+        if (out.length >= USER_READ_CAP) break;
       }
       return out;
     }
@@ -3183,6 +3212,8 @@ const VOICES: Record<string, [string, string][]> = {
     // few KB, which every browser and messaging app handles as a URL.
     const SHARE_BASE = 'https://ambi4.work/';
     const SHARE_PARAM = 'p';
+    // The shortest message limit in common use (Discord's).
+    const LONG_LINK = 2000;
 
     // v29: every link also gets a three-word name — a handle for a wall of
     // base64, computed from the fragment itself so both ends of the link read
@@ -3491,9 +3522,26 @@ const VOICES: Record<string, [string, string][]> = {
     const isCompactShare = (parsed) =>
       isPlainObject(parsed) && isPlainObject(parsed[SHARE_ORIGIN_KEY]) && SHARE_DIFF_KEY in parsed;
 
+    // A link says what it should add up to, first of all its fields, so that
+    // one changed character is seen rather than played as a slightly different
+    // piece. An older build reads past it; a link without one (every one
+    // minted before 27.0 beta 6) is taken as it always was.
+    const SHARE_SUM_KEY = 'h';
+    const SHARE_SUM_SHAPE = /^\{"h":"([0-9a-z]{1,7})",/;
+    function textSum(text) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+      return (h >>> 0).toString(36);
+    }
+    // True once this visit's link has been found damaged: the arrival note
+    // says so, and the visitor's own setup is what loads.
+    let shareDamaged = false;
+
     function encodeShareParams(params, schema = SHARE_SCHEMA) {
       const payload = { ...params, [SHARE_VERSION_KEY]: schema };
-      const bytes = new TextEncoder().encode(JSON.stringify(payload));
+      delete payload[SHARE_SUM_KEY];
+      const body = JSON.stringify(payload);
+      const bytes = new TextEncoder().encode(`{"${SHARE_SUM_KEY}":"${textSum(body)}",${body.slice(1)}`);
       let binary = '';
       for (const b of bytes) binary += String.fromCharCode(b);
       return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -3503,8 +3551,12 @@ const VOICES: Record<string, [string, string][]> = {
       const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
       const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
       const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-      const parsed = JSON.parse(new TextDecoder().decode(bytes));
+      const text = new TextDecoder().decode(bytes);
+      const sum = SHARE_SUM_SHAPE.exec(text);
+      if (sum && textSum(`{${text.slice(sum[0].length)}`) !== sum[1]) return null;
+      const parsed = JSON.parse(text);
       if (!isPlainObject(parsed)) return null;
+      delete parsed[SHARE_SUM_KEY];
       // The version is metadata about the link, not a setting — read it, then
       // take it out so it can never reach the settings tree or the sanitiser.
       const raw = parsed[SHARE_VERSION_KEY];
@@ -3517,21 +3569,30 @@ const VOICES: Record<string, [string, string][]> = {
     /**
      * Read a `#p=…` share fragment, then strip it from the URL either way
      * (history.replaceState — a reload must not re-apply a preset the user has
-     * since edited). Anything malformed is ignored SILENTLY: a truncated link
-     * pasted into a chat window is not an error worth shouting about, and the
-     * page simply boots on the stored settings instead.
+     * since edited). A link cut short or changed on its way loads nothing:
+     * the page boots on the stored settings and the arrival note says why
+     * (shareDamaged). It used to be ignored in silence, and the visitor heard
+     * some other piece under the impression it was the one they were sent.
+     * Spaces, line breaks and closing punctuation an app put round or into
+     * the link are not part of it and are dropped.
      */
     function takeSharedParams() {
       try {
         const hash = String(location.hash || '').replace(/^#/, '');
         if (!hash) return null;
-        const value = new URLSearchParams(hash).get(SHARE_PARAM);
+        const raw = new URLSearchParams(hash).get(SHARE_PARAM);
         try {
           history.replaceState(null, '', location.pathname + location.search);
         } catch {}
+        if (raw === null) return null;
+        shareDamaged = true;
+        const value = raw.replace(/[^A-Za-z0-9_-]/g, '');
         if (!value) return null;
         const params = decodeShareParams(value);
-        if (params) arrivedSharePayload = value;
+        if (params) {
+          arrivedSharePayload = value;
+          shareDamaged = false;
+        }
         return params;
       } catch {
         return null;
@@ -3559,6 +3620,9 @@ const VOICES: Record<string, [string, string][]> = {
       return slug ? factoryPresetBySlug(slug) : null;
     }
 
+    // A deliberate test seam, like window.__ambi4Engine: jsdom cannot reload.
+    const reloadPage = () => (window.__ambi4Reload || (() => location.reload()))();
+
     async function loadPrefsModule() {
       try {
         const mod = await import('../scripts/prefs.js');
@@ -3582,6 +3646,7 @@ const VOICES: Record<string, [string, string][]> = {
           remove: (k) => {
             mem.delete(k);
           },
+          raw: () => null,
           storageWorks: () => false,
           lastFailure: () => 'unavailable',
         },
@@ -4159,6 +4224,86 @@ const VOICES: Record<string, [string, string][]> = {
        * and the field stays for stored prefs). Persisted through prefs like the presets
        * list, so it survives a reload only where consent was granted.
        */
+      /**
+       * Two tabs, one store. Every list a person keeps used to be held whole
+       * by each tab and written whole, so a preset saved in one was taken away
+       * by the next Save, pin or favourite in the other. A KEEPER stands
+       * between a list and its write: it remembers what this tab last knew the
+       * store to hold, and merges what another tab has stored since
+       * (mergeKept, src/scripts/keepsakes.js) before writing.
+       *
+       * parts: [{ kind, read(stored), mine(), adopt(list, gone) }]
+       * value(): what is stored; seen(stored): told of every value read;
+       * redraw(): after another tab's work has arrived.
+       */
+      const keepers = new Map();
+      function keep(key, { parts, value, seen = () => {}, redraw = () => {}, after = [] }) {
+        let lastRaw = null;
+        let bases = parts.map(() => new Map());
+        // A write that did not reach the store (full, or not yet asked): owed.
+        let owed = false;
+        const read = (raw) => {
+          try { return raw === null ? null : JSON.parse(raw); } catch { return null; }
+        };
+        const learn = (raw) => {
+          const stored = read(raw);
+          lastRaw = raw;
+          seen(stored);
+          bases = parts.map((part) => shapeOf(part.read(stored), part.kind));
+        };
+        const keeper = {
+          parts,
+          value,
+          redraw() { try { redraw(); } catch {} },
+          /** Bring in what another tab has stored since. */
+          pull() {
+            for (const first of after) keepers.get(first)?.pull();
+            const raw = typeof prefs.raw === 'function' ? prefs.raw(key) : null;
+            if (raw === null || raw === lastRaw) return;
+            const stored = read(raw);
+            if (stored === null) return;
+            seen(stored);
+            let moved = false;
+            parts.forEach((part, i) => {
+              const theirs = part.read(stored);
+              const merged = mergeKept(bases[i], part.mine(), theirs, part.kind);
+              if (merged.mineMoved) {
+                part.adopt(merged.list, merged.gone);
+                moved = true;
+              }
+              if (merged.theirsMoved) owed = true;
+              bases[i] = shapeOf(theirs, part.kind);
+            });
+            lastRaw = raw;
+            // The list is right either way; a picker that could not redraw
+            // (the boot is not that far yet) is drawn from it later.
+            if (moved) { try { redraw(); } catch {} }
+          },
+          /** Store it, merged. True only when it reached the store. */
+          put() {
+            keeper.pull();
+            const kept = prefs.set(key, value());
+            owed = !kept;
+            if (kept) learn(typeof prefs.raw === 'function' ? prefs.raw(key) : null);
+            return kept;
+          },
+          /** Merge, and pay what is owed: a refused write, or a cleared store. */
+          sync() {
+            keeper.pull();
+            if (prefs.consent() !== 'granted') return;
+            const cleared = typeof prefs.raw === 'function' && prefs.raw(key) === null
+              && parts.some((part) => part.mine().length);
+            if (owed || cleared) keeper.put();
+          },
+        };
+        learn(typeof prefs.raw === 'function' ? prefs.raw(key) : null);
+        keepers.set(key, keeper);
+        return keeper;
+      }
+      function syncKeepers() {
+        for (const keeper of keepers.values()) keeper.sync();
+      }
+
       // v0.0.180: the person's own genres load first, so a favourite naming one survives.
       try {
         USER_GENRES = cleanUserGenres(prefs.get('genres'));
@@ -4186,19 +4331,70 @@ const VOICES: Record<string, [string, string][]> = {
       } catch {
         USER_VOICES = [];
       }
+      // Another tab deleted a genre or voice this one is playing: it stays
+      // here for the visit, as one a link brought does, and is not stored.
+      const stillPlaying = (gone, inUse) => gone.filter(inUse).map((entry) => ({ ...entry, transient: true }));
+      keep('genres', {
+        parts: [{
+          kind: byId('slug', USER_GENRE_PREFIX),
+          read: cleanUserGenres,
+          mine: () => persistable(USER_GENRES),
+          adopt(list, gone = []) {
+            const held = USER_GENRES.filter((entry) => entry.transient && !list.some((e) => e.slug === entry.slug));
+            USER_GENRES = [...list, ...held, ...stillPlaying(gone, (entry) => entry.slug === settings?.genre)];
+            registerGenreTable();
+          },
+        }],
+        value: () => persistable(USER_GENRES),
+        redraw: () => syncGenreUI(),
+      });
+      let voicesFromNewer = [];
+      keep('voices', {
+        parts: [{
+          kind: byId('id', USER_VOICE_PREFIX),
+          read: cleanUserVoices,
+          mine: () => persistable(USER_VOICES),
+          adopt(list, gone = []) {
+            const held = USER_VOICES.filter((entry) => entry.transient && !list.some((e) => e.id === entry.id));
+            const inUse = (entry) => Object.values(settings?.tracks || {}).some((track) => track?.userVoice?.id === entry.id);
+            USER_VOICES = [...list, ...held, ...stillPlaying(gone, inUse)];
+          },
+        }],
+        value: () => [...persistable(USER_VOICES), ...voicesFromNewer],
+        seen: (stored) => { voicesFromNewer = unplayableVoices(stored); },
+        redraw: () => syncMyVoicesEverywhere(),
+      });
       let genrePrefs = { favourites: [], hideOthers: false, picked: false };
+      const readFavourites = (stored) => [...new Set((Array.isArray(stored?.favourites) ? stored.favourites : []).filter(
+        (slug) => hasGenre(slug)
+      ))];
+      const GENRE_FLAGS = ['hideOthers', 'picked'];
+      const readGenreFlags = (stored) => GENRE_FLAGS.filter((flag) => stored?.[flag] === true);
       try {
         const stored = prefs.get('genre');
         if (isPlainObject(stored)) {
           genrePrefs = {
-            favourites: (Array.isArray(stored.favourites) ? stored.favourites : []).filter(
-              (slug) => hasGenre(slug)
-            ),
+            favourites: readFavourites(stored),
             hideOthers: stored.hideOthers === true,
             picked: stored.picked === true,
           };
         }
       } catch {}
+      keep('genre', {
+        after: ['genres'],
+        parts: [
+          { kind: marks, read: readFavourites, mine: () => genrePrefs.favourites, adopt: (list) => { genrePrefs.favourites = list; } },
+          {
+            kind: marks,
+            ownOnly: true, // a view this device chose: a file does not flip it
+            read: readGenreFlags,
+            mine: () => readGenreFlags(genrePrefs),
+            adopt: (list) => { for (const flag of GENRE_FLAGS) genrePrefs[flag] = list.includes(flag); },
+          },
+        ],
+        value: () => genrePrefs,
+        redraw: () => { syncGenreUI(); renderFavourites(); },
+      });
 
       /**
        * Factory, edited and your own — step 3, HIDE (his ruling, 2026-10-03:
@@ -4213,18 +4409,24 @@ const VOICES: Record<string, [string, string][]> = {
        * keyed by voice set ('pad/glass'), own voices and genres by their id.
        */
       let hiddenPrefs = { voices: [], genres: [] };
+      const strings = (list) => (Array.isArray(list) ? [...new Set(list.filter((key) => typeof key === 'string'))] : []);
+      const readHiddenVoices = (stored) => strings(stored?.voices).filter((key) => (isUserVoiceId(key)
+        ? Boolean(userVoiceById(key))
+        : isStockVoice(key.slice(0, key.lastIndexOf('/')), key.slice(key.lastIndexOf('/') + 1))));
+      const readHiddenGenres = (stored) => strings(stored?.genres).filter((slug) => hasGenre(slug));
       try {
         const stored = prefs.get('hidden');
-        if (isPlainObject(stored)) {
-          const strings = (list) => (Array.isArray(list) ? [...new Set(list.filter((key) => typeof key === 'string'))] : []);
-          hiddenPrefs = {
-            voices: strings(stored.voices).filter((key) => (isUserVoiceId(key)
-              ? Boolean(userVoiceById(key))
-              : isStockVoice(key.slice(0, key.lastIndexOf('/')), key.slice(key.lastIndexOf('/') + 1)))),
-            genres: strings(stored.genres).filter((slug) => hasGenre(slug)),
-          };
-        }
+        if (isPlainObject(stored)) hiddenPrefs = { voices: readHiddenVoices(stored), genres: readHiddenGenres(stored) };
       } catch {}
+      keep('hidden', {
+        after: ['genres', 'voices'],
+        parts: [
+          { kind: marks, read: readHiddenVoices, mine: () => hiddenPrefs.voices, adopt: (list) => { hiddenPrefs.voices = list; } },
+          { kind: marks, read: readHiddenGenres, mine: () => hiddenPrefs.genres, adopt: (list) => { hiddenPrefs.genres = list; } },
+        ],
+        value: () => hiddenPrefs,
+        redraw: () => { syncGenreUI(); renderFavourites(); syncMyVoicesEverywhere(); },
+      });
       const stockVoiceKey = (voiceSet, id) => `${voiceSet}/${id}`;
       const isHiddenGenre = (slug) => hiddenPrefs.genres.includes(slug);
       const isHiddenStockVoice = (voiceSet, id) => hiddenPrefs.voices.includes(stockVoiceKey(voiceSet, id));
@@ -4362,7 +4564,10 @@ const VOICES: Record<string, [string, string][]> = {
           registerGenreTable();
         }
         const pins = Array.isArray(payload[SHARE_PINS_KEY]) ? payload[SHARE_PINS_KEY] : null;
-        try { base = baseFromOrigin(payload[SHARE_ORIGIN_KEY], carried, pins); } catch { base = null; }
+        // A link names the build that made it since v0.0.319. One that does not
+        // was made on v0.0.318 (production until 27.1) or before.
+        const old = payload[SHARE_COMPILER_KEY] === undefined;
+        try { base = baseFromOrigin(payload[SHARE_ORIGIN_KEY], carried, pins, old); } catch { base = null; }
         if (joins && !base) {
           USER_GENRES = USER_GENRES.filter((genre) => genre.slug !== carried.slug);
           registerGenreTable();
@@ -4508,6 +4713,7 @@ const VOICES: Record<string, [string, string][]> = {
           // visitor touched a dial and the store was written.
           const ownTake = isPlainObject(settings.lastTake) ? settings.lastTake : null;
           const ownDrafts = isPlainObject(settings.voiceDrafts) ? structuredClone(settings.voiceDrafts) : null;
+          const untouched = settings;
           try {
             const clone = structuredClone(expandSharedParams(sharedParams));
             try {
@@ -4531,6 +4737,10 @@ const VOICES: Record<string, [string, string][]> = {
             if (ownDrafts) settings.voiceDrafts = ownDrafts;
             if (!routePreset) arrivedShareName = shareNameFor(arrivedSharePayload, SHARE_WORDS);
           } catch {
+            // Half an arrival is not one: the visitor's own setup, whole.
+            settings = untouched;
+            linkHold = null;
+            shareDamaged = !routePreset;
             sharedParams = null;
             routePreset = null;
           }
@@ -4739,7 +4949,7 @@ const VOICES: Record<string, [string, string][]> = {
         note.textContent = `Nothing can be remembered here: ${STORAGE_DEAD_WHY}, so your settings and presets last this visit only. A share link keeps a setup anywhere.`;
         consentSlot.append(note);
       }
-      const CONSENT_ASK = {
+      const consentAsk = () => ({
         message: 'Remember your settings and presets on this device?',
         // Consent has to be informed: name the mechanism, say what goes
         // in it, and disclose the one cookie that records the answer —
@@ -4749,9 +4959,16 @@ const VOICES: Record<string, [string, string][]> = {
           'Choosing Save keeps your dials, tracks and saved presets in this browser’s ' +
           'local storage. Either way we set one small cookie so we remember your answer ' +
           'and stop asking (Remember on this device, at the foot of the page, asks again). ' +
-          'Nothing is uploaded, and there is no tracking or advertising in this: see',
+          'Nothing is uploaded, and there is no tracking or advertising in this: ' +
+          // Browsers drop the cookie sooner than the storage (Safari after a
+          // week), so a returning visitor can be asked again with work here.
+          (KEPT_KEYS.some((key) => prefs.raw?.(key) != null)
+            ? 'This browser still holds what you saved here before, and No thanks deletes it: '
+            : '') +
+          'see',
         privacyUrl: 'https://andeye.com/privacy',
-      };
+      });
+      const KEPT_KEYS = ['generator', 'presets', 'voices', 'genres', 'layout'];
       // fc-44: while the answer is No (a cookie for a year, or this visit's
       // No), the footer offers the choice again. Showing it is all this
       // does; the click below reopens the card.
@@ -4769,7 +4986,7 @@ const VOICES: Record<string, [string, string][]> = {
           if (consentAsking) return;
           consentReopenWrap.hidden = true;
           consentAsking = Promise.resolve(
-            consentPrompt(consentSlot, { ...CONSENT_ASK, reask: true })
+            consentPrompt(consentSlot, { ...consentAsk(), reask: true })
           )
             .then((granted) => {
               // A yes flushes this visit's settings and presets into storage
@@ -4806,7 +5023,7 @@ const VOICES: Record<string, [string, string][]> = {
         }
         if (!consentAsking) {
           consentAsking = Promise.resolve(
-            consentPrompt(consentSlot, CONSENT_ASK)
+            consentPrompt(consentSlot, consentAsk())
           )
             .then((granted) => {
               if (!granted) deniedThisSession = true;
@@ -4880,7 +5097,10 @@ const VOICES: Record<string, [string, string][]> = {
         // localStorage. With consent granted, false means the store refused
         // it (quota) and the value lives in session memory alone — a caller
         // that promised to keep something (Save) must say so.
-        const kept = prefs.set(key, value);
+        // A list goes through its keeper, which merges in what another tab has
+        // stored since; everything else is written as it is.
+        const keeper = keepers.get(key);
+        const kept = keeper ? keeper.put() : prefs.set(key, value);
         if (prefs.consent() === 'granted') {
           // Only the SETTINGS landing retires the legacy settings; a small key
           // (a pin, the hidden list) landing proves nothing about them.
@@ -4924,7 +5144,12 @@ const VOICES: Record<string, [string, string][]> = {
             // store refuses at the moment of granting says so like any other
             // (2026-11-06 hunt: it was refused in silence), and the legacy
             // key is retired only when the settings land.
-            if (granted) persistKey(key, value);
+            if (granted) {
+              persistKey(key, value);
+              // Everything listed on this page, not only what changed since:
+              // presets listed from before a No were gone from the store.
+              syncKeepers();
+            }
           });
         }
         return kept;
@@ -4954,6 +5179,8 @@ const VOICES: Record<string, [string, string][]> = {
       function storeSettings() {
         const value = settingsToStore();
         if (value) persistKey('generator', value);
+        // A refused or cleared list is stored again as soon as it can be.
+        syncKeepers();
       }
       function persistSettings() {
         if (onSettingsCommitted) onSettingsCommitted();
@@ -6314,6 +6541,10 @@ const VOICES: Record<string, [string, string][]> = {
       /** v0.0.182: drop a voice of the person's own; the track keeps playing what it plays. */
       function forgetMyVoice(id) {
         if (!userVoiceById(id)) return;
+        const undo = keptChange(() => dropMyVoice(id));
+        sayDeleted('Forgotten. What is playing keeps playing.', undo);
+      }
+      function dropMyVoice(id) {
         USER_VOICES = USER_VOICES.filter((voice) => voice.id !== id);
         persistKey('voices', persistable(USER_VOICES));
         if (isHiddenUserVoice(id)) {
@@ -6327,7 +6558,6 @@ const VOICES: Record<string, [string, string][]> = {
         }
         persistSettings();
         syncMyVoicesEverywhere();
-        sayUnderDials('Forgotten. What is playing keeps playing.');
       }
 
       // ---- voice editors (v3 patch model, v5 module look) ---------------
@@ -8126,12 +8356,31 @@ const VOICES: Record<string, [string, string][]> = {
         }
       }
 
-      function sayUnderDials(text, ms = readingTime(text), { hold = false } = {}) {
+      /** A note's own Undo: ⌘Z's, where there is no keyboard. */
+      function undoButton(undo, done) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'rule-more note-undo';
+        button.textContent = 'Undo';
+        button.addEventListener('click', (event) => {
+          event.stopPropagation();
+          undo();
+          done();
+        });
+        return button;
+      }
+      /** A deletion, said with the way back. Long enough to read and reach. */
+      function sayDeleted(text, undo) {
+        sayUnderDials(text, Math.max(9000, readingTime(text)), { hold: true, undo });
+      }
+
+      function sayUnderDials(text, ms = readingTime(text), { hold = false, undo = null } = {}) {
         if (!dialConfirmEl) return;
         if (!hold && Date.now() < dialConfirmHeldUntil) return;
         dialConfirmHeldUntil = hold ? Date.now() + ms : 0;
         homeDialConfirm();
         dialConfirmEl.textContent = text;
+        if (undo) dialConfirmEl.append(' ', undoButton(undo, () => sayUnderDials('Undone.', 1500)));
         dialConfirmEl.classList.add('shown');
         if (dialConfirmTimer !== null) clearTimeout(dialConfirmTimer);
         dialConfirmTimer = setTimeout(() => {
@@ -20171,12 +20420,16 @@ const VOICES: Record<string, [string, string][]> = {
         del.addEventListener('click', () => {
           const picked = ticked();
           if (!picked.length || !picked.every((box) => box.dataset.own === 'true')) return;
-          for (const box of picked) {
-            if (scope.kind === 'genre') forgetMyGenre(box.value);
-            else forgetMyVoice(box.value);
-          }
+          const undo = keptChange(() => {
+            for (const box of picked) {
+              if (scope.kind === 'genre') {
+                const genre = genreBySlug(box.value);
+                if (genre && isUserGenreSlug(genre.slug)) dropMyGenre(genre);
+              } else if (userVoiceById(box.value)) dropMyVoice(box.value);
+            }
+          });
           syncAfterHiddenChange(scope);
-          sayUnderDials(picked.length === 1 ? 'Deleted.' : `Deleted ${picked.length}.`);
+          sayDeleted(picked.length === 1 ? 'Deleted.' : `Deleted ${picked.length}.`, undo);
           if (render()) list.querySelector('input')?.focus();
         });
         close.addEventListener('click', closeHiddenView);
@@ -24235,6 +24488,12 @@ const VOICES: Record<string, [string, string][]> = {
         // (a click, whose argument is the event) means the genre in play.
         const genre = typeof slug === 'string' ? genreBySlug(slug) : currentGenre();
         if (!genre || !isUserGenreSlug(genre.slug)) return;
+        let said = '';
+        const undo = keptChange(() => { said = dropMyGenre(genre); });
+        sayDeleted(said, undo);
+      }
+      /** Returns what to say about it. */
+      function dropMyGenre(genre) {
         USER_GENRES = USER_GENRES.filter((entry) => entry.slug !== genre.slug);
         persistKey('genres', persistable(USER_GENRES));
         registerGenreTable();
@@ -24245,8 +24504,7 @@ const VOICES: Record<string, [string, string][]> = {
         }
         if (genre.slug !== settings.genre) {
           syncGenreUI();
-          sayUnderDials(`Deleted: ${genre.name}.`);
-          return;
+          return `Deleted: ${genre.name}.`;
         }
         const back = typeof genre.madeFrom === 'string' && GENRE_BY_SLUG.has(genre.madeFrom) ? genre.madeFrom : null;
         settings.genre = back;
@@ -24266,9 +24524,9 @@ const VOICES: Record<string, [string, string][]> = {
         persistSettings();
         rulesModelDirty = false;
         syncGenreUI();
-        sayUnderDials(hadRules
+        return hadRules
           ? `Forgotten, with the rule edits made on it${back ? `: Rules and Next now follow ${genreBySlug(back)?.name || back}` : ''}. What is playing keeps playing.`
-          : 'Forgotten. What is playing keeps playing.');
+          : 'Forgotten. What is playing keeps playing.';
       }
 
       function resetGenreRules() {
@@ -25015,6 +25273,85 @@ const VOICES: Record<string, [string, string][]> = {
       // edit used to undo the edit BEFORE it, and the fresh one then found
       // nothing changed and was never recorded at all (2026-11-06 hunt).
       let undoPending = null;
+
+      /**
+       * What a person KEEPS is not in the settings tree, so ⌘Z never brought
+       * back a preset, voice, genre or layout they had deleted. keptChange
+       * runs a change to the kept lists and works out what it did to them.
+       * A deletion joins the undo stack, in one entry with whatever it did to
+       * the setup; a Save over a name does not (`stack: false`), because
+       * walking back through your edits must not quietly put an old save back
+       * — its note carries Undo instead. Returns the undo, or null when
+       * nothing was changed.
+       */
+      let undoKept = null;
+      let keptDepth = 0;
+      function keptState() {
+        const state = [];
+        for (const [key, keeper] of keepers) {
+          keeper.parts.forEach((part, index) => {
+            const entries = new Map(part.mine().map((entry, at) => [part.kind.id(entry), { at, entry: isPlainObject(entry) ? { ...entry } : entry }]));
+            state.push({ key, index, entries });
+          });
+        }
+        return state;
+      }
+      const sameEntry = (a, b) => a === b || (isPlainObject(a) && isPlainObject(b)
+        && Object.keys({ ...a, ...b }).every((key) => a[key] === b[key]));
+      function keptChange(run, { stack = true } = {}) {
+        if (keptDepth) { run(); return null; }
+        flushUndoPoint();
+        // Another tab's news first, or undoing this would undo that too.
+        for (const keeper of keepers.values()) keeper.pull();
+        const before = keptState();
+        keptDepth += 1;
+        try { run(); } finally { keptDepth -= 1; }
+        const after = keptState();
+        const ops = [];
+        for (const [i, { key, index, entries }] of before.entries()) {
+          const now = after[i].entries;
+          for (const id of new Set([...entries.keys(), ...now.keys()])) {
+            const was = entries.get(id);
+            if (sameEntry(was?.entry, now.get(id)?.entry)) continue;
+            ops.push({ key, index, id, entry: was ? was.entry : null, at: was ? was.at : 0 });
+          }
+        }
+        if (!ops.length) return null;
+        const kept = { ops };
+        if (stack) {
+          undoKept = kept;
+          noteUndoPoint();
+        }
+        return () => {
+          flushUndoPoint();
+          if (undoStack.length && undoStack[undoStack.length - 1].kept === kept) stepUndo(undoStack, redoStack);
+          else {
+            applyKept(kept.ops);
+            for (const entry of undoStack) if (entry.kept === kept) entry.kept = null;
+          }
+        };
+      }
+      /** Put entries back (or take them out: a null entry); returns the inverse. */
+      function applyKept(ops) {
+        const inverse = [];
+        const touched = new Set();
+        for (const { key, index, id, entry, at } of ops) {
+          const part = keepers.get(key).parts[index];
+          const list = [...part.mine()];
+          const found = list.findIndex((have) => part.kind.id(have) === id);
+          inverse.unshift({ key, index, id, entry: found >= 0 ? list[found] : null, at: found >= 0 ? found : 0 });
+          if (found >= 0) list.splice(found, 1);
+          if (entry !== null) list.splice(found >= 0 ? found : Math.min(at, list.length), 0, entry);
+          part.adopt(list);
+          touched.add(key);
+        }
+        for (const key of touched) {
+          persistKey(key);
+          keepers.get(key).redraw();
+        }
+        return inverse;
+      }
+
       function flushUndoPoint() {
         if (undoTimer === null || !undoPending) return;
         clearTimeout(undoTimer);
@@ -25031,14 +25368,16 @@ const VOICES: Record<string, [string, string][]> = {
           if (undoSuspended) return;
           let now;
           try { now = paramsSnapshot(); } catch { return; }
-          if (!undoBaseline) { undoBaseline = now; undoBaselineHeld = Boolean(linkHold); return; }
+          const kept = undoKept;
+          undoKept = null;
+          if (!undoBaseline) { undoBaseline = now; undoBaselineHeld = Boolean(linkHold); if (!kept) return; }
           const changed = changedTopKeys(undoBaseline, now);
-          if (!changed.length) return;
+          if (!changed.length && !kept) return;
           const keys = {};
           for (const key of changed) {
             keys[key] = key in undoBaseline ? structuredClone(undoBaseline[key]) : undefined;
           }
-          undoStack.push({ keys, held: undoBaselineHeld });
+          undoStack.push({ keys, held: undoBaselineHeld, kept });
           // A fresh edit ends the redo branch, which is what every editor does
           // and what anyone who has used one expects.
           redoStack.length = 0;
@@ -25054,11 +25393,17 @@ const VOICES: Record<string, [string, string][]> = {
         if (!entry) return false;
         let current;
         try { current = paramsSnapshot(); } catch { return false; }
+        const kept = entry.kept ? { ops: applyKept(entry.kept.ops) } : null;
+        // Only a kept thing moved: the piece is not touched, let alone reloaded.
+        if (kept && !Object.keys(entry.keys).length) {
+          to.push({ keys: {}, held: Boolean(linkHold), kept });
+          return true;
+        }
         const inverse = {};
         for (const key of Object.keys(entry.keys)) {
           inverse[key] = key in current ? structuredClone(current[key]) : undefined;
         }
-        to.push({ keys: inverse, held: Boolean(linkHold) });
+        to.push({ keys: inverse, held: Boolean(linkHold), kept });
         const next = applyUndoEntry(entry);
         undoSuspended += 1;
         try {
@@ -28409,7 +28754,26 @@ const VOICES: Record<string, [string, string][]> = {
 
       // ---- lifecycle recovery (throttled tabs, bfcache, iOS interrupts) --
 
+      // A link pasted into this tab's own address bar changes only the
+      // fragment, which loads nothing: the page went on playing what it was.
+      window.addEventListener('hashchange', () => {
+        if (!new URLSearchParams(String(location.hash).replace(/^#/, '')).has(SHARE_PARAM)) return;
+        flushPersistSettings();
+        reloadPage();
+      });
+
+      // What another tab stores is brought in as it lands, and again on
+      // coming back to this one (a tab asleep hears nothing).
+      const pullKeepers = () => { for (const keeper of keepers.values()) keeper.pull(); };
+      window.addEventListener('storage', (event) => {
+        if (event.key === null || String(event.key).startsWith('ambi4:')) pullKeepers();
+      });
+
       document.addEventListener('visibilitychange', () => {
+        // A phone may end a hidden page without another word, pagehide
+        // included, so the last edit is stored now rather than in 250 ms.
+        if (document.hidden) flushPersistSettings();
+        else pullKeepers();
         syncPolling();
         if (document.hidden) clearPlayheadTimers();
         if (document.visibilityState !== 'visible') return;
@@ -28483,7 +28847,11 @@ const VOICES: Record<string, [string, string][]> = {
       // displays and the dials are below the fold.
       const keepName = document.getElementById('keep-name');
       const keepStatus = document.getElementById('keep-status');
-      function sayKeep(text) { if (keepStatus) keepStatus.textContent = text || ''; }
+      function sayKeep(text, undo = null) {
+        if (!keepStatus) return;
+        keepStatus.textContent = text || '';
+        if (undo) keepStatus.append(' ', undoButton(undo, () => sayKeep('Undone.')));
+      }
       {
         const keepSave = document.getElementById('keep-save');
         const keepShare = document.getElementById('keep-share');
@@ -28502,6 +28870,29 @@ const VOICES: Record<string, [string, string][]> = {
           presetSave.click();
         });
         keepShare.addEventListener('click', () => presetShare.click());
+        const more = document.getElementById('keep-more');
+        const moreBox = document.getElementById('keep-more-box');
+        if (ruleApi && typeof ruleApi.bindMore === 'function') {
+          ruleApi.bindMore(more, moreBox, {
+            label: (open) => `Save or share: ${open ? 'fold away' : 'show'} a file of everything you saved`,
+            open: false,
+          });
+        } else {
+          more.hidden = true;
+          moreBox.hidden = false;
+        }
+        const fileInput = document.getElementById('keep-copy-file');
+        document.getElementById('keep-copy-out').addEventListener('click', saveEverything);
+        document.getElementById('keep-copy-in').addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', async () => {
+          const file = fileInput.files && fileInput.files[0];
+          if (!file) return;
+          let text = null;
+          try { text = await file.text(); } catch {}
+          fileInput.value = ''; // the same file can be chosen again
+          if (text === null) sayKeep('That file could not be read, so nothing was added.');
+          else openEverything(text);
+        });
         setupPopover('keep-open', 'keep-panel');
       }
 
@@ -28510,6 +28901,93 @@ const VOICES: Record<string, [string, string][]> = {
         presets = cleanPresets(prefs.get('presets'));
       } catch {
         presets = [];
+      }
+      keep('presets', {
+        parts: [{
+          kind: byName(PRESET_NAME_MAX),
+          read: cleanPresets,
+          mine: () => presets,
+          adopt(list) { presets = list; },
+        }],
+        value: () => presets,
+        redraw: () => refreshPresetSelect(presetLoad.value === '' ? undefined : presetLoad.selectedOptions[0]?.textContent),
+      });
+
+      // ---- everything kept, as one file (keepsakes.js) ---------------------
+      // Storage is one browser's, and it can be cleared; a share link holds one
+      // piece. The file holds the keepers' own stored values, and opening it is
+      // the merge two tabs make, against an empty base: it can only add.
+      const KEPT_NOUNS = [['presets', 'preset'], ['voices', 'voice'], ['genres', 'genre'], ['layout', 'layout']];
+      const counted = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+      const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+      function saveEverything() {
+        for (const keeper of keepers.values()) keeper.pull();
+        const have = KEPT_NOUNS.map(([key, noun]) => [keepers.get(key).parts[0].mine().length, noun]).filter(([n]) => n);
+        if (![...keepers.values()].some((keeper) => keeper.parts.some((part) => part.mine().length))) {
+          sayKeep('Nothing is saved yet, so there is nothing to put in a file. Save this piece first.');
+          return;
+        }
+        const text = buildCopy(Object.fromEntries([...keepers].map(([key, keeper]) => [key, keeper.value()])), { version: APP_VERSION });
+        const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `ambi4-everything-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        sayKeep(`Your browser is saving ${link.download}: ${listed(have.map(([n, noun]) => counted(n, noun))) || 'your favourites, pins and hidden list'}.`);
+      }
+      function openEverything(text) {
+        const got = readCopy(text);
+        if (got.error) { sayKeep(got.error); return; }
+        const fresh = new Map();
+        const renamed = [];
+        let already = 0;
+        let allKept = true;
+        const undo = keptChange(() => {
+          voicesFromNewer = [...new Map([...unplayableVoices(got.parts.voices), ...voicesFromNewer].map((v) => [v.id, v])).values()];
+          // Genres and voices first: a favourite may name one of them.
+          for (const [key, keeper] of keepers) {
+            const theirs = got.parts[key];
+            if (theirs === undefined) continue;
+            keeper.pull();
+            let moved = false;
+            keeper.parts.forEach((part, index) => {
+              if (part.ownOnly) return;
+              const incoming = part.read(theirs);
+              const mine = part.mine();
+              const merged = mergeKept(new Map(), mine, incoming, part.kind);
+              const n = merged.list.length - mine.length;
+              const noun = index === 0 && KEPT_NOUNS.find(([k]) => k === key)?.[1];
+              if (noun) {
+                if (n) fresh.set(noun, n);
+                already += incoming.length - n;
+                renamed.push(...merged.copied.map((entry) => entry.name));
+              }
+              if (!merged.mineMoved) return;
+              part.adopt(merged.list);
+              moved = true;
+            });
+            if (moved || (key === 'voices' && voicesFromNewer.length)) {
+              if (!persistKey(key)) allKept = false;
+              keeper.redraw();
+            }
+          }
+        }, { stack: false });
+        const added = KEPT_NOUNS.filter(([, noun]) => fresh.has(noun)).map(([, noun]) => counted(fresh.get(noun), noun));
+        const words = [undo ? `Added ${listed(added) || 'favourites, pins or hidden marks'}.` : 'Nothing to add: everything in that file is here already.'];
+        if (undo && already) words.push(`${already} ${already === 1 ? 'was' : 'were'} here already.`);
+        if (renamed.length) words.push(`Your own were left alone, so ${renamed.length === 1 ? 'one' : 'some'} came in as ${listed(renamed)}.`);
+        if (got.newer) words.push('The file was made with a newer version of Ambi4, so some of it may be missing here.');
+        if (undo && !allKept) {
+          words.push(prefs.consent() === 'granted'
+            ? 'This device\u2019s storage is full, so what did not fit lasts this visit only.'
+            : prefs.consent() === 'denied' || deniedThisSession || !prefs.storageWorks()
+              ? 'They last this visit only, because nothing is being kept on this device.'
+              : 'To keep them on this device, choose Save on this device below.');
+        }
+        sayKeep(words.join(' '), undo);
       }
 
       function paramsSnapshot() {
@@ -28637,17 +29115,35 @@ const VOICES: Record<string, [string, string][]> = {
         // second, shortened preset instead of overwriting its own.
         const typed = presetName.value.trim();
         let existing = presets.findIndex((p) => p.name === typed);
-        const name = existing >= 0 ? typed : (typed.slice(0, PRESET_NAME_MAX) || 'Untitled');
+        // No name typed is a new piece each time: the second Untitled used to
+        // replace the first.
+        const name = existing >= 0 ? typed
+          : typed.slice(0, PRESET_NAME_MAX) || freeName('Untitled', (n) => presets.some((p) => p.name === n), PRESET_NAME_MAX);
         if (existing < 0) existing = presets.findIndex((p) => p.name === name);
         const entry = { name, params: paramsSnapshot() };
         if (existing < 0 && presets.length >= PRESET_CAP) {
           tell(`This device holds ${PRESET_CAP} presets already \u2014 delete one to make room.`);
           return;
         }
-        if (existing >= 0) presets[existing] = entry;
-        else presets.push(entry);
-        const kept = persistPresets();
+        let kept = false;
+        let replaced = false;
+        const undo = keptChange(() => {
+          // By name again: another tab's list may just have been merged in.
+          const at = presets.findIndex((p) => p.name === name);
+          if (at < 0) presets.push(entry);
+          else {
+            replaced = existing >= 0 && JSON.stringify(presets[at].params) !== JSON.stringify(entry.params);
+            // Saved under this name in another tab and never seen in this one:
+            // not what this Save meant to replace, so it moves to a new name.
+            if (existing < 0) presets.push({ ...presets[at], name: freeName(name, (n) => presets.some((p) => p.name === n), PRESET_NAME_MAX) });
+            presets[at] = entry;
+          }
+          kept = persistPresets();
+        }, { stack: false });
         refreshPresetSelect(name);
+        // The box says what was saved, so the next Save updates it.
+        presetName.value = name;
+        keepName.value = name;
         // A Save the store refused (localStorage's per-site pot is full) used
         // to list the preset and say nothing: it lived in session memory and
         // a reload lost it (2026-10-30, browser bug hunt, tests/presets-drive).
@@ -28670,9 +29166,16 @@ const VOICES: Record<string, [string, string][]> = {
         // (fc-43), not this one's.
         releaseLinkHold({ saved: true });
         if (!told) {
-          sayKeep(kept
-            ? `Saved as ${name}. It is under Presets, on the Advanced tab.`
-            : `${name} is listed for this visit. To keep it on this device, choose Save on this device below.`);
+          const listed = kept ? '' : ' It is listed for this visit. To keep it on this device, choose Save on this device below.';
+          if (replaced) {
+            const text = `Saved as ${name}, in place of the one there before.${listed}`;
+            sayUnderDials(text, 9000, { hold: true, undo });
+            sayKeep(text, undo);
+          } else {
+            sayKeep(kept
+              ? `Saved as ${name}. It is under Presets, on the Advanced tab.`
+              : `${name} is listed for this visit. To keep it on this device, choose Save on this device below.`);
+          }
         }
       });
 
@@ -29132,33 +29635,53 @@ const VOICES: Record<string, [string, string][]> = {
       // Per device, through prefs like the favourites.
       const PIN_CAP = 12;
       const LAYOUT_CAP = 12;
+      const LAYOUT_NAME_MAX = 30;
       // `saved` has NO prototype: layout names are the user's own words, and
       // on a plain object "__proto__" was silently not saved while
       // "constructor" and "toString" were already `in` it, so they got past
       // the cap. JSON round-trips it unchanged (own keys, same shape), so
       // layouts stored before this read back exactly as they were.
       const layoutPrefs = { pins: [], saved: Object.create(null) };
+      const cleanPins = (list) =>
+        (Array.isArray(list) ? list : [])
+          .filter((pin) => isPlainObject(pin) && typeof pin.key === 'string')
+          .slice(0, PIN_CAP)
+          .map((pin) => ({ key: pin.key, label: String(pin.label || '').slice(0, 60) }));
+      // The cap is Save's, as for presets: two tabs can hold more between them.
+      const cleanLayouts = (stored) => (isPlainObject(stored?.saved) ? Object.entries(stored.saved) : [])
+        .slice(0, USER_READ_CAP)
+        .filter(([, layout]) => isPlainObject(layout))
+        .map(([name, layout]) => ({
+          name: String(name).slice(0, LAYOUT_NAME_MAX),
+          pins: cleanPins(layout.pins),
+          tab: typeof layout.tab === 'string' ? layout.tab : 'simple',
+          editor: typeof layout.editor === 'string' ? layout.editor : null,
+        }));
+      const layoutList = () => Object.entries(layoutPrefs.saved).map(([name, layout]) => ({ name, ...layout }));
+      const adoptLayouts = (list) => {
+        for (const name of Object.keys(layoutPrefs.saved)) delete layoutPrefs.saved[name];
+        for (const { name, ...layout } of list) layoutPrefs.saved[name] = layout;
+      };
       try {
         const stored = prefs.get('layout');
         if (isPlainObject(stored)) {
-          const cleanPins = (list) =>
-            (Array.isArray(list) ? list : [])
-              .filter((pin) => isPlainObject(pin) && typeof pin.key === 'string')
-              .slice(0, PIN_CAP)
-              .map((pin) => ({ key: pin.key, label: String(pin.label || '').slice(0, 60) }));
           layoutPrefs.pins = cleanPins(stored.pins);
-          if (isPlainObject(stored.saved)) {
-            for (const [name, layout] of Object.entries(stored.saved).slice(0, LAYOUT_CAP)) {
-              if (!isPlainObject(layout)) continue;
-              layoutPrefs.saved[String(name).slice(0, 30)] = {
-                pins: cleanPins(layout.pins),
-                tab: typeof layout.tab === 'string' ? layout.tab : 'simple',
-                editor: typeof layout.editor === 'string' ? layout.editor : null,
-              };
-            }
-          }
+          adoptLayouts(cleanLayouts(stored));
         }
       } catch {}
+      keep('layout', {
+        parts: [
+          { kind: byName(LAYOUT_NAME_MAX), read: cleanLayouts, mine: layoutList, adopt: adoptLayouts },
+          {
+            kind: { id: (pin) => pin.key },
+            read: (stored) => cleanPins(stored?.pins),
+            mine: () => layoutPrefs.pins,
+            adopt: (list) => { layoutPrefs.pins = list.slice(0, PIN_CAP); },
+          },
+        ],
+        value: () => layoutPrefs,
+        redraw: () => renderPins(true),
+      });
       const pinStrip = document.getElementById('pinned-strip');
       const pinRow = document.getElementById('pinned-row');
       const pinMore = document.getElementById('pinned-more');
@@ -29442,7 +29965,7 @@ const VOICES: Record<string, [string, string][]> = {
         if (layoutSelect.value) recallLayout(layoutSelect.value);
       });
       layoutSave?.addEventListener('click', () => {
-        const name = String(layoutName.value || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+        const name = String(layoutName.value || '').trim().replace(/\s+/g, ' ').slice(0, LAYOUT_NAME_MAX);
         if (!name) {
           sayUnderDials('Give the layout a name first.');
           return;
@@ -29451,12 +29974,17 @@ const VOICES: Record<string, [string, string][]> = {
           sayUnderDials(`This device holds ${LAYOUT_CAP} layouts already \u2014 forget one to make room.`);
           return;
         }
-        layoutPrefs.saved[name] = currentLayout();
-        layoutShown = name;
-        layoutName.value = '';
-        savePins();
+        const had = Object.prototype.hasOwnProperty.call(layoutPrefs.saved, name);
+        const undo = keptChange(() => {
+          layoutPrefs.saved[name] = currentLayout();
+          layoutShown = name;
+          layoutName.value = '';
+          savePins();
+        }, { stack: false });
         renderPins();
-        { const note = visitOnlyNote('layout'); sayUnderDials(`Layout ${name} saved.${note}`, note ? 9000 : 1600, note ? { hold: true } : undefined); }
+        const note = visitOnlyNote('layout');
+        const instead = had && undo ? ', in place of the one there before' : '';
+        sayUnderDials(`Layout ${name} saved${instead}.${note}`, note || instead ? 9000 : 1600, note || instead ? { hold: true, undo: instead ? undo : null } : undefined);
       });
       layoutName?.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || event.isComposing) return;
@@ -29468,9 +29996,13 @@ const VOICES: Record<string, [string, string][]> = {
         // Forget hides itself (nothing is shown to forget), so focus that was
         // on it would fall to the page: hand it to the layout picker.
         const hadFocus = document.activeElement === layoutForget;
-        delete layoutPrefs.saved[layoutShown];
-        layoutShown = '';
-        savePins();
+        const name = layoutShown;
+        const undo = keptChange(() => {
+          delete layoutPrefs.saved[name];
+          layoutShown = '';
+          savePins();
+        });
+        sayDeleted(`Layout ${name} forgotten.`, undo);
         renderPins();
         if (hadFocus) (layoutSelect && !layoutSelect.disabled ? layoutSelect : layoutName)?.focus();
       });
@@ -29505,9 +30037,13 @@ const VOICES: Record<string, [string, string][]> = {
       presetDelete.addEventListener('click', () => {
         const index = parseInt(presetLoad.value, 10);
         if (!Number.isFinite(index) || !presets[index]) return;
-        presets.splice(index, 1);
-        persistPresets();
-        refreshPresetSelect();
+        const { name } = presets[index];
+        const undo = keptChange(() => {
+          presets = presets.filter((preset) => preset.name !== name);
+          persistPresets();
+          refreshPresetSelect();
+        });
+        sayDeleted(`Deleted: ${name}.`, undo);
       });
 
       /**
@@ -29569,7 +30105,29 @@ const VOICES: Record<string, [string, string][]> = {
         return o.kind === 'genre' && isUserGenreSlug(o.id) ? genreBySlug(o.id) : null;
       }
 
-      function baseFromOrigin(origin, carried = null, pins = null) {
+      /**
+       * What v0.0.318 started a link from. A link carries only the sender's
+       * changes, so when a genre's or a preset's own values move (27.0
+       * levelled the hidden genres and the factory presets, and let Techno's
+       * texture in), a link already sent would play the new ones. The old
+       * values are laid back over the base: link-bases-0318.json, measured
+       * against that build, the same for every seed. The rungs written by
+       * reachAutoTracks, which came after it and move with the draw, are
+       * taken out. Fixed for good: nothing is ever added to that file.
+       */
+      function linkBaseOf(kind, id, params, genre = null) {
+        const out = structuredClone(params);
+        if (kind === 'genres' && isPlainObject(out.tracks)) {
+          const own = genre?.essence?.instrumentation?.perTrack || {};
+          for (const [track, spec] of Object.entries(out.tracks)) {
+            if (own[track]?.autoThreshold === undefined || LINK_BASES_0318.joined.includes(`${id}.${track}`)) delete spec.autoThreshold;
+          }
+        }
+        const was = Object.hasOwn(LINK_BASES_0318[kind], id) ? LINK_BASES_0318[kind][id] : null;
+        return was ? applyShareDiff(out, structuredClone(was)) : out;
+      }
+
+      function baseFromOrigin(origin, carried = null, pins = null, before319 = false) {
         const o = isPlainObject(origin) && typeof origin.kind === 'string'
           ? { ...origin }
           : { kind: 'unknown' };
@@ -29596,6 +30154,7 @@ const VOICES: Record<string, [string, string][]> = {
             if (again && again.timeSignature === metre) compiled = again;
           }
           if (!compiled) return null;
+          if (before319) compiled = linkBaseOf('genres', o.id, compiled, stock);
           // Rebuilt through the SAME pipeline a genre takes when it is
           // applied — deepMerge onto DEFAULTS, then normaliseV6Tracks. Skip
           // the normalise step and the base differs from the live tree in
@@ -29623,7 +30182,7 @@ const VOICES: Record<string, [string, string][]> = {
         if (o.kind === 'preset' && typeof o.id === 'string') {
           const preset = factoryPresetBySlug(o.id);
           if (!preset) return null;
-          const clone = structuredClone(preset.params);
+          const clone = before319 ? linkBaseOf('presets', o.id, preset.params) : structuredClone(preset.params);
           migrateLegacyArpSteps(clone);
           foldVaryLikeEngine(clone, DEFAULTS);
           const base = deepMerge(DEFAULTS, clone);
@@ -29870,6 +30429,11 @@ const VOICES: Record<string, [string, string][]> = {
           }, 2000);
           return;
         }
+        // Off a genre a link is a few hundred characters; a much edited piece,
+        // or one on a genre of your own, runs to ten thousand and more.
+        const long = url.length > LONG_LINK
+          ? ` It is long (${url.length.toLocaleString('en-GB')} characters) and some apps cut a message at ${LONG_LINK.toLocaleString('en-GB')}, so send it by email or check that it opens.`
+          : '';
         setShareName(name);
         // A suggestion, never an overwrite: the link's own name is a better
         // starting point than "Untitled" for the Save the user is about to do.
@@ -29879,8 +30443,8 @@ const VOICES: Record<string, [string, string][]> = {
           presetShare.textContent = 'Link copied';
           if (shareNote) {
             shareNote.textContent = name
-              ? `Share link copied — its name is ${name}. It carries your settings, never any code.`
-              : 'Share link copied — it carries your settings, never any code.';
+              ? `Share link copied — its name is ${name}. It carries your settings, never any code.${long}`
+              : `Share link copied — it carries your settings, never any code.${long}`;
             shareNote.hidden = false;
           }
           sayKeep(shareNote?.textContent);
@@ -29988,7 +30552,7 @@ const VOICES: Record<string, [string, string][]> = {
         {
           tab: 'advanced',
           target: '#preset-share',
-          text: 'Advanced comes in three sections — Sound, Music, Presets — each showing the essentials, with more beside its heading for the rest. Sound\'s more ends on Polish: Glue, Drive and Tone for the whole mix, off until you turn them. Presets\' more holds Share, a link of the style it grew from plus your changes: nothing is uploaded, so it pastes anywhere, under a three-word name. Save keeps a setup on this device. A link you open is stored only once you Save it.',
+          text: 'Advanced comes in three sections — Sound, Music, Presets — with more beside each heading for the rest. Sound\'s more ends on Polish: Glue, Drive and Tone for the whole mix, off until you turn them. Presets\' more holds Share, a link of the style it grew from plus your changes: nothing is uploaded. Save keeps a setup on this device; a link you open is stored only once you Save it. Save or share, by the transport, can put all you saved in one file, under more.',
         },
         {
           target: null,
@@ -30572,6 +31136,11 @@ const VOICES: Record<string, [string, string][]> = {
       setTransportUI();
       updateTimerUI();
       if (settings.ui.tutorialOpen) setTutorialOpen(true);
+      if (shareDamaged && shareNote) {
+        shareNote.textContent = 'That link was cut short or changed on its way here, so nothing from it was loaded. '
+          + 'Ask for it again, sent another way: some apps shorten a long link. Your own setup is as you left it.';
+        shareNote.hidden = false;
+      }
       if (sharedParams && shareNote) {
         // v23: a shared link can bring tracks this device has never had. They
         // are created and they sound — through the stock voice set the sender
@@ -31035,6 +31604,7 @@ const VOICES: Record<string, [string, string][]> = {
     .keep-panel input[type='text'] { flex: 1 1 10rem; }
     .keep-status { overflow-wrap: anywhere; }
     .keep-status:empty { display: none; }
+    .keep-panel #keep-more { align-self: flex-start; }
 
     /* v0.0.157 (his 136): the processor is a right-aligned COLUMN across the
        panel's three rows — title beside TRANSPORT on the heading row, dial

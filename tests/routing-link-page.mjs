@@ -226,7 +226,7 @@ function decodeLink(link) {
   if (at < 0) return null;
   return JSON.parse(Buffer.from(link.slice(at + 3).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
 }
-function encodePayload(payload) {
+function encodePayload({ h: _sum, ...payload }) { // the copied link's checksum is not this payload's
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }

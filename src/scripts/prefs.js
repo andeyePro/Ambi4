@@ -247,6 +247,19 @@ export const prefs = {
     }
   },
 
+  /**
+   * The stored text of a key as it stands NOW, in every tab, or null. Never
+   * this tab's memory copy: it is how a tab sees what another one has written
+   * since (the page's keepers).
+   */
+  raw(key) {
+    try {
+      return getLocalStorage()?.getItem(NAMESPACE + key) ?? null;
+    } catch (_) {
+      return null;
+    }
+  },
+
   remove(key) {
     memory.delete(key);
     const store = getLocalStorage();
@@ -380,9 +393,28 @@ export function consentPrompt(container, message) {
   card.appendChild(row);
 
   const promise = new Promise((resolve) => {
-    const finish = (granted) => {
+    // Answered in another tab while this card stood: the answer is that one.
+    // Left up, a No pressed here later deleted what the other tab had since
+    // been told to keep.
+    const heard = () => {
+      const now = reask ? null : readConsent();
+      if (now !== null) finish(now === 'granted', false);
+    };
+    const wires = [];
+    const listen = (target, type) => {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, heard);
+      wires.push(() => target.removeEventListener(type, heard));
+    };
+    if (typeof window !== 'undefined') {
+      listen(window, 'storage');
+      listen(window, 'focus');
+    }
+    listen(document, 'visibilitychange');
+    const finish = (granted, answeredHere = true) => {
+      for (const off of wires.splice(0)) off();
       pendingPrompts.delete(container);
-      prefs.setConsent(granted);
+      if (answeredHere) prefs.setConsent(granted);
       if (typeof card.remove === 'function') card.remove();
       else if (card.parentNode && card.parentNode.removeChild) {
         card.parentNode.removeChild(card);
