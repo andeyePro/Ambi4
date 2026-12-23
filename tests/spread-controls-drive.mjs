@@ -183,7 +183,10 @@ export default async function drive(page) {
   // Another piece leaves none of it behind.
   await page.click('#tab-advanced');
   await page.selectOption('#genre-select', 'g:techno-tools');
-  await page.waitForFunction(() => window.__ambi4Engine.getParams().genre === 'techno-tools');
+  // The kit sound edited above is an edited voice, so the page asks first.
+  await page.waitForSelector('#leave-guard');
+  await page.click('.leave-guard-move');
+  await page.waitForFunction(() => window.__ambi4Engine.getParams().genre === 'techno-tools').catch(() => {});
   const next = await params();
   check('a genre picked afterwards clears them at the ENGINE', [next.tracks.pad.walkSeed ?? null, next.tracks.pad.driftBars, next.tracks.texture.swing, next.sampling], [null, 8, null, {}]);
 

@@ -7025,6 +7025,9 @@ const VOICES: Record<string, [string, string][]> = {
       const changeFormat = (t) =>
         t <= CHANGE_DETENT ? 'Never' : pctFormat((t - CHANGE_DETENT) / (1 - CHANGE_DETENT));
 
+      // A typed Change is the percentage the dial reads, past its Never detent.
+      const changeParse = (n) => (n > 0 ? CHANGE_DETENT + pctParse(n) * (1 - CHANGE_DETENT) : 0);
+
       // ---- v12: Simple tab music-box dials --------------------------------
       // knob.js when available, native <input type=range> fallback when not
       // (per-dial: whichever built cleanly). Both paths funnel into the same
@@ -8224,6 +8227,7 @@ const VOICES: Record<string, [string, string][]> = {
           marks: [CHANGE_DETENT, 0.5, 1],
           value: changeDialValueFromState(),
           format: changeFormat,
+          parse: changeParse,
           allowRange: true,
           defaultValue: changeTFromRandomness(
             rangeMid(sanitiseRangeValueIn(DEFAULTS.tracks.pad.randomness, 0, 1, 0.5))
@@ -8262,6 +8266,7 @@ const VOICES: Record<string, [string, string][]> = {
           marks: [0, 0.5, 1],
           value: trackRandomnessValue(),
           format: randomnessFormat,
+          parse: pctParse,
           allowRange: true,
           defaultValue: DEFAULTS.tracks.pad.randomness,
         },
@@ -9815,6 +9820,7 @@ const VOICES: Record<string, [string, string][]> = {
                 max: 1,
                 value: sanitiseRangeValueIn(settings.tracks[track].randomness, 0, 1, 0.5),
                 format: randomnessFormat,
+                parse: pctParse,
                 allowRange: true,
                 rangeDefault: true,
                 defaultValue: DEFAULTS.tracks[track].randomness,
