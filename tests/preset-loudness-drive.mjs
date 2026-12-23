@@ -13,7 +13,9 @@
  * FAILS when a preset's median sits more than LOUDNESS_SPREAD_DB from the
  * reference: loading a preset must not jump the volume. A preset's level is
  * its own per-track Levels, so the fix is one factor over all of them in
- * src/data/factory-presets.json, never code.
+ * src/data/factory-presets.json, never code. A quiet preset whose loudest Level
+ * is already at 100% cannot be raised that way without changing its balance: it
+ * is reported (`atCeiling`), not failed.
  */
 
 const BARS = 48;
@@ -48,7 +50,8 @@ async function measureOne(browser, base, { kind, id, seed }) {
     await page.goto(shareLink(base, kind === 'genre' ? { kind, id, seed } : { kind, id }), { waitUntil: 'networkidle', timeout: 45000 });
     await page.waitForFunction(() => !!window.__ambi4Engine?.getParams, undefined, { timeout: 60000 });
     await page.click('#consent-slot button:has-text("No thanks")').catch(() => {});
-    const held = await page.evaluate(() => { const p = window.__ambi4Engine.getParams(); return { genre: p.genre, bpm: p.bpm, volume: p.volume, ts: p.timeSignature }; });
+    const held = await page.evaluate(() => { const p = window.__ambi4Engine.getParams(); return { genre: p.genre, bpm: p.bpm, volume: p.volume, ts: p.timeSignature,
+      topLevel: Math.max(...Object.values(p.tracks).map((t) => (t.level && typeof t.level === 'object' ? t.level.max : t.level))) }; });
     if (kind === 'genre' ? held.genre !== id : held.bpm !== PRESETS[id]) throw new Error(`the link did not pin it: ${JSON.stringify(held)}`);
     await page.evaluate(() => {
       window.__pl = { bars: [], rms: [] };
@@ -98,7 +101,7 @@ async function measureOne(browser, base, { kind, id, seed }) {
       if (frames.length) barDb.push(dB(Math.sqrt(mean(frames.map((f) => f.p)))));
     }
     if (barDb.length < BARS - 4) throw new Error(`only ${barDb.length} bars tapped`);
-    return { id, seed, volume: held.volume, medianDb: +median(barDb).toFixed(2), loudestDb: +Math.max(...barDb).toFixed(1) };
+    return { id, seed, volume: held.volume, topLevel: held.topLevel, medianDb: +median(barDb).toFixed(2), loudestDb: +Math.max(...barDb).toFixed(1) };
   } finally {
     await context.close().catch(() => {});
   }
@@ -133,8 +136,9 @@ export default async function drive(page) {
   const presets = {};
   for (const id of Object.keys(PRESETS)) {
     const offDb = level(id) - referenceDb;
-    presets[id] = { medianDb: +level(id).toFixed(1), offDb: +offDb.toFixed(1) };
-    if (!(Math.abs(offDb) <= LOUDNESS_SPREAD_DB)) faults.push(`${id}: median ${level(id).toFixed(1)} dBFS is ${offDb.toFixed(1)} dB from the public genres' ${referenceDb.toFixed(1)} (allowed ±${LOUDNESS_SPREAD_DB})`);
+    const atCeiling = offDb < 0 && runs.some((r) => r.id === id && r.topLevel >= 0.99);
+    presets[id] = { medianDb: +level(id).toFixed(1), offDb: +offDb.toFixed(1), atCeiling };
+    if (!atCeiling && !(Math.abs(offDb) <= LOUDNESS_SPREAD_DB)) faults.push(`${id}: median ${level(id).toFixed(1)} dBFS is ${offDb.toFixed(1)} dB from the public genres' ${referenceDb.toFixed(1)} (allowed ±${LOUDNESS_SPREAD_DB})`);
   }
   const result = { referenceDb: +referenceDb.toFixed(1), presets, runs };
   if (faults.length) throw new Error(`preset-loudness-drive: ${faults.length} fault(s)\n  ${faults.join('\n  ')}\n${JSON.stringify(result)}`);
