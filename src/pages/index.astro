@@ -3445,6 +3445,8 @@ const VOICES: Record<string, [string, string][]> = {
           remove: (k) => {
             mem.delete(k);
           },
+          storageWorks: () => false,
+          lastFailure: () => 'unavailable',
         },
         consentPrompt: async () => false,
       };
