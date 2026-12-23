@@ -6287,9 +6287,13 @@ const VOICES: Record<string, [string, string][]> = {
           again.type = 'button';
           again.className = 'secondary-button';
           again.textContent = 'Try again';
-          again.addEventListener('click', (event) => {
+          again.addEventListener('click', async (event) => {
             event.stopPropagation();
-            withPart(name, host, act);
+            await withPart(name, host, act);
+            // The button is gone, and a keyboard's place on the page with it.
+            if (document.activeElement && document.activeElement !== document.body) return;
+            const box = host.closest('.popover, .tutorial-panel') || host;
+            box.querySelector('button:not([disabled]):not([hidden]), select, input')?.focus({ preventScroll: true });
           });
           note.append(again);
         });

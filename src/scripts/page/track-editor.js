@@ -6871,7 +6871,6 @@ export function createTrackEditor(page) {
     container.append(moreRow, moreBox);
     const wordsLine = document.createElement('p');
     wordsLine.className = 'hint ve-words';
-    wordsLine.hidden = !wordsApi;
     moreBox.append(wordsLine);
     const patchList = buildPatchList(moreBox, track);
     if (patchList) ed.knobs.push(patchList);
@@ -6953,7 +6952,7 @@ export function createTrackEditor(page) {
     // and the voice that says them is set at once, as Match a sample's is
     // (open question 15); Undo takes it back.
     // A kit gets the row too, and the honest answer that no word fits.
-    if (finderApi) {
+    {
       const finder = document.createElement('div');
       finder.className = 've-finder';
       const finderLabel = document.createElement('span');
@@ -7093,7 +7092,7 @@ export function createTrackEditor(page) {
     // sounds are untouched. On Common it says which tab to open. A user
     // percussive track has no tabs, so it has no row.
     const kitMatch = voiceSetOf(track) === 'percussion';
-    if (sampleMatchApi && (!kitMatch || kitCapable)) {
+    if (!kitMatch || kitCapable) {
       const matcher = document.createElement('div');
       matcher.className = 've-sample-match';
       const matchLabel = document.createElement('span');
@@ -7458,7 +7457,6 @@ export function createTrackEditor(page) {
     }
 
     function renderWords() {
-      if (!wordsApi) return;
       try {
         wordsLine.textContent = wordsApi.describePatch({
           engineType: voiceEntry && typeof voiceEntry.engineType === 'string' ? voiceEntry.engineType : '',
