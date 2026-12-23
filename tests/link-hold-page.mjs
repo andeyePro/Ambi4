@@ -18,7 +18,15 @@
  *   5. the next plain visit plays Synthwave, on the tab the link visit left;
  *   6. opening the link again and pressing Save makes the link's setup the
  *      stored one;
- *   7. a device with NO setup of its own stores nothing from a link visit.
+ *   7. a device with NO setup of its own stores nothing from a link visit;
+ *   8. choosing a DIFFERENT piece on a link visit (a genre, Next, a factory
+ *      preset, a saved preset, Blank slate) makes it the visitor's: stored,
+ *      kept by a later dial move, and the note stops saying it is not;
+ *   9. Back and ⌘Z to the link's piece hold it again: a dial moved on it
+ *      leaves the chosen piece stored; ⇧⌘Z away lets go again;
+ *  10. after Save, Back to the link's piece is stored like any other;
+ *  11. the same choice before the visitor has answered the storage question is
+ *      kept when they then say yes.
  *
  * Red on v0.0.312: steps 2, 3, 4, 5 and 7 fail (the store holds Techno).
  */
@@ -96,7 +104,7 @@ else {
   if (win.__ambi4Engine.getParams().genre !== 'techno-tools') fail(`the link did not play Techno (${win.__ambi4Engine.getParams().genre})`);
   const note = win.document.getElementById('share-note');
   const said = note && !note.hidden ? note.textContent : '';
-  if (!/Nothing from it is stored on this device until you press Save \(Advanced, Presets, more\); your own setup is kept as it was and comes back on your next visit\./.test(said)) {
+  if (!/Nothing from it is stored on this device until you press Save \(under Save or share\); your own setup is kept as it was and comes back on your next visit, unless you choose another piece here\./.test(said)) {
     fail(`the arrival note does not say what the visit keeps: ${JSON.stringify(said)}`);
   }
   if (/Save to keep it/.test(said)) fail('the arrival note still says "Save to keep it"');
@@ -170,13 +178,131 @@ else {
   const { win } = visit;
   const note = win.document.getElementById('share-note');
   const said = note && !note.hidden ? note.textContent : '';
-  if (!/Nothing from it is stored on this device until you press Save \(Advanced, Presets, more\)\./.test(said) || /your own setup/.test(said)) {
+  if (!/Nothing from it is stored on this device until you press Save \(under Save or share\)\./.test(said) || /your own setup/.test(said)) {
     fail(`a fresh device's arrival note is not exact: ${JSON.stringify(said)}`);
   }
   win.document.getElementById('tab-advanced').click();
   await moveSwing(win);
   await sleep(STORE_WAIT);
   if (storedOf(win)) fail('a link visit on a device with no setup of its own stored the link\'s setup');
+  win.close();
+}
+
+// ---- 8. a different piece is the visitor's own -------------------------------
+const noteOf = (win) => { const n = win.document.getElementById('share-note'); return n && !n.hidden ? n.textContent : ''; };
+const undoKey = (win, shiftKey = false) => {
+  adoptGlobals(win);
+  win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey, bubbles: true, cancelable: true }));
+};
+const press = (win, id) => { adoptGlobals(win); win.document.getElementById(id).click(); };
+const ways = {
+  'another genre': (win) => pickGenre(win, 'synthwave'),
+  Next: (win) => press(win, 'fast-forward'),
+  'a factory preset': (win) => { adoptGlobals(win); win.document.querySelector('.factory-preset[data-preset="deep-focus"]').click(); },
+  'Blank slate': (win) => press(win, 'blank-slate'),
+  "Create's Blank slate": (win) => press(win, 'create-blank'),
+  'a saved preset': (win) => {
+    adoptGlobals(win);
+    const load = win.document.getElementById('preset-load');
+    load.value = '0';
+    load.dispatchEvent(new win.Event('change', { bubbles: true }));
+  },
+};
+for (const [name, act] of Object.entries(ways)) {
+  forgetDevice();
+  const seed = (win) => { if (name === 'a saved preset') win.localStorage.setItem('ambi4:presets', JSON.stringify([{ name: 'mine', params: withoutUi(OWN) }])); };
+  visit = await boot(LINK, { label: `choose: ${name}`, cookie: GRANTED, seed });
+  if (visit.failed) { fail(`${name}: did not boot: ${visit.failed}`); continue; }
+  const { win } = visit;
+  const linkSeed = win.__ambi4Engine.getParams();
+  await act(win);
+  await sleep(STORE_WAIT);
+  const stored = storedOf(win);
+  const live = win.__ambi4Engine.getParams();
+  if (same(live, linkSeed)) fail(`${name} on a link visit changed nothing at the engine`);
+  if (!stored) fail(`${name} on a link visit was not stored, so a reload loses it`);
+  else if ((stored.genre ?? null) !== (live.genre ?? null)) fail(`${name}: stored genre ${stored.genre}, playing ${live.genre}`);
+  if (/Nothing from it is stored/.test(noteOf(win))) fail(`${name}: the note still says nothing is stored`);
+  if (!/yours now, and is kept on this device/.test(noteOf(win))) fail(`${name}: the note says ${JSON.stringify(noteOf(win))}`);
+  await moveSwing(win);
+  await sleep(STORE_WAIT);
+  const later = storedOf(win);
+  if (!later || same(later.swing, stored && stored.swing)) fail(`${name}: a later dial move was not stored`);
+  win.close();
+}
+
+// ---- 9. Back, undo and redo --------------------------------------------------
+for (const way of ['Back', 'undo']) {
+  forgetDevice();
+  visit = await boot(LINK, { label: way, cookie: GRANTED, seed: seedStored(OWN) });
+  if (visit.failed) { fail(`${way}: did not boot: ${visit.failed}`); continue; }
+  const { win } = visit;
+  await pickGenre(win, 'synthwave');
+  await sleep(STORE_WAIT);
+  const chosen = storedOf(win);
+  if (same(withoutUi(chosen), withoutUi(OWN))) fail(`${way}: the chosen genre was not stored`);
+  if (way === 'Back') press(win, 'rewind'); else undoKey(win);
+  await waitUntil(() => win.__ambi4Engine.getParams().genre === 'techno-tools');
+  if (win.__ambi4Engine.getParams().genre !== 'techno-tools') fail(`${way} did not return to the link's piece`);
+  await sleep(50);
+  await moveSwing(win);
+  await sleep(STORE_WAIT);
+  if (!same(withoutUi(storedOf(win)), withoutUi(chosen))) fail(`${way} to the link's piece stored it (genre ${storedOf(win)?.genre})`);
+  if (!/Nothing from it is stored/.test(noteOf(win))) fail(`${way}: the note does not say the link's piece is not stored: ${JSON.stringify(noteOf(win))}`);
+  if (way === 'undo') {
+    undoKey(win); // the dial
+    await sleep(50);
+    undoKey(win, true);
+    await sleep(STORE_WAIT);
+    if (storedOf(win)?.genre !== 'synthwave') fail('redo of a dial on the link piece stored the link');
+  }
+  // Save, then away and Back: the link's piece is theirs now.
+  if (way === 'Back') {
+    press(win, 'preset-save');
+    await sleep(STORE_WAIT);
+    if (storedOf(win)?.genre !== 'techno-tools') fail('Save after Back did not store the link\'s piece');
+    await pickGenre(win, 'synthwave');
+    await sleep(STORE_WAIT);
+    press(win, 'rewind');
+    await sleep(STORE_WAIT);
+    if (storedOf(win)?.genre !== 'techno-tools') fail('Back to a SAVED link piece was held as a visit');
+  }
+  win.close();
+}
+{
+  forgetDevice();
+  visit = await boot(LINK, { label: 'redo', cookie: GRANTED });
+  const { win } = visit;
+  await pickGenre(win, 'synthwave');
+  await sleep(STORE_WAIT);
+  undoKey(win);
+  await sleep(STORE_WAIT);
+  undoKey(win, true);
+  await sleep(STORE_WAIT);
+  if (win.__ambi4Engine.getParams().genre !== 'synthwave') fail('redo did not bring the chosen genre back');
+  await moveSwing(win);
+  await sleep(STORE_WAIT);
+  const stored = storedOf(win);
+  if (stored?.genre !== 'synthwave' || !same(stored.swing, win.__ambi4Engine.getParams().swing)) fail('after redo, the chosen piece is not stored');
+  win.close();
+}
+
+// ---- 11. chosen first, answered after ------------------------------------------
+{
+  forgetDevice();
+  visit = await boot(LINK, { label: 'ask', cookie: '' });
+  const { win } = visit;
+  await pickGenre(win, 'synthwave');
+  await sleep(STORE_WAIT);
+  if (storedOf(win)) fail('a piece was stored before the visitor said yes');
+  if (!/only if you choose Save on this device/.test(noteOf(win))) fail(`unanswered, the note says ${JSON.stringify(noteOf(win))}`);
+  const yes = [...win.document.querySelectorAll('#consent-slot button')].find((b) => /Save on this device/.test(b.textContent));
+  if (!yes) fail('no consent card after choosing a piece');
+  else {
+    yes.click();
+    await sleep(STORE_WAIT);
+    if (storedOf(win)?.genre !== 'synthwave') fail('saying yes did not keep the chosen piece');
+  }
   win.close();
 }
 forgetDevice();
@@ -186,5 +312,5 @@ if (failures.length) {
   for (const f of failures) process.stderr.write(`  - ${f}\n`);
   process.exit(1);
 }
-console.log('link-hold-page ok: a link visit stores only the tab until Save, the own setup comes back, Save makes the link yours');
+console.log('link-hold-page ok: a link visit stores only the tab until Save, the own setup comes back, Save makes the link yours, and so does choosing another piece');
 process.exit(0);
