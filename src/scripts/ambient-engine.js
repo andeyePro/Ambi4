@@ -2278,14 +2278,14 @@ function sanitiseStepLane(value, base, stepBeats = SEQUENCER_STEP_BEATS) {
  * written on that grid and is never moved. Every optional field is spelled out,
  * null when absent, because the step merge law reads an absent one as "keep".
  */
-function regridLane(lane, fromBeats, toBeats, timeSignature, keepOpen) {
-  const slots = laneSlotsFor(toBeats);
+function regridLane(lane, fromBeats, toBeats, timeSignature, keepOpen, arp = null) {
+  const slots = arp ? arp.slots : laneSlotsFor(toBeats);
   const blank = () => ({ ...SILENT_STEP, tie: null, gate: null, group: null, midi: null });
   if (!Array.isArray(lane)) return Array.from({ length: slots }, blank);
   if (keepOpen && !laneWritten(lane)) return Array.from({ length: slots }, () => ({ ...blank(), on: true }));
   const steps = lane.map((step) => sanitiseStep(step, SILENT_STEP));
-  const fromBar = stepsPerBarAt(timeSignature, fromBeats);
-  const toBar = stepsPerBarAt(timeSignature, toBeats);
+  const fromBar = arp ? arp.fromBar : stepsPerBarAt(timeSignature, fromBeats);
+  const toBar = arp ? arp.toBar : stepsPerBarAt(timeSignature, toBeats);
   const nearest = (at) => Math.ceil(at - 0.5 - 1e-6);
   const won = new Map();
   for (let i = 0; i < steps.length; i++) {
@@ -2320,9 +2320,9 @@ function regridLane(lane, fromBeats, toBeats, timeSignature, keepOpen) {
 }
 
 /** A track's whole sequencer list moved to another step size (regridLane). */
-export function regridSequencers(sequencers, fromBeats, toBeats, timeSignature = '4/4') {
+export function regridSequencers(sequencers, fromBeats, toBeats, timeSignature = '4/4', arp = null) {
   return (Array.isArray(sequencers) ? sequencers : []).map((sequencer) => {
-    const move = (lane) => regridLane(lane, fromBeats, toBeats, timeSignature, sequencer.mode !== 'manual');
+    const move = (lane) => regridLane(lane, fromBeats, toBeats, timeSignature, sequencer.mode !== 'manual', arp);
     const steps = sequencer.steps;
     return {
       ...sequencer,
@@ -2330,6 +2330,20 @@ export function regridSequencers(sequencers, fromBeats, toBeats, timeSignature =
         ? Object.fromEntries(Object.entries(steps).map(([id, lane]) => [id, move(lane)]))
         : move(steps),
     };
+  });
+}
+
+/**
+ * The arp's grid moved to another Rate by the same law: its steps are counted
+ * in the rate, not in `stepBeats`, its bar rounds up (arpLaneLength), and its
+ * lane always stores the same number of slots. Only the page calls it, when a
+ * person changes the Rate.
+ */
+export function regridArpSequencers(sequencers, fromRate, toRate, timeSignature = '4/4') {
+  return regridSequencers(sequencers, ARP_RATES[fromRate] ?? 0.5, ARP_RATES[toRate] ?? 0.5, timeSignature, {
+    slots: SEQUENCER_STEP_COUNT,
+    fromBar: arpLaneLength(timeSignature, fromRate),
+    toBar: arpLaneLength(timeSignature, toRate),
   });
 }
 
@@ -3648,9 +3662,9 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
   if (!out.spans) out.spans = {};
   // v0.0.167: sampling — when a spread's walk advances. Values are the
   // reserved tokens the engine HONOURS today: bar (the default, never
-  // stored), chord, section. 'note' stays OFF the wire until the per-note
-  // resolution path exists — a token accepted but played as bar would be a
-  // lying control. Supplying `sampling` replaces the map; absent inherits.
+  // stored), chord, section. 'note' is dropped: a spread moves once a bar at
+  // most, and a token accepted but played as bar would be a lying control. A
+  // spread that never moves is tracks[t].walkHold. Supplying `sampling` replaces the map; absent inherits.
   {
     const asked = at('sampling');
     const source = asked !== undefined ? asked : from.sampling;
@@ -14166,6 +14180,11 @@ export function createEngine(initialParams, options = {}) {
       // the last run, and drift walks that begin wherever this run takes them.
       walkPhases.clear();
       walkTicks.clear();
+      // The shaped spreads too: a Rise begins at the bottom and a seeded Step
+      // draws its first value afresh, so "the same path each Play" is one.
+      driftPhases.clear();
+      stepHolds.clear();
+      stepDirections.clear();
       resolvedPatches.clear();
       frozenPlans.clear();
       held.clear();

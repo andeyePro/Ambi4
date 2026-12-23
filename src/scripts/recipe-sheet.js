@@ -27,6 +27,9 @@ export const RECIPE_SHEET_OMITS = Object.freeze([
   Object.freeze({ path: 'arp.steps', why: 'the pre-v6 mirror of the arp’s own step grid, which is listed' }),
   Object.freeze({ path: 'tracks.*.sequencer', why: 'an alias of the first step grid, which is listed' }),
   Object.freeze({ path: 'userTracks.*.colourToken', why: 'a colour' }),
+  Object.freeze({ path: 'tracks.pad.swing', why: 'the pad sounds on its chord changes and has no step to swing' }),
+  Object.freeze({ path: 'tracks.percussion.mono', why: 'a drum hit has no pitch to hand over: the engine never plays a kit mono' }),
+  Object.freeze({ path: 'tracks.percussion.glide', why: 'the slide of a mono line, which a kit never is' }),
 ]);
 
 const isSpan = (v) => v !== null && typeof v === 'object' && Number.isFinite(v.min) && Number.isFinite(v.max);
@@ -156,7 +159,7 @@ function stepsText(steps, count, gates) {
  * ctx = {
  *   params, recipe,                engine.getParams() / getRecipe()
  *   hook,                          getResolved().hook, or null
- *   tracks,                        [{ id, label, tuned, sequenced, percussive, user }]
+ *   tracks,                        [{ id, label, tuned, swings, percussive, user }]
  *   names: { mode, structure, voice(track, id), voiceSet(id), laneKind,
  *            dial(address, within), source(source, within) },
  *   bank(track),                   the voice ids a wander may draw
@@ -183,10 +186,16 @@ export function buildRecipeSheet(ctx) {
   /** What a spread's two tiny dials say, after its readout. */
   const walk = (key) => {
     const bits = [];
+    const [, owner, dial] = /^([^.]+)\.(.+)$/.exec(key);
+    const held = p.tracks[owner]?.walkHold;
+    // A connection takes a held spread over, so it is the mover's line that says it.
+    if (held && held.includes(dial) && !(p.routing || []).some((edge) => edge.destination === key)) return ', never moves';
     if (p.sampling && p.sampling[key]) bits.push(SAMPLING_WORDS[p.sampling[key]] || p.sampling[key]);
     if (p.stepRule && p.stepRule[key]) bits.push(STEP_RULE_WORDS[p.stepRule[key]] || p.stepRule[key]);
     return bits.length ? `, moves ${bits.join(', ')}` : '';
   };
+  /** A voice dial's address; a kit sound's own envelope moves as kindAdsr. */
+  const soundKey = (id, voice, dial) => `${id}.patch.${voice}.${dial.kind ? dial.field.replace(/^adsr\./, 'kindAdsr.') : dial.field}`;
   /** What moves a spread instead of its own drift, one line a connection. */
   const addMovers = (scope) => {
     for (const { source, destination } of p.routing || []) {
@@ -253,10 +262,10 @@ export function buildRecipeSheet(ctx) {
   // Swing and Density stay on the global dial until one track leaves Auto; the
   // editors show their own copies only then, and so does the sheet.
   const perTrack = (key, which) => ctx.tracks.some((t) => t[which] && p.tracks[t.id] && (p.tracks[t.id][key] ?? null) !== null);
-  const swingPerTrack = perTrack('swing', 'sequenced');
+  const swingPerTrack = perTrack('swing', 'swings');
   const densityPerTrack = perTrack('density', 'tuned');
   const blockPlays = (id) => (r.customStructure || []).some((block) => (block.tracks || {})[id] === 'on');
-  for (const { id, label, tuned, sequenced, percussive, user } of ctx.tracks) {
+  for (const { id, label, tuned, swings, percussive, user } of ctx.tracks) {
     const t = p.tracks[id];
     if (!t) continue;
     const rt = (r.tracks && r.tracks[id]) || {};
@@ -325,11 +334,13 @@ export function buildRecipeSheet(ctx) {
     if (tuned) add('Dissonance', dialText(t.dissonance ?? 0, pct) + walk(`${id}.dissonance`), inEditor('.dissonance-knob .knob'));
     add('Drift rate', times(t.driftRate ?? 1), inEditor('.drift-knob .knob'));
     add('Spread shape', DRIFT_WORDS[t.driftShape] || t.driftShape, inEditor('.drift-shape select'));
-    if (sequenced && swingPerTrack) {
+    // Drift has no pass to time; every other shape does.
+    if (t.driftShape !== 'drift') add('Spread length', `${t.driftBars} ${t.driftBars === 1 ? 'bar' : 'bars'}`, inEditor('.patch-spread-length .knob'));
+    if (Number.isInteger(t.walkSeed)) add('Path', `The same path each Play, number ${t.walkSeed}`, inEditor('.patch-path select'));
+    if (swings && swingPerTrack) {
       add('Swing', (t.swing === null || t.swing === undefined ? 'Auto' : dialText(t.swing, swingText)) + walk(`${id}.swing`),
         inEditor('.track-swing-knob .knob'));
     }
-    if (!sequenced && (t.swing ?? null) !== null) noControl('Swing', dialText(t.swing, swingText));
     if (tuned && densityPerTrack) {
       add('Density', (t.density === null || t.density === undefined ? 'Auto' : dialText(t.density, times)) + walk(`${id}.density`),
         inEditor('.track-density-knob .knob'));
@@ -344,8 +355,6 @@ export function buildRecipeSheet(ctx) {
       add('Poly or Mono', t.mono === true ? 'Mono' : 'Poly', inEditor(`#voice-mode-${id}-${t.mono === true ? 'mono' : 'poly'}`));
       add('Glide', dialText(t.glide ?? 0, (v) => (v <= 0.005 ? 'Off' : pct(v))) + walk(`${id}.glide`), inEditor('.glide-knob .knob'));
     }
-    if (!tuned && t.mono === true) noControl('Poly or Mono', 'Mono');
-    if (!tuned && t.mono === true && t.glide) noControl('Glide', dialText(t.glide, pct));
     if (id === 'texture') {
       add('Drifts or Continuous', t.continuous === true ? 'Continuous' : 'Drifts',
         inEditor(`#texture-flow-texture-${t.continuous === true ? 'continuous' : 'drifts'}`));
@@ -420,7 +429,7 @@ export function buildRecipeSheet(ctx) {
     // the genre changed on the other voices this track may move to.
     for (const dial of ctx.soundDials(id, t.voice, false)) {
       add(`${dial.kindLabel ? `${dial.kindLabel} ` : ''}${dial.section} ${dial.label}`,
-        dial.text + (dial.kind ? '' : walk(`${id}.patch.${t.voice}.${dial.field}`)),
+        dial.text + walk(soundKey(id, t.voice, dial)),
         inEditor(dial.sel, { kind: dial.kind || undefined }));
     }
     const mayWander = t.voiceRule || weights ? rule.chance !== 0 || !rule.pool.some((entry) => entry.id === t.voice)
@@ -429,16 +438,11 @@ export function buildRecipeSheet(ctx) {
       if (other.id === t.voice || !(p.patches[id] || {})[other.id]) continue;
       for (const dial of ctx.soundDials(id, other.id, true)) {
         add(`${ctx.names.voice(id, other.id)}: ${dial.kindLabel ? `${dial.kindLabel} ` : ''}${dial.section} ${dial.label}`,
-          dial.text + (dial.kind ? '' : walk(`${id}.patch.${other.id}.${dial.field}`)), { sel: `#track-voice-${id}` });
+          dial.text + walk(soundKey(id, other.id, dial)), { sel: `#track-voice-${id}` });
       }
     }
 
     addMovers(id);
-
-    // What only a link or a preset can carry: said, not hidden.
-    if ((t.driftBars ?? 8) !== 8) noControl('Spread length', `${t.driftBars} bars`);
-    if (Number.isInteger(t.walkSeed)) noControl('Drift seed', String(t.walkSeed));
-    if (Array.isArray(t.walkHold) && t.walkHold.length) noControl('Held spreads', t.walkHold.join(', '));
   }
   return sections;
 }
