@@ -540,7 +540,7 @@ export default async function drive(page) {
     check('G: playing', await running(pg), true);
     await pg.waitForTimeout(1500);
     const playing = await params(pg);
-    const playLabel = () => pg.evaluate(() => ({ pressed: document.getElementById('toggle-play')?.getAttribute('aria-pressed'), text: document.getElementById('toggle-play')?.textContent?.trim().slice(0, 20), label: document.getElementById('toggle-play')?.getAttribute('aria-label') }));
+    const playLabel = () => pg.evaluate(() => ({ pressed: document.getElementById('toggle-play')?.getAttribute('data-on'), text: document.getElementById('toggle-play')?.textContent?.trim().slice(0, 20), label: document.getElementById('toggle-play')?.getAttribute('aria-label') }));
     const whilePlaying = await playLabel();
     await boot(pg);
     check('G: the reload boots', await booted(pg), true);

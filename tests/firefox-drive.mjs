@@ -224,7 +224,7 @@ const audio = (page) => page.evaluate(() => ({
   ctx: window.__wkCtxs.map((c) => c.state),
   out: window.__ambi4Engine.getOutputInfo(),
   hold: { ...window.__wkHold },
-  pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'),
+  pressed: document.getElementById('toggle-play').getAttribute('data-on'),
 }));
 const fits = (page) => page.evaluate(() => ({ vw: innerWidth, sw: document.documentElement.scrollWidth, scale: visualViewport.scale }));
 const openFoldFor = async (page, selector) => {

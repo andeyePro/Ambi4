@@ -113,3 +113,13 @@ The page prints the version at the top of the screen and again in the footer,
 with the build code (date, commit, environment) under it. Bump it in the same
 commit as the change it names, so the footer of a deployed build always
 identifies what is running.
+
+## Caching and first load
+
+`public/_headers` is copied into the build and read by Cloudflare: everything
+under `/_astro/` is named after its contents, so it is cached for good; the
+pages themselves are checked on every visit. The build also writes a
+`modulepreload` link into the generator's head for each module the boot waits
+for (`BOOT_MODULES` in `astro.config.mjs`), so they download beside the page
+script rather than after it. `tests/site-head-smoke.mjs` holds the list to the
+page's own.

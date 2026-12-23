@@ -36,9 +36,52 @@ const stripComments = {
   },
 };
 
+// The modules the boot cannot show the generator without: the page script
+// imports them together as its first act (init(), "fetched NOW, together").
+// But a browser only learned of them once the 150 kB page script had arrived
+// and run, and of the page script's own small static imports once it had
+// arrived: two round trips spent waiting on a slow phone. Naming them all in
+// the head lets everything download at once. tests/site-head-smoke.mjs holds
+// this list to init()'s.
+export const BOOT_MODULES = [
+  'ambient-engine', 'prefs', 'genre-compiler', 'engine-voices', 'knob', 'visualiser',
+  'rule-control', 'scope', 'patch-words', 'sound-finder', 'sample-match', 'power',
+];
+
+const preloadBootModules = {
+  name: 'ambi4-preload-boot-modules',
+  hooks: {
+    'astro:build:done': async ({ dir }) => {
+      const root = fileURLToPath(dir);
+      const file = join(root, 'index.html');
+      const html = await readFile(file, 'utf8');
+      const entry = /<script type="module" src="\/_astro\/([^"]+)"/.exec(html)?.[1];
+      if (!entry) throw new Error('index.html has no page script to preload for');
+      const chunks = await readdir(join(root, '_astro'));
+      const boot = BOOT_MODULES.map((name) => {
+        const chunk = chunks.find((f) => f.startsWith(`${name}.`) && f.endsWith('.js'));
+        if (!chunk) throw new Error(`no built chunk for the boot module ${name}`);
+        return chunk;
+      });
+      // Every static import below the entry and the boot modules, once each.
+      const wanted = new Set();
+      const queue = [entry, ...boot];
+      while (queue.length) {
+        const chunk = queue.shift();
+        if (wanted.has(chunk)) continue;
+        wanted.add(chunk);
+        const code = await readFile(join(root, '_astro', chunk), 'utf8');
+        for (const [, dep] of code.matchAll(/(?:\bfrom|\bimport)\s*["'`]\.\/([\w.-]+\.js)["'`]/g)) queue.push(dep);
+      }
+      const links = [...wanted].map((chunk) => `<link rel="modulepreload" href="/_astro/${chunk}">`).join('');
+      await writeFile(file, html.replace('</head>', () => `${links}</head>`));
+    },
+  },
+};
+
 export default defineConfig({
   site: 'https://ambi4.work',
-  integrations: [stripComments],
+  integrations: [stripComments, preloadBootModules],
   // v0.0.275: spread-dials.js (the dissolved Randomise row's table and
   // decode shim) is imported statically by the page AND by the engine, which
   // the page loads dynamically. Left to itself Rollup puts a shared module

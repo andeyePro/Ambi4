@@ -164,7 +164,12 @@ const VOICES: Record<string, [string, string][]> = {
   ],
 };
 ---
-<Base title="Ambi4: Ambience for Work" description="An endless ambient music generator that runs entirely in your browser.">
+<Base title="Ambi4: Ambience for Work" description="An endless ambient music generator that runs entirely in your browser." titleHeading>
+
+  <!-- Past the transport, genre row, traces and lanes (some thirty Tab stops)
+       to Simple | Advanced and the dials below it. Drawn only while focused;
+       hidden until the controls it leads to are there. -->
+  <a slot="skip" id="skip-to-controls" class="skip-link" href="#tab-simple" hidden>Skip to the dials</a>
 
   <button
     slot="header-actions"
@@ -187,6 +192,12 @@ const VOICES: Record<string, [string, string][]> = {
     title="You chose No thanks, so nothing is kept between visits. This asks again: say yes and your current settings and presets are kept on this device from now on."
   >Remember on this device</button></span>
 
+  <!-- What the page says while the engine downloads (seconds on a slow phone);
+       init() takes it away when the generator, or the reason there is none,
+       is on screen. -->
+  <p id="generator-loading" class="hint" role="status">Loading the generator&hellip;</p>
+  <noscript><p>The generator is made in your browser, so it needs JavaScript switched on.</p></noscript>
+
   <div id="generator-app" hidden>
     <!-- v0.0.41: two columns. TRANSPORT and PROCESSOR share the heading row,
          the play buttons and the processor dial share the row below it, and the
@@ -196,7 +207,7 @@ const VOICES: Record<string, [string, string][]> = {
          lined up as the panel narrows. -->
     <div class="module-panel transport-module">
       <div class="transport-head">
-        <span class="panel-label transport-label" aria-hidden="true">Transport</span>
+        <span class="panel-label transport-label" role="heading" aria-level="2">Transport</span>
         <!-- v0.0.157 (his 136): the processor is a right-aligned column across
              the panel's three rows — title here beside TRANSPORT, dial level
              with the play buttons, readout on the genre-picker row. -->
@@ -210,7 +221,7 @@ const VOICES: Record<string, [string, string][]> = {
             type="button"
             class="play-toggle"
             data-transport="play"
-            aria-pressed="false"
+            data-on="false"
           >
             <span class="transport-glyph play-glyph" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4.5 19 12 7 19.5Z" /></svg>
@@ -228,7 +239,7 @@ const VOICES: Record<string, [string, string][]> = {
               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1" /></svg>
             </span>
           </button>
-          <button id="pause-toggle" type="button" class="transport-button pause-button" data-transport="pause" aria-pressed="false" disabled>
+          <button id="pause-toggle" type="button" class="transport-button pause-button" data-transport="pause" data-on="false" disabled>
             <span class="transport-glyph pause-glyph" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="7" y="5" width="4" height="14" rx="1" /><rect x="13" y="5" width="4" height="14" rx="1" /></svg>
             </span>
@@ -332,7 +343,7 @@ const VOICES: Record<string, [string, string][]> = {
              the user's hand. -->
         <div class="play-along popover module-panel" id="play-along" role="dialog" aria-labelledby="play-along-title" hidden>
           <div class="control-label-row">
-            <span class="panel-label popover-title" id="play-along-title">Create</span>
+            <span class="panel-label popover-title" role="heading" aria-level="2" id="play-along-title">Create</span>
             <span id="create-info"></span>
           </div>
           <!-- The Create rebuild (his "indecipherably complex", 2026-10-03; the
@@ -576,13 +587,13 @@ const VOICES: Record<string, [string, string][]> = {
               <span>Follow my key</span>
             </label>
           </div>
-          <p id="jam-note" class="visually-hidden">
+          <p id="jam-note" class="visually-hidden" hidden>
             Jam: the band follows you. Play, and it moves to your chord at the next
             bar line, the bass at the next beat, and builds or thins with how hard and how much you play; stop
             for two bars and it goes back to its own chords.
           </p>
           <p class="hint play-along-latency" id="play-along-latency" aria-live="polite">Press Keys to play; the delay from key to ear is measured the moment you do.</p>
-          <p id="play-along-note" class="visually-hidden">
+          <p id="play-along-note" class="visually-hidden" hidden>
             Keys z x c v b n m play one octave and q w e r t y u the next; minus and
             equals change octave; a MIDI instrument plays the same track. Capture
             records the rhythm, velocity and note length you play into the track's
@@ -614,7 +625,7 @@ const VOICES: Record<string, [string, string][]> = {
             <span id="alarm-chip" class="countdown-chip countdown-chip-alarm" aria-hidden="true" hidden></span>
             </div>
             <div id="timers-popover" class="popover module-panel" role="dialog" aria-labelledby="timers-popover-title" hidden>
-              <span class="panel-label popover-title" id="timers-popover-title">Timers</span>
+              <span class="panel-label popover-title" role="heading" aria-level="2" id="timers-popover-title">Timers</span>
 
               <div class="info-head timer-section">
                 <span class="panel-label" id="sleep-popover-title">Sleep timer</span>
@@ -692,7 +703,7 @@ const VOICES: Record<string, [string, string][]> = {
           aria-labelledby="genre-favourites-title"
           hidden
         >
-          <span class="panel-label popover-title" id="genre-favourites-title">Favourite genres</span>
+          <span class="panel-label popover-title" role="heading" aria-level="2" id="genre-favourites-title">Favourite genres</span>
           <p class="hint">Tick the ones you come back to. Each mood you favourite also gets its own entry in the genre list.</p>
           <div id="genre-favourites-list" class="genre-fav-list"></div>
           <label class="genre-fav-hide">
@@ -725,7 +736,7 @@ const VOICES: Record<string, [string, string][]> = {
           aria-labelledby="genre-rules-title"
           hidden
         >
-          <span class="panel-label popover-title" id="genre-rules-title">Genre rules</span>
+          <span class="panel-label popover-title" role="heading" aria-level="2" id="genre-rules-title">Genre rules</span>
           <!-- v0.0.161 (his 133 + 130): the rules are GRAPHICAL — chords are
                pressable chips, patterns are tap-grids, and every rule can be
                added or removed. "The genre rules are still horribly text
@@ -806,7 +817,7 @@ const VOICES: Record<string, [string, string][]> = {
           hidden
         >
           <div class="recipe-head">
-            <span class="panel-label popover-title" id="recipe-title">Recipe</span>
+            <span class="panel-label popover-title" role="heading" aria-level="2" id="recipe-title">Recipe</span>
             <span id="recipe-info"></span>
             <button type="button" id="recipe-copy" class="secondary-button">Copy as text</button>
           </div>
@@ -824,6 +835,9 @@ const VOICES: Record<string, [string, string][]> = {
 
       <div class="transport-row">
         <p id="transport-status" class="timer-status" role="status"></p>
+        <!-- For a screen reader: Playing, Paused, Finishing, Stopped. On screen
+             the key's own glyph and label say it. -->
+        <span id="transport-heard" class="visually-hidden" role="status"></span>
         <span id="record-status" class="record-status" role="status"></span>
         <span id="wav-status" class="record-status wav-status" role="status"></span>
       </div>
@@ -844,6 +858,7 @@ const VOICES: Record<string, [string, string][]> = {
          floats OVER its top edge rather than boxing it in. Collapsed, the
          overlay drops back into the flow so the word and twisty survive the
          display going away. -->
+    <h2 class="visually-hidden">Oscilloscope and piano roll</h2>
     <div class="scope-module" id="front-scope-module" hidden>
       <div class="scope-stage">
         <div id="front-scope-body" class="scope-body">
@@ -926,6 +941,7 @@ const VOICES: Record<string, [string, string][]> = {
     </div>
 
     <section id="panel-simple" role="tabpanel" aria-labelledby="tab-simple" tabindex="0">
+      <h2 class="visually-hidden">Dials</h2>
       <div class="module-panel sliders-module">
         {SIMPLE_PANEL_DIALS.map(([id, label, lowMark, midMark, highMark]) => (
           <div class="control simple-dial" id={`dial-${id}`}>
@@ -949,7 +965,7 @@ const VOICES: Record<string, [string, string][]> = {
            and no layout is saved, so the basic surface is unchanged. -->
       <div class="module-panel pinned-strip" id="pinned-strip" hidden>
         <div class="pinned-head">
-          <span class="panel-label">Pinned</span>
+          <span class="panel-label" role="heading" aria-level="2">Pinned</span>
           <button type="button" id="pinned-more" class="link-button pinned-more" aria-expanded="false" aria-controls="pinned-layouts">layouts</button>
         </div>
         <div id="pinned-row" class="pinned-row"></div>
@@ -963,7 +979,7 @@ const VOICES: Record<string, [string, string][]> = {
       </div>
 
       <div class="module-panel factory-presets" id="factory-presets">
-        <span class="panel-label">Factory presets</span>
+        <span class="panel-label" role="heading" aria-level="2">Factory presets</span>
         <div id="factory-preset-row" class="factory-preset-row"></div>
         <p class="hint">Load one and change anything you like &mdash; nothing is locked.</p>
       </div>
@@ -1084,13 +1100,13 @@ const VOICES: Record<string, [string, string][]> = {
 
       <div class="tracks-section module-panel">
         <div class="info-head tracks-head">
-          <h2 class="tracks-heading panel-label">Tracks</h2>
+          <h3 class="tracks-heading panel-label">Tracks</h3>
           <span id="tracks-info"></span>
         </div>
         <div class="track-rows">
           {TRACKS.map(([id, label]) => (
             <div class={`track-item track-color-${id}`}>
-              <div class="track-row" data-track={id}>
+              <div class="track-row" data-track={id} role="group" aria-label={label}>
                 <button
                   type="button"
                   class="track-name track-lamp"
@@ -1109,6 +1125,7 @@ const VOICES: Record<string, [string, string][]> = {
                   type="button"
                   class="secondary-button voice-edit-toggle"
                   id={`voice-edit-toggle-${id}`}
+                  aria-label={`Edit ${label}`}
                   aria-expanded="false"
                   aria-controls={`voice-editor-${id}`}
                 >Edit</button>
@@ -1284,9 +1301,9 @@ const VOICES: Record<string, [string, string][]> = {
     </section>
   </div>
 
-  <aside id="tutorial-panel" class="tutorial-panel module-panel" aria-labelledby="tutorial-title" tabindex="-1" hidden>
+  <aside id="tutorial-panel" class="tutorial-panel module-panel" aria-labelledby="tutorial-title" aria-describedby="tutorial-step-text" tabindex="-1" hidden>
     <div class="tutorial-head">
-      <span class="panel-label" id="tutorial-title">Guided tour</span>
+      <span class="panel-label" id="tutorial-title" role="heading" aria-level="2">Guided tour</span>
       <button type="button" id="tutorial-close" class="round-button" aria-label="Close the guided tour">&times;</button>
     </div>
     <!-- ⓘ on a wide screen: the box an ⓘ opens is MOVED in here (and back
@@ -1294,12 +1311,12 @@ const VOICES: Record<string, [string, string][]> = {
          tour is not running; the panel's tour parts hide while it is. -->
     <div id="tutorial-info" class="tutorial-info" hidden>
       <div class="tutorial-head">
-        <span class="panel-label" id="tutorial-info-title"></span>
+        <span class="panel-label" id="tutorial-info-title" role="heading" aria-level="2"></span>
         <button type="button" id="tutorial-info-close" class="round-button" aria-label="Close this explanation">&times;</button>
       </div>
       <div id="tutorial-info-slot"></div>
     </div>
-    <p id="tutorial-step-text" class="tutorial-step-text"></p>
+    <p id="tutorial-step-text" class="tutorial-step-text" aria-live="polite"></p>
     <div class="tutorial-chapters">
       <button type="button" id="tutorial-chapter-hold" class="secondary-button">Chapter: hold the melody's voice</button>
       <button type="button" id="tutorial-chapter-sound" class="secondary-button">Chapter: make a sound of your own</button>
@@ -1336,7 +1353,7 @@ const VOICES: Record<string, [string, string][]> = {
     <div id="fullscreen-slots" class="fullscreen-slots"></div>
   </div>
 
-  <p id="generator-unavailable" hidden>
+  <p id="generator-unavailable" role="alert" hidden>
     Sorry &mdash; this browser can&rsquo;t run the generator (Web Audio isn&rsquo;t
     available, or the audio engine failed to load). Try a recent version of
     Chrome, Firefox, Safari or Edge.
@@ -3572,9 +3589,17 @@ const VOICES: Record<string, [string, string][]> = {
       };
     }
 
+    /** Make an engraved label a heading: a screen reader's list of headings is
+     *  the page's contents. By role, so a flex row keeps its layout. */
+    function asHeading(el, level) {
+      el.setAttribute('role', 'heading');
+      el.setAttribute('aria-level', String(level));
+    }
+
     async function init() {
       if (typeof window.AudioContext === 'undefined' && typeof window.webkitAudioContext === 'undefined') {
         unavailable.hidden = false;
+        doneLoading();
         return;
       }
 
@@ -3619,6 +3644,7 @@ const VOICES: Record<string, [string, string][]> = {
         if (typeof sanitiseParams === 'function') engineSanitiser = sanitiseParams;
       } catch {
         unavailable.hidden = false;
+        doneLoading();
         return;
       }
 
@@ -4586,6 +4612,9 @@ const VOICES: Record<string, [string, string][]> = {
         const row = document.createElement('div');
         row.className = 'track-row';
         row.dataset.track = track.id;
+        // Its Level and Randomness carry the same names on every row.
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', label);
 
         const lamp = document.createElement('button');
         lamp.type = 'button';
@@ -4628,6 +4657,7 @@ const VOICES: Record<string, [string, string][]> = {
         edit.setAttribute('aria-expanded', 'false');
         edit.setAttribute('aria-controls', `voice-editor-${track.id}`);
         edit.textContent = 'Edit';
+        edit.setAttribute('aria-label', `Edit ${label}`);
 
         const remove = document.createElement('button');
         remove.type = 'button';
@@ -6727,6 +6757,10 @@ const VOICES: Record<string, [string, string][]> = {
         if (!descId && el.parentNode) {
           const desc = document.createElement('span');
           desc.className = 'visually-hidden';
+          // `hidden` too: aria-describedby still reads it out with its control,
+          // but a reader walking the page no longer meets it a second time as a
+          // loose paragraph after every button and dial.
+          desc.hidden = true;
           desc.id = `ui-desc-${++tipSeq}`;
           desc.textContent = text;
           el.parentNode.insertBefore(desc, el.nextSibling);
@@ -6804,7 +6838,53 @@ const VOICES: Record<string, [string, string][]> = {
        * block (max-width: 1100px), so the box only docks where the panel docks.
        * No matchMedia (jsdom) reads as narrow: inline, as before.
        */
+      /**
+       * Many lists rebuild themselves on every press (the chord cards, a
+       * rule's pool, the kit's tabs, the motif's moves, the grid's dots), and
+       * the button pressed went with them: a keyboard was dropped at the top
+       * of the page after each one. One rule for all of them: when the button
+       * pressed has gone and nothing else took focus, its successor has it —
+       * the one with the same name, else the one in the same place among its
+       * kind, else the nearest button left. A mouse press is left alone.
+       */
+      let lastPress = null;
+      const nameOf = (el) => el.getAttribute('aria-label') || el.textContent.trim();
+      const isUp = (el) => el.isConnected && !el.closest('[hidden]') && !el.disabled;
+      document.addEventListener('click', (event) => {
+        lastPress = null;
+        const pressed = event.target instanceof Element ? event.target.closest('button') : null;
+        if (!pressed || byMouse(event)) return;
+        const homes = [];
+        for (let el = pressed.parentElement; el && el !== document.body; el = el.parentElement) homes.push(el);
+        const at = homes.map((home) => [...home.querySelectorAll('button')].filter((b) => b.className === pressed.className).indexOf(pressed));
+        const press = { pressed, name: nameOf(pressed), kind: pressed.className, homes, at };
+        lastPress = press;
+        // Twice: most lists rebuild at once, an editor's after a module loads.
+        for (const ms of [0, 300]) {
+          setTimeout(() => {
+            const focused = document.activeElement;
+            if (lastPress !== press || (focused && focused !== document.body && isUp(focused))) return;
+            pressSuccessor()?.focus({ preventScroll: true });
+          }, ms);
+        }
+      }, true);
+      /** What stands where the last pressed button stood, or null if it still does. */
+      function pressSuccessor() {
+        if (!lastPress) return null;
+        const { pressed, name, kind, homes, at } = lastPress;
+        if (pressed.isConnected && !pressed.closest('[hidden]')) return null;
+        const h = homes.findIndex((home) => home.isConnected && !home.closest('[hidden]') && home.querySelector('button'));
+        if (h < 0) return null;
+        const buttons = [...homes[h].querySelectorAll('button')].filter(isUp);
+        const kin = buttons.filter((b) => b.className === kind);
+        return buttons.find((b) => nameOf(b) === name) || kin[Math.min(at[h], kin.length - 1)] || buttons[0] || null;
+      }
+
       const infoDock = { owner: null, wired: false };
+      /** A click made with a mouse, not a key, a tap or a screen reader. */
+      function byMouse(event) {
+        return event.detail !== 0 && (!event.pointerType || event.pointerType === 'mouse');
+      }
       function infoDockWide() {
         try {
           return typeof window.matchMedia === 'function' && !window.matchMedia('(max-width: 1100px)').matches;
@@ -6930,6 +7010,7 @@ const VOICES: Record<string, [string, string][]> = {
             if (panel) {
               panel.classList.remove('info-mode');
               panel.setAttribute('aria-labelledby', 'tutorial-title');
+              panel.setAttribute('aria-describedby', 'tutorial-step-text');
               panel.hidden = true;
             }
             if (returnFocus && btn.isConnected) btn.focus();
@@ -6949,6 +7030,7 @@ const VOICES: Record<string, [string, string][]> = {
           section.hidden = false;
           panel.classList.add('info-mode');
           panel.setAttribute('aria-labelledby', 'tutorial-info-title');
+          panel.setAttribute('aria-describedby', box.id);
           panel.hidden = false;
           infoDock.owner = handle;
           pinned = true;
@@ -6956,12 +7038,17 @@ const VOICES: Record<string, [string, string][]> = {
           btn.setAttribute('aria-controls', 'tutorial-panel');
           return true;
         };
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (event) => {
           if (infoDock.owner === handle) {
             handle.release(false);
             return;
           }
-          if (infoDockWide() && !infoDockTourShowing() && dock()) return;
+          if (infoDockWide() && !infoDockTourShowing() && dock()) {
+            // The words are now in a panel at the far end of the page: from a
+            // key or a screen reader, go to them. Escape or × comes back here.
+            if (!byMouse(event)) document.getElementById('tutorial-panel').focus({ preventScroll: true });
+            return;
+          }
           pinned = !pinned;
           show(pinned);
         });
@@ -12325,6 +12412,7 @@ const VOICES: Record<string, [string, string][]> = {
         const title = document.createElement('span');
         title.className = 'panel-label';
         title.textContent = 'Step sequencer';
+        asHeading(title, 5);
         titleBox.append(title);
         infoButton(titleBox, 'the step sequencer', SEQ_LEGEND);
         // Owner item 79 (2026-07-29) and 69.3: no Auto/Manual switch — there is
@@ -12369,7 +12457,7 @@ const VOICES: Record<string, [string, string][]> = {
         tabsRow.className = 'seq-tabs';
         const tabs = document.createElement('div');
         tabs.className = 'segmented seq-tab-strip';
-        tabs.setAttribute('role', 'tablist');
+        tabs.setAttribute('role', 'radiogroup');
         tabs.setAttribute('aria-label', `${label} sequencers`);
         const addButton = document.createElement('button');
         addButton.type = 'button';
@@ -14195,11 +14283,12 @@ const VOICES: Record<string, [string, string][]> = {
             // The probability mini-bars sit on the grid line directly under
             // their cells (same columns, so each bar is tied to its step),
             // but a role="row" must only own gridcell children — so they
-            // get their own row (role="row", cells aria-hidden) rather than
-            // living inside the cell row above.
+            // get a row of their own rather than living inside the cell row
+            // above. It is a drawing: each step's name already says its chance,
+            // so the whole row is hidden from a screen reader, not an empty one.
             const probRow = document.createElement('div');
             probRow.className = 'seq-lane seq-prob-row';
-            probRow.setAttribute('role', 'row');
+            probRow.setAttribute('aria-hidden', 'true');
             for (let i = 0; i < n; i++) {
               const dotCell = document.createElement('div');
               dotCell.className = 'seq-dot-cell';
@@ -14647,6 +14736,7 @@ const VOICES: Record<string, [string, string][]> = {
         const title = document.createElement('span');
         title.className = 'panel-label';
         title.textContent = 'Arpeggiator';
+        asHeading(title, 5);
         panel.append(title);
 
         const modeGroup = document.createElement('div');
@@ -15083,6 +15173,7 @@ const VOICES: Record<string, [string, string][]> = {
         section.className = 've-section';
         const h = document.createElement('span');
         h.className = 've-heading';
+        asHeading(h, 5);
         h.textContent = heading;
         section.append(h);
         parent.append(section);
@@ -16014,6 +16105,7 @@ const VOICES: Record<string, [string, string][]> = {
           s.className = 'knob-section';
           const h = document.createElement('span');
           h.className = 'panel-label';
+          asHeading(h, 5);
           h.textContent = heading;
           const row = document.createElement('div');
           row.className = 'knob-row';
@@ -17057,6 +17149,7 @@ const VOICES: Record<string, [string, string][]> = {
         header.className = 've-header';
         const headerTitle = document.createElement('span');
         headerTitle.className = 'panel-label ve-title';
+        asHeading(headerTitle, 4);
         headerTitle.textContent = TRACK_LABELS[track];
         const sounding = document.createElement('span');
         sounding.className = 'value-readout ve-sounding';
@@ -19990,6 +20083,7 @@ const VOICES: Record<string, [string, string][]> = {
         panel.setAttribute('aria-labelledby', 'hidden-view-title');
         const title = document.createElement('span');
         title.className = 'panel-label popover-title';
+        asHeading(title, 2);
         title.id = 'hidden-view-title';
         title.textContent = scope.kind === 'genre'
           ? 'Hidden genres'
@@ -20157,6 +20251,7 @@ const VOICES: Record<string, [string, string][]> = {
         panel.setAttribute('aria-labelledby', 'factory-confirm-title');
         const title = document.createElement('span');
         title.className = 'panel-label popover-title';
+        asHeading(title, 2);
         title.id = 'factory-confirm-title';
         title.textContent = `${verb} — ${what}`;
         const lead = document.createElement('p');
@@ -20337,6 +20432,7 @@ const VOICES: Record<string, [string, string][]> = {
         panel.setAttribute('aria-labelledby', 'leave-guard-title');
         const title = document.createElement('span');
         title.className = 'panel-label popover-title';
+        asHeading(title, 2);
         title.id = 'leave-guard-title';
         const name = (row) => `${TRACK_LABELS[row.track] || row.track}: ${row.mine ? row.mine.name : voiceLabel(row.track, row.voiceId)}`;
         title.textContent = leaving.length === 1 ? `${name(leaving[0])} · edited` : `${leaving.length} edited voices`;
@@ -20738,6 +20834,7 @@ const VOICES: Record<string, [string, string][]> = {
         panel.setAttribute('aria-labelledby', 'voice-new-title');
         const title = document.createElement('span');
         title.className = 'panel-label popover-title';
+        asHeading(title, 2);
         title.id = 'voice-new-title';
         const body = document.createElement('div');
         body.className = 'new-voice-list';
@@ -20933,6 +21030,7 @@ const VOICES: Record<string, [string, string][]> = {
         panel.setAttribute('aria-labelledby', 'voice-blend-title');
         const title = document.createElement('span');
         title.className = 'panel-label popover-title';
+        asHeading(title, 2);
         title.id = 'voice-blend-title';
         title.textContent = `Pool — ${TRACK_LABELS[track] || track}`;
         panel.append(title);
@@ -21761,6 +21859,7 @@ const VOICES: Record<string, [string, string][]> = {
 
       let finishing = false;
       let playNotice = '';
+      let stageHeard = ''; // the same without the count, so it is spoken once per entry, not once a bar
       let stageNotice = ''; // v0.0.194: "Bass enters in 2 bars" while a track waits its staged turn
 
       // v26 pause. `engine.pause()` holds the piece where it stands and
@@ -21776,13 +21875,23 @@ const VOICES: Record<string, [string, string][]> = {
         paused = false;
       }
 
+      /** Told to a screen reader once per change; silent until the first Play. */
+      const transportHeard = document.getElementById('transport-heard');
+      function sayTransport(state) {
+        if (!transportHeard || transportHeard.textContent === state) return;
+        if (state === 'Stopped' && !transportHeard.textContent) return;
+        transportHeard.textContent = state;
+      }
+
       function setTransportUI() {
         const running = !!engine.running;
         // A paused piece is still a piece: the main key stays on Finish and
         // Stop stays live, whether or not this engine keeps `running` true
         // while it holds.
         const active = running || paused;
-        toggleButton.setAttribute('aria-pressed', String(active));
+        // Not aria-pressed: the label itself changes, and "Finish, pressed"
+        // says the piece is finishing. data-on is the styling hook.
+        toggleButton.dataset.on = String(active);
         // v0.0.41: the separate Stop button is gone, so this one button is the
         // whole control: Play → Finish → Stop. It must therefore stay ENABLED
         // while finishing (it used to disable itself and read "Finishing…"),
@@ -21796,7 +21905,8 @@ const VOICES: Record<string, [string, string][]> = {
         finishGlyph.hidden = finishing || !active;
         if (stopGlyph) stopGlyph.hidden = !finishing;
         pauseButton.disabled = !active || finishing;
-        pauseButton.setAttribute('aria-pressed', String(paused));
+        pauseButton.dataset.on = String(paused);
+        sayTransport(finishing ? 'Finishing' : paused ? 'Paused' : active ? 'Playing' : 'Stopped');
         pauseLabel.textContent = paused ? 'Resume' : 'Pause';
         pauseGlyph.hidden = paused;
         resumeGlyph.hidden = !paused;
@@ -22842,6 +22952,8 @@ const VOICES: Record<string, [string, string][]> = {
             const row = document.createElement('div');
             row.className = 'rules-row rules-lineup-row';
             row.dataset.track = id;
+            row.setAttribute('role', 'group');
+            row.setAttribute('aria-label', TRACK_LABELS[id] || id);
             const name = document.createElement('span');
             name.className = 'rules-lineup-name';
             name.textContent = TRACK_LABELS[id] || id;
@@ -24601,6 +24713,7 @@ const VOICES: Record<string, [string, string][]> = {
             head.className = 'recipe-section-head';
             const name = document.createElement('span');
             name.className = 'panel-label';
+            asHeading(name, 3);
             name.textContent = title;
             head.append(name);
             const boxes = [true, false].map((now) => {
@@ -24972,7 +25085,7 @@ const VOICES: Record<string, [string, string][]> = {
         sayUnderDials(redo ? 'Redone.' : 'Undone.', 1500);
       });
 
-      rewindButton?.addEventListener('click', () => {
+      rewindButton?.addEventListener('click', (event) => {
         const previous = setupHistory.pop();
         syncRewind();
         if (!previous) return;
@@ -24981,6 +25094,9 @@ const VOICES: Record<string, [string, string][]> = {
         loadParamsSnapshot(previous);
         if (!linkPiece) releaseLinkHold();
         syncGenreUI();
+        // The last step back disables the key just pressed, and a disabled
+        // button drops focus to the top of the page: Next is its neighbour.
+        if (rewindButton.disabled && !byMouse(event)) forwardButton.focus({ preventScroll: true });
       });
 
       describe(
@@ -26321,6 +26437,7 @@ const VOICES: Record<string, [string, string][]> = {
             }
           } else if (stageNotice) {
             stageNotice = '';
+            stageHeard = '';
             updateTimerUI();
           }
           setTransportUI();
@@ -26477,7 +26594,7 @@ const VOICES: Record<string, [string, string][]> = {
               : null;
             if (!pressed) return; // a press on text is not a move into a control
             const visible = (el) => !!el && popover.contains(el) && !el.closest('[hidden]') && !el.disabled && el.getClientRects().length > 0;
-            const target = visible(pressed) ? pressed : focusables().find(visible);
+            const target = visible(pressed) ? pressed : [pressSuccessor(), ...focusables()].find(visible);
             (target || popover).focus({ preventScroll: true });
           });
         });
@@ -28026,6 +28143,7 @@ const VOICES: Record<string, [string, string][]> = {
       function updateStageNotice(bar) {
         if (typeof engine.entryBar !== 'function' || !Number.isFinite(bar)) return;
         const bits = [];
+        const waiting = [];
         for (const id of TRACK_IDS) {
           // Only a track switched ON is promised: an Auto track may stay out
           // after its turn (the section and the ladder decide), and the line
@@ -28035,10 +28153,12 @@ const VOICES: Record<string, [string, string][]> = {
           if (at === null || !(bar < at)) continue;
           const left = at - bar;
           bits.push(`${TRACK_LABELS[id] || id} enters in ${left} bar${left === 1 ? '' : 's'}`);
+          waiting.push(TRACK_LABELS[id] || id);
         }
         const text = bits.join(' · ');
         if (text === stageNotice) return;
         stageNotice = text;
+        stageHeard = waiting.length ? `Still to enter: ${waiting.join(', ')}` : '';
         updateTimerUI();
       }
 
@@ -28072,7 +28192,7 @@ const VOICES: Record<string, [string, string][]> = {
         for (const notice of [alarmNotice, playNotice, stageNotice]) {
           if (!notice) continue;
           bits.push(notice);
-          heard.push(notice);
+          heard.push(notice === stageNotice ? stageHeard : notice);
         }
         setQuietStatus(transportStatus, heard.join(' · '), bits.join(' · '));
       }
@@ -28888,6 +29008,7 @@ const VOICES: Record<string, [string, string][]> = {
         panel.setAttribute('aria-labelledby', 'shortcut-sheet-title');
         const title = document.createElement('span');
         title.className = 'panel-label popover-title';
+        asHeading(title, 2);
         title.id = 'shortcut-sheet-title';
         title.textContent = 'Keyboard shortcuts';
         const list = document.createElement('dl');
@@ -30254,11 +30375,12 @@ const VOICES: Record<string, [string, string][]> = {
       // popovers move it inside themselves: the panel sits forty-nine Tab
       // stops after the "?" (tests/a11y-drive.mjs counted), so a keyboard
       // visitor who opened the tour could not reach Next without walking the
-      // whole page. A mouse click leaves focus on the "?" exactly as before.
+      // whole page. A screen reader's tap on a phone arrives as touch, and is
+      // just as far from the panel. A mouse click leaves focus on the "?".
       tutorialToggle.addEventListener('click', (event) => {
         const open = tutorialPanel.hidden || tutorialPanel.classList.contains('info-mode');
         setTutorialOpen(open);
-        if (open && event.detail === 0) tutorialPanel.focus({ preventScroll: true });
+        if (open && !byMouse(event)) tutorialPanel.focus({ preventScroll: true });
       });
       // Esc on the ? itself closes what it opened, as Esc on an ⓘ closes its
       // box (v0.0.207): a click leaves focus on the ?, so a keyboard user
@@ -30273,16 +30395,25 @@ const VOICES: Record<string, [string, string][]> = {
         setTutorialOpen(false);
         tutorialToggle.focus();
       });
-      document.getElementById('tutorial-prev').addEventListener('click', () => {
+      // The first and last steps disable the button just pressed, and a disabled
+      // button drops focus to the top of the page: the other one takes it.
+      const keepTourFocus = (event) => {
+        if (!event.currentTarget.disabled) return;
+        const other = event.currentTarget.id === 'tutorial-prev' ? 'tutorial-next' : 'tutorial-prev';
+        document.getElementById(other).focus({ preventScroll: true });
+      };
+      document.getElementById('tutorial-prev').addEventListener('click', (event) => {
         if (lesson) lesson.step -= 1;
         else settings.ui.tutorialStep -= 1;
         renderTutorial();
+        keepTourFocus(event);
         persistSettings();
       });
-      document.getElementById('tutorial-next').addEventListener('click', () => {
+      document.getElementById('tutorial-next').addEventListener('click', (event) => {
         if (lesson) lesson.step += 1;
         else settings.ui.tutorialStep += 1;
         renderTutorial();
+        keepTourFocus(event);
         persistSettings();
       });
       tutorialPanel.addEventListener('keydown', (event) => {
@@ -30492,12 +30623,29 @@ const VOICES: Record<string, [string, string][]> = {
       if (routePreset) presetName.value = routePreset.name;
 
       app.hidden = false;
+      doneLoading();
+      const skipLink = document.getElementById('skip-to-controls');
+      if (skipLink) {
+        skipLink.hidden = false;
+        // Focus, not a jump to the fragment: the open tab is where the arrow
+        // keys work, and the address bar's # belongs to share links.
+        skipLink.addEventListener('click', (event) => {
+          event.preventDefault();
+          document.querySelector('.tabs [role="tab"][aria-selected="true"]')?.focus();
+        });
+      }
+    }
+
+    function doneLoading() {
+      const loading = document.getElementById('generator-loading');
+      if (loading) loading.hidden = true;
     }
 
     init().catch((err) => {
       // A dead init must never leave a blank page: show the fallback and say why.
       console.error('Ambi4 init failed:', err);
       const un = document.getElementById('generator-unavailable');
+      doneLoading();
       if (un) {
         un.hidden = false;
         un.textContent = 'Something went wrong starting the generator (' + (err && err.message ? err.message : err) + '). Please hard-refresh; if it persists, this build is faulty.';
@@ -31441,7 +31589,7 @@ const VOICES: Record<string, [string, string][]> = {
       outline-offset: 3px;
     }
 
-    .play-toggle[aria-pressed='true'] {
+    .play-toggle[data-on='true'] {
       background: var(--secondary);
     }
 
@@ -31991,6 +32139,22 @@ const VOICES: Record<string, [string, string][]> = {
     [role='tabpanel']:focus-visible {
       outline: 3px solid var(--link);
       outline-offset: 4px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: 8px;
+      top: 8px;
+      z-index: 40;
+      padding: 8px 12px;
+      color: var(--link);
+      background: var(--panel);
+      border-radius: var(--radius);
+      clip-path: inset(50%);
+    }
+    .skip-link:focus {
+      clip-path: none;
+      outline: 3px solid var(--link);
     }
 
     .visually-hidden {
@@ -34957,6 +35121,42 @@ const VOICES: Record<string, [string, string][]> = {
       .vary-knob,
       .simple-dial {
         touch-action: none;
+      }
+    }
+
+    /* Forced colours (Windows contrast themes): the browser throws away every
+       background and shadow, and with them which tab is open, which switch is
+       on and which steps are lit. What is chosen takes the theme's own
+       selection colours; a mark whose colour IS the information keeps it. */
+    @media (forced-colors: active) {
+      [aria-pressed='true'],
+      .tabs [role='tab'][aria-selected='true'],
+      .segmented input:checked + label,
+      .block-track[data-state='on'],
+      .play-along-pad-down {
+        forced-color-adjust: none;
+        color: HighlightText;
+        background: Highlight;
+        border-color: Highlight;
+      }
+      .lamp-dot,
+      .track-chip,
+      .scope-legend-dot,
+      .cost-meter,
+      .cost-meter-fill,
+      .seq-band,
+      .seq-band-top,
+      .seq-prob,
+      .seq-prob-fill,
+      .seq-dot-on {
+        forced-color-adjust: none;
+      }
+      .seq-cell-on {
+        border: 2px solid Highlight;
+      }
+      .seq-cell-chosen:not(:focus-visible),
+      .seq-dot-active:not(:focus-visible) {
+        outline: 2px solid Highlight;
       }
     }
   </style>

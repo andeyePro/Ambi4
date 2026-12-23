@@ -141,6 +141,7 @@ npm run build && node tests/hostile-prefs.mjs    # corrupt stored presets (and l
 npm run build && node tests/hostile-structure.mjs # a page-minted link (and a stored setup) with every STRUCTURE (step lists, rules, motif, custom structure, routing, …) and list entry set to junk: boots, editors open, page and engine agree, the Save is what the engine keeps
 npm run build && node tests/routing-link-page.mjs # a link whose modulation connections cannot all work here: the engine keeps what it can, the share note counts the rest per reason
 npm run build && node tests/tutorial-smoke.mjs   # the guided tour
+npm run build && node tests/first-minutes-a11y-page.mjs # the first two minutes by ear or by keyboard: heading outline, skip link, one voice per control, what Play says, focus after the tour, an ⓘ, Back and the chord cards
 npm run build && node tests/page-boot.mjs        # the built page in jsdom (above)
 ```
 
@@ -223,6 +224,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | churn-drive | every repeatable edit (editor, pause, tabs, Create, dial, genre, voice) 18 times after a warm-up, a slope per cycle for heap net of audio buffers, DOM, listeners, intervals, subscriptions, observers |
 | keyboard-only-drive | every flow by keyboard alone, asking after each action where focus is NOW: transport, a typed dial value, editors, the chord-loop box, structure, the grid, Create, Add track, presets, the tour, pins and layouts, Timers, full screen — in Chromium, Firefox and WebKit (Option+Tab, Safari's full keyboard access) |
 | a11y-drive | names, dial valuetext vs engine, contrast in both themes, focus-visible, duplicate ids, live regions, reduced motion, zoom 2 |
+| first-minutes-access-drive | the skip link drawn and landing, both themes; forced colours keep what is chosen visible; the boot modules download beside the page script |
 | live-click-drive | the engine's output tapped by an AudioWorklet: largest sample step for every action while sounding; ~100 s |
 | finish-outro-render-drive | Finish pressed mid-chord on Far Rain, Ambient and Lofi Beats, Stop on Far Rain, and Play pressed in Far Rain's ending (the outro's notes must fade, not cut), with a meter on EVERY note: no sounding note falls more than 30 dB in 100 ms until the piece has ended (the 50 ms cancel is ~130), the closing bar within a bar of the press, finished 8.6 s after it; ~2 min |
 | long-render-drive | the real page and engine rendered OFFLINE for eight minutes (Far Rain, Lofi Beats, Synthwave; Energy 0-100 and Change Never/Often typed into the dials mid-play): no lone step in the output that no track accounts for, none in any track outside a drum's noise burst, and a canary step that must be found; ~50 s |
@@ -2016,3 +2018,26 @@ Structure, chords, Write
       dials reach the ENGINE, a link carries them under schema 6 and an
       arriving one sets both dials, 0 clears, a spread is refused out loud),
       and `tests/audio-reference.mjs` unmoved.
+
+## First two minutes delta — by ear, by keyboard, on a slow phone
+
+- [ ] Keyboard, a fresh page: the first Tab draws "Skip to the dials" at the
+      top left; Enter lands on the Simple tab, and the next Tabs are the dials.
+- [ ] iPhone, VoiceOver on (Settings → Accessibility → VoiceOver). Swipe right
+      through the page: each button and dial is spoken once, its explanation as
+      a hint after it, not again as a paragraph of its own.
+- [ ] Same, rotor on Headings: Ambi4, Transport, Oscilloscope and piano roll,
+      Dials, Factory presets.
+- [ ] Same, double-tap Play: "Playing" once, then only the music. Leave it for
+      two minutes: it says nothing more by itself.
+- [ ] Same, double-tap ?: the tour's first step is read, and swiping right
+      reaches Next. Next reads the new step.
+- [ ] Same, a dial: swipe up and down moves it. Whether swiping reaches the
+      number beside it ("type a value") is worth noting either way: it sits
+      inside the dial, and VoiceOver may treat the two as one.
+- [ ] Windows, Settings → Accessibility → Contrast themes → any: the open tab,
+      a pressed switch and lit steps are still told apart.
+- [ ] A phone on mobile data, a private window: "Loading the generator…" shows
+      until Play appears. Load it a second time: near instant.
+- [ ] Automated: `tests/first-minutes-a11y-page.mjs`, `tests/site-head-smoke.mjs`
+      (preloads and caching), `tests/first-minutes-access-drive.mjs`.
