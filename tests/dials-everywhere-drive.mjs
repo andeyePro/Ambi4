@@ -73,7 +73,7 @@ const LINEAR_TRACK = new Map([
   ['Octave wander', 'octaveWander'],
   ['Passing notes', 'passingNotes'],
 ]);
-const LOG_FIELDS = new Set(['filter.cutoff', 'adsr.attack', 'adsr.decay', 'adsr.release', 'fm.ratio', 'fm.bite', 'source.bandCentre', 'filter.type']);
+const LOG_FIELDS = new Set(['filter.cutoff', 'filter.q', 'adsr.attack', 'adsr.decay', 'adsr.release', 'fm.ratio', 'fm.bite', 'source.bandCentre', 'filter.type']);
 
 const SCOPES_BUILTIN = ['pad', 'bass', 'melody', 'texture', 'arp', 'percussion'];
 

@@ -293,6 +293,40 @@ export function swungBeat(beat, unit = SWING_UNIT, swing = 0, { origin = 0, span
 }
 const round3 = (v) => Math.round(v * 1000) / 1000;
 
+/**
+ * Where a beat of ONE BAR lands once swung: the bar's pulses are handed in, so
+ * the scheduler (a live bar) and the step grid (a metre) read the same law.
+ * open question 53: the pairs count from each PULSE's own start, not from each
+ * whole beat. Counted from the beat, a pulse that does not sit on a whole beat
+ * was itself swung (6/8's second dotted crotchet at 1.75 at Swing 1; 9/8, 7/16
+ * and 11/16 the same). A beat on or past the barline is in the next bar, whose
+ * downbeat never moves either. Before the bar there is no pulse to measure in:
+ * the old reading.
+ */
+function swungInBar(beat, amount, { starts, pulses, beats }) {
+  if (!(amount > 0) || !Number.isFinite(beat)) return beat;
+  if (beat >= beats - 1e-9) return swungBeat(beat, SWING_UNIT, amount, { origin: beats });
+  if (beat < 0) return swungBeat(beat, SWING_UNIT, amount);
+  let index = 0;
+  for (let i = 0; i < starts.length; i++) if (starts[i] <= beat + 1e-9) index = i;
+  return swungBeat(beat, SWING_UNIT, amount, { origin: starts[index] ?? 0, span: pulses[index] ?? Infinity });
+}
+
+/**
+ * The step grid under swing: where each of `count` slots of `stepBeats` STARTS,
+ * in beats, with the end of the last one behind them (count + 1 numbers). The
+ * page draws its columns, moves its playhead and places the app's own notes
+ * from these, so a step is drawn where it plays.
+ */
+export function swungSlots(timeSignature, stepBeats, count, swing = 0) {
+  const pulses = metrePulses(timeSignature) ?? [1, 1, 1, 1];
+  const starts = [];
+  let beats = 0;
+  for (const pulse of pulses) { starts.push(beats); beats += pulse; }
+  const amount = clamp(Number(swing) || 0, 0, 1);
+  return Array.from({ length: count + 1 }, (unused, i) => swungInBar(i * stepBeats, amount, { starts, pulses, beats }));
+}
+
 /** Equal temperament, A4 = 440 Hz, MIDI 69. */
 export function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -2226,6 +2260,77 @@ function sanitiseStepLane(value, base, stepBeats = SEQUENCER_STEP_BEATS) {
     );
   }
   return lane;
+}
+
+/**
+ * open question 58: one lane moved to another step size, each step kept at its
+ * PLACE IN TIME. A step goes to the slot nearest where it sounded (half-way
+ * goes to the earlier one); steps that land together merge, and the one that
+ * was nearest to that slot speaks for them. A tied run keeps its length, cut
+ * short before the next step that sounds. A step inside the bar stays inside
+ * it; the stored tail past the bar (a longer metre's steps) keeps to the tail.
+ *
+ * `keepOpen`: a lane nobody wrote, the all-on default an Auto pattern carries,
+ * stays all-on, because it is a gate that lets everything through, not a line.
+ *
+ * Pure. Only the page calls it, when a PERSON changes the step size: a params
+ * object that arrives with a `stepBeats` (a link, a preset, a stored setup) was
+ * written on that grid and is never moved. Every optional field is spelled out,
+ * null when absent, because the step merge law reads an absent one as "keep".
+ */
+function regridLane(lane, fromBeats, toBeats, timeSignature, keepOpen) {
+  const slots = laneSlotsFor(toBeats);
+  const blank = () => ({ ...SILENT_STEP, tie: null, gate: null, group: null, midi: null });
+  if (!Array.isArray(lane)) return Array.from({ length: slots }, blank);
+  if (keepOpen && !laneWritten(lane)) return Array.from({ length: slots }, () => ({ ...blank(), on: true }));
+  const steps = lane.map((step) => sanitiseStep(step, SILENT_STEP));
+  const fromBar = stepsPerBarAt(timeSignature, fromBeats);
+  const toBar = stepsPerBarAt(timeSignature, toBeats);
+  const nearest = (at) => Math.ceil(at - 0.5 - 1e-6);
+  const won = new Map();
+  for (let i = 0; i < steps.length; i++) {
+    const inBar = i < fromBar;
+    const region = inBar ? fromBar : steps.length;
+    let span = 1;
+    if (steps[i].on) while (i + span < region && steps[i + span - 1].tie === true) span += 1;
+    const at = (i * fromBeats) / toBeats;
+    const slot = inBar ? Math.min(nearest(at), toBar - 1) : Math.max(nearest(at), toBar);
+    if (slot < slots) {
+      const distance = Math.abs(at - slot);
+      const held = won.get(slot);
+      const better = !held || (steps[i].on !== held.step.on ? steps[i].on : distance < held.distance - 1e-6);
+      if (better) {
+        const end = Math.min(nearest(((i + span) * fromBeats) / toBeats), inBar ? toBar : slots);
+        won.set(slot, { step: steps[i], distance, span: span > 1 ? Math.max(1, end - slot) : 1 });
+      }
+    }
+    i += span - 1;
+  }
+  const out = Array.from({ length: slots }, blank);
+  const order = [...won.keys()].sort((a, b) => a - b);
+  for (const [slot, { step }] of won) out[slot] = { ...blank(), ...step, tie: null };
+  // Ties last: a silent step inside a run must not wipe the run's.
+  order.forEach((slot) => {
+    const { step, span } = won.get(slot);
+    if (!step.on) return;
+    const next = order.find((other) => other > slot && won.get(other).step.on) ?? slots;
+    for (let i = slot; i < Math.min(slot + span, next) - 1; i++) out[i].tie = true;
+  });
+  return out;
+}
+
+/** A track's whole sequencer list moved to another step size (regridLane). */
+export function regridSequencers(sequencers, fromBeats, toBeats, timeSignature = '4/4') {
+  return (Array.isArray(sequencers) ? sequencers : []).map((sequencer) => {
+    const move = (lane) => regridLane(lane, fromBeats, toBeats, timeSignature, sequencer.mode !== 'manual');
+    const steps = sequencer.steps;
+    return {
+      ...sequencer,
+      steps: steps && typeof steps === 'object' && !Array.isArray(steps)
+        ? Object.fromEntries(Object.entries(steps).map(([id, lane]) => [id, move(lane)]))
+        : move(steps),
+    };
+  });
 }
 
 /** A track's slot length: one of the ×2/÷2 ladder, defaulting to the sixteenth. */
@@ -10982,18 +11087,7 @@ export function createEngine(initialParams, options = {}) {
    * whole is swung by.
    */
   const swung = (beat, track = null) => {
-    const amount = track === null ? bar.swing : bar.swings[track] ?? bar.swing;
-    if (!(amount > 0) || !Number.isFinite(beat)) return beat;
-    // open question 53: the pairs count from each PULSE's own start, not from
-    // each whole beat. Counted from the beat, a pulse that does not sit on a
-    // whole beat was itself swung (6/8's second dotted crotchet at 1.75 at
-    // Swing 1; 9/8, 7/16 and 11/16 the same). A beat on or past the barline is
-    // in the next bar, whose downbeat never moves either. Before the bar
-    // there is no pulse to measure in: the old reading.
-    if (beat >= bar.beats - 1e-9) return swungBeat(beat, SWING_UNIT, amount, { origin: bar.beats });
-    if (beat < 0) return swungBeat(beat, SWING_UNIT, amount);
-    const index = pulseAtBeat(beat);
-    return swungBeat(beat, SWING_UNIT, amount, { origin: bar.starts[index] ?? 0, span: bar.pulses[index] ?? Infinity });
+    return swungInBar(beat, track === null ? bar.swing : bar.swings[track] ?? bar.swing, bar);
   };
 
   /** Which pulse of the current bar a beat position falls in. */

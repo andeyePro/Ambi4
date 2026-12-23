@@ -75,6 +75,7 @@ export default defineConfig({
   // trailingSlash defaults to 'ignore', so each entry covers both '/x' and '/x/'.
   redirects: {
     '/generator': '/',
+    '/playlists': '/',
     '/ambient/eno': '/',
     '/classical/mozart': '/',
     '/instrumental/xander': '/',
