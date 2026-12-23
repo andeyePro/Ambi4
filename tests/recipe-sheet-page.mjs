@@ -137,6 +137,28 @@ if (JSON.stringify(engine.getParams()) !== before) failures.push('following the 
   key(box.querySelector('.drift-shape select'), 'drift');
   if (win.__ambi4Recipe().flatMap((s) => s.lines).some((l) => l.label === 'Spread length' && l.go.track === 'pad')) failures.push('a plain drift lists a Spread length it does not have');
 
+  // A typed Variation is the percentage it reads (20 was taken as 2000%), and
+  // its tiny dial, like the dial, writes every track.
+  const whole = JSON.parse(JSON.stringify(engine.getParams()));
+  for (const [sel, want] of [['#randomness-dial-adv .knob', '20% \u2013 60%'], ['#randomness-dial .knob', null], ['#track-extras-pad .knob', '20% \u2013 60%']]) {
+    const dial = doc.querySelector(sel);
+    dial.querySelector('.knob-value').click();
+    const typed = dial.querySelector('input');
+    typed.value = '20-60';
+    typed.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const stored = engine.getParams().tracks.pad.randomness;
+    if (typeof stored !== 'object' || (want && (stored.min !== 0.2 || stored.max !== 0.6))) failures.push(`20-60 typed into ${sel} became ${JSON.stringify(stored)}`);
+    const reads = dial.querySelector('.knob-value').textContent;
+    if (reads !== '20% \u2013 60%') failures.push(`20-60 typed into ${sel} reads "${reads}"`);
+    const bay = dial.querySelector('.knob-bay-left');
+    bay.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    const missed = Object.keys(engine.getParams().tracks).filter((id) => engine.getParams().sampling[`${id}.randomness`] !== 'chord');
+    if (missed.length !== (sel.includes('extras') ? 5 : 0)) failures.push(`${sel}'s tiny dial left out ${missed}`);
+    bay.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+  }
+  delete whole.arp.steps;
+  engine.setParams(whole);
+
   // The arp's grid keeps its places when its Rate changes.
   const beatsOf = { '1/4': 1, '1/8': 0.5, '1/16': 0.25, '1/8T': 1 / 3 };
   const p = engine.getParams();
