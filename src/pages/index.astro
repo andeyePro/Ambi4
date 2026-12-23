@@ -6042,8 +6042,9 @@ const VOICES: Record<string, [string, string][]> = {
       function syncMyVoicesEverywhere() {
         for (const id of TRACK_IDS) {
           syncMyVoicesGroup(id);
-          refreshVoiceSelect(id);
+          refreshVoiceSelect(id, { mark: false });
         }
+        syncSetupEditedMark();
       }
 
       /**
@@ -6191,7 +6192,8 @@ const VOICES: Record<string, [string, string][]> = {
       // Called BELOW getVoicesTable's own `let`s, not from the row-wiring loop
       // above them — the same temporal-dead-zone trap as everything else here.
       getVoicesTable().then(() => {
-        for (const id of TRACK_IDS) refreshVoiceSelect(id);
+        for (const id of TRACK_IDS) refreshVoiceSelect(id, { mark: false });
+        syncSetupEditedMark();
       });
 
       // ---- parts fetched after the page is usable --------------------------
@@ -13645,7 +13647,9 @@ const VOICES: Record<string, [string, string][]> = {
        * option disappears again the moment the two agree. Called on wander
        * (applyResolved) and on every patch commit, never on a timer.
        */
-      function refreshVoiceSelect(track) {
+      /** `mark: false` leaves the setup's own edited mark to a caller doing every
+       *  track: it compares the whole setup, so once is enough. */
+      function refreshVoiceSelect(track, { mark = true } = {}) {
         const select = document.getElementById(`track-voice-${track}`);
         if (!select || !settings.tracks[track]) return;
         groupStockVoices(select);
@@ -13658,7 +13662,7 @@ const VOICES: Record<string, [string, string][]> = {
         const edited = patchIsEdited(track, sounding);
         syncEditedGroup(track, select, Boolean(live && edited));
         syncTrackFactoryButton(track, edited);
-        syncSetupEditedMark();
+        if (mark) syncSetupEditedMark();
       }
       function refreshVoiceSelectInner(track, select) {
         const chosen = settings.tracks[track].voice;
@@ -19166,11 +19170,12 @@ const VOICES: Record<string, [string, string][]> = {
           // display has to be recomputed, not just the stored selection.
           soundingVoice.delete(id);
           startedVoice.delete(id);
-          refreshVoiceSelect(id);
+          refreshVoiceSelect(id, { mark: false });
           levelControls.get(id)?.set(settings.tracks[id]?.level);
           const editor = document.getElementById(`voice-editor-${id}`);
           if (editor && !editor.hidden) renderVoiceEditor(id);
         }
+        syncSetupEditedMark();
         // v0.0.164: hand a persisted raw take back to the engine, so Re-fit
         // the last take still works after a reload. Same-value re-sets on
         // later loads are harmless; a failed restore just leaves no take.
