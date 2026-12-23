@@ -175,6 +175,23 @@ test('the keyboard turns it, Backspace inherits, and the big dial hears no key',
   assert.equal(knob.el.children[0].getAttribute('aria-valuetext'), 'from 0.2 to 0.8, drifting');
 });
 
+test('a key a tiny dial does not use still reaches the page (Undo, a shortcut, Escape), and not the big dial', () => {
+  const { state, left } = make({ value: { min: 0.2, max: 0.8 } });
+  const heard = [];
+  const listen = (e) => heard.push(e.key);
+  dom.window.addEventListener('keydown', listen);
+  try {
+    for (const k of ['z', '?', '3', 'Escape', ' ']) key(left, k);
+    assert.deepEqual(heard, ['z', '?', '3', 'Escape', ' ']);
+    // The page keys are the big dial's own: a tiny dial must not pass them on to it.
+    for (const k of ['PageUp', 'PageDown', 'ArrowUp', 'Home', 'Backspace']) key(left, k);
+    assert.equal(heard.length, 5, 'a key the big dial acts on got past the tiny one');
+    assert.deepEqual(state.inputs, []);
+  } finally {
+    dom.window.removeEventListener('keydown', listen);
+  }
+});
+
 test('a collapse hides the bays and keeps the setting', () => {
   const { knob, state, left } = make({ value: { min: 0.2, max: 0.8 } });
   key(left, 'ArrowUp');

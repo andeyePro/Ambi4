@@ -6683,6 +6683,10 @@ export function createEngine(initialParams, options = {}) {
   let pauseTimer = null;       // 2026-10-30: the suspend waiting out pause()'s fade
   let output = null;           // { mode: 'element', streamDest, el } | { mode: 'direct' }
   const liveNotes = new Set(); // { handle, end } cancel handles for sounding notes
+  // Notes off the books that are still to be heard out: a mono note released at
+  // the next onset, a note the power budget took. In a hidden tab that onset is
+  // up to 2.5 s ahead, so a Stop must reach these too (cancelLiveNotes).
+  const leavingNotes = new Set();
 
   // v21 reverbTail. `reverbBudget` is the governor's cap (Infinity = uncapped);
   // `reverbTarget` is the tail the live or in-flight IR is for; `reverbFades`
@@ -8727,8 +8731,8 @@ export function createEngine(initialParams, options = {}) {
 
   function pruneLiveNotes() {
     const now = ctx ? ctx.currentTime : Infinity;
-    for (const entry of liveNotes) {
-      if (entry.end <= now) liveNotes.delete(entry);
+    for (const notes of [liveNotes, leavingNotes]) {
+      for (const entry of notes) if (entry.end <= now) notes.delete(entry);
     }
     retireChains();
   }
@@ -8918,7 +8922,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function cancelLiveNotes(fade) {
     liveOutputOpen = false; // the hands are off: a stopped output is shut again
-    for (const entry of liveNotes) {
+    for (const entry of [...liveNotes, ...leavingNotes]) {
       if (!entry.handle) continue;
       try {
         entry.handle.cancel(undefined, fade);
@@ -8927,6 +8931,7 @@ export function createEngine(initialParams, options = {}) {
       }
     }
     liveNotes.clear();
+    leavingNotes.clear();
     monoNotes.clear();
     // v28: the hands' notes are on that same ledger, so the keys they were
     // holding are down against handles that have just been cancelled.
@@ -9004,8 +9009,11 @@ export function createEngine(initialParams, options = {}) {
         // Sounding now: released at `at` over STEAL_FADE, not cut. Not yet
         // begun: silenced now, so it never starts (a fade would let a queued
         // note begin inside it, and sound where it was taken back).
-        if (ctx && victim.when <= ctx.currentTime) victim.handle.cancel(at, STEAL_FADE);
-        else victim.handle.cancel();
+        if (ctx && victim.when <= ctx.currentTime) {
+          victim.handle.cancel(at, STEAL_FADE);
+          victim.end = at + STEAL_FADE;
+          leavingNotes.add(victim);
+        } else victim.handle.cancel();
       } catch {
         // Unstealable, but it is off the books either way.
       }
@@ -9102,7 +9110,10 @@ export function createEngine(initialParams, options = {}) {
     if (previous.handle) {
       try {
         // A crossfade, not the 50 ms cut (MONO_HANDOVER_FADE).
-        previous.handle.cancel(at, monoHandoverFade(voiceSetFor(track)));
+        const fade = monoHandoverFade(voiceSetFor(track));
+        previous.handle.cancel(at, fade);
+        previous.entry.end = at + fade;
+        leavingNotes.add(previous.entry);
       } catch {
         // A note that will not cancel is still just one note.
       }
@@ -14140,6 +14151,7 @@ export function createEngine(initialParams, options = {}) {
       }
     }
     liveNotes.clear(); // handles into the dead context; close() ends their audio
+    leavingNotes.clear();
     heldKeys.clear();  // and the keys the hands were holding through them
     resetJam();        // and everything Jam heard, timed on the old clock
     // Chains still ringing out belong to the context about to close, which ends

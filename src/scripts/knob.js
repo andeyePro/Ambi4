@@ -914,8 +914,6 @@ export function createKnob(container, options) {
     }, { passive: false });
     el.addEventListener('keydown', (e) => {
       const key = e && e.key;
-      if (key === 'Tab') return;
-      stop(e);
       const at = bayIndex(bay).index;
       let handled = true;
       if (key === 'ArrowUp' || key === 'ArrowRight') turnTo(at + 1);
@@ -925,6 +923,9 @@ export function createKnob(container, options) {
       else if (key === 'Backspace' || key === 'Delete') toInherit();
       else handled = false;
       if (handled && e && typeof e.preventDefault === 'function') e.preventDefault();
+      // Stopped: what was used here, and the page keys, which the big dial
+      // would act on. Any other key is the page's (Undo, a shortcut, Escape).
+      if (handled || key === 'PageUp' || key === 'PageDown') stop(e);
     });
     if (typeof spec.describe === 'function') {
       try {

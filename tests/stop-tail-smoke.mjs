@@ -101,6 +101,49 @@ test('Stop on a paused piece: what the pause froze rings out unheard, then the c
   assert.equal(ctx.playing.size, 0, `${ctx.playing.size} sources were left frozen`);
 });
 
+test('Stop from the lock screen: no note taken over ahead of time plays on past it', async () => {
+  // Hidden, the engine books 2.5 s ahead, and a mono line's note is released at
+  // the NEXT note's onset, which may be that far off. It was off the books by
+  // then, so Stop missed it: Play again and it sounded in the new piece.
+  const { VOICES } = await import('../src/scripts/engine-voices.js');
+  const bank = Object.values(VOICES.bass).filter((voice) => typeof voice?.play === 'function');
+  const originals = bank.map((voice) => voice.play);
+  const notes = [];
+  bank.forEach((voice, i) => {
+    voice.play = function counted(ctx, out, note, patch) {
+      const handle = originals[i].call(this, ctx, out, note, patch);
+      if (!handle || handle.legato) return handle;
+      const record = { silentBy: note.when + note.duration };
+      notes.push(record);
+      const { cancel } = handle;
+      return { ...handle, cancel: (at, fade) => {
+        record.silentBy = Math.min(record.silentBy, Math.max(at ?? 0, ctx.currentTime) + (fade ?? 0.05));
+        return cancel(at, fade);
+      } };
+    };
+  });
+  globalThis.document.hidden = true;
+  try {
+    const engine = createEngine({
+      bpm: 100, complexity: 0.7, reverbTail: 0.5,
+      tracks: Object.fromEntries(TRACK_ORDER.map((id) => [id, { state: id === 'bass' ? 'on' : 'off', ...(id === 'bass' ? { mono: true, voice: 'upright' } : {}) }])),
+    }, { rng: seededRandom(21) });
+    await settle(engine.start());
+    const ctx = audio.contexts.at(-1);
+    await step(20);
+    assert.ok(notes.filter((n) => n.silentBy > ctx.currentTime).length > 2, 'nothing was booked ahead: the case was not reached');
+    const before = notes.filter((n) => n.silentBy <= ctx.currentTime).length;
+    engine.stop();
+    const left = notes.slice(before).filter((n) => n.silentBy > ctx.currentTime + 0.51);
+    assert.ok(notes.length - before > 2);
+    assert.equal(left.length, 0, `${left.length} bass notes ran on after Stop, the last for ${Math.max(...left.map((n) => n.silentBy - ctx.currentTime)).toFixed(1)} s`);
+    await renderedUntilSleep(ctx);
+  } finally {
+    globalThis.document.hidden = false;
+    bank.forEach((voice, i) => { voice.play = originals[i]; });
+  }
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try {
