@@ -39,12 +39,12 @@ loudness of the first thirty seconds.
 
 ## The numbers
 
-Notes: three seeds of five minutes. Sound: the first 45 seconds of one seed, so a single LRA or LUFS figure can move
+Acid Jazz's sound is beta 5's. Notes: three seeds of five minutes. Sound: the first 45 seconds of one seed, so a single LRA or LUFS figure can move
 by a few units with the draw. For Breathe and Far Rain only the chord count has a before. Compare the sound columns between pieces only when they differ a lot.
 
 | Piece | Events/s | Likeness | Chords/min | Rub s/min | Own voice | LUFS | LRA | Crest | Tilt | Phone | Under bass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Acid Jazz | 15.4 → 15.6 | 0.70 → 0.69 | 15.5 → 15.2 | 4 | 34% → 100% | -25 → -26 | 5 → 4 | 12 → 13 | -11 → -10 | -15 → -17 | 10 → 19 |
+| Acid Jazz | 15.4 → 15.6 | 0.70 → 0.69 | 15.5 → 15.2 | 4 | 34% → 100% | -25 | 5 | 12 → 14 | -11 → -10 | -15 → -13 | 10 → 11 |
 | Ambient | 1.0 → 1.1 | 0.79 → 0.78 | 1.1 | 1 | 23% → 100% | -25 | 3 | 15 → 13 | -7 | -5 → -4 | - |
 | Bossa | 17.4 → 18.7 | 0.85 | 14.0 → 14.4 | 10 → 11 | 44% → 100% | -24 → -27 | 3 → 2 | 20 → 21 | -10 → -9 | -10 → -16 | 4 → 13 |
 | Cinematic | 2.2 → 2.1 | 0.66 | 2.5 | 3 → 2 | 55% → 100% | -26 → -25 | 6 → 3 | 12 → 10 | -7 → -3 | -18 → -11 | 12 → 10 |
@@ -75,10 +75,11 @@ by a few units with the draw. For Breathe and Far Rain only the chord count has 
    any other in the bank, one draw a bar. Over five minutes the average hidden genre spent under half its notes on the
    instruments it names; Lofi Beats' worn-tape tune was on tape for 4-19% of its notes. Each of those tracks now has a
    Voice rule whose Pool holds its one voice. Synthdrive (45%) and Machine Tools (41%) do the same and are untouched.
-2. **Chords and tunes buried under the bass** (fixed in six genres). In Lofi Beats the soft-key chords were 22 to 25 LU
+2. **Chords and tunes buried under the bass** (fixed in seven genres). In Lofi Beats the soft-key chords were 22 to 25 LU
    under the sub bass, so on a phone the piece almost vanished. Levels of the buried tracks went up in Lofi Beats,
-   Downtempo, New Age, Cinematic, Minimalism and Soul Groove; the bass was not touched. Acid Jazz (19 LU) and the
-   preset First Light (21 LU) remain.
+   Downtempo, New Age, Cinematic, Minimalism and Soul Groove; the bass was not touched. Acid Jazz followed
+   in beta 5: over three seeds its chords and tune went from 19-21 LU under the bass to 11-13, and the whole piece is
+   as loud as it was (within 0.1 LU). The preset First Light (21 LU) remains.
 3. **Silence after Play** (fixed in the engine). The pad could rest on a piece's first chord, when it is the only track
    allowed in. That was 40 of 576 starts (7%), lasting 1.7 to 9 seconds, in any piece whose pad has some Randomness.
 4. **Presets that did not do what they say** (fixed). Breathe ("One chord") and Far Rain ("one low held chord") walked
@@ -86,8 +87,10 @@ by a few units with the draw. For Breathe and Far Rain only the chord count has 
 5. **A track that could not be heard** (partly fixed). Night Shift's tick measured about 60 dB under its bass. Its
    steps are now struck harder and use a lower tick; that brings it to about 40 dB under, still faint, because its
    Level is low.
-6. **Beat-led genres open without a beat.** The kit is the last track in, at bar five: 14 to 20 seconds in Lofi Beats,
-   about 10 in Machine Tools. This is the engine's staged entry, by design.
+6. **Beat-led genres opened without a beat** (fixed in five genres, beta 5). The kit was the last track in, at bar five:
+   14 to 20 seconds in Lofi Beats. A track's Enters rule now says when it may come in. First beat over three seeds: Lofi
+   Beats 5.5-7.8 s and Downtempo 5.1-6.8 s (after two bars), Soul Groove and Acid Jazz 2.1-2.8 s (after one), Deep House
+   at once. Machine Tools still waits about 10 seconds; it is untouched.
 7. **Everything is dark and bass-heavy.** Tilt is -9 to -12 dB an octave in most pieces, Synthdrive included, against
    about -5 in published records.
 8. **Sketchbook rubs most**, 20 seconds a minute, and drifts furthest from its own instruments. It is meant to be
@@ -119,6 +122,10 @@ These have a published one:
     nearly unswung, as [MusicRadar](https://www.musicradar.com/how-to/how-to-program-and-transfer-authentic-bossa-nova-beats)
     has it.
   - Downtempo 68-95, against 70-100 ([MixGraph](https://www.mixgraph.io/bpm-for/downtempo)).
+
+- **When the beat enters**: a deep house template opens on the kick and bass
+  ([Everand](https://www.everand.com/article/570171374/Track-Template-For-Deep-House), read as a search summary, not in
+  full). We found no page worth citing for the other four; their one or two bars are our own choice.
 
 Everything else in the table is only a comparison between our own pieces: events, likeness, chord changes, rub, own
 voice, phone and under-bass. So are all the tempos of Acid Jazz, Ambient, Cinematic, Minimalism, New Age and Soul
