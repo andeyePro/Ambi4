@@ -9,21 +9,24 @@ rows and docs may use an earlier numbering.
 
 ### 1. Needed for 27.1, the first full release
 
-Being built in 27.0 beta 2:
+Built in 27.0 beta 2 (2026-12-23; CHANGELOG has each): Q1, Q2, Q5, Q10, Q11,
+Q15 to Q19, Q28 to Q30, Q56 to Q58, the texture and call hand-over, the Main
+page's mode picker, grids drawn on the swung times, and preset loudness.
 
-- Patching: one address grammar, and a dial as a source (Q1, Q2).
-- The Recipe sheet (Q5), then its tour chapter, Rebuild Synthdrive.
-- Dials: Resonance's curve (Q10, Q28) and Octave's range (Q11).
-- Small choices: how a suggestion lands (Q15), Sync lead's Slave dial (Q16), the
-  Create status line (Q17), the Processor warning (Q18), the file-picking verbs
-  (Q19), the logo files (Q30).
-- Polish: Glue and Tone on the master (Q29).
-- Timing and grids: the bass after a mid-bar tempo change (Q56), a repeat that
-  opens mid-chord (Q57), a grid whose step size changes (Q58).
-- The six engine and grid items opened by the v0.0.319 sweep: drawn notes under
-  swing, 7/16 and 11/16 swing, the texture and call hand-over, bays on the other
-  dials, the bays' size, and the Main page's mode picker.
-- Preset loudness.
+Still to build:
+
+- [ ] Settings no control reaches, so a piece using them cannot be rebuilt by
+  hand (the Recipe sheet says so where it applies): a held spread, how long a
+  spread takes, the seed behind the drifting, and swing on Pad and Texture.
+- [ ] Sampling and step-rule bays on the Change, Variation, Pan, Timing and kit
+  dials, and "Every note", which the bay still shows as not built.
+- [ ] A hand-drawn short step under swing still sounds for its straight length
+  and can overlap the next. Changes the sound: owner to hear.
+- [ ] 7/16 and 11/16 play unswung: owner may want sixteenth swing there.
+- [ ] First visit (27.0 beta 1 review): Save and Share sit three levels down
+  (Advanced, Presets, more); Save as WAV looks ready before Play while Record
+  is greyed.
+- [ ] The arp's own grid does not follow when its rate changes.
 
 Then, to release:
 

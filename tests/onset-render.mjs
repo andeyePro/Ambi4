@@ -24,6 +24,9 @@
 // mono track's re-struck note leaves over. tests/engine-leftovers-smoke.mjs
 // holds this literal to the engine's export, so the two cannot drift.
 const MONO_HANDOVER_FADE = 0.5;
+// The texture track's, longer: its whistle falls fast on its own.
+const MONO_HANDOVER_FADE_TEXTURE = 0.75;
+const HANDOVER_FADES = { default: MONO_HANDOVER_FADE, texture: MONO_HANDOVER_FADE_TEXTURE };
 // 2026-12-18: the engine's STEAL_FADE (a sounding note the power budget takes)
 // and KEY_RELEASE_FADE (a key let go), held to the engine's exports the same
 // way. Both are rendered below as a release on a sounding note.
@@ -34,7 +37,7 @@ const KEY_RELEASE_FADE = 0.75;
 const MAX_DROP_DB = 30;
 const RELEASE_FLOOR_DB = 24; // inlined in PROBE, which runs in the page
 
-const PROBE = async (moduleUrl, targets, handoverFade, releaseFades) => {
+const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
   const mod = await import(moduleUrl);
   const VOICES = mod.VOICES;
   const SR = 48000;
@@ -241,7 +244,7 @@ const PROBE = async (moduleUrl, targets, handoverFade, releaseFades) => {
         bus6.connect(ctx6.destination);
         const h = voice.play(ctx6, bus6, { when: 0.25, freq: 110, midi: 45, velocity: 0.9, duration: 1.2 }, null);
         const cancellable = h && typeof h.cancel === 'function';
-        if (cancellable) h.cancel(0.6, handoverFade);
+        if (cancellable) h.cancel(0.6, handoverFades[track] ?? handoverFades.default);
         voice.play(ctx6, bus6, { when: 0.6, freq: 146.83, midi: 50, velocity: 0.9, duration: 0.4 }, null);
         const d6 = (await ctx6.startRendering()).getChannelData(0);
         const event = steepIn(d6, SR, 0.595, 0.65);
@@ -262,14 +265,17 @@ const PROBE = async (moduleUrl, targets, handoverFade, releaseFades) => {
       }
 
       // 2026-12-18: a RELEASE on a sounding note — the power budget stealing it
-      // (STEAL_FADE) or the player letting go of its key (KEY_RELEASE_FADE).
+      // (STEAL_FADE), the player letting go of its key (KEY_RELEASE_FADE) or a
+      // mono track's next note taking over (the old note alone, without the
+      // new one on top to hide its fall).
       // Both went through the 50 ms cut. Rendered twice, cancelled and not, so
       // a fall the voice makes on its own is told apart from the fade's: the
       // law is the finish-outro drive's, no more than 30 dB in any 100 ms while
       // the note is within 24 dB of where it was, and it is only the fade's
       // fault where the same note left alone falls less than that.
       const releases = [];
-      for (const [name, fade] of releaseFades) {
+      for (const [name, fades] of releaseFades) {
+        const fade = typeof fades === 'number' ? fades : fades[track] ?? fades.default;
         try {
           // Both renders draw the same "random" numbers (a granular texture
           // scatters its grains with Math.random), so the note left alone is
@@ -500,8 +506,8 @@ export default async function drive(page) {
   const targets = null;
   const rows = await page.evaluate(
     ([fn, url, list, fade, rel]) => new Function(`return (${fn})`)()(url, list, fade, rel),
-    [PROBE.toString(), moduleUrl, targets, MONO_HANDOVER_FADE,
-      [['steal', STEAL_FADE], ['key release', KEY_RELEASE_FADE]]],
+    [PROBE.toString(), moduleUrl, targets, HANDOVER_FADES,
+      [['steal', STEAL_FADE], ['key release', KEY_RELEASE_FADE], ['mono hand-over', HANDOVER_FADES]]],
   );
 
   const failed = rows.filter((r) => r.error);

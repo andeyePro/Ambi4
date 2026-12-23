@@ -403,6 +403,8 @@ function valueFor(path, row, now, salt) {
 function partialAt(path, track, voice, value) {
   const [scope, a, b] = path.split('.');
   if (scope === 'master') return { at: [a], partial: { [a]: value } };
+  // Polish (Glue, Tone): the master's, at params.polish.<field>.
+  if (scope === 'polish') return { at: ['polish', a], partial: { polish: { [a]: value } } };
   if (scope === 'track') return { at: ['tracks', track, a], partial: { tracks: { [track]: { [a]: value } } } };
   return { at: ['patches', track, voice, a, b], partial: { patches: { [track]: { [voice]: { [a]: { [b]: value } } } } } };
 }
@@ -420,7 +422,7 @@ function editedFrom(snapshot) {
   let salt = 0;
   for (const [path, row] of Object.entries(PARAM_REGISTRY)) {
     const [scope] = path.split('.');
-    const targets = scope === 'master' ? [null] : TRACK_IDS;
+    const targets = scope === 'master' || scope === 'polish' ? [null] : TRACK_IDS;
     for (const track of targets) {
       const voice = track ? out.tracks[track]?.voice : null;
       if (scope === 'patch' && typeof voice !== 'string') { refused.push(`${path}@${track} (no voice id)`); continue; }
@@ -485,6 +487,7 @@ const variants = [
   { want: 6, label: 'a chord-sampled walk alone', edit: (p) => { p.sampling = { 'pad:level': 'chord' }; } },
   { want: 6, label: 'a connection alone', edit: (p) => { p.routing = [{ source: 'param.@global.complexity', destination: 'pad.level' }]; } },
   { want: 5, label: 'one track\'s Octave wander in the diff', edit: (p) => { p.tracks.melody.octaveWander = 0.45; } },
+  { want: 6, label: 'Polish (Glue and Tone) on', edit: (p) => { p.polish = { glue: 0.4, tone: -0.3 }; } },
   // 2026-10-30 (bug hunt): a user track arrives WHOLE in a diff; at its
   // default dials an older build plays it the same, so it is not stamp 5.
   { want: 1, label: 'a user line added, every dial at its default', edit: (p) => {
@@ -562,7 +565,7 @@ const editedLink = await share();
 const editedPayload = decodeLink(editedLink);
 const editedSent = structuredClone(sengine.getParams());
 if (!editedPayload || !editedPayload.o) failures.push('the edited setup minted a whole-tree link, not a compact one');
-stampCases.push({ want: 5, label: 'every registry field edited (compact)', payload: editedPayload });
+stampCases.push({ want: 6, label: 'every registry field edited (compact)', payload: editedPayload });
 
 // ==========================================================================
 // Case 3 — a whole-tree link, minted by the page: an origin it cannot
@@ -574,7 +577,13 @@ const wholeLink = await share();
 const wholePayload = decodeLink(wholeLink);
 const wholeSent = structuredClone(sengine.getParams());
 if (!wholePayload || 'o' in wholePayload || 'd' in wholePayload) failures.push('an origin the page cannot rebuild did not mint a whole-tree link');
-stampCases.push({ want: 5, label: 'whole tree with spreads', payload: wholePayload });
+stampCases.push({ want: 6, label: 'whole tree with spreads and Polish', payload: wholePayload });
+{
+  // The same tree without Polish: the spreads alone still stamp 5.
+  const { polish, ...unpolished } = edited.params;
+  load('roundtrip whole, unpolished', { ...unpolished, origin: { kind: 'genre', id: 'no-such-genre-roundtrip', seed: 7 } });
+  stampCases.push({ want: 5, label: 'whole tree with spreads', payload: decodeLink(await share()) });
+}
 
 // ==========================================================================
 // Case 4 — a genre of the person's own rides along as g

@@ -208,7 +208,7 @@ const T = 'tracks.melody';
 const stepAt = `${T}.sequencers.0.steps.0`;
 const span = { min: 0.2, max: 0.8 };
 const SPARSE = {
-  drive: 0.4, 'harmony.beats': 2, 'harmony.voicing': [{ inversion: 2, extension: 1 }, { inversion: 1, extension: -1 }, { inversion: 0, extension: 0 }, { inversion: 0, extension: 0 }],
+  drive: 0.4, 'polish.glue': 0.4, 'polish.tone': -0.3, 'harmony.beats': 2, 'harmony.voicing': [{ inversion: 2, extension: 1 }, { inversion: 1, extension: -1 }, { inversion: 0, extension: 0 }, { inversion: 0, extension: 0 }],
   'harmony.hookRule': { chance: 0.5, when: 'section', order: 'turn', pool: [{ voicing: [{ inversion: 1, extension: 0 }], weight: 2 }] },
   'arp.phase': 1.5, 'arp.additive': { every: 4, mode: 'grow-shrink' },
   [`${T}.voiceRule`]: { chance: 0.35, when: 'piece', order: 'turn', pool: [{ id: 'keys', weight: 1 }, { id: 'bell', weight: 3 }] },

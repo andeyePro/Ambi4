@@ -130,6 +130,7 @@ node tests/share-name-smoke.mjs    # three-word link names
 node tests/energy-measure.mjs      # the Energy dial's own measurements (D5: the ladder at 0 / default / max, filters open at the top)
 node tests/energy-clauses-smoke.mjs # owner item-80 description, clause by clause: filters close at the floor, pad doubles and every instrument stays in at the top
 node tests/saturation-smoke.mjs    # opt-in Drive: no nodes at 0, the curve, the law, the ramps
+node tests/polish-smoke.mjs        # Polish Glue/Tone: no nodes at 0, placement, the laws, the ramps, share/recipe data
 node tests/texture-grid-smoke.mjs  # texture's opt-in grid: gridless = dev's stream, a manual grid plays exactly its steps
 node tests/doc-drift.mjs           # no retired control named in README, the open release pass, the page's words or registry hints
 node tests/wav-export-smoke.mjs    # Save as WAV: the encoder's bytes and the tap
@@ -232,6 +233,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | registry-dial-drive, sound-finder-render-drive | every editor dial draws its registry row and its ends reach the engine; every sound-finder word, rendered, moves the measure it names (promoted 2026-11-05) |
 | blank-slate-first-minute-drive, genre-essence-drive, lesson-drive, voice-rule-drive | the Blank slate first minute, a genre's rules reaching the engine, the synthesis lessons, the voice rule (promoted 2026-11-05) |
 | reverb-swap-render | a reverb tail swap through real convolvers, offline: the wet level through one swap each way and a tail swapping every 2 s, against the old schedule |
+| preset-loudness-drive | every factory preset, 48 bars, two runs, with the two public genres in the same session: each preset's median within 4 dB of theirs, unless its loudest Level is already at 100%; ~15 min |
 | loudness-drive, scope-drive, fullscreenbar-drive, driftshape-drive | output level, scope, fullscreen chrome, spread shapes |
 
 Offline render harnesses (browser, `OfflineAudioContext`, measured not
@@ -242,7 +244,10 @@ glitch, exists only on a real device; the nearest measure from here is a
 real-time worklet tap like `live-click-drive`'s plus the engine's
 `getStats().late`), `onset-render` (onset steps, slur chains, cancels, the mono hand-over crossfade, the steal and key-release fades held to 30 dB per 100 ms, sums),
 `wash-sweep-render` (the wash holds its band), `call-breath-render` (the call
-is a rising whistle, alone). `wash-saw-render` is the Node one — it renders the
+is a rising whistle, alone), `polish-render` (Glue's gain reduction and
+held quiet level, Drive's THD, Tone's slope in dB/octave, and no step when
+any of the three moves mid-note — it also runs in Node on node-web-audio-api,
+`docs/rendering-host.md`). `wash-saw-render` is the Node one — it renders the
 shipped wash and coloured-noise voices through its own small offline graph
 evaluator, so it runs under `tests/all.mjs` with no bridge — and holds the
 Ambient texture to no stroke (the noise never comes round again at a saw's
@@ -933,7 +938,7 @@ Osc 2 and Mix (Advanced → any track with a second oscillator → Edit)
 
 Dials pack horizontally (Advanced)
 - [ ] Tempo, Complexity, Variation and Volume are the first row in Advanced →
-      Sound; Reprise, Swing, Reverb tail and Drive sit behind its closed "more"
+      Sound; Reprise, Swing, Reverb tail and Polish (Glue, Drive, Tone) sit behind its closed "more"
       at the default Rules show level — not seven controls on seven lines. Narrow the window: they re-wrap into two or
       three rows, still with their faces on a shared baseline and their names
       and read-outs below the faces.
@@ -1963,3 +1968,25 @@ Structure, chords, Write
 - [ ] On a phone the sheet fills the width, scrolls by itself, and long lines
       (the kit's steps) wrap inside it.
 - [ ] Automated: `node tests/recipe-sheet-page.mjs`, `tests/recipe-sheet-drive.mjs`.
+
+## Polish delta — Glue, Drive and Tone on the master
+
+- [ ] Any piece, playing: Advanced → Sound → more ends on three dials side by
+      side — Glue ("Off"), Drive ("Off") and Tone ("Flat"). At those values
+      nothing about the sound has changed.
+- [ ] Glue up slowly from Off on a busy piece: the loud moments come down and
+      the mix sits closer together; quiet passages keep their level. No
+      click, thump or level jump as it engages (it fades in over ~0.15 s).
+- [ ] Tone left: darker and fuller; right: brighter and lighter; back to the
+      middle reads "Flat" and sounds as it did. No click while sweeping.
+- [ ] Drag Glue or Tone sideways: neither spreads, and the line under the
+      dials says why (a wandering squeeze or tilt would pump the tone).
+- [ ] Share a link with Glue and Tone set, open it in a fresh tab: both
+      arrive. Load a preset afterwards: Glue reads Off and Tone Flat again.
+- [ ] Recipe: with them set it names "Master glue" / "Master tone"; unset,
+      neither.
+- [ ] Automated: `node tests/polish-smoke.mjs`, `tests/polish-render.mjs`
+      (the table in docs/engine-v2-contract.md § Polish), page-boot (both
+      dials reach the ENGINE, a link carries them under schema 6 and an
+      arriving one sets both dials, 0 clears, a spread is refused out loud),
+      and `tests/audio-reference.mjs` unmoved.

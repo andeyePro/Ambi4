@@ -133,6 +133,10 @@ export const RECIPE_FIELDS = Object.freeze([
   // v0.0.254: the master's tape-style saturation. Sparse: absent (0, no
   // stage at all) on every piece that never turns it up.
   { path: 'drive', label: 'Master drive', kind: 'number' },
+  // Polish: the master's glue compressor and tilt EQ. Sparse like Drive —
+  // absent on every piece that leaves them at 0.
+  { path: 'polish.glue', label: 'Master glue', kind: 'number' },
+  { path: 'polish.tone', label: 'Master tone', kind: 'number' },
   { path: 'harmony.seed', label: 'Chord loop', kind: 'json' },
   // "Chord loop as voiced": per slot the inversion and colour (Now), then how
   // and when the loop may move, and the voicings a move picks from.

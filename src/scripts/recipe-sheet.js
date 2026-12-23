@@ -55,6 +55,7 @@ const timingText = (v) => {
 const swingText = (v) => (v <= 0.005 ? 'Straight' : pct(v));
 const holdText = (v) => (v <= 0.0001 ? 'Hold' : pct(v));
 const driveText = (v) => (v > 0 ? pct(v) : 'Off');
+const toneText = (v) => (v === 0 ? 'Flat' : v < 0 ? `Dark ${pct(-v)}` : `Bright ${pct(v)}`);
 
 const SAMPLING_WORDS = Object.freeze({ note: 'every note', chord: 'every chord', section: 'every section' });
 const STEP_RULE_WORDS = Object.freeze({
@@ -224,7 +225,10 @@ export function buildRecipeSheet(ctx) {
   add('Reprise', global('repetition', pct), { sel: '#repetition-dial .knob' });
   add('Swing', global('swing', swingText), { sel: '#swing-dial .knob' });
   add('Reverb tail', global('reverbTail', (v) => `${plain(v)} s`), { sel: '#reverb-tail-dial .knob' });
+  const polish = p.polish || {};
+  add('Glue', driveText(polish.glue || 0), { sel: '#glue-dial .knob' });
   add('Drive', driveText(p.drive || 0), { sel: '#drive-dial .knob' });
+  add('Tone', toneText(polish.tone || 0), { sel: '#tone-dial .knob' });
   addMovers('@global');
 
   // ---- the chords ----------------------------------------------------------
