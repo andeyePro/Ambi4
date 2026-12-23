@@ -60,6 +60,9 @@ const holdText = (v) => (v <= 0.0001 ? 'Hold' : pct(v));
 const driveText = (v) => (v > 0 ? pct(v) : 'Off');
 const toneText = (v) => (v === 0 ? 'Flat' : v < 0 ? `Dark ${pct(-v)}` : `Bright ${pct(v)}`);
 
+/** A track's Enters, in the words its Rules dial shows. */
+export const entersText = (bars) => (bars > 0 ? `after ${bars} bar${bars === 1 ? '' : 's'}` : 'at once');
+
 const SAMPLING_WORDS = Object.freeze({ note: 'every note', chord: 'every chord', section: 'every section' });
 const STEP_RULE_WORDS = Object.freeze({
   walk: 'random walk', up: 'walk up', down: 'walk down', pingpong: 'ping-pong', cycle: 'cycle',
@@ -153,8 +156,7 @@ function stepsText(steps, count, gates) {
  * `now` marks what plays (the rule primitive's Now); the rest sits behind the
  * section's "more". `go` is `{ sel, track?, tab?, kind?, simple? }`: the
  * control's selector, the voice editor that holds it, the step or kit tab to
- * show first, and whether it lives on Simple. A line with `go: null` names something only a link or a preset can
- * carry, and says so.
+ * show first, and whether it lives on Simple.
  *
  * ctx = {
  *   params, recipe,                engine.getParams() / getRecipe()
@@ -168,6 +170,7 @@ function stepsText(steps, count, gates) {
  *   stepsPerBar(track),
  *   soundDials(track, voice, changedOnly),  [{ section, label, text, field, kind, kindLabel }]
  *   joins(track), kitDensity(),    the controls that set Joins at and the kit's Density
+ *   enters(track),                 the control that sets Enters
  * }
  */
 export function buildRecipeSheet(ctx) {
@@ -181,7 +184,6 @@ export function buildRecipeSheet(ctx) {
   const add = (label, value, go, now = false) => {
     lines.push({ id: `${sections[sections.length - 1].id}-${lines.length}`, label, value, now, go: go || null });
   };
-  const noControl = (label, value) => add(label, `${value} (from a link or preset; no control sets it yet)`, null);
 
   /** What a spread's two tiny dials say, after its readout. */
   const walk = (key) => {
@@ -274,7 +276,6 @@ export function buildRecipeSheet(ctx) {
     if (user) {
       add('Added track', `${label}, ${user.family === 'percussive' ? 'a kit' : 'a tune'} on the ${ctx.names.voiceSet(user.voiceSet)} voices`,
         { sel: `#track-lamp-${id}` }, true);
-      if (user.manifest) noControl('Track settings', JSON.stringify(user.manifest));
     }
     add('State', { off: 'Off', auto: 'Auto', on: 'On' }[t.state], { sel: `#track-lamp-${id}` }, true);
     // An Off track sounds nothing it holds, unless a structure block turns it on.
@@ -286,6 +287,8 @@ export function buildRecipeSheet(ctx) {
 
     const joins = t.autoThreshold ?? rt.autoThreshold;
     if (typeof joins === 'number') add('Joins at', pct(joins), ctx.joins(id));
+    const enters = t.entersAt ?? rt.entersAt;
+    if (typeof enters === 'number') add('Enters', entersText(enters), ctx.enters(id));
 
     // The voice rule, or what a track without one does: the blend a link may
     // carry, else the wander over its own bank.
@@ -427,7 +430,16 @@ export function buildRecipeSheet(ctx) {
 
     // The sound: every dial the voice's editor shows, then what the person or
     // the genre changed on the other voices this track may move to.
-    for (const dial of ctx.soundDials(id, t.voice, false)) {
+    const sound = ctx.soundDials(id, t.voice, false);
+    // A track that came in a link may name its own dials (its manifest): each
+    // is one of the voice's, set where that one is.
+    for (const named of (user && user.manifest ? user.manifest.dials : [])) {
+      const dial = sound.find((entry) => !entry.kind && entry.field === `${named.section}.${named.field}`);
+      const unit = named.unit ? ` ${named.unit}` : '';
+      add(`Track dial ${named.label}`, `${dial ? dial.text : 'this voice has no such dial'}, meant for ${plain(named.min)} to ${plain(named.max)}${unit}, ${plain(named.default)}${unit} to begin with`,
+        dial ? inEditor(dial.sel) : { sel: `#track-voice-${id}` });
+    }
+    for (const dial of sound) {
       add(`${dial.kindLabel ? `${dial.kindLabel} ` : ''}${dial.section} ${dial.label}`,
         dial.text + walk(soundKey(id, t.voice, dial)),
         inEditor(dial.sel, { kind: dial.kind || undefined }));

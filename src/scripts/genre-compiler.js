@@ -161,6 +161,7 @@ import {
   PERCUSSION_LANES,
   SCALES,
   SEQUENCER_STEP_COUNT,
+  ENTERS_AT_RANGE,
   STRUCTURES,
   TIME_SIGNATURES,
   TRACK_ORDER,
@@ -1072,6 +1073,9 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
       // number 0..1 rather than an object.
       const autoThreshold = numberOr(spec.autoThreshold, undefined);
       if (autoThreshold !== undefined) clean.autoThreshold = clamp(autoThreshold, 0, 1);
+      // 27.0 beta 5: the bars before the track may enter, over its staged turn.
+      const entersAt = numberOr(spec.entersAt, undefined);
+      if (entersAt !== undefined) clean.entersAt = Math.round(clamp(entersAt, ...ENTERS_AT_RANGE));
       // The kit's tab rules ride through like the voice rule; the engine's
       // sanitiser holds their pools to the tabs the compiled kit has.
       for (const key of KIT_RULE_KEYS) {
@@ -1199,6 +1203,7 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
       if (name === 'melody' && spec.motifRule !== undefined) track.motifRule = spec.motifRule;
       if (name === 'melody' && spec.motif !== undefined) track.motif = spec.motif;
       if (spec.autoThreshold !== undefined) track.autoThreshold = spec.autoThreshold;
+      if (spec.entersAt !== undefined) track.entersAt = spec.entersAt;
       if (name === 'percussion') {
         for (const key of KIT_RULE_KEYS) if (spec[key] !== undefined) track[key] = spec[key];
       }

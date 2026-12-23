@@ -65,6 +65,7 @@ function trackFields(track) {
     { path: `tracks.${track}.randomness`, label: `${label} randomness`, kind: 'range' },
     // v0.0.200: the auto ladder is a rule — the energy at which the track joins on Auto.
     { path: `tracks.${track}.autoThreshold`, label: `${label} joins at`, kind: 'number' },
+    { path: `tracks.${track}.entersAt`, label: `${label} enters after bars`, kind: 'number' },
     // v0.0.216: the walk as a rule — the seed its min-max walks follow, and
     // the walks it holds still.
     { path: `tracks.${track}.walkSeed`, label: `${label} walk seed`, kind: 'number' },
