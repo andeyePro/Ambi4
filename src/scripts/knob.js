@@ -436,7 +436,7 @@ export function createKnob(container, options) {
   root.style.display = 'inline-flex';
   root.style.flexDirection = 'column';
   root.style.alignItems = 'center';
-  root.style.width = 'var(--knob-size, 72px)';
+  root.style.width = 'var(--knob-size, 4.5rem)';
   root.style.cursor = 'grab';
   root.style.touchAction = 'none';
   root.style.userSelect = 'none';
@@ -940,7 +940,7 @@ export function createKnob(container, options) {
     bayLayer.style.left = '0';
     bayLayer.style.top = '0';
     bayLayer.style.width = '100%';
-    bayLayer.style.height = 'var(--knob-size, 72px)';
+    bayLayer.style.height = 'var(--knob-size, 4.5rem)';
     bayLayer.style.pointerEvents = 'none';
     for (const side of ['left', 'right']) {
       if (!baySpecs[side]) continue;

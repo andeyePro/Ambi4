@@ -2170,12 +2170,13 @@ try {
   await (async () => {
     const realMatchMedia = window.matchMedia;
     const realWidth = window.innerWidth;
+    const px = ([, n, unit]) => Number(n) * (unit === 'em' ? 16 : 1);
     const pretend = (width) => {
       window.innerWidth = width;
       window.matchMedia = (query) => {
-        const max = /max-width:\s*([\d.]+)px/.exec(query);
-        const min = /min-width:\s*([\d.]+)px/.exec(query);
-        const matches = max ? width <= Number(max[1]) : min ? width >= Number(min[1]) : false;
+        const max = /max-width:\s*([\d.]+)(px|em)/.exec(query);
+        const min = /min-width:\s*([\d.]+)(px|em)/.exec(query);
+        const matches = max ? width <= px(max) : min ? width >= px(min) : false;
         return { matches, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
       };
     };

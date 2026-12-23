@@ -237,7 +237,7 @@ body {
 .site-header,
 main,
 .site-footer {
-  max-width: 720px;
+  max-width: 45rem;
   margin: 0 auto;
   /* viewport-fit=cover: keep content out of the notch / home-indicator edge
      in landscape; 16px is the floor and is also the back-swipe inset. */
@@ -253,7 +253,7 @@ main,
 
 .site-title {
   font-family: var(--label-font);
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: 0.03em;
   color: var(--text);
@@ -309,7 +309,7 @@ main a:hover {
   padding-bottom: 24px;
   border-top: 1px solid var(--border);
   color: var(--secondary);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .site-footer a {
@@ -367,7 +367,7 @@ main a:hover {
 .module-panel h4,
 .panel-label {
   font-family: var(--label-font);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -539,7 +539,7 @@ main .secondary-button.secondary-button[aria-expanded='true'] {
 input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
-  height: 26px;
+  height: 1.625rem;
   background: transparent;
   cursor: pointer;
 }
@@ -559,8 +559,8 @@ input[type='range']::-webkit-slider-runnable-track {
 
 input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 14px;
-  height: 26px;
+  width: 0.875rem;
+  height: 1.625rem;
   margin-top: -10px; /* (26 − 6) / 2, centres cap on the 6px track */
   border-radius: 3px;
   border: 1px solid rgba(0, 0, 0, 0.4);
@@ -587,8 +587,8 @@ input[type='range']::-moz-range-track {
 }
 
 input[type='range']::-moz-range-thumb {
-  width: 14px;
-  height: 26px;
+  width: 0.875rem;
+  height: 1.625rem;
   border-radius: 3px;
   border: 1px solid rgba(0, 0, 0, 0.4);
   background: linear-gradient(
