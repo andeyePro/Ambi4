@@ -130,6 +130,7 @@ node tests/share-name-smoke.mjs    # three-word link names
 node tests/energy-measure.mjs      # the Energy dial's own measurements (D5: the ladder at 0 / default / max, filters open at the top)
 node tests/energy-clauses-smoke.mjs # owner item-80 description, clause by clause: filters close at the floor, pad doubles and every instrument stays in at the top
 node tests/saturation-smoke.mjs    # opt-in Drive: no nodes at 0, the curve, the law, the ramps
+node tests/polish-smoke.mjs        # Polish Glue/Tone: no nodes at 0, placement, the laws, the ramps, share/recipe data
 node tests/texture-grid-smoke.mjs  # texture's opt-in grid: gridless = dev's stream, a manual grid plays exactly its steps
 node tests/doc-drift.mjs           # no retired control named in README, the open release pass, the page's words or registry hints
 node tests/wav-export-smoke.mjs    # Save as WAV: the encoder's bytes and the tap
@@ -242,7 +243,10 @@ glitch, exists only on a real device; the nearest measure from here is a
 real-time worklet tap like `live-click-drive`'s plus the engine's
 `getStats().late`), `onset-render` (onset steps, slur chains, cancels, the mono hand-over crossfade, the steal and key-release fades held to 30 dB per 100 ms, sums),
 `wash-sweep-render` (the wash holds its band), `call-breath-render` (the call
-is a rising whistle, alone). `wash-saw-render` is the Node one — it renders the
+is a rising whistle, alone), `polish-render` (Glue's gain reduction and
+held quiet level, Drive's THD, Tone's slope in dB/octave, and no step when
+any of the three moves mid-note — it also runs in Node on node-web-audio-api,
+`docs/rendering-host.md`). `wash-saw-render` is the Node one — it renders the
 shipped wash and coloured-noise voices through its own small offline graph
 evaluator, so it runs under `tests/all.mjs` with no bridge — and holds the
 Ambient texture to no stroke (the noise never comes round again at a saw's
@@ -922,7 +926,7 @@ Osc 2 and Mix (Advanced → any track with a second oscillator → Edit)
 
 Dials pack horizontally (Advanced)
 - [ ] Tempo, Complexity, Variation and Volume are the first row in Advanced →
-      Sound; Reprise, Swing, Reverb tail and Drive sit behind its closed "more"
+      Sound; Reprise, Swing, Reverb tail and Polish (Glue, Drive, Tone) sit behind its closed "more"
       at the default Rules show level — not seven controls on seven lines. Narrow the window: they re-wrap into two or
       three rows, still with their faces on a shared baseline and their names
       and read-outs below the faces.
@@ -1937,3 +1941,25 @@ Structure, chords, Write
       as "min X, max Y, drifting" and is not re-read as "now" changes; Tab
       away and back, the line under it still shows "now".
 - [ ] Automated: `node tests/page-boot.mjs` (the 2026-11-06 a11y block).
+
+## Polish delta — Glue, Drive and Tone on the master
+
+- [ ] Any piece, playing: Advanced → Sound → more ends on three dials side by
+      side — Glue ("Off"), Drive ("Off") and Tone ("Flat"). At those values
+      nothing about the sound has changed.
+- [ ] Glue up slowly from Off on a busy piece: the loud moments come down and
+      the mix sits closer together; quiet passages keep their level. No
+      click, thump or level jump as it engages (it fades in over ~0.15 s).
+- [ ] Tone left: darker and fuller; right: brighter and lighter; back to the
+      middle reads "Flat" and sounds as it did. No click while sweeping.
+- [ ] Drag Glue or Tone sideways: neither spreads, and the line under the
+      dials says why (a wandering squeeze or tilt would pump the tone).
+- [ ] Share a link with Glue and Tone set, open it in a fresh tab: both
+      arrive. Load a preset afterwards: Glue reads Off and Tone Flat again.
+- [ ] Recipe: with them set it names "Master glue" / "Master tone"; unset,
+      neither.
+- [ ] Automated: `node tests/polish-smoke.mjs`, `tests/polish-render.mjs`
+      (the table in docs/engine-v2-contract.md § Polish), page-boot (both
+      dials reach the ENGINE, a link carries them under schema 6 and an
+      arriving one sets both dials, 0 clears, a spread is refused out loud),
+      and `tests/audio-reference.mjs` unmoved.

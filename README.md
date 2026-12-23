@@ -11,7 +11,7 @@ Everything runs in your own browser: the engine, the voices and the analysis. So
 - **Every genre can be rebuilt by hand.** A genre's Rules show everything it draws from: tempo, metres, modes and their stand-ins, weighted chord loops, kit patterns, the bass's syncopation, articulation and pocket, and each track's line-up. **New genre, from blank** (in the genre list) opens those Rules on an empty genre; Apply plays it and Save genre keeps exactly what you entered.
 - **See why each note was chosen.** Hover a lit step in a grid and its tooltip says what the note is against the chord and where it came from (the motif, a passing tone, leaning into the next chord).
 - **Match a sample.** Choose a sound file or record a note from the microphone, and the editor sets the closest synth voice on that track (or one drum on the kit). The sample is measured in the browser and then dropped: never kept, played back or uploaded.
-- **Opt-in voices and tone.** Plucked string (a modelled string), Pulse bass and Sync lead run on an AudioWorklet; a Vowel filter type sweeps u–o–a–e–i; **Drive** adds gentle saturation on the master and on any track. No genre or preset turns these on for you.
+- **Opt-in voices and tone.** Plucked string (a modelled string), Pulse bass and Sync lead run on an AudioWorklet; a Vowel filter type sweeps u–o–a–e–i; **Drive** adds gentle saturation on the master and on any track, and **Polish** adds **Glue** (a gentle bus compressor) and **Tone** (a tilt from dark to bright) on the whole mix. No genre or preset turns these on for you.
 - **Help where you look.** Every section has an ⓘ: hover to peek, click to keep it open. On wide screens it opens in the tutorial panel beside the controls.
 
 ## Get involved

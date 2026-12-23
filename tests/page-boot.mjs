@@ -1774,6 +1774,77 @@ try {
     }
   }
 
+  // Polish — Glue and Tone either side of the master Drive, behind the Sound
+  // "more", typed in through the readout and asserted at the ENGINE; back at
+  // 0 nothing is stored; and a share link made while they are set carries
+  // them under schema 6 (an older build would play it unpolished).
+  await (async () => {
+    const engine = window.__ambi4Engine;
+    const takesPolish = (() => {
+      try {
+        const probed = sanitise({ polish: { glue: 0.5, tone: -0.5 } });
+        return Boolean(probed && probed.polish && probed.polish.glue === 0.5 && probed.polish.tone === -0.5);
+      } catch {
+        return false;
+      }
+    })();
+    const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 1e-9;
+    const box = doc.getElementById('adv-more-box-sound');
+    const glue = doc.getElementById('dial-glue');
+    const tone = doc.getElementById('dial-tone');
+    if (!takesPolish) {
+      failures.push('the engine sanitiser drops polish');
+      return;
+    }
+    if (!engine) {
+      failures.push('no engine seam to check the Polish dials against');
+      return;
+    }
+    for (const [name, el] of [['Glue', glue], ['Tone', tone]]) {
+      if (!el || el.hidden) failures.push(`the master ${name} dial is missing or hidden`);
+      else if (!box?.contains(el)) failures.push(`the master ${name} dial is not behind the Sound "more"`);
+    }
+    if (!glue || !tone || glue.hidden || tone.hidden) return;
+    // Polish reads as one group: Glue, Drive, Tone, side by side.
+    const order = [...box.querySelectorAll('[data-polish]')].map((el) => el.id);
+    if (order.join(',') !== 'dial-glue,dial-drive,dial-tone') failures.push(`the Polish dials read ${order.join(', ')}, not Glue, Drive, Tone`);
+    if ('polish' in engine.getParams()) failures.push(`a fresh visit carries polish ${JSON.stringify(engine.getParams().polish)}`);
+    const glueCell = doc.getElementById('glue-dial');
+    const toneCell = doc.getElementById('tone-dial');
+    if (!typeIntoKnob(glueCell, '40') || !typeIntoKnob(toneCell, '-25')) {
+      failures.push('a Polish dial has no typable readout');
+      return;
+    }
+    const held = engine.getParams().polish || {};
+    if (!near(held.glue, 0.4)) failures.push(`Glue typed 40% but the engine holds ${JSON.stringify(held.glue)}`);
+    if (!near(held.tone, -0.25)) failures.push(`Tone typed -25% but the engine holds ${JSON.stringify(held.tone)}`);
+    const shareButton = doc.getElementById('preset-share');
+    if (shareButton) {
+      clipboard.text = '';
+      shareButton.click();
+      const copied = await waitUntil(() => clipboard.text.includes('#p='));
+      if (!copied) {
+        failures.push('Share with Polish set copied nothing');
+      } else {
+        const value = clipboard.text.slice(clipboard.text.indexOf('#p=') + 3);
+        let decoded = null;
+        try {
+          decoded = JSON.parse(Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+        } catch (err) {
+          failures.push(`the polished link did not decode: ${err && err.message}`);
+        }
+        const carried = decoded && ((decoded.d && decoded.d.polish) || decoded.polish);
+        if (!carried || !near(carried.glue, 0.4) || !near(carried.tone, -0.25)) {
+          failures.push(`the shared link carries polish ${JSON.stringify(carried)}, not glue 0.4 / tone -0.25`);
+        }
+        if (decoded && decoded.v !== 6) failures.push(`a link carrying polish is stamped ${JSON.stringify(decoded.v)}, not 6`);
+      }
+    }
+    typeIntoKnob(glueCell, '0');
+    typeIntoKnob(toneCell, '0');
+    if ('polish' in engine.getParams()) failures.push(`Polish back at 0 left ${JSON.stringify(engine.getParams().polish)} stored in the engine`);
+  })();
+
   // The contract's single-valued numeric dials SAY why a spread gesture does
   // nothing (CLAUDE.md: never refuse in silence). Loop chance refused
   // silently until the v0.0.266 browser sweep named it; this holds the line
@@ -1787,6 +1858,9 @@ try {
     const want = [
       ['Loop chance', /already a chance/],
       ['Drive', /pump the tone/],
+      // Polish: the master's Glue and Tone, single-valued for Drive's reason.
+      ['Glue', /pump the tone/],
+      ['Tone', /pump the tone/],
       ['Drift rate', /pace every other/],
       ['Chance', /already a chance/],
       ['Octaves', /span of the figure/],
@@ -8326,6 +8400,7 @@ try {
     const payload = Buffer.from(JSON.stringify({
       bpm: 71, reverb: 0.42, harmony: { beats: 5 },
       tracks: { melody: { vary: { pan: 0.6, timing: 0, volume: null, pitch: 0.4 } } },
+      polish: { glue: 0.3, tone: 0.6 },
       v: 1,
     }), 'utf8').toString('base64url');
     const expected = shareNameModule.shareNameFor(`p=${payload}`, SHARE_POOL);
@@ -8404,6 +8479,16 @@ try {
             pan: arrivedMelody.pan, timing: arrivedMelody.timing, octaveWander: arrivedMelody.octaveWander,
             macroPatch: arrivedMelody.macroPatch, vary: arrivedMelody.vary,
           })}`);
+        }
+        // Polish rides the link in: the engine holds it and both dials read it.
+        {
+          const polish = arrivalWindow.__ambi4Engine?.getParams().polish;
+          if (!polish || polish.glue !== 0.3 || polish.tone !== 0.6) {
+            failures.push(`a link carrying glue 0.3 / tone 0.6 left the engine on ${JSON.stringify(polish)}`);
+          }
+          const readout = (id) => arrivalDoc.querySelector(`#${id} .knob-value`)?.textContent?.trim();
+          if (readout('glue-dial') !== '30%') failures.push(`the arriving Glue dial reads ${JSON.stringify(readout('glue-dial'))}, not 30%`);
+          if (readout('tone-dial') !== 'Bright 60%') failures.push(`the arriving Tone dial reads ${JSON.stringify(readout('tone-dial'))}, not Bright 60%`);
         }
         // Review follow-up: the link carries chord length 5 beats, which the
         // sanitiser keeps (1-8) and the engine plays, but the select listed

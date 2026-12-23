@@ -53,6 +53,7 @@ function readPatch(sanitised, section, field) {
 
 /**
  * v0.0.249: the registry grew its first rows outside the patch namespace —
+ * (and Polish's `polish.<field>` rows live at params.polish.<field>)
  * `master.<field>` (a top-level param) and `track.<field>` (the same field on
  * every track). The partial each path lives at, and its value read back.
  */
@@ -61,6 +62,8 @@ function partialFor(path, value) {
   if (scope === 'patch') return patchPartial(a, b, value);
   if (scope === 'master') return { [a]: value };
   if (scope === 'track') return { tracks: { [trackFor(a)]: { [a]: value } } };
+  // Polish rows (glue, tone) live at params.polish.<field>.
+  if (scope === 'polish') return { polish: { [a]: value } };
   throw new Error(`${path}: no partial for scope '${scope}'`);
 }
 
@@ -75,6 +78,12 @@ function readBack(sanitised, path, { raw = false } = {}) {
   if (scope === 'patch') return readPatch(sanitised, a, b);
   if (scope === 'master') got = sanitised[a];
   else if (scope === 'track') got = sanitised.tracks?.[trackFor(a)]?.[a];
+  else if (scope === 'polish') {
+    // Sparse around ZERO, not the floor: Tone is bipolar and its off is the
+    // middle of its domain, so an absent polish field reads as 0.
+    got = sanitised.polish?.[a];
+    if (got === undefined && !raw) return 0;
+  }
   if (got === undefined && !raw) return PARAM_REGISTRY[path].domain[0];
   return got;
 }
