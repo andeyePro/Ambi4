@@ -224,7 +224,7 @@ async function boot(url, label, bundle = bundlePath) {
   await import(`${pathToFileURL(bundle).href}?share-roundtrip-${bootCount}-${label}`);
   const booted = await waitUntil(() => {
     const el = win.document.getElementById('generator-app');
-    return Boolean(el) && !el.hidden && Boolean(win.__ambi4Engine);
+    return Boolean(el) && el.dataset.parts === 'ready' && Boolean(win.__ambi4Engine);
   }, 10000);
   if (!booted) throw new Error(`${label}: the page did not boot on ${url.slice(0, 80)}`);
   return win;

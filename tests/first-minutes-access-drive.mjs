@@ -19,7 +19,7 @@ export default async function drive(page) {
   const load = async () => {
     await page.goto('about:blank');
     await page.goto(url, { waitUntil: 'networkidle' });
-    await page.waitForSelector('#generator-app:not([hidden])', { timeout: 30000 });
+    await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 30000 });
   };
 
   await load();

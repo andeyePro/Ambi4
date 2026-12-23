@@ -90,8 +90,16 @@ about the source code. Do not conflate the two in copy.
 
 ### Layout
 
-- `src/pages/index.astro` — the generator page. Large, and deliberately one
-  file: it is the page, its inline script and its styles.
+- `src/pages/index.astro` — the generator page: its markup, its styles and the
+  script that has to run before anyone can press Play. Large.
+- `src/scripts/page/` — the parts of that script a first-time listener does not
+  need before Play, fetched in idle time once the page is usable, or at once
+  when one is opened first: `track-editor.js`, `genre-rules.js`,
+  `create-doors.js`, `recipe-view.js` and `tour-text.js`. A part uses only what
+  `pageForParts()` in index.astro lends it; anything the page can reassign is
+  read as `page.<name>`. `tests/page-parts-page.mjs` holds the names, the sizes
+  and what a failed fetch says. New work on a panel goes in its part, not in the
+  page.
 - `src/scripts/ambient-engine.js` — the engine. Scheduling, harmony, structure,
   the random walks. No DOM.
 - `src/scripts/engine-voices.js` — the voice library and patch defaults.

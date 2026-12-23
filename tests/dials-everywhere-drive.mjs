@@ -94,7 +94,7 @@ export default async function drive(page) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${current}] console: ${m.text()}`); });
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
+  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(400);
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await page.waitForTimeout(200);

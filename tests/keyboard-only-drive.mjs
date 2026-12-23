@@ -52,7 +52,7 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   async function run() {
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await page.waitForTimeout(300);
   // A fresh visit draws a RANDOM genre: pin one BY SLUG. (It used to pin
@@ -460,7 +460,7 @@ export default async function drive(page) {
       const p = await ctx.newPage();
       await p.goto('about:blank');
       await p.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      await p.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+      await p.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
       await p.waitForTimeout(800);
       results.push(...(await driveIn(p, { TAB: E.TAB, label: E.label })));
     } finally {

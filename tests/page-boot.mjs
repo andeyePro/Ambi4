@@ -544,6 +544,12 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   bootMs = Date.now() - started;
+  // The parts the page fetches in idle time once it is usable: the sections
+  // below open them the moment they press. tests/page-parts-page.mjs holds what
+  // happens before they are here, and when they cannot be fetched.
+  while (!app.hidden && app.dataset.parts !== 'ready' && Date.now() - started < BOOT_TIMEOUT_MS) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
 
   const unavailable = window.document.getElementById('generator-unavailable');
   if (app.hidden) {
@@ -8463,7 +8469,7 @@ try {
       const arrivalDoc = arrivalWindow.document;
       const booted = await waitUntil(() => {
         const el = arrivalDoc.getElementById('generator-app');
-        return Boolean(el) && !el.hidden;
+        return Boolean(el) && el.dataset.parts === 'ready';
       }, 8000);
       if (!booted) {
         failures.push('the page did not boot on a #p= share link');
@@ -8592,7 +8598,7 @@ try {
       const reloadDoc = reloadWindow.document;
       const booted = await waitUntil(() => {
         const el = reloadDoc.getElementById('generator-app');
-        return Boolean(el) && !el.hidden;
+        return Boolean(el) && el.dataset.parts === 'ready';
       }, 8000);
       if (!booted) {
         failures.push('the page did not boot with a stored voice of the person\'s own');
@@ -8727,7 +8733,7 @@ try {
       const voiceDoc = voiceWindow.document;
       const booted = await waitUntil(() => {
         const el = voiceDoc.getElementById('generator-app');
-        return Boolean(el) && !el.hidden;
+        return Boolean(el) && el.dataset.parts === 'ready';
       }, 8000);
       if (!booted) {
         failures.push('the page did not boot on a link naming a voice of someone\'s own');
@@ -8822,7 +8828,7 @@ try {
       const carryDoc = carryWindow.document;
       const booted = await waitUntil(() => {
         const el = carryDoc.getElementById('generator-app');
-        return Boolean(el) && !el.hidden;
+        return Boolean(el) && el.dataset.parts === 'ready';
       }, 8000);
       if (!booted) {
         failures.push('the page did not boot on a link carrying a genre');
@@ -8950,7 +8956,7 @@ try {
       const procDoc = procWindow.document;
       const booted = await waitUntil(() => {
         const el = procDoc.getElementById('generator-app');
-        return Boolean(el) && !el.hidden;
+        return Boolean(el) && el.dataset.parts === 'ready';
       }, 8000);
       if (!booted) {
         failures.push('the page did not boot with a stored Processor span and a link carrying routing');
