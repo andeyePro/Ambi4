@@ -11,6 +11,7 @@
  *  - the footer puts a separator before the build stamp (it rendered as
  *    "AGPL-3.0 sourcev0.0.318" in a text extraction);
  *  - there is no /playlists/ page and no page links to one;
+ *  - the shared stylesheet still styles the footer, panels and track colours;
  *  - the logo design-review page is not shipped;
  *  - no page ships an HTML comment: the templates' comments are notes to
  *    whoever edits them, and Astro copies them into view-source unless the
@@ -79,6 +80,32 @@ for (const { rel, doc } of pages) {
 }
 
 check(!existsSync(join(DIST, 'logo', 'preview.html')), 'the logo design-review page is not shipped');
+
+// The shared stylesheet still styles what the pages use. Removing the
+// playlists page once took the footer, the faceplate panels, the panel labels
+// and every track colour out of global.css with it: the site built, every
+// suite was green, and popovers had no background and all lamps one colour.
+{
+  const home = pages.find((p) => p.rel === 'index.html').doc;
+  const css = [...home.querySelectorAll('link[rel="stylesheet"]')]
+    .map((l) => readFileSync(join(DIST, l.getAttribute('href')), 'utf8')).join('\n')
+    + [...home.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+  // The rule as global.css writes it: the bare selector, not a page's
+  // attribute-scoped variant or a media query's partial override.
+  const declares = (selector, property) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .some(([, sels, body]) => sels.split(',').some((x) => x.trim() === selector)
+      && new RegExp(`(^|;)\\s*${property}\\s*:`).test(body));
+  const used = new Set([...home.querySelectorAll('[class]')].flatMap((el) => [...el.classList]));
+  for (const [selector, property] of [
+    ['.site-footer', 'border-top'], ['.site-footer a', 'color'], ['.site-footer .footer-link-button', 'color'],
+    ['.module-panel', 'padding'], ['.module-panel', 'border-radius'], ['.panel-label', 'text-transform'],
+    ['.track-chip', 'background'],
+    ...[...used].filter((c) => /^track-color-/.test(c)).map((c) => [`.${c}`, '--track-accent']),
+    // User tracks are made at run time, so their classes are not in the HTML.
+    ...[1, 2, 3, 4, 5, 6].map((n) => [`.track-color-user-${n}`, '--track-accent']),
+  ]) check(declares(selector, property), `the stylesheet gives ${selector} its ${property}`);
+  check([...used].filter((c) => /^track-color-/.test(c)).length >= 6, 'all six built-in tracks carry a colour class');
+}
 
 // Editors' notes stay in the source. <script> and <style> bodies are skipped:
 // "<!--" is not a comment there.
