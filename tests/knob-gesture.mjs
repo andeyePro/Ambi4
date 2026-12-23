@@ -547,14 +547,14 @@ const readout = (el) => el.children.find((c) => c.className === 'knob-value')?.t
 
 test('a collapsed span shows the one value, not the same number twice', () => {
   const { el } = makeKnob({ value: 40, rangeDefault: true, format: (v) => `${v} Hz` });
-  assert.equal(el.getAttribute('aria-valuetext'), '40 Hz (range collapsed)');
+  assert.equal(el.children[0].getAttribute('aria-valuetext'), '40 Hz, both ends the same');
   assert.equal(readout(el), '40 Hz');
 });
 
 test('ends that only differ below the readout\'s rounding still read as one', () => {
   const { el } = makeKnob({ value: { min: 40.2, max: 40.4 }, format: (v) => `${Math.round(v)} Hz` });
   assert.equal(readout(el), '40 Hz');
-  assert.equal(el.getAttribute('aria-valuetext'), '40 Hz (range collapsed)');
+  assert.equal(el.children[0].getAttribute('aria-valuetext'), '40 Hz, both ends the same');
 });
 
 test('opening the span brings both ends back to the readout', () => {
@@ -610,10 +610,10 @@ test('v0.0.198: inside a span the live value is printed as a number, and read al
   handle.setLive(60);
   assert.notEqual(live.style.display, 'none');
   assert.ok(/^now /.test(live.textContent), `expected "now …", got "${live.textContent}"`);
-  assert.ok(/now/.test(el.getAttribute('aria-valuetext')), `aria-valuetext carries the live value: ${el.getAttribute('aria-valuetext')}`);
+  assert.ok(/now/.test(el.children[0].getAttribute('aria-valuetext')), `aria-valuetext carries the live value: ${el.children[0].getAttribute('aria-valuetext')}`);
   handle.setLive(null);
   assert.equal(live.style.display, 'none');
-  assert.ok(/drifting/.test(el.getAttribute('aria-valuetext')), 'without a live value the span reads as drifting again');
+  assert.ok(/drifting/.test(el.children[0].getAttribute('aria-valuetext')), 'without a live value the span reads as drifting again');
 });
 
 test('the live pointer is clamped into the span and never commits', () => {

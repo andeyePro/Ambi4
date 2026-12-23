@@ -57,7 +57,7 @@ async function typeInto(page, slotId, text) {
 }
 
 const readout = (page, slotId) =>
-  page.evaluate((id) => document.getElementById(id)?.querySelector('.knob')?.getAttribute('aria-valuetext') ?? null, slotId);
+  page.evaluate((id) => document.getElementById(id)?.querySelector('.knob')?.querySelector('.knob-dial')?.getAttribute('aria-valuetext') ?? null, slotId);
 
 const numberIn = (text) => {
   const m = /-?[\d.]+/.exec(text || '');

@@ -1978,8 +1978,13 @@ Structure, chords, Write
       say "Recording" / "Saving as WAV" once and then the result; the clocks
       still tick on screen.
 - [ ] Tab to a dial's readout: it is read as "<dial>: 68%, type a value".
+- [ ] VoiceOver, moving with VO+arrows and not Tab: each dial is a group
+      with its name, holding a slider, then its number button, then (on a
+      spread dial) its tiny dials. All of them are reached.
+- [ ] Set the browser's text size to 200%: every label and number on the
+      page doubles, nothing overlaps at 1280 wide or on a phone.
 - [ ] While playing, focus a spread dial whose walk moves: its value is read
-      as "min X, max Y, drifting" and is not re-read as "now" changes; Tab
+      as "from X to Y, drifting" and is not re-read as "now" changes; Tab
       away and back, the line under it still shows "now".
 - [ ] Automated: `node tests/page-boot.mjs` (the 2026-11-06 a11y block).
 

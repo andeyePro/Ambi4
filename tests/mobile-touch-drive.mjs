@@ -82,7 +82,7 @@ const boxOf = (page, sel, label) =>
       x: r.left + r.width / 2,
       y: r.top + (knob ? r.width / 2 : r.height / 2),
       left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height,
-      valuetext: el.getAttribute('aria-valuetext'),
+      valuetext: el.querySelector('.knob-dial')?.getAttribute('aria-valuetext'),
       text: knob ? el.querySelector('.knob-value')?.textContent?.trim() : el.textContent.trim().slice(0, 40),
       scrollY: window.scrollY,
     };
@@ -94,7 +94,7 @@ const peek = (page, scope, label) =>
     const k = [...document.querySelectorAll(`${s} .knob`)].find((e) => e.getAttribute('aria-label') === name && !e.closest('[hidden]') && e.getClientRects().length);
     if (!k) return null;
     const r = k.getBoundingClientRect();
-    return { top: r.top, valuetext: k.getAttribute('aria-valuetext') };
+    return { top: r.top, valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
   }, [scope, label]);
 
 const engineJSON = (page) => page.evaluate(() => JSON.stringify(window.__ambi4Engine.getParams()));

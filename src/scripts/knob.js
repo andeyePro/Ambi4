@@ -103,17 +103,26 @@
  * width, then both move together); max past min carries min down likewise.
  * Only the knob's own [min,max] bounds ever stop an end. The knob stays ONE
  * tab stop: PgUp/PgDn/Home/End act on the last-edited end (default min) and
- * aria-valuetext reads "min X, max Y, drifting" — except when the ends have
+ * aria-valuetext reads "from X to Y, drifting" — except when the ends have
  * collapsed onto each other (value === valueMax, or ends that format to the
- * same text), which reads "X (range
- * collapsed)" instead, since "min X, max X, drifting" describes a spread that
- * no longer exists. The visible readout follows suit (fc-38): ends whose
+ * same text), which reads "X, both ends the same" instead, since "from X to
+ * X, drifting" describes a spread that no longer exists. The visible readout follows suit (fc-38): ends whose
  * formatted text agrees show the one value, not "X – X". With a live value (setLive) an unfocused spread reads
- * "min X, max Y, now Z"; while the dial has FOCUS the "now Z" is left out,
+ * "from X to Y, now Z"; while the dial has FOCUS the "now Z" is left out,
  * because the page polls it several times a second and a focused control's
  * valuetext is re-read on every change. onInput emits a number in single mode and {min,max} in
  * range mode; set() accepts both and switches mode to match silently;
  * `rangeDefault` starts a plain numeric value split (min=max=value).
+ *
+ * WHO IS WHAT TO A SCREEN READER: a slider's children are presentational, so
+ * anything inside one may be left out of the accessibility tree. The root is
+ * therefore a named `role="group"` (class `knob`, aria-label = the dial's
+ * name) and its children are siblings: `.knob-dial`, the `role="slider"`,
+ * with the tab stop, every aria-value* and, inside it, only what is drawn (the
+ * face and the `.knob-label` caption); `.knob-value`, the readout button; the
+ * typing box; the bays. Renaming the
+ * root's aria-label renames the slider and the readout. Gestures are heard on
+ * the root, so they work from the face, the caption and the gaps alike.
  *
  * KNOWN GAP, deliberately still open: `role="slider"` with one
  * `aria-valuenow` is the wrong contract for two thumbs, and aria-valuetext is
@@ -206,7 +215,7 @@
  * (`onRefused`), the D9 teach-don't-hide rule. Every gesture on a bay stops
  * at the bay — a bay double-tap must never reset the big dial.
  * The bay layer is the root's LAST child, and the typing box is inserted
- * before it, so children[2] (readout) and children[3] (typing box) hold.
+ * before it, so children[1] (readout) and children[2] (typing box) hold.
  *
  * No imports; import-safe in bare Node — every DOM access happens inside
  * createKnob(), nothing at module scope touches document/window.
@@ -418,11 +427,8 @@ export function createKnob(container, options) {
 
   const root = document.createElement('div');
   root.className = 'knob';
-  root.setAttribute('role', 'slider');
-  root.setAttribute('tabindex', '0');
+  root.setAttribute('role', 'group');
   if (label) root.setAttribute('aria-label', label);
-  root.setAttribute('aria-valuemin', String(min));
-  root.setAttribute('aria-valuemax', String(max));
   // v0.0.193: whether this dial may spread, stated in the DOM. A test seam in
   // the spirit of the page's data-field: a refactor that turned a spreadable
   // dial single (or the reverse) was invisible to every layout witness.
@@ -435,6 +441,24 @@ export function createKnob(container, options) {
   root.style.touchAction = 'none';
   root.style.userSelect = 'none';
   root.style.webkitUserSelect = 'none';
+
+  // The slider is the face and its caption (see "Who is what to a screen reader" in the
+  // header): the readout button and the bays are its siblings in the group.
+  const slider = document.createElement('div');
+  slider.className = 'knob-dial';
+  slider.setAttribute('role', 'slider');
+  slider.setAttribute('tabindex', '0');
+  if (label) slider.setAttribute('aria-label', label);
+  slider.setAttribute('aria-valuemin', String(min));
+  slider.setAttribute('aria-valuemax', String(max));
+  // The root's own column, one level in: an over-long caption still spills
+  // evenly either side of the face.
+  slider.style.display = 'flex';
+  slider.style.flexDirection = 'column';
+  slider.style.alignItems = 'center';
+  slider.style.width = '100%';
+  // "Focus this dial" means its slider; the group itself takes no focus.
+  root.focus = (options) => slider.focus(options);
 
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
@@ -641,19 +665,20 @@ export function createKnob(container, options) {
   maxPointer.style.stroke = ACCENT_WARM;
   maxPointerGroup.appendChild(maxPointer);
   svg.appendChild(maxPointerGroup);
-  root.appendChild(svg);
+  slider.appendChild(svg);
+  root.appendChild(slider);
 
   const labelEl = document.createElement('div');
   labelEl.className = 'knob-label';
   labelEl.textContent = label;
   labelEl.style.fontFamily = LABEL_FONT;
   labelEl.style.color = LABEL_COLOR;
-  labelEl.style.fontSize = '11px';
+  labelEl.style.fontSize = '0.6875rem';
   labelEl.style.letterSpacing = '0.08em';
   labelEl.style.textTransform = 'uppercase';
   labelEl.style.textAlign = 'center';
   labelEl.style.marginTop = '2px';
-  root.appendChild(labelEl);
+  slider.appendChild(labelEl);
 
   // v14: the readout is itself a focusable control — a plain-chrome <button>
   // so click-to-type is reachable by click OR by keyboard (Enter/Space),
@@ -665,7 +690,7 @@ export function createKnob(container, options) {
   valueEl.className = 'knob-value';
   valueEl.style.fontFamily = LABEL_FONT;
   valueEl.style.color = VALUE_COLOR;
-  valueEl.style.fontSize = '12px';
+  valueEl.style.fontSize = '0.75rem';
   valueEl.style.textAlign = 'center';
   valueEl.style.background = 'none';
   valueEl.style.border = 'none';
@@ -689,15 +714,15 @@ export function createKnob(container, options) {
   liveEl.style.textAlign = 'center';
   liveEl.style.fontFamily = LABEL_FONT;
   liveEl.style.color = VALUE_COLOR;
-  liveEl.style.fontSize = '10px';
+  liveEl.style.fontSize = '0.625rem';
   liveEl.style.lineHeight = '1.2';
   liveEl.style.opacity = '0.85';
   liveEl.style.pointerEvents = 'none';
   liveEl.style.display = 'none';
   if (!root.style.position) root.style.position = 'relative';
-  // Inside the label, not a fourth child of the root: the readout stays
-  // root.children[2] and the click-to-type input children[3], which is the
-  // contract the knob suites and the page's own code read by index.
+  // Inside the label, not another child of the root: the readout stays
+  // root.children[1] and the click-to-type input children[2], which is the
+  // contract the knob suites read by index.
   labelEl.appendChild(liveEl);
 
   // -- D4 bays (see the module header) -------------------------------------
@@ -991,7 +1016,7 @@ export function createKnob(container, options) {
 
   // v12: an optional `glyph(value, valueMax)` renders trusted inline SVG
   // markup ahead of the text readout (e.g. a waveform icon, or a pair for a
-  // fractional morph) — the glyph node carries no text, so el.children[2]
+  // fractional morph) — the glyph node carries no text, so el.children[1]
   // .textContent stays exactly `fmt(...)`, same as the no-glyph path.
   const glyphFn = typeof opts.glyph === 'function' ? opts.glyph : null;
   // v14.1: glyphOnly hides the text portion visually (the glyph IS the
@@ -1007,6 +1032,7 @@ export function createKnob(container, options) {
   function nameReadout() {
     if (typeof valueEl.setAttribute !== 'function') return;
     const own = (typeof root.getAttribute === 'function' && root.getAttribute('aria-label')) || label;
+    if (own && slider.getAttribute('aria-label') !== own) slider.setAttribute('aria-label', own);
     // A name that already says "click to type a value" would say it twice.
     const name = String(own || '').replace(/\s*[—–-]\s*click to type a value\s*$/i, '').trim();
     valueEl.setAttribute('aria-label', name ? `${name}: ${readoutText}, type a value` : `${readoutText}, type a value`);
@@ -1104,7 +1130,7 @@ export function createKnob(container, options) {
   function dialHasFocus() {
     try {
       const doc = root.ownerDocument || (typeof document !== 'undefined' ? document : null);
-      return Boolean(doc) && doc.activeElement === root;
+      return Boolean(doc) && doc.activeElement === slider;
     } catch {
       return false;
     }
@@ -1118,7 +1144,7 @@ export function createKnob(container, options) {
       liveEl.style.display = 'none';
       liveEl.textContent = '';
       if (mode === 'range' && !readsCollapsed()) {
-        root.setAttribute('aria-valuetext', `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`);
+        slider.setAttribute('aria-valuetext', spreadText('drifting'));
       }
       return;
     }
@@ -1128,9 +1154,9 @@ export function createKnob(container, options) {
     liveEl.textContent = `now ${fmt(v)}`;
     liveEl.style.display = '';
     if (!readsCollapsed()) {
-      root.setAttribute('aria-valuetext', dialHasFocus()
-        ? `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`
-        : `min ${fmt(value)}, max ${fmt(valueMax)}, now ${fmt(v)}`);
+      slider.setAttribute('aria-valuetext', dialHasFocus()
+        ? spreadText('drifting')
+        : spreadText(`now ${fmt(v)}`));
     }
   }
 
@@ -1138,6 +1164,10 @@ export function createKnob(container, options) {
   // looking or listening can tell, so the readout and aria-valuetext both
   // treat it as one value. Exact equality alone missed ends a hair apart
   // (900.2 and 900.4 Hz both print "900 Hz").
+  /** Both ends of a spread, said plainly, then what it is doing. */
+  function spreadText(doing) {
+    return `from ${fmt(value)} to ${fmt(valueMax)}, ${doing}`;
+  }
   function readsCollapsed() {
     return value === valueMax || fmt(value) === fmt(valueMax);
   }
@@ -1159,27 +1189,27 @@ export function createKnob(container, options) {
       const largeArc = maxDeg - deg > 180 ? 1 : 0;
       rangeArc.setAttribute('d', `M ${a.x} ${a.y} A ${RING_R} ${RING_R} 0 ${largeArc} 1 ${b.x} ${b.y}`);
       rangeArc.style.display = '';
-      root.setAttribute('aria-valuenow', String(value));
+      slider.setAttribute('aria-valuenow', String(value));
       // v16: a collapsed range (both thumbs pushed onto the same value) has
-      // no spread left to describe — "min X, max X, drifting" would read as
+      // no spread left to describe — "from X to X, drifting" would read as
       // a range that doesn't exist, so it collapses to a single-value form.
-      root.setAttribute(
+      slider.setAttribute(
         'aria-valuetext',
         readsCollapsed()
-          ? `${fmt(value)} (range collapsed)`
-          : `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`
+          ? `${fmt(value)}, both ends the same`
+          : spreadText('drifting')
       );
       // fc-38 (open question 38, option a): ends that READ the same show the
       // one value, as the row above them does. "900 Hz – 900 Hz" on a fresh
       // editor told nobody anything the dial's own pointer did not, while the
       // engine held one value. The span is still there (the arc, the max
-      // pointer, aria's "(range collapsed)"), and a sideways drag opens it.
+      // pointer, aria's "both ends the same"), and a sideways drag opens it.
       setValueText(readsCollapsed() ? fmt(value) : `${fmt(value)} – ${fmt(valueMax)}`);
     } else {
       maxPointerGroup.style.display = 'none';
       rangeArc.style.display = 'none';
-      root.setAttribute('aria-valuenow', String(value));
-      root.setAttribute('aria-valuetext', fmt(value));
+      slider.setAttribute('aria-valuenow', String(value));
+      slider.setAttribute('aria-valuetext', fmt(value));
       setValueText(fmt(value));
     }
   }
@@ -1346,7 +1376,7 @@ export function createKnob(container, options) {
     input.className = 'knob-value-edit';
     input.style.fontFamily = LABEL_FONT;
     input.style.color = VALUE_COLOR;
-    input.style.fontSize = '12px';
+    input.style.fontSize = '0.75rem';
     input.style.textAlign = 'center';
     input.style.width = '100%';
     input.style.boxSizing = 'border-box';
@@ -2081,6 +2111,13 @@ export function createKnob(container, options) {
     }
   }
 
+  // A press beside the readout, on the group's own margin, focuses the dial as
+  // a press on its face does; the readout and the bays take their own focus.
+  listen('mousedown', (e) => {
+    if (!e || e.target !== root) return;
+    if (typeof e.preventDefault === 'function') e.preventDefault();
+    slider.focus({ preventScroll: true });
+  });
   listen('pointerdown', onPointerDown);
   listen('pointermove', onPointerMove);
   listen('pointerup', onPointerUp);
@@ -2094,8 +2131,8 @@ export function createKnob(container, options) {
 
   updateView();
   applyGhost(opts.ghostValue != null ? opts.ghostValue : null);
-  listen('focus', applyLive);
-  listen('blur', applyLive);
+  slider.addEventListener('focus', applyLive);
+  slider.addEventListener('blur', applyLive);
   if (bays.length && typeof baySpecs.attach === 'function') {
     try {
       baySpecs.attach({ refresh: refreshBays, el: root });
@@ -2124,6 +2161,8 @@ export function createKnob(container, options) {
 
   return {
     el: root,
+    /** The role="slider" element: the focusable face inside the group. */
+    slider,
     /** Update the knob silently — no onInput. Accepts number | {min,max}; the mode follows. */
     set(v) {
       closeEditor();

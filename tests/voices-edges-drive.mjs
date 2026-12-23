@@ -115,7 +115,7 @@ export default async function drive(page) {
     if (!k) return null;
     k.scrollIntoView({ block: 'center' });
     const r = k.getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), vt: k.getAttribute('aria-valuetext'), h: r.height };
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), vt: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext'), h: r.height };
   }, track);
   const dragChance = async (track, dy) => {
     const b = await chanceKnob(track);

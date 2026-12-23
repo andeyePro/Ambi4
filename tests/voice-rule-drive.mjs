@@ -97,7 +97,7 @@ export default async function drive(page) {
     !!rowShape.pool && (overlaps(rowShape.pool, rowShape.voice) || overlaps(rowShape.pool, rowShape.when)), (v) => v === false);
 
   await voiceKnob().scrollIntoViewIfNeeded();
-  await voiceKnob().focus();
+  await voiceKnob().locator('.knob-dial').focus();
   await page.keyboard.press('Home');
   await page.waitForTimeout(320);
   await page.keyboard.press('ArrowUp');
@@ -180,7 +180,7 @@ export default async function drive(page) {
 
   // ---- Raise Voice chance again via the knob: the picker names the draw --
   await voiceKnob().scrollIntoViewIfNeeded();
-  await voiceKnob().focus();
+  await voiceKnob().locator('.knob-dial').focus();
   await page.keyboard.press('End');
   await page.waitForTimeout(320);
   const raised = await page.evaluate(() => window.__ambi4Engine.getParams().tracks.melody.voiceRule?.chance ?? null);

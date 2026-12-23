@@ -6753,7 +6753,10 @@ const VOICES: Record<string, [string, string][]> = {
       function describe(el, text, { replace = false } = {}) {
         if (!el || !text) return el;
         describedText.set(el, text);
-        let descId = el.getAttribute('aria-describedby');
+        // A dial is a named group; the words belong to the slider inside it,
+        // which is what takes the focus.
+        const reached = (el.classList.contains('knob') && el.querySelector('[role="slider"]')) || el;
+        let descId = reached.getAttribute('aria-describedby');
         if (!descId && el.parentNode) {
           const desc = document.createElement('span');
           desc.className = 'visually-hidden';
@@ -6765,7 +6768,7 @@ const VOICES: Record<string, [string, string][]> = {
           desc.textContent = text;
           el.parentNode.insertBefore(desc, el.nextSibling);
           descId = desc.id;
-          el.setAttribute('aria-describedby', descId);
+          reached.setAttribute('aria-describedby', descId);
         } else if (descId && replace) {
           const desc = document.getElementById(descId);
           if (desc && desc.classList.contains('visually-hidden')) desc.textContent = text;
@@ -6774,8 +6777,8 @@ const VOICES: Record<string, [string, string][]> = {
         el.dataset.described = '1';
         el.addEventListener('pointerenter', () => showTooltip(el, describedText.get(el) || text));
         el.addEventListener('pointerleave', hideTooltip);
-        el.addEventListener('focus', () => showTooltip(el, describedText.get(el) || text));
-        el.addEventListener('blur', hideTooltip);
+        reached.addEventListener('focus', () => showTooltip(el, describedText.get(el) || text));
+        reached.addEventListener('blur', hideTooltip);
         return el;
       }
 
@@ -30691,7 +30694,7 @@ const VOICES: Record<string, [string, string][]> = {
       --dial-ends-h: 15px;
     }
 
-    .knob > svg {
+    .knob-dial > svg {
       height: var(--knob-size, 72px);
     }
 
