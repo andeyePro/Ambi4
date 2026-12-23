@@ -71,6 +71,8 @@ if (doc.querySelectorAll('.recipe-line').length !== lines.length) failures.push(
 if (lines.some((line) => /no control/.test(line.value))) failures.push('a line still says no control sets it');
 const before = JSON.stringify(engine.getParams());
 let dials = 0;
+// A dial's slider holds focus; the dial around it carries the name and the flash.
+const control = () => doc.activeElement?.closest('.knob') || doc.activeElement;
 for (const line of lines) {
   const at = `${line.section} "${line.label}: ${line.value.slice(0, 60)}"`;
   if (!line.go) { failures.push(`${at} names no control, on a stock genre`); continue; }
@@ -81,10 +83,10 @@ for (const line of lines) {
   doc.activeElement?.blur?.();
   row.click();
   const landed = await waitUntil(() => {
-    const a = doc.activeElement;
+    const a = control();
     return a && a !== doc.body && !a.closest('#recipe-sheet') && a.classList.contains('voice-picker-flash');
   }, 3000);
-  const el = doc.activeElement;
+  const el = control();
   if (!landed) { failures.push(`${at} landed on nothing (${el?.id || el?.className})`); continue; }
   if (el.closest('[hidden]')) failures.push(`${at} landed on a control that is folded away`);
   if (line.go.track && !el.closest(`#voice-editor-${line.go.track}`)) failures.push(`${at} left the ${line.go.track} editor`);

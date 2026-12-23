@@ -53,10 +53,10 @@ export default async function drive(page) {
     const row = page.locator(`.recipe-line[data-recipe="${id}"]`);
     if (await row.isHidden()) await page.click(`#recipe-sheet .rule-more[aria-controls="recipe-more-${id.replace(/-\d+$/, '')}"]`);
     await row.click();
-    await page.waitForFunction(() => document.activeElement?.classList.contains('voice-picker-flash'), null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => (document.activeElement?.closest('.knob') || document.activeElement)?.classList.contains('voice-picker-flash'), null, { timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(150);
     const at = await page.evaluate(() => {
-      const el = document.activeElement;
+      const el = document.activeElement.closest('.knob') || document.activeElement; // a dial's slider holds the focus
       const r = el.getBoundingClientRect();
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return {
