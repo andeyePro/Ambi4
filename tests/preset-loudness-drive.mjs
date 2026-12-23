@@ -40,7 +40,8 @@ const PRESETS = {
 };
 
 const shareLink = (base, origin) => {
-  const b64 = Buffer.from(JSON.stringify({ o: origin, d: {}, v: 1 }), 'utf8').toString('base64')
+  // `c`: without it this is a v0.0.318 link, and plays that build's levels.
+  const b64 = Buffer.from(JSON.stringify({ o: origin, d: {}, c: 'measure', v: 1 }), 'utf8').toString('base64')
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return `${base}#p=${b64}`;
 };

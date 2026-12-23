@@ -503,6 +503,12 @@ File ownership for this wave (nobody touches another's files):
   src/content.config.ts, src/content/playlists/**, src/components/**, README.md,
   and DELETING src/pages/[...slug].astro (replaced by /playlists/)
 - **Prefs/consent**: src/scripts/prefs.js, tests/prefs-smoke.mjs
+- **Kept things**: src/scripts/keepsakes.js, tests/keepsakes-smoke.mjs,
+  tests/keep-work-page.mjs. Presets, voices, genres, layouts, favourites, pins
+  and the hidden list are written only through the page's keepers (`keep()`),
+  which merge in what another tab has stored since. A new list a person can add
+  to gets a keeper, never a bare `prefs.set`; it is then in the file under Save
+  or share → more as well.
 
 ## Site map (v4)
 
@@ -2972,6 +2978,12 @@ Module ownership: **Share names**: `src/scripts/share-name.js`
   a collision. THE SEEDS AND THE POOL ORDER ARE FROZEN — changing either
   renames every link ever shared; `tests/share-name-smoke.mjs` holds
   hard-coded names that fail if they move.
+- The payload opens with `h`, a checksum of the rest of its text (27.0 beta 6),
+  so one changed character is found out rather than played. A link that does not
+  add up, or does not decode, loads nothing and the note says so; one without
+  `h` (every earlier link) is taken as it always was. A payload without `c` was
+  made on v0.0.318 or before, and its base is laid back to that build's values
+  from `src/data/link-bases-0318.json` (`tests/links-0318-page.mjs`).
 - DISPLAY ONLY. It is a handle for a wall of base64, not a claim: nothing is
   registered, reserved or resolvable. `ambi4.work/[name]` stays the v17 named-link
   ladder (registry + Worker), and the page's hint says so.

@@ -246,7 +246,9 @@ function decodeLink(link) {
   const at = link.indexOf('#p=');
   if (at < 0) return null;
   const value = link.slice(at + 3);
-  return JSON.parse(Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+  const payload = JSON.parse(Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+  delete payload.h; // the checksum of the link as copied, not of what a test makes of it
+  return payload;
 }
 
 /** Every path where `a` and `b` differ (arrays compared element-wise). */

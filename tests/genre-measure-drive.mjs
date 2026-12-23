@@ -64,7 +64,8 @@ const SCALES = {
 const NOTE_PC = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
 
 const shareLink = (base, slug, seed) => {
-  const payload = { o: { kind: 'genre', id: slug, seed }, d: {}, v: 1 };
+  // `c` (a build that names itself): without it this is a v0.0.318 link, and plays that build's levels.
+  const payload = { o: { kind: 'genre', id: slug, seed }, d: {}, c: 'measure', v: 1 };
   const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return `${base}#p=${b64}`;

@@ -209,6 +209,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | latency-drive | desktop output routes DIRECT (no media-element hop); reports the context's latency floor |
 | tie-merge-drive | ties render as one wide box; mass edit lands at the engine |
 | transport-drive, undo-drive | the transport keys and ⌘Z/⇧⌘Z |
+| keep-work-drive | two real tabs on one store: a preset, a layout and a favourite saved in each are in both; the everything file downloads and opens again |
 | sharelink-drive, provenance-drive, submit-drive | links, provenance, Submit |
 | chordchip-drive, chordlength-drive, progression-drive | the chord loop editors |
 | structure-edges-drive | structure/progression/MIDI/typed-melody/words edge inputs, rapid edits while playing, engine parity |
@@ -475,6 +476,13 @@ Save or share (the transport, on both tabs)
 - [ ] Press Save or share: a panel opens with a name, Save and Copy link. Save
       says "Saved as … It is under Presets, on the Advanced tab", and it is.
       Copy link does what Share does, below, and says so in the panel.
+- [ ] Save again under the same name after moving a dial: it says the new one is
+      in place of the one there before, with Undo. Delete a preset: "Deleted: …",
+      with Undo, and ⌘Z does the same.
+- [ ] Press more in that panel: Save everything to a file, and Open a file. Save
+      one, delete a preset, open the file: only the deleted one is added. On
+      iPhone, check the file lands in Files and can be chosen from there.
+- [ ] Two tabs: save a preset in each, then look at both lists: each has both.
 
 Share links (Save or share, or Advanced → Presets → more)
 - [ ] "Share" copies a link to the clipboard and confirms on the button. Paste it
@@ -503,8 +511,12 @@ Share links (Save or share, or Advanced → Presets → more)
       or saved preset, Blank slate): the note says "This piece is yours now,
       and is kept on this device", and a reload plays it. Back or ⌘Z to the
       link's piece: it is a visit again, and a reload plays the piece you chose.
-- [ ] Mangle the fragment (delete some characters) and open it: the page boots
-      normally on your own settings, no error shown. Silence is correct here.
+- [ ] Mangle the fragment (delete or change a character) and open it: the page
+      boots normally on your own settings and the note says the link was cut
+      short or changed on its way, so nothing from it was loaded
+      (tests/link-damage-page).
+- [ ] Paste a share link into the address bar of a tab already on the site: the
+      page reloads on it.
 - [ ] The link never carries code — only params (per the v10 boundary). If the
       clipboard is refused, the link is printed in the note to copy by hand.
 - [ ] Nor does it carry this device's bookkeeping: the last capture take, or
