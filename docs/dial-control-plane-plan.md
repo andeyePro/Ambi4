@@ -268,7 +268,7 @@ it.
 - **A collapsed span reads as one value (fc-38).** A span whose two ends
   print the same text (Cutoff, Reverb, Delay and Randomness open that way in an
   editor) shows the one value, "900 Hz", as the row above it does, not
-  "900 Hz – 900 Hz"; aria-valuetext says "900 Hz (range collapsed)". The span
+  "900 Hz – 900 Hz"; aria-valuetext says "900 Hz, both ends the same". The span
   is still there: a sideways drag or Shift+Right opens it and both ends show.
 - **A typed number into a span whose ends agree sets both (fc-40).** Cutoff,
   Reverb and Delay open in an editor as a span with both ends on one value; a

@@ -90,10 +90,10 @@ export default async function drive(page) {
         // must differ from it, not merely exist.
         const before = await read();
         const shown = await dial.evaluate((el) => ({
-          now: Number(el.getAttribute('aria-valuenow')),
-          min: Number(el.getAttribute('aria-valuemin')),
-          max: Number(el.getAttribute('aria-valuemax')),
-          text: (el.getAttribute('aria-valuetext') || '').toLowerCase(),
+          now: Number(el.querySelector('.knob-dial')?.getAttribute('aria-valuenow')),
+          min: Number(el.querySelector('.knob-dial')?.getAttribute('aria-valuemin')),
+          max: Number(el.querySelector('.knob-dial')?.getAttribute('aria-valuemax')),
+          text: (el.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '').toLowerCase(),
         }));
         check(`"${chapter.label}" step ${i + 1}: the ${field} dial has a face to press`, !!face, true);
         if (face) {

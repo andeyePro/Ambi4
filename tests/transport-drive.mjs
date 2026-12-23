@@ -82,7 +82,7 @@ export default async function drive(page) {
     genre: document.getElementById('genre-select')?.value ?? null,
     backDisabled: document.getElementById('rewind')?.disabled ?? null,
     tempo: [...document.querySelectorAll('.knob')]
-      .find((k) => k.getAttribute('aria-label') === 'Tempo')?.getAttribute('aria-valuetext') ?? null,
+      .find((k) => k.getAttribute('aria-label') === 'Tempo')?.querySelector('.knob-dial')?.getAttribute('aria-valuetext') ?? null,
     // 2026-10-03: Next may draw the SAME genre (two are offered) and a
     // genre's tempo is a range, so tempo + genre alone could not see a fresh
     // draw. The chord loop and key are what a new compile actually changes.

@@ -92,7 +92,7 @@ const dialAt = (page, label, scope = '') =>
     if (!k) return null;
     k.scrollIntoView({ block: 'center' });
     const r = k.getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), text: k.querySelector('.knob-value')?.textContent?.trim(), valuetext: k.getAttribute('aria-valuetext') };
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), text: k.querySelector('.knob-value')?.textContent?.trim(), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
   }, [label, scope]);
 
 async function dragDial(page, label, dx, dy, scope = '') {

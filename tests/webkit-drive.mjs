@@ -220,7 +220,7 @@ const boxOf = (page, sel, label) =>
       x: r.left + r.width / 2,
       y: r.top + (knob ? r.width / 2 : r.height / 2),
       left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height,
-      valuetext: el.getAttribute('aria-valuetext'),
+      valuetext: el.querySelector('.knob-dial')?.getAttribute('aria-valuetext'),
     };
   }, [sel, label]);
 

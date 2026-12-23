@@ -47,6 +47,22 @@ export default async function drive(page) {
   const paint = (sel) => page.evaluate((s) => { const el = document.querySelector(s); if (!el) return null; const c = getComputedStyle(el); return [c.backgroundColor, c.borderTopColor, c.borderTopWidth].join(' '); }, sel);
   const differ = async (name, a, b) => { const got = [await paint(a), await paint(b)]; check(`forced colours: ${name}`, got, (v) => v[0] && v[1] && v[0] !== v[1]); };
   await differ('the open tab differs from the other', '#tab-simple', '#tab-advanced');
+  // A dial is SVG, which forced colours leave alone: its marks must take the theme's.
+  const dial = await page.evaluate(() => {
+    const k = document.querySelector('#speed-dial .knob');
+    const probe = document.createElement('i');
+    document.body.append(probe);
+    const sys = (c) => { probe.style.color = c; return getComputedStyle(probe).color; };
+    const lines = getComputedStyle(k.querySelector('[data-role="pointer"]')).stroke;
+    const face = getComputedStyle([...k.querySelectorAll('.knob-dial svg > circle')][1]).fill;
+    const got = { pointerIsText: lines === sys('CanvasText'), faceIsCanvas: face === sys('Canvas') };
+    probe.remove();
+    return got;
+  });
+  check('forced colours: a dial draws its pointer and face in the theme\'s own colours', dial, { pointerIsText: true, faceIsCanvas: true });
+  await page.keyboard.press('Tab');
+  await page.evaluate(() => document.querySelector('#speed-dial .knob-dial').focus());
+  check('a focused dial is ringed round the whole dial, once', await page.evaluate(() => ['.knob', '.knob-dial'].map((q) => getComputedStyle(document.querySelector(`#speed-dial ${q}`)).outlineStyle)), ['auto', 'none']);
   await page.click('#tab-advanced');
   await page.click('#voice-edit-toggle-percussion');
   await page.waitForSelector('#voice-editor-percussion .seq-cell');

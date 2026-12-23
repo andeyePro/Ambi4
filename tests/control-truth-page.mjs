@@ -59,11 +59,11 @@ await waitUntil(() => engine.getParams().genre === 'synthwave');
   const octave = dial('melody', 'source.octave');
   check('the melody has an Octave dial', Boolean(octave), voice);
   if (octave) {
-    check('Octave is drawn from -2 to +2', octave.getAttribute('aria-valuemin') === '-2' && octave.getAttribute('aria-valuemax') === '2', [octave.getAttribute('aria-valuemin'), octave.getAttribute('aria-valuemax')]);
+    check('Octave is drawn from -2 to +2', octave.querySelector('.knob-dial')?.getAttribute('aria-valuemin') === '-2' && octave.querySelector('.knob-dial')?.getAttribute('aria-valuemax') === '2', [octave.querySelector('.knob-dial')?.getAttribute('aria-valuemin'), octave.querySelector('.knob-dial')?.getAttribute('aria-valuemax')]);
     key(octave, 'End', { shiftKey: true });
     const high = patch().source.octave;
     check('End stores +2 at the engine', (high.max ?? high) === 2, high);
-    check('and reads +2', /\+2/.test(octave.getAttribute('aria-valuetext')), octave.getAttribute('aria-valuetext'));
+    check('and reads +2', /\+2/.test(octave.querySelector('.knob-dial')?.getAttribute('aria-valuetext')), octave.querySelector('.knob-dial')?.getAttribute('aria-valuetext'));
     key(octave, 'Home');
     const low = patch().source.octave;
     check('Home stores -2 at the engine', (low.min ?? low) === -2, low);
@@ -72,7 +72,7 @@ await waitUntil(() => engine.getParams().genre === 'synthwave');
   const q = dial('melody', 'filter.q');
   check('the melody has a Resonance dial', Boolean(q), voice);
   if (q) {
-    check('Resonance is on the log axis', q.getAttribute('aria-valuemin') === '0' && q.getAttribute('aria-valuemax') === '1', [q.getAttribute('aria-valuemin'), q.getAttribute('aria-valuemax')]);
+    check('Resonance is on the log axis', q.querySelector('.knob-dial')?.getAttribute('aria-valuemin') === '0' && q.querySelector('.knob-dial')?.getAttribute('aria-valuemax') === '1', [q.querySelector('.knob-dial')?.getAttribute('aria-valuemin'), q.querySelector('.knob-dial')?.getAttribute('aria-valuemax')]);
     check('opening the editor moved no stored Q', JSON.stringify(patch().filter.q) === before, patch().filter.q);
     key(q, 'End', { shiftKey: true });
     const top = patch().filter.q;
