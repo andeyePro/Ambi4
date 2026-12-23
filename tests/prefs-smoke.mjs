@@ -280,7 +280,7 @@ await okAsync('renders an accessible card and resolves true on accept', async ()
   assert.equal(card.getAttribute('role'), 'group');
   assert.equal(card.getAttribute('aria-label'), 'Remember your settings?');
   assert.equal(card.getAttribute('tabindex'), '-1');
-  assert.equal(card.focused, true, 'focus moved to the card');
+  assert.notEqual(card.focused, true, 'the first ask comes by itself: it must not take the keyboard with it');
 
   const buttons = collectButtons(card);
   assert.equal(buttons.length, 2);
