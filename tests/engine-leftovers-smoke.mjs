@@ -247,6 +247,25 @@ test('1: a mono hand-over crossfades the old note (no 50 ms cut)', async () => {
   release();
 });
 
+test('1: a mono texture hands over more slowly, by the 30 dB per 100 ms law; the bass is unchanged', async () => {
+  // 0.5 s put 32 dB per 100 ms on texture/call (tests/onset-render.mjs
+  // renders every voice at its own family's fade).
+  const { monoHandoverFade, MONO_HANDOVER_FADE_TEXTURE } = engineModule;
+  assert.equal(typeof monoHandoverFade, 'function', 'one hand-over fade for every track');
+  assert.equal(monoHandoverFade('bass'), 0.5);
+  assert.ok(MONO_HANDOVER_FADE_TEXTURE >= 0.75, `${MONO_HANDOVER_FADE_TEXTURE} s`);
+  assert.match(readFileSync(new URL('./onset-render.mjs', import.meta.url), 'utf8'),
+    new RegExp(`MONO_HANDOVER_FADE_TEXTURE = ${MONO_HANDOVER_FADE_TEXTURE};`), 'onset-render renders the texture\'s own fade');
+  cancels.length = 0;
+  const params = genreParams('synthwave');
+  params.tracks.texture = { ...params.tracks.texture, state: 'on', mono: true, continuous: true, voice: 'call', voiceWander: 0, macroPatch: [] };
+  await play(params, { seed: 5, seconds: 40, stop: false });
+  const texture = cancels.filter((c) => c.track === 'texture');
+  assert.ok(texture.length > 2, `only ${texture.length} texture hand-overs were cancelled`);
+  assert.deepEqual([...new Set(texture.map((c) => c.fade))], [MONO_HANDOVER_FADE_TEXTURE]);
+  release();
+});
+
 test('1: Play during an ending fades the outro\'s sounding notes (no 50 ms cut)', async () => {
   cancels.length = 0;
   const params = presetParams('far-rain');
