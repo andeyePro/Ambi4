@@ -1773,6 +1773,7 @@ const VOICES: Record<string, [string, string][]> = {
       voiceWander: 'Voice chance', macroPatch: 'Follows Randomness', passingNotes: 'Passing notes',
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
+      driftShape: 'Spread shape', driftBars: 'Spread length', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
     const PATCH_FIELD_NAMES = {
       'source.shape1': 'OSC 1', 'source.shape2': 'OSC 2', 'source.pitch': 'Pitch', 'source.noise': 'Noise', 'source.mix': 'Mix', 'source.detune': 'Detune', 'source.fold': 'Fold',
@@ -2718,7 +2719,9 @@ const VOICES: Record<string, [string, string][]> = {
         else delete t.dissonance;
         // v21 feel params: null is a value here (the Auto detent), so an
         // absent/invalid entry becomes null rather than a number.
-        if (isSequenced(id)) t.swing = nullableNumberIn(t.swing, 0, 1);
+        // The texture's is sparse (its grid is opt-in too): present once set.
+        const swing = nullableNumberIn(t.swing, 0, 1);
+        if (isSequenced(id) || (OPT_GRID_TRACKS.includes(id) && swing !== null)) t.swing = swing;
         else delete t.swing;
         // AUDIT FIX (critical 4): density follows the ENGINE's rule — every
         // track with an event rate takes one, and only the pad has none. The
@@ -3968,7 +3971,8 @@ const VOICES: Record<string, [string, string][]> = {
         for (const id of TRACK_IDS) {
           const num = numbers && isPlainObject(numbers[id]) ? numbers[id] : {};
           const nul = nulls && isPlainObject(nulls[id]) ? nulls[id] : {};
-          engineCaps.trackSwing[id] = num.swing === 0.5 && nul.swing === null;
+          // The pad sounds on its chord changes and has no step to swing.
+          engineCaps.trackSwing[id] = id !== 'pad' && num.swing === 0.5 && nul.swing === null;
           engineCaps.trackDensity[id] = num.density === 1.5 && nul.density === null;
         }
       }
@@ -5127,6 +5131,9 @@ const VOICES: Record<string, [string, string][]> = {
               if (typeof t[key] !== 'number') t[key] = null;
             }
             if (!Array.isArray(t.walkHold)) t.walkHold = null;
+            // A spread's length has no null either: absent is the default.
+            if (typeof t.driftBars !== 'number') t.driftBars = engineModule?.DEFAULT_PARAMS?.tracks?.pad?.driftBars ?? 8;
+            if (t.swing === undefined) t.swing = null;
             // stepBeats has no null: the engine reads a missing or junk value
             // as "keep the stored resolution", so the default is said as itself.
             if (typeof t.stepBeats !== 'number') t.stepBeats = 0.25;
@@ -7018,6 +7025,9 @@ const VOICES: Record<string, [string, string][]> = {
       const changeFormat = (t) =>
         t <= CHANGE_DETENT ? 'Never' : pctFormat((t - CHANGE_DETENT) / (1 - CHANGE_DETENT));
 
+      // A typed Change is the percentage the dial reads, past its Never detent.
+      const changeParse = (n) => (n > 0 ? CHANGE_DETENT + pctParse(n) * (1 - CHANGE_DETENT) : 0);
+
       // ---- v12: Simple tab music-box dials --------------------------------
       // knob.js when available, native <input type=range> fallback when not
       // (per-dial: whichever built cleanly). Both paths funnel into the same
@@ -7045,10 +7055,12 @@ const VOICES: Record<string, [string, string][]> = {
       // dial's address, `track.param` or `@global.param`; the inherited
       // token (bar, absolute) is never stored, so turning to it IS inheriting.
       const SAMPLING_POSITIONS = [
-        { token: 'note', label: 'Every note', icon: '<ellipse cx="8.8" cy="12" rx="1.5" ry="1.1" fill="currentColor" stroke="none"/><path d="M10.2 12V7.2l2 1.2"/>' },
         { token: 'bar', label: 'Every bar', icon: '<path d="M7.6 7.2v5.6M12.4 7.2v5.6M7.6 10h4.8"/>' },
         { token: 'chord', label: 'Every chord', icon: '<g fill="currentColor" stroke="none"><circle cx="10" cy="7.6" r="1.1"/><circle cx="10" cy="10" r="1.1"/><circle cx="10" cy="12.4" r="1.1"/></g>' },
         { token: 'section', label: 'Every section', icon: '<path d="M8.6 7H7.4v6h1.2M11.4 7h1.2v6h-1.2"/>' },
+        // Not a sampling token: a held walk (tracks[t].walkHold). To a person
+        // it is the slowest answer to the same question.
+        { token: 'never', label: 'Never', icon: '<path d="M8.6 7.4v5.2M11.4 7.4v5.2"/>' },
       ];
       const STEP_RULE_POSITIONS = [
         { token: 'absolute', label: 'Anywhere in the span', icon: '<g fill="currentColor" stroke="none"><circle cx="7.8" cy="8" r=".8"/><circle cx="12.2" cy="7.6" r=".8"/><circle cx="9.8" cy="10.6" r=".8"/><circle cx="12.4" cy="12.4" r=".8"/><circle cx="7.6" cy="12.6" r=".8"/></g>' },
@@ -7059,18 +7071,43 @@ const VOICES: Record<string, [string, string][]> = {
         { token: 'cycle', label: 'Cycle', icon: '<path d="M7 12.5l3-5v5l3-5"/>' },
       ];
       const SAMPLING_HINT =
-        'When this spread moves to a new value. Every bar is what every spread has always done, and what it inherits; every chord waits for the chord to change; every section holds one value for the whole section. ' +
-        'Drag the tiny dial up or down to turn it; tap it to hand it back to inherit, drawn dim. Every note is not built yet.';
-      const SAMPLING_NOTE_REFUSED =
-        'Every note is not built yet: a spread moves at most once a bar today, so the tiny dial stays where it was rather than claim a speed it cannot play.';
+        'When this spread moves to a new value. Every bar is what every spread has always done, and what it inherits; every chord waits for the chord to change; every section holds one value for the whole section; Never holds it where it is now, and each Play starts it somewhere new. ' +
+        'Drag the tiny dial up or down to turn it; tap it to hand it back to inherit, drawn dim.';
+      // A piece-wide dial has no track to hold it still.
+      const GLOBAL_SAMPLING_HINT = SAMPLING_HINT.replace('; Never holds it where it is now, and each Play starts it somewhere new', '');
+      const ALL_TRACKS_BAY_NOTE = ' Here it sets every track\u2019s Randomness at once, and reads as inherited while they differ.';
+      const KIT_TAB_BAY_NOTE = ' On a kit sound\u2019s tab, every sound with a value of its own on this dial moves together.';
+      const HOLD_REFUSED =
+        'Something else moves this spread, so it cannot be held here. Under Edit, more, What moves each spread, give it back its own drift first.';
       const STEP_RULE_HINT =
         'What value this spread takes each time a Step (hold) track fires. Anywhere is a fresh value anywhere in the span, the default; Random walk steps either way from the last; Walk up and Walk down move a step a time and stop at the end; Ping-pong goes up and back; Cycle goes up and starts again at the bottom. ' +
         'The step is the track\u2019s Drift rate: 1\u00d7 is 15% of the span. Shown only while the track\u2019s spread shape is Step; tap it to hand it back to inherit.';
       const walkBayMap = (name) => (isPlainObject(settings[name]) ? settings[name] : {});
-      function setWalkBay(name, key, token, inherit) {
+      const isRouted = (address) => (Array.isArray(settings.routing) ? settings.routing : [])
+        .some((edge) => edge.destination === address);
+      /** A track's held spreads, by the dial half of their address. */
+      const heldSpreads = (track) => (Array.isArray(settings.tracks?.[track]?.walkHold) ? settings.tracks[track].walkHold : []);
+      /** Hold these addresses still, or let them go, and say so to the engine. */
+      function setHeldSpreads(addresses, on) {
+        const tracks = {};
+        for (const address of addresses) {
+          const { owner, dial } = engineModule.splitAddress(address);
+          if (!settings.tracks?.[owner] || heldSpreads(owner).includes(dial) === on) continue;
+          const kept = heldSpreads(owner).filter((entry) => entry !== dial);
+          if (on) kept.push(dial);
+          if (kept.length) settings.tracks[owner].walkHold = kept;
+          else delete settings.tracks[owner].walkHold;
+          tracks[owner] = { walkHold: kept };
+        }
+        if (Object.keys(tracks).length) engine.setParams({ tracks });
+      }
+      function setWalkBay(name, keys, token, inherit) {
         const map = { ...walkBayMap(name) };
-        if (token && token !== inherit) map[key] = token;
-        else delete map[key];
+        for (const key of keys) {
+          if (token && token !== inherit && token !== 'never') map[key] = token;
+          else delete map[key];
+        }
+        if (name === 'sampling') setHeldSpreads(keys, token === 'never');
         // Sparse in settings as in the engine: an emptied map goes, so a
         // set-then-cleared dial leaves the share link's diff as it found it.
         if (Object.keys(map).length) settings[name] = map;
@@ -7093,31 +7130,48 @@ const VOICES: Record<string, [string, string][]> = {
         }
         refreshPatchLists();
       }
-      /** knob.js `bays` for the spread of the dial at `track.param`. */
-      function walkBays(track, param) {
+      /**
+       * knob.js `bays` for the spread of the dial at `track.param`. `track`
+       * null is a dial that writes every track (Change, Variation): its tiny
+       * dials write every track too, and read only what all of them agree on.
+       * `param` may be a function, for a kit tab's dial whose address depends
+       * on whether that sound has a value of its own.
+       */
+      function walkBays(track, param, note = '') {
         if (!engineModule || !Array.isArray(engineModule.STEP_RULES)) return undefined;
-        const key = `${track}.${param}`;
+        const owners = () => (track ? [track] : TRACK_IDS);
+        const keys = () => owners().map((id) => `${id}.${typeof param === 'function' ? param() : param}`);
+        const agreed = (read) => {
+          const all = keys().map(read);
+          return all.every((token) => token === all[0]) ? all[0] : null;
+        };
+        const whole = track === '@global';
         return {
           left: {
             name: 'sampling',
-            positions: SAMPLING_POSITIONS,
+            positions: whole ? SAMPLING_POSITIONS.filter(({ token }) => token !== 'never') : SAMPLING_POSITIONS,
             inherit: 'bar',
-            get: () => walkBayMap('sampling')[key] ?? null,
-            set: (token) => setWalkBay('sampling', key, token, 'bar'),
-            refused: { note: SAMPLING_NOTE_REFUSED },
+            get: () => agreed((key) => {
+              const { owner, dial } = engineModule.splitAddress(key);
+              if (heldSpreads(owner).includes(dial) && !isRouted(key)) return 'never';
+              return walkBayMap('sampling')[key] ?? null;
+            }),
+            set: (token) => setWalkBay('sampling', keys(), token, 'bar'),
+            // Read as it is turned: a connection may be made at any time.
+            refused: { get never() { return keys().some(isRouted) ? HOLD_REFUSED : undefined; } },
             onRefused: (words) => sayUnderDials(words, undefined, { hold: true }),
-            describe: (el) => describe(el, SAMPLING_HINT),
+            describe: (el) => describe(el, (whole ? GLOBAL_SAMPLING_HINT : SAMPLING_HINT) + note),
           },
           // A global dial walks under no track, so it has no spread shape and
           // nothing that steps: no fourth bay.
-          right: track === '@global' ? undefined : {
+          right: whole ? undefined : {
             name: 'step rule',
             positions: STEP_RULE_POSITIONS,
             inherit: 'absolute',
-            get: () => walkBayMap('stepRule')[key] ?? null,
-            set: (token) => setWalkBay('stepRule', key, token, 'absolute'),
-            shown: () => settings.tracks?.[track]?.driftShape === 'step',
-            describe: (el) => describe(el, STEP_RULE_HINT),
+            get: () => agreed((key) => walkBayMap('stepRule')[key] ?? null),
+            set: (token) => setWalkBay('stepRule', keys(), token, 'absolute'),
+            shown: () => owners().some((id) => settings.tracks?.[id]?.driftShape === 'step'),
+            describe: (el) => describe(el, STEP_RULE_HINT + note),
           },
           attach: ({ refresh, el }) => {
             el.dataset.walkBays = '1';
@@ -7143,6 +7197,9 @@ const VOICES: Record<string, [string, string][]> = {
         'A change lands on the next bar. Pick Its own drift to disconnect. While a dial is being moved, the track\u2019s Drift rate and spread shape leave it alone; the tiny dial at its lower left still says when it moves.',
         '',
         'Pan and Timing are not listed: their spread is drawn afresh for every note, so there is nothing to move.',
+        '',
+        'Spread length \u2014 on a track whose spreads Rise, Fall, Swell, Cycle or Step: how many bars one pass takes.',
+        'Path \u2014 a drift wanders somewhere new each time you press Play. The same path each Play gives it a number, and that number always wanders the same way: note it down and you can have the same drift again.',
       ].join('\n');
       const GLOBAL_DIAL_NAMES = {
         bpm: 'Tempo', complexity: 'Complexity (Energy)', repetition: 'Reprise',
@@ -7212,12 +7269,15 @@ const VOICES: Record<string, [string, string][]> = {
       /** Point the one slot of `address` at `source` ('' = its own drift). */
       function setPatchSource(address, source) {
         const edges = (engine.getParams().routing || []).filter((edge) => edge.destination !== address);
-        if (source) edges.push({ source, destination: address });
+        if (source) {
+          edges.push({ source, destination: address });
+          setHeldSpreads([address], false); // one mover a spread: Never gives way
+        }
         engine.setParams({ routing: edges });
         adoptEngineRouting();
         persistSettings();
         reportConnections();
-        refreshPatchLists();
+        refreshWalkBays(); // and the lists with them
       }
       /** Settings keep what the ENGINE kept. */
       function adoptEngineRouting() {
@@ -7249,6 +7309,90 @@ const VOICES: Record<string, [string, string][]> = {
         },
       };
 
+      const SPREAD_LENGTH_HINT = 'How many bars one pass of this track\u2019s spreads takes at the normal Drift rate: bottom to top for a Rise, there and back for a Swell or a Cycle, and how long a Step stands still. A slower Drift rate makes it longer.';
+      const SPREAD_LENGTH_REFUSED = 'Spread length holds one value: it is the pace the track\u2019s spreads move at.';
+      const DRIFT_PATH_HINT = 'Where this track\u2019s spreads wander. A new path each Play is the usual drift. The same path each Play starts them in the same places and wanders the same way every time, from the next Play; its number is the path, so typing the same number gives the same drift.';
+      /**
+       * A track's own drift, under its rows: how long a pass of a shape takes
+       * (tracks[t].driftBars) and whether its random path is the same each Play
+       * (tracks[t].walkSeed). Each shows only where it changes something.
+       */
+      function buildOwnDrift(track) {
+        const t = () => settings.tracks[track] || {};
+        const length = document.createElement('div');
+        length.className = 'knob-cell patch-spread-length';
+        const path = document.createElement('div');
+        path.className = 'patch-row patch-path';
+        const name = document.createElement('span');
+        name.className = 'patch-dial-name';
+        name.textContent = 'Path';
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', `${TRACK_LABELS[track] || track}: the path its spreads wander`);
+        for (const [value, text] of [['new', 'A new path each Play'], ['same', 'The same path each Play']]) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = text;
+          select.append(option);
+        }
+        const number = document.createElement('input');
+        number.type = 'number';
+        number.min = '0';
+        number.max = String(engineModule.WALK_SEED_MAX);
+        number.step = '1';
+        number.inputMode = 'numeric';
+        number.className = 'patch-path-number';
+        number.setAttribute('aria-label', `${TRACK_LABELS[track] || track}: path number`);
+        path.append(name, select, number);
+        const setSeed = (seed) => {
+          if (seed === null) delete t().walkSeed;
+          else t().walkSeed = seed;
+          engine.setParams({ tracks: { [track]: { walkSeed: seed } } });
+          persistSettings();
+          refresh();
+        };
+        select.addEventListener('change', () => setSeed(select.value === 'same' ? 1 + Math.floor(Math.random() * 9999) : null));
+        number.addEventListener('change', () => {
+          const typed = number.value.trim() === '' ? NaN : Number(number.value);
+          if (Number.isFinite(typed)) setSeed(clamp(Math.floor(typed), 0, engineModule.WALK_SEED_MAX));
+          else refresh();
+        });
+        describe(select, DRIFT_PATH_HINT);
+        describe(number, DRIFT_PATH_HINT);
+        let handle = null;
+        let drawn = null;
+        const bars = () => (Number.isFinite(t().driftBars) ? t().driftBars : engineModule.DEFAULT_PARAMS.tracks.pad.driftBars);
+        const commit = (v) => {
+          const n = clamp(Math.round(rangeMid(v)), 1, 64);
+          drawn = n;
+          t().driftBars = n;
+          engine.setParams({ tracks: { [track]: { driftBars: n } } });
+          persistSettings();
+        };
+        if (knobApi) {
+          drawn = bars();
+          handle = knobApi.createKnob(length, {
+            label: 'Spread length', min: 1, max: 64, step: 1, value: drawn,
+            format: (v) => `${Math.round(v)} ${Math.round(v) === 1 ? 'bar' : 'bars'}`,
+            allowRange: false,
+            onRangeRefused: () => sayUnderDials(SPREAD_LENGTH_REFUSED, undefined, { hold: true }),
+            defaultValue: engineModule.DEFAULT_PARAMS.tracks.pad.driftBars,
+            onInput: commit,
+          });
+          describe(handle.el, SPREAD_LENGTH_HINT);
+        }
+        function refresh() {
+          const shape = t().driftShape || 'drift';
+          const seeded = typeof t().walkSeed === 'number';
+          length.hidden = !handle || shape === 'drift';
+          if (handle && bars() !== drawn) { drawn = bars(); handle.set?.(drawn); }
+          path.hidden = !seeded && !['drift', 'step'].includes(shape) && !heldSpreads(track).length;
+          select.value = seeded ? 'same' : 'new';
+          number.hidden = !seeded;
+          if (seeded && document.activeElement !== number) number.value = String(t().walkSeed);
+        }
+        return { length, path, refresh, destroy: () => handle?.destroy?.() };
+      }
+
       /**
        * Build one list into `box` for `owner` (a track id, or @global). The
        * rows are rebuilt only when what they say changes, never on a timer, so
@@ -7270,7 +7414,9 @@ const VOICES: Record<string, [string, string][]> = {
         rows.className = 'patch-rows';
         const dials = document.createElement('div');
         dials.className = 'patch-dials';
-        root.append(head, rows, dials);
+        const own = owner === '@global' ? null : buildOwnDrift(owner);
+        root.append(head, rows, ...(own ? [own.path] : []), dials);
+        if (own) dials.append(own.length);
         box.append(root);
         const handles = new Map();
         let drawn = '';
@@ -7325,7 +7471,9 @@ const VOICES: Record<string, [string, string][]> = {
           // A voice dial's connection waits while the track plays another voice.
           const voice = /^patch\.([^.]+)\./.exec(engineModule.splitAddress(address).dial)?.[1];
           const elsewhere = voice && track && voice !== (openEditors.get(owner)?.voiceId || track.voice);
-          const words = !edge ? ''
+          const held = !edge && heldSpreads(owner).includes(engineModule.splitAddress(address).dial);
+          const words = held ? 'Held still: the tiny dial at its lower left is on Never.'
+            : !edge ? ''
             : elsewhere ? `Waiting: this dial belongs to another voice, ${voiceLabel(owner, voice)}.`
             : !spread ? 'Waiting: this dial holds one value. Drag it sideways to give it a spread to move in.'
             : from && from !== '@global' && !live.tracks?.[from] ? 'Waiting: this piece has no such track, so the dial drifts on its own.'
@@ -7347,7 +7495,7 @@ const VOICES: Record<string, [string, string][]> = {
           const mine = edges.map((e) => e.destination).filter((d) => engineModule.splitAddress(d).owner === owner);
           const listed = [...new Set([...spread, ...mine])];
           const track = live.tracks?.[owner];
-          const now = JSON.stringify([listed, spread, edges, TRACK_IDS, track && [track.hold, isHoldValue(track.randomness)],
+          const now = JSON.stringify([listed, spread, edges, heldSpreads(owner), TRACK_IDS, track && [track.hold, isHoldValue(track.randomness)],
             TRACK_IDS.map((id) => trackPatchDials(live, id).length), TRACK_IDS.map((id) => TRACK_LABELS[id])]);
           // The piece-wide list is for a piece-wide spread: with none, it goes.
           root.hidden = owner === '@global' && !listed.length;
@@ -7398,9 +7546,9 @@ const VOICES: Record<string, [string, string][]> = {
             }
           }
         };
-        root.__ambi4PatchRefresh = refresh;
-        refresh();
-        return { destroy: () => { for (const { handle } of handles.values()) handle.destroy?.(); handles.clear(); root.remove(); } };
+        root.__ambi4PatchRefresh = () => { refresh(); own?.refresh(); };
+        root.__ambi4PatchRefresh();
+        return { destroy: () => { own?.destroy(); for (const { handle } of handles.values()) handle.destroy?.(); handles.clear(); root.remove(); } };
       }
       /** Every list on the page (found through the DOM, as the bays are). */
       function refreshPatchLists() {
@@ -8070,6 +8218,7 @@ const VOICES: Record<string, [string, string][]> = {
       randomnessDial = buildSimpleDial(
         'randomness-dial',
         {
+          bays: walkBays(null, 'randomness', ALL_TRACKS_BAY_NOTE),
           id: 'randomness',
           label: 'Change',
           min: 0,
@@ -8078,6 +8227,7 @@ const VOICES: Record<string, [string, string][]> = {
           marks: [CHANGE_DETENT, 0.5, 1],
           value: changeDialValueFromState(),
           format: changeFormat,
+          parse: changeParse,
           allowRange: true,
           defaultValue: changeTFromRandomness(
             rangeMid(sanitiseRangeValueIn(DEFAULTS.tracks.pad.randomness, 0, 1, 0.5))
@@ -8107,6 +8257,7 @@ const VOICES: Record<string, [string, string][]> = {
       variationDial = buildSimpleDial(
         'randomness-dial-adv',
         {
+          bays: walkBays(null, 'randomness', ALL_TRACKS_BAY_NOTE),
           id: 'randomness-adv',
           label: 'Variation',
           min: 0,
@@ -8115,6 +8266,7 @@ const VOICES: Record<string, [string, string][]> = {
           marks: [0, 0.5, 1],
           value: trackRandomnessValue(),
           format: randomnessFormat,
+          parse: pctParse,
           allowRange: true,
           defaultValue: DEFAULTS.tracks.pad.randomness,
         },
@@ -9668,6 +9820,7 @@ const VOICES: Record<string, [string, string][]> = {
                 max: 1,
                 value: sanitiseRangeValueIn(settings.tracks[track].randomness, 0, 1, 0.5),
                 format: randomnessFormat,
+                parse: pctParse,
                 allowRange: true,
                 rangeDefault: true,
                 defaultValue: DEFAULTS.tracks[track].randomness,
@@ -10999,7 +11152,7 @@ const VOICES: Record<string, [string, string][]> = {
         ['step', 'Step (hold)'],
       ];
       const DRIFT_SHAPE_HINT =
-        'What this track’s min–max dials do between their two ends. Drift wanders between them at random, which is what they have always done. Rise climbs from the bottom to the top and starts again — a crescendo. Fall is the same going down. Swell goes up and comes back. Cycle is an LFO: a smooth sine between the two ends, over and over, at the rate and length the two dials beside this one set — vibrato, tremolo, a filter breathing. Step holds one random value per pass and jumps to the next, which is a sample-and-hold.';
+        'What this track’s min–max dials do between their two ends. Drift wanders between them at random, which is what they have always done. Rise climbs from the bottom to the top and starts again — a crescendo. Fall is the same going down. Swell goes up and comes back. Cycle is an LFO: a smooth sine between the two ends, over and over, at the Drift rate beside this and the Spread length under more — vibrato, tremolo, a filter breathing. Step holds one random value per pass and jumps to the next, which is a sample-and-hold.';
 
       function buildDriftShapeControl(container, track) {
         if (!engineCaps.driftShape || !engineCaps.driftShape[track]) return;
@@ -11231,7 +11384,7 @@ const VOICES: Record<string, [string, string][]> = {
       }
 
       function buildFeelRow(row, track, knobs) {
-        const wantsSwing = SEQ_TRACKS.includes(track) && engineCaps.trackSwing[track];
+        const wantsSwing = engineCaps.trackSwing[track];
         const wantsDensity = TUNED_TRACKS.includes(track) && engineCaps.trackDensity[track];
         if (!wantsSwing && !wantsDensity) return;
         if (wantsSwing) {
@@ -11239,7 +11392,7 @@ const VOICES: Record<string, [string, string][]> = {
             key: 'swing',
             label: 'Swing',
             max: 1,
-            hint: TRACK_SWING_HINT,
+            hint: OPT_GRID_TRACKS.includes(track) ? `${TRACK_SWING_HINT} It moves the steps you write; while the app writes this track there are none to swing.` : TRACK_SWING_HINT,
             format: (v) => (v <= 0.005 ? 'Straight' : pctFormat(v)),
             className: 'track-swing-knob',
           });
@@ -11288,7 +11441,7 @@ const VOICES: Record<string, [string, string][]> = {
           slot: 'scope-swing',
           label: 'Swing',
           cellClass: 'track-swing-knob',
-          tracks: () => SEQ_TRACKS.filter((id) => engineCaps.trackSwing[id]),
+          tracks: () => TRACK_IDS.filter((id) => engineCaps.trackSwing[id]),
           // The global Swing dial's own value: what each track adopts when the
           // user asks for per-instrument control.
           seed: () => rangeMid(sanitiseRangeValueIn(settings.swing, 0, 1, 0)),
@@ -15835,8 +15988,12 @@ const VOICES: Record<string, [string, string][]> = {
                 ? ghostMap(common)
                 : common;
           // v0.0.319: a spread patch dial's address is track.patch.<voice>.<field>.
+          // A kit sound's own envelope walks as kindAdsr, one key for every
+          // sound that has one; a dial still following Common walks as Common's.
+          const address = () => `${walkPrefix}.${ghost && field.startsWith('adsr.') && ghost.isOverridden(field)
+            ? `kindAdsr.${field.slice(5)}` : field}`;
           const bays = walkPrefix && track && field && knobOptions.allowRange !== false
-            ? walkBays(track, `${walkPrefix}.${field}`) : undefined;
+            ? walkBays(track, address, ghost ? KIT_TAB_BAY_NOTE : '') : undefined;
           const withBays = bays ? { ...knobOptions, bays } : knobOptions;
           const handle = knobApi.createKnob(
             cell,
@@ -17816,9 +17973,7 @@ const VOICES: Record<string, [string, string][]> = {
             try {
               buildKnobEditor(patchBox, editView, commit, patchKnobs, controls, tabBase, ghost, track,
                 voiceEntry && voiceEntry.detuneMode ? voiceEntry.detuneMode : null,
-                // A kit sound's own tab edits an override the engine walks as
-                // kindAdsr; its bays wait on that (one key per sound).
-                kitKind ? null : `patch.${voiceId}`);
+                `patch.${voiceId}`);
               knobsBuilt = true;
             } catch {
               for (const knob of patchKnobs) {
@@ -21462,16 +21617,34 @@ const VOICES: Record<string, [string, string][]> = {
        *  field the user actually touched, and land in manual. */
       function touchArpManual(patch) {
         seedArpManualFromResolved(settings.arp.mode === 'auto');
+        const rateWas = settings.arp.rate;
         Object.assign(settings.arp, patch);
         settings.arp.mode = 'manual';
+        // Its grid is counted in the Rate, so a new Rate moves every step to
+        // its own place in the bar, as ×2 and ÷2 do for the other grids.
+        const t = settings.tracks.arp;
+        const moved = settings.arp.rate !== rateWas && typeof engineModule?.regridArpSequencers === 'function';
+        if (moved) {
+          t.sequencers = engineModule.regridArpSequencers(t.sequencers, rateWas, settings.arp.rate, settings.timeSignature);
+          const n = Math.min(16, arpStepsPerBar());
+          settings.arp.steps = Array.from({ length: 16 }, (unused, i) => i < n && Boolean(t.sequencers[0].steps[i].on));
+        }
         engine.setParams({
+          ...(moved ? { tracks: { arp: { sequencers: structuredClone(t.sequencers) } } } : {}),
           arp: {
             mode: 'manual',
             pattern: settings.arp.pattern,
             rate: settings.arp.rate,
             octaves: settings.arp.octaves,
+            ...(moved ? { steps: settings.arp.steps.slice() } : {}),
           },
         });
+        if (moved) {
+          // Settings keep what the ENGINE kept, as applyResolution does.
+          const live = engine.getParams()?.tracks?.arp;
+          if (Array.isArray(live?.sequencers)) t.sequencers = structuredClone(live.sequencers);
+          t.sequencer = t.sequencers[0];
+        }
         syncArpUI();
         persistSettings();
       }
@@ -24258,7 +24431,7 @@ const VOICES: Record<string, [string, string][]> = {
               id,
               label: TRACK_LABELS[id] || id,
               tuned: TUNED_TRACKS.includes(id),
-              sequenced: SEQ_TRACKS.includes(id),
+              swings: Boolean(engineCaps.trackSwing[id]),
               percussive: isPercussiveTrack(id),
               user: (p.userTracks || []).find((entry) => entry.id === id) || null,
             })),
@@ -29477,7 +29650,7 @@ const VOICES: Record<string, [string, string][]> = {
         {
           tab: 'advanced',
           target: '#voice-edit-toggle-percussion',
-          text: 'Edit opens a track\'s panel: steps on top, then dials (Auto follows its Randomness); ↺ undoes edits. A spread dial grows tiny dials: left, when it moves (bar, chord, section); right, on a Step track, where it steps. Drag; tap to inherit. Under more, an LFO or another dial can move a spread. ×2 / ÷2 set a cell\'s worth; Triplets fits three in two. Drag across cells to tie. Outlined cells are the app\'s; edit one and the line is yours. Hover for note names.',
+          text: 'Edit opens a track\'s panel: steps on top, then dials (Auto follows its Randomness); ↺ undoes edits. A spread dial grows tiny dials: left, when it moves (bar, chord, section, never); right, on a Step track, where it steps. Drag; tap to inherit. Under more, an LFO or a dial can move a spread. ×2 / ÷2 set a cell\'s worth; Triplets fits three in two. Drag across cells to tie. Outlined cells are the app\'s; edit one and the line is yours. Hover for note names.',
         },
         {
           tab: 'advanced',
@@ -30786,6 +30959,20 @@ const VOICES: Record<string, [string, string][]> = {
       flex: 0 1 16em;
       width: auto;
       min-width: 0;
+    }
+    .patch-row[hidden],
+    .patch-spread-length[hidden],
+    .patch-path-number[hidden] {
+      display: none;
+    }
+    .patch-path-number {
+      width: 7em;
+      padding: 8px;
+      font-size: 16px;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
     }
     .patch-row .patch-note {
       flex: 1 0 100%;
