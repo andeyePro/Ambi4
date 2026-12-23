@@ -20,12 +20,8 @@ Still to build:
 
 - [ ] Each dial's number button sits inside its slider, so VoiceOver may hide
   it (`knob.js`); text sizes are in px and ignore a browser's text-size setting.
-- [ ] Recording into a swung grid still snaps to straight steps; triplet arps
-  are warped by swing; a large slowdown mid-bar can break a slur.
-- [ ] Acid Jazz: its chords and tune sit about 19 LU under the bass.
-- [ ] Beat-led genres open without a beat: Lofi's kit enters after 14 to 20 s.
-- [ ] Arp steps do not move when Auto picks the Rate; an added track's settings
-  from a link still say "no control" on the Recipe sheet.
+- [ ] Machine Tools' beat still waits about 10 s: owner to say if it should
+  come in sooner. Pad chords still end a held note early on a slowdown.
 - [ ] 7/16 and 11/16 play unswung: owner may want sixteenth swing there.
 - [ ] Measure the battery saving in a real browser on an idle machine.
 
