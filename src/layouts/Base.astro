@@ -168,8 +168,9 @@ const buildStamp =
     border-bottom-color: var(--accent-warm);
   }
 
-    .build-stamp {
-    display: inline-block;
+  /* A line of its own: inline, it ran into the version where the footer wrapped. */
+  .build-stamp {
+    display: block;
     color: var(--secondary);
     font-size: 11px;
     opacity: 0.75;
