@@ -302,6 +302,10 @@ function sketchbookMigrated() {
  * Checked by switching the stream off (bassStream returning the piece's
  * rng): every digest here reproduces the one before it.
  *
+ * Re-taken for 27.0 beta 4, on purpose: the ten hidden genres (each track keeps
+ * the instrument it names; six rebalanced), breathe and far-rain (one chord),
+ * night-shift (its tick), and first-light (its pad no longer rests on the
+ * opening chord). Synthdrive, Machine Tools and the other eight presets: as were.
  * Re-taken 2026-12-18 (engine leftovers), preset:far-rain alone, on purpose:
  * its texture is marked continuous (tracks.texture.continuous), so the rain
  * plays every pulse that would otherwise open a gap. With the flag removed
@@ -373,24 +377,24 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:open-plan': 'd61414eb0dd126116ce90a618111094fed3415cf60ab7936a02ac4f9c19e8297',
   'preset:glass-office': 'c90988ee722469002ce9d3ea433577f574cc42ae623c8a84152dfb0c71d23fa1',
   'preset:long-read': '5cfdc6a1be3e6a9cca410c59d18b31c53ca5442966f3a9ca58359e2039759d43',
-  'preset:first-light': 'eb5313523252f5d2b9b40c71fd8dc6cbe20653ca4e51ebe9578a82071d897997',
+  'preset:first-light': '765df758a1445b26170d9dce3e0d43081ecfd22fc650c4177ad010d30a76701a',
   'preset:push': '15fe0929ff311293f928143e0e71039b661a4fdc3fcdf86a5b2bd6af8e16e2dd',
   'preset:sketchbook': 'd807699d27a408caa6a005bc7b9321e56ffc5f663f89396940963284bb08021f',
-  'preset:night-shift': '16a76876bb7f703622cbd731901570e1dc2ac710fab3dfd740daa96fcbd5305f',
+  'preset:night-shift': '655eb01ebb2ce4d1d6b651d77f876183d16b010bd04c8bdd0123aee77202c0d9',
   'preset:wind-down': '23bd26387f14f8459b3a1f49843908362d67566c979fc8aee0016d8ed4bec422',
-  'preset:breathe': '5780bdb4b4af08906ce43f619470e31ab34de585bf43c52243db0efd367bcea1',
-  'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
+  'preset:breathe': 'c43c315e78ef788030fb34ce2b55acf4b1acbccb9a8c4b76e9ef37fe774bd703',
+  'preset:far-rain': 'ac340a539d98385a64d7c600ed6b5144720d91067e1843d592b428216c3da7fb',
   'preset:dawn-song': 'd8b3cc6f965ab2e2e4a74c88cd40085bc530e07223d1e827b4e47354ef535b08',
-  'genre:acid-jazz': '33c7df723738592597de453f33064b0c9a42361a73be32cdfebe254dcd72058a',
-  'genre:ambient': 'b0bf207705bc6f89476993af302d56035b1bbbd57b8cac27abbad5ce20fc1571',
-  'genre:bossa': '8f2a4b544a5aa8a1041f50e4e312a8153b4035712907ff5592f6fa5a3cac68e4',
-  'genre:cinematic': 'e8d5a42f21162ffbe146165add255adb6680c6a22157fa1ba3d082f60b81244b',
-  'genre:deep-house': '5e189ffd13e5aade07f4ea547a24a493f8c7440d9730986d7c3404a0783a0603',
-  'genre:downtempo': '1a70b90ec1d50f9f31f80dcd4a6d67faa85b3dabb6574b2248e727721f8b20f4',
-  'genre:lofi-beats': 'c319f22e5cd199b49a1357b698375de5f2626465667041bc02ae94046816096d',
-  'genre:minimalism': '592b02c4677e98fd945f9f2e132755c7d91a80f9a95ba8a9b741a3ddc49eec05',
-  'genre:new-age': '0b23e742dd67c67ee93d5972fb2f8dc1b3cb4539a69b2000bf5907e7b46dff45',
-  'genre:soul-groove': 'c469daaa51c20dd79b71721f5ca95e5746ef71b2d89e462bb5089ab2c710879c',
+  'genre:acid-jazz': 'aa97f6606845eeec17f2712bf7dff763b6761107f59ce0bcb8ea45c77f218fca',
+  'genre:ambient': 'd389543d40f8b2c4e8e3d00cd8fc83b299163935b73e06cbd47a4d66f799a6d8',
+  'genre:bossa': '187275355081058807fdac782a68e92dbc47e964104cea136784b92aaee1655d',
+  'genre:cinematic': 'ebca96fc042dfa6a2aa72981675b61e8ca0aab223ca91854ce021513f918a614',
+  'genre:deep-house': '79a82c2e230b5bd89c717bf6f3337bfc145cdb3d47fb4af3ac533a1aa1501d5a',
+  'genre:downtempo': 'e8bb4e99f013bb9480727250255988a25841dcae578e3580a21c9e220038739f',
+  'genre:lofi-beats': '025b28726d5dc85329e2e816c5286171043986cd96f001dae3e50b4339fff420',
+  'genre:minimalism': 'b825797ea1365a9ca545de3dc6166561f3fdf4d65ea34eef00ec2d9d0aea021d',
+  'genre:new-age': '49524e58e6128e2f3af4a50b183ca1c4de5d47ab55a27b3f62dc0d8fd85015ff',
+  'genre:soul-groove': 'eac7151ad74e020e4873a31bfd919213c07bde257f2ab95b0f0c1eb0ebb9bdb5',
   'genre:synthwave': 'e500f9803e692544cd226c67f1c06ecee524bdf9ebe664d5b355cc440a552021',
   'genre:techno-tools': '3d13670af56a9d9023d3ba477407e5188a1e3a0a4ea846605959375d88e03a0e',
 });

@@ -13,20 +13,21 @@ Built in 27.0 beta 2 (2026-12-23; CHANGELOG has each): Q1, Q2, Q5, Q10, Q11,
 Q15 to Q19, Q28 to Q30, Q56 to Q58, the texture and call hand-over, the Main
 page's mode picker, grids drawn on the swung times, and preset loudness.
 
+Built in 27.0 beta 4: controls for the settings that had none, the arp's grid,
+drawn notes under swing, Save or share in the transport.
+
 Still to build:
 
-- [ ] Settings no control reaches, so a piece using them cannot be rebuilt by
-  hand (the Recipe sheet says so where it applies): a held spread, how long a
-  spread takes, the seed behind the drifting, and swing on Pad and Texture.
-- [ ] Sampling and step-rule bays on the Change, Variation, Pan, Timing and kit
-  dials, and "Every note", which the bay still shows as not built.
-- [ ] A hand-drawn short step under swing still sounds for its straight length
-  and can overlap the next. Changes the sound: owner to hear.
+- [ ] Each dial's number button sits inside its slider, so VoiceOver may hide
+  it (`knob.js`); text sizes are in px and ignore a browser's text-size setting.
+- [ ] Recording into a swung grid still snaps to straight steps; triplet arps
+  are warped by swing; a large slowdown mid-bar can break a slur.
+- [ ] Acid Jazz: its chords and tune sit about 19 LU under the bass.
+- [ ] Beat-led genres open without a beat: Lofi's kit enters after 14 to 20 s.
+- [ ] Arp steps do not move when Auto picks the Rate; an added track's settings
+  from a link still say "no control" on the Recipe sheet.
 - [ ] 7/16 and 11/16 play unswung: owner may want sixteenth swing there.
-- [ ] First visit (27.0 beta 1 review): Save and Share sit three levels down
-  (Advanced, Presets, more); Save as WAV looks ready before Play while Record
-  is greyed.
-- [ ] The arp's own grid does not follow when its rate changes.
+- [ ] Measure the battery saving in a real browser on an idle machine.
 
 Then, to release:
 

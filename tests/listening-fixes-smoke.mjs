@@ -14,6 +14,8 @@
  *     velocities of 0.09-0.2, and loudness goes with the square.
  *  5. The tracks that make Lofi Beats what it is are not buried: chords, tune
  *     and kit sat about 20 LU under the sub bass.
+ *  6. Play is followed by sound. The pad could rest on a piece's first chord
+ *     while it was the only track in: 40 of 576 starts, up to nine seconds.
  */
 
 import assert from 'node:assert/strict';
@@ -138,6 +140,21 @@ test('Lofi Beats: chords, tune and kit stand above the sub bass on the Level dia
   // Measured, not a rule of thumb: at Level parity they were 19-22 LU under it.
   const t = read('genres/lofi-beats.json').essence.instrumentation.perTrack;
   for (const id of ['pad', 'melody', 'percussion']) assert.ok(t[id].level >= 2 * t.bass.level, `${id} ${t[id].level} against bass ${t.bass.level}`);
+});
+
+test('no piece opens on silence: the pad never rests on the first chord', async () => {
+  const late = [];
+  for (const id of ['synthwave', 'techno-tools', 'lofi-beats', 'ambient']) {
+    const genre = read(`genres/${id}.json`);
+    for (let seed = 1; seed <= 24; seed++) {
+      const params = compileGenre(genre, { rng: seeded(seed) });
+      const pad = params.tracks.pad;
+      if (pad.state === 'off') continue;
+      const { notes, bars } = await play({ ...params, tracks: { ...params.tracks, pad: { ...pad, state: 'on', randomness: 1 } } }, seed, 4);
+      if (!notes.some((n) => n.track === 'pad' && n.time < bars[0] + 0.5)) late.push(`${id}/${seed}`);
+    }
+  }
+  assert.deepEqual(late, [], 'the pad rested on the opening chord');
 });
 
 let failures = 0;

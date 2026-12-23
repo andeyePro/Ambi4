@@ -2482,7 +2482,7 @@
         "percussion": {
           "state": "on",
           "voice": "tick",
-          "level": 0.09,
+          "level": 0.3,
           "randomness": 0.25,
           "pan": {
             "min": -0.175,
