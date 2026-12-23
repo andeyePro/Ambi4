@@ -341,7 +341,7 @@ export function consentPrompt(container, message) {
     detail.textContent = spec.detail;
     if (detail.style) {
       detail.style.margin = '0 0 10px';
-      detail.style.fontSize = '13px';
+      detail.style.fontSize = '0.8125rem';
       detail.style.lineHeight = '1.5';
       detail.style.color = 'var(--secondary)';
     }
