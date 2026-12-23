@@ -2,6 +2,11 @@
 
 ## 2026-12-23
 
+- [x] **27.0 beta 5: dials a screen reader can use, and text that follows your browser's size**
+  - **Dials** (`beta5/dials-access`): the number button and tiny dials sat inside the slider, where a screen reader may skip them. Each dial is now a named group holding its slider, number button and tiny dials side by side, with the same look, gestures and tab order. A spread reads "from 20% to 80%, drifting".
+  - **Text size**: font sizes are in rem, so everything but the labels painted on the oscilloscope and piano roll follows the browser's setting. Unchanged at the default; no overlap at 200 % at 1280 and 390 wide. `text-size-smoke` and `text-size-drive` hold it.
+  - No sound changes. Not yet tried with a real screen reader: the steps are in `docs/TESTING.md`.
+
 - [x] **27.0 beta 4: truer slurs and swing, controls for settings that had none, and far less work while it plays**
   - **Slurs** (`beta4/sound`): the first note of a slur drifted toward the second's level for its whole length, up to 13 dB too loud or 11 dB too quiet. The level now moves only at the join, over 20 to 35 ms. Nine voices, the basses of Synthdrive and Machine Tools among them.
   - **Swing** (`beta4/sound`): drawn, gated and tied lengths end on the swung grid (a drawn short eighth at Swing 100 % and 80 bpm lasted 375 ms and now lasts 188). The pad's half-bar breath and off-beat chord changes swing with the kit.

@@ -18,8 +18,8 @@ drawn notes under swing, Save or share in the transport.
 
 Still to build:
 
-- [ ] Each dial's number button sits inside its slider, so VoiceOver may hide
-  it (`knob.js`); text sizes are in px and ignore a browser's text-size setting.
+- [ ] Check that no tail of an old piece sounds at the next Play after a sleep
+  timer or Finish: notes can still be fading when the audio context suspends.
 - [ ] Machine Tools' beat still waits about 10 s: owner to say if it should
   come in sooner. Pad chords still end a held note early on a slowdown.
 - [ ] 7/16 and 11/16 play unswung: owner may want sixteenth swing there.
