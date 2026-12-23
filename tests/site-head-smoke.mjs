@@ -10,7 +10,7 @@
  *    tags whose image is an absolute URL to a file that exists in dist/;
  *  - the footer puts a separator before the build stamp (it rendered as
  *    "AGPL-3.0 sourcev0.0.318" in a text extraction);
- *  - there is no /playlists/ page and no page links to one;
+ *  - /playlists/ only redirects home, and no page links to it;
  *  - the shared stylesheet still styles the footer, panels and track colours;
  *  - the logo design-review page is not shipped;
  *  - no page ships an HTML comment: the templates' comments are notes to
@@ -73,7 +73,8 @@ for (const { rel, doc } of pages) {
   }
 }
 
-check(!pages.some((p) => p.rel === 'playlists/index.html'), 'there is no /playlists/ page');
+const oldPlaylists = join(DIST, 'playlists/index.html');
+check(existsSync(oldPlaylists) && /http-equiv="refresh" content="0;url=\/"/.test(readFileSync(oldPlaylists, 'utf8')), 'an old /playlists/ link goes to the generator, not a 404');
 for (const { rel, doc } of pages) {
   const linked = [...doc.querySelectorAll('a[href]')].some((a) => /^\/playlists\/?$/.test(a.getAttribute('href')));
   check(!linked, `${rel}: does not link to /playlists/`);

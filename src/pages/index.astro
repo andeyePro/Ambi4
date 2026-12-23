@@ -1168,7 +1168,7 @@ const VOICES: Record<string, [string, string][]> = {
         </div>
         <div class="adv-more-box" id="adv-more-box-presets" hidden>
         <p class="hint factory-presets-link">
-          Factory presets moved to the Simple tab &mdash;
+          Factory presets moved to the Simple tab &mdash;{' '}
           <button type="button" id="factory-presets-jump" class="link-button">show them</button>.
         </p>
 
@@ -3445,6 +3445,8 @@ const VOICES: Record<string, [string, string][]> = {
           remove: (k) => {
             mem.delete(k);
           },
+          storageWorks: () => false,
+          lastFailure: () => 'unavailable',
         },
         consentPrompt: async () => false,
       };
@@ -28548,7 +28550,7 @@ const VOICES: Record<string, [string, string][]> = {
         {
           tab: 'simple',
           target: '#toggle-play',
-          text: 'Press Play — sound starts within a second, and the button becomes Finish (a musical ending) and then Stop. Pause holds the piece exactly where it is; Next jumps to a new setup drawn from the current genre\'s rules; Back returns to the one before. ⌘Z (Ctrl-Z) undoes anything at all — a dial, a chord, a Next — as far back as you like, and ⇧⌘Z redoes it. Press ? for the other keys: 1–9 load a favourite or preset.',
+          text: 'Press Play — sound starts within a second, and the button becomes Finish (a musical ending) and then Stop. Pause holds the piece where it is; Next jumps to a new setup drawn from the genre\'s rules; Back returns to the one before. Record and Save as WAV keep what you hear, from one press to the next, as a file on this device. ⌘Z (Ctrl-Z) undoes anything at all, and ⇧⌘Z redoes it. Press ? for the other keys: 1–9 load a favourite or preset.',
         },
         {
           tab: 'simple',
@@ -29172,8 +29174,8 @@ const VOICES: Record<string, [string, string][]> = {
         // nothing from the link is stored until Save, and the visitor's own
         // stored setup, when there is one, is left as it was.
         const holdNote = linkHold && linkHold.own
-          ? ' Nothing from it is stored on this device until you Save; your own setup is kept as it was and comes back on your next visit.'
-          : ' Nothing from it is stored on this device until you Save.';
+          ? ' Nothing from it is stored on this device until you press Save (Advanced, Presets, more); your own setup is kept as it was and comes back on your next visit.'
+          : ' Nothing from it is stored on this device until you press Save (Advanced, Presets, more).';
         // Modulation-graph error state: a connection the link carries that
         // cannot work here is SAID, not dropped in silence. Refused ones never
         // reach the engine; an edge naming a track this piece lacks is kept
@@ -29973,14 +29975,17 @@ const VOICES: Record<string, [string, string][]> = {
       flex: 0 0 auto;
       min-width: 15ch;
       text-align: right;
-      color: #c8302f;
+      color: var(--text);
       font-size: 14px;
       font-weight: 600;
     }
 
+    /* Red only while a take is running (the ticking counter is the one line
+       setQuietStatus splits in two): "Saved 0:04" in red read as an error. */
+    .record-status:has(> .status-shown) { color: #c8302f; }
+
     /* Save as WAV's line takes no room until it has something to say, so the
-       transport row is unchanged for everyone who never presses it (and for
-       every visitor while it is hidden pre-launch). */
+       transport row is unchanged for everyone who never presses it. */
     .wav-status { min-width: 0; }
     .wav-status:empty { display: none; }
 
@@ -31750,6 +31755,14 @@ const VOICES: Record<string, [string, string][]> = {
 
     .scope-stage {
       position: relative;
+      /* The display's own colour under the chrome too, so what the legend is
+         read against is stated, not only painted by the canvas. */
+      background-color: var(--scope-bg, #10140f);
+      border-radius: var(--radius);
+    }
+
+    .scope-module.scope-collapsed .scope-stage {
+      background-color: transparent;
     }
 
     .scope-overlay {
@@ -31770,6 +31783,14 @@ const VOICES: Record<string, [string, string][]> = {
       );
       border-radius: var(--radius) var(--radius) 0 0;
       pointer-events: none;
+    }
+
+    /* The display is dark in both themes, so the words on it cannot take the
+       page's text colours: in the light theme the lit track names were 1.2:1
+       and the note 3:1. Collapsed, they sit on the page again. */
+    .scope-module:not(.scope-collapsed) .scope-overlay {
+      --text: #ede6d8;
+      --secondary: #a39c8d;
     }
 
     .scope-overlay > * {
