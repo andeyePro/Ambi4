@@ -12,6 +12,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 let passed = 0;
 function ok(name, fn) {
@@ -400,5 +401,20 @@ ok('a stray consent cookie with a bad value does not hide the real one behind it
     Object.defineProperty(document, 'cookie', own);
   }
 });
+
+{
+  // The page's stand-in for a prefs.js that would not load must answer every
+  // call the page makes, or the one meant to keep the page alive kills it
+  // (storageWorks was missing: a blocked prefs.js left a dead page).
+  const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
+  const called = new Set([...page.matchAll(/\bprefs\.([a-zA-Z]+)\(/g)].map((m) => m[1]));
+  const from = page.indexOf('prefs.js missing or broken');
+  const shim = page.slice(from, page.indexOf('consentPrompt:', from));
+  const missing = [...called].filter((name) => !new RegExp(`\\b${name}: `).test(shim));
+  assert.ok(from > 0 && called.size > 3, 'the stand-in and its callers were found');
+  assert.deepEqual(missing, [], 'the stand-in lacks what the page calls');
+  passed += 1;
+  console.log('  ok - the page\'s stand-in for prefs.js answers every call the page makes');
+}
 
 console.log('\nprefs-smoke: ' + passed + ' checks passed');
