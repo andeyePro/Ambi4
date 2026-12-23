@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 
 globalThis.document = { hidden: true, addEventListener() {} };
 const engine = await import('../src/scripts/ambient-engine.js');
-const { regridSequencers, swungSlots, swungBeat, laneSlotsFor, stepsPerBarAt, metrePulses, ALL_STEP_RESOLUTIONS, createEngine } = engine;
+const { regridSequencers, regridArpSequencers, arpLaneLength, ARP_RATES, swungSlots, swungBeat, laneSlotsFor, stepsPerBarAt, metrePulses, ALL_STEP_RESOLUTIONS, createEngine } = engine;
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -80,6 +80,28 @@ test('the engine moves nothing by itself: a stepBeats that arrives with its lane
   const now = e.getParams().tracks.melody;
   e.setParams({ tracks: { melody: { stepBeats: 0.25, sequencers: regridSequencers(now.sequencers, 1, 0.25) } } });
   assert.deepEqual(lit(e.getParams().tracks.melody.sequencers[0].steps), [0, 4, 8, 12]);
+});
+
+test('a new arp Rate keeps every step at its place in the bar, in every metre', () => {
+  const arpLane = (on) => Array.from({ length: 20 }, (_, i) => ({ on: on.includes(i), prob: 1, vmin: 0.5, vmax: 0.9 }));
+  const go = (on, from, to, metre = '4/4') => regridArpSequencers(seq(arpLane(on)), from, to, metre)[0].steps;
+  assert.deepEqual(lit(go([0, 2, 5], '1/8', '1/16')), [0, 4, 10]);
+  assert.deepEqual(lit(go([0, 4, 10], '1/16', '1/8')), [0, 2, 5]);
+  assert.deepEqual(lit(go([0, 1, 2, 3], '1/4', '1/8T')), [0, 3, 6, 9]);
+  for (const metre of ['4/4', '3/4', '6/8', '7/8', '5/4']) {
+    for (const from of Object.keys(ARP_RATES)) for (const to of Object.keys(ARP_RATES)) {
+      const m = arpLaneLength(metre, to);
+      for (let i = 0; i < arpLaneLength(metre, from); i++) {
+        const steps = go([i], from, to, metre);
+        const out = lit(steps);
+        assert.equal(steps.length, 20);
+        assert.equal(out.length, 1, `${metre} ${from}->${to} step ${i}: ${out}`);
+        assert.ok(out[0] < m, `${metre} ${from}->${to} step ${i} left the bar`);
+        const off = Math.abs(out[0] * ARP_RATES[to] - i * ARP_RATES[from]);
+        assert.ok(off <= ARP_RATES[to] / 2 + 1e-6 || out[0] === m - 1, `${metre} ${from}->${to} step ${i} moved ${off} beats`);
+      }
+    }
+  }
 });
 
 test('swungSlots: straight at 0, long-short at 1, pulses and the barline never move', () => {

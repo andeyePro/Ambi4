@@ -355,9 +355,13 @@ Patch = {
   map keyed like the walks (`'track:param'`, the `'@global'` pseudo-track included)
   saying WHEN that spread's walk advances. Honoured values: `chord` (a bar that
   begins a fresh chord) and `section` (a bar that begins a section); `bar` is the
-  default and is never stored; `note` is deliberately NOT on the wire until the
-  per-note resolution path exists — an accepted token played as bar would be a
-  lying control. Supplying the map replaces it; absent inherits. Shaped drifts
+  default and is never stored; `note` is dropped, because a spread is resolved
+  once a bar (level, density, swing and every cached patch alike) and an accepted
+  token played as bar would be a lying control. The tiny dial offered it as
+  "not built yet" until 27.0 beta 4; its place is now **Never**, which is not a
+  sampling token but `tracks[t].walkHold` (not on a `@global` dial, which has no
+  track; refused while a connection moves the spread, since a route ignores a
+  hold). Supplying the map replaces it; absent inherits. Shaped drifts
   (rise/fall/swell/cycle/step) gate their phase counters the same way. The tiny
   sampling dial (D4) is the UI half, shipped v0.0.319: the bottom-left bay of
   a spread dial. The page states the whole map on every load (`{}` when it has
@@ -2983,7 +2987,10 @@ other than triplets."
   speaks), a tied run keeps its length up to the next step that sounds, a step
   inside the bar stays inside it, and an Auto pattern's untouched all-on lane
   stays all-on. The sanitiser itself moves nothing: a link or stored setup
-  that carries a `stepBeats` was written on that grid. `tests/regrid-smoke.mjs`.
+  that carries a `stepBeats` was written on that grid. The arp's grid is
+  counted in its Rate instead, so choosing another Rate moves it by the same law
+  (`regridArpSequencers`). While Auto chooses the Rate the steps are not moved.
+  `tests/regrid-smoke.mjs`.
 - **Off-ladder asks keep the stored rung.** A value on neither ladder (junk, a
   string, 0.3) is not a resolution, and silently rounding it would resize
   lanes the caller did not ask to resize. Ladder membership is matched with a
@@ -3821,6 +3828,17 @@ wandered elsewhere and nothing could say where a dial stood.
   very same path, an unseeded one steps on from the rebuild's own rng.
 - The secret-layers ratchet's `walks` row is named. Gate:
   `tests/walk-seed-smoke.mjs` (6 checks, all red on v0.0.215).
+
+**Their controls (27.0 beta 4).** `walkHold` is the tiny dial's Never.
+`walkSeed` is Path, in the editor's "What moves each spread" (behind more): a new
+path each Play, or the same one, with its number to type. `driftBars` is Spread
+length in the same place, shown only while the track's shape is not Drift, which
+has no pass to time. `start()` now also begins every shaped spread afresh
+(phase, held Step value, ping-pong direction), or a seeded Step took another
+path on the second Play. `tracks.texture.swing` has the same Swing dial as the
+other tracks (Per instrument): it moves the steps of a written texture grid. A
+pad has no step to swing and a kit no pitch to slur, so `tracks.pad.swing` and a
+kit's `mono`/`glide` stay without a control: the engine never sounds them.
 
 ## The arp's phase process (v0.0.217)
 
