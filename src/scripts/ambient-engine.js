@@ -5363,7 +5363,9 @@ export function generatePercussionPattern({
 const LOOKAHEAD = 0.12;         // seconds of audio scheduled ahead of the clock (visible tab)
 const LOOKAHEAD_HIDDEN = 2.5;   // hidden tabs clamp timers to >=1 s, so stay well ahead
 const RESYNC_GAP = 1.5;         // behind by more than any timer clamp explains → resync
-const TICK_MS = 25;             // scheduler wake-up interval
+const TICK_MS = 25;             // scheduler wake-up interval, at its busiest
+const TICK_HOLD_MS = 500;       // the longest a visible tab sleeps between wakes
+const TICK_HIDDEN_MS = 500;     // a hidden one wakes this often: 2.5 s ahead, it has 2 s to spare
 const RESUME_TIMEOUT_MS = 2000; // Safari can leave ctx.resume() pending forever
 const CANCEL_TAIL = 12.5;       // max patch release (12 s) + margin; live-note prune window
 const NOTE_RATE_WINDOW = 20;    // seconds of onset history behind getStats().notesPerMin
@@ -9802,6 +9804,7 @@ export function createEngine(initialParams, options = {}) {
     const next = on === true;
     if (next === jamOn) return getJam();
     jamOn = next;
+    if (ticker !== null) ticker.every(nextWakeMs());
     jamNotes.length = 0;
     jamBreathSamples.length = 0;
     resetJamTempo();
@@ -13526,7 +13529,30 @@ export function createEngine(initialParams, options = {}) {
     lateLastAt = ctx ? ctx.currentTime : 0;
   }
 
+  /** One scheduler pass, then sleep until there is something to schedule. */
   function tick() {
+    schedulePass();
+    if (ticker !== null) ticker.every(nextWakeMs());
+  }
+
+  /**
+   * How long the scheduler may sleep. It used to wake every 25 ms and find
+   * nothing to do nine times in ten; the next pulse's own time says when there
+   * will be. The wake lands as that pulse enters the horizon, so it is
+   * scheduled as far ahead as it ever was. The audio clock never outruns the
+   * worker's, so a sleep is never too long; one a hair short is followed by a
+   * TICK_MS one. Nothing between two pulses reads a parameter, so no edit
+   * waits on this. Jam does listen between them, and keeps every wake.
+   */
+  function nextWakeMs() {
+    if (!ctx || jamOn) return TICK_MS;
+    const hidden = typeof document !== 'undefined' && document.hidden === true;
+    if (hidden) return TICK_HIDDEN_MS;
+    const idle = nextPulseTime - LOOKAHEAD - ctx.currentTime;
+    return clamp(Math.ceil(idle * 1000), TICK_MS, TICK_HOLD_MS);
+  }
+
+  function schedulePass() {
     if (!ctx || !isRunning || outroScheduled) return;
     // Hidden tabs clamp timers (setInterval to >=1 s; Chrome's intensive
     // throttling far harder), so the horizon widens while hidden. Events fire
@@ -13624,7 +13650,9 @@ export function createEngine(initialParams, options = {}) {
    * throttling (a page-level setInterval clamps to >=1 s in hidden tabs, and
    * to once a minute under Chrome's intensive throttling), so the tick lives
    * in an inline-blob Worker wherever one can be created, with a plain
-   * setInterval as the fallback.
+   * setInterval as the fallback. every(ms) re-times the Worker (a posted
+   * number > 0 is its interval, first due that long from now); the fallback
+   * keeps its 25 ms, since a throttled page timer has nothing to spare.
    */
   function createTicker() {
     try {
@@ -13635,7 +13663,13 @@ export function createEngine(initialParams, options = {}) {
         const worker = new Worker(url);
         worker.onmessage = () => tick();
         worker.postMessage(TICK_MS);
+        let current = TICK_MS;
         return {
+          every(ms) {
+            if (ms === current) return;
+            current = ms;
+            worker.postMessage(ms);
+          },
           stop() {
             try { worker.terminate(); } catch { /* already dead is fine */ }
             try { URL.revokeObjectURL(url); } catch { /* best effort */ }
@@ -13646,7 +13680,7 @@ export function createEngine(initialParams, options = {}) {
       // Worker creation can be blocked (CSP worker-src); the interval still works.
     }
     const id = setInterval(tick, TICK_MS);
-    return { stop() { clearInterval(id); } };
+    return { every() {}, stop() { clearInterval(id); } };
   }
 
   function startScheduler() {
@@ -13955,6 +13989,8 @@ export function createEngine(initialParams, options = {}) {
       // Same piece, fresh clock: re-anchor the scheduler and fade back in.
       nextPulseTime = ctx.currentTime + 0.15;
       pulseIndex = 0;
+      // A sleep measured on the old clock would run past that pulse.
+      if (ticker !== null) ticker.every(TICK_MS);
       applyLevels(FADE_IN);
       playOutputElement();
     }

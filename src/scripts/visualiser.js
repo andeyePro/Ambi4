@@ -8,8 +8,8 @@
  *
  * setFps/getFps (governor integration, see power.js's onTierChange):
  * setFps(fps) clamps to 1..60fps and re-caps the existing timestamp-gated
- * rAF loop (still scheduled every tick, frames just skip draws — same shape
- * as scope.js's createRafLoop); a missing/non-finite fps restores the 30fps
+ * rAF loop (asleep on a timer between frames — same shape as scope.js's
+ * createRafLoop); a missing/non-finite fps restores the 30fps
  * default. getFps() reads the current cap back. "Lowest wins": a
  * document.hidden/out-of-view pause always wins outright (the loop doesn't
  * run at all), and while prefers-reduced-motion is active the effective cap
@@ -96,6 +96,7 @@ const FALLBACK_TRACK_FAMILY = {
 // lane from --link/--text, when the --track-<id> theme tokens are unset.
 const LANE_ACCENT_RATIOS = [0.15, 0.32, 0.48, 0.64, 0.8, 0.95];
 
+const FRAME_REST_MARGIN_MS = 15; // wake this long before a frame is due (see ensureLoop; scope.js has the same)
 const HISTORY_SECONDS = 24;     // scrolled time visible left of "now"
 const LOOKAHEAD_SECONDS = 0.5;  // small buffer right of "now" so scheduled-ahead notes don't clip
 const WINDOW_SECONDS = HISTORY_SECONDS + LOOKAHEAD_SECONDS;
@@ -381,6 +382,10 @@ function readTheme(canvas, tracks, colourTokens) {
 function roundRectPath(c, x, y, w, h, r) {
   const rr = Math.max(0, Math.min(r, w / 2, h / 2));
   c.beginPath();
+  if (typeof c.roundRect === 'function') {
+    c.roundRect(x, y, w, h, rr); // one call for the same shape
+    return;
+  }
   c.moveTo(x + rr, y);
   c.lineTo(x + w - rr, y);
   c.arcTo(x + w, y, x + w, y + rr, rr);
@@ -487,7 +492,10 @@ export function initVisualiser(canvas, engine) {
   const levels = new Map(TRACKS.map((t) => [t, 0]));
 
   let running = false;
+  let held = false; // paused: running, with the audio clock stopped
   let rafId = null;
+  let restTimer = null; // the loop asleep between two frames
+  let drawnAt = null; // the audio time the last frame showed
   let dpr = 1;
   let cssWidth = 0;
   let cssHeight = 0;
@@ -680,6 +688,7 @@ export function initVisualiser(canvas, engine) {
     } catch {
       // ignore malformed event
     }
+    if (isHidden() || !inView) return; // nobody can see them; coming back catches up
     refreshLampStates(); // event-driven lamp refresh, outside the rAF loop
     updateRulerOverlay(); // event-driven ruler-button refresh, outside the rAF loop
   }
@@ -726,7 +735,9 @@ export function initVisualiser(canvas, engine) {
       nowRunning = false;
     }
     running = nowRunning;
+    held = running && evt.paused === true;
     refreshLampStates();
+    syncPolls();
     if (running) {
       refreshAnalysers();
       ensureLoop();
@@ -958,19 +969,35 @@ export function initVisualiser(canvas, engine) {
     }
   }
 
+  /**
+   * The two overlay polls, each alive only while it can show something: the
+   * lamps (a track's state set elsewhere on the page) while the roll is in
+   * view, the ruler (whose bars scroll) while it is in view AND moving. Both
+   * catch up the moment they start again.
+   */
+  function syncPolls() {
+    if (typeof setInterval !== 'function') return;
+    const seen = !destroyed && !!lampHost && !isHidden() && inView;
+    const moving = seen && running && !held;
+    if (seen && lampPollId === null) {
+      refreshLampStates();
+      lampPollId = setInterval(refreshLampStates, 1000);
+    } else if (!seen && lampPollId !== null) {
+      clearInterval(lampPollId);
+      lampPollId = null;
+    }
+    if (moving && rulerPollId === null) {
+      updateRulerOverlay();
+      rulerPollId = setInterval(updateRulerOverlay, 250);
+    } else if (!moving && rulerPollId !== null) {
+      clearInterval(rulerPollId);
+      rulerPollId = null;
+      if (seen) updateRulerOverlay(); // where the bars came to rest
+    }
+  }
+
   function teardownLampHost() {
-    try {
-      if (lampPollId !== null && typeof clearInterval === 'function') clearInterval(lampPollId);
-    } catch {
-      // ignore
-    }
-    lampPollId = null;
-    try {
-      if (rulerPollId !== null && typeof clearInterval === 'function') clearInterval(rulerPollId);
-    } catch {
-      // ignore
-    }
-    rulerPollId = null;
+    syncPolls(); // destroyed is set: both polls end here
     try {
       if (lampHost && lampParent) {
         lampParent.insertBefore(canvas, lampNextSibling || null);
@@ -1014,18 +1041,19 @@ export function initVisualiser(canvas, engine) {
     const entry = lampButtons.get(track);
     if (!entry) return;
     const safe = state === 'on' || state === 'off' ? state : 'auto';
+    const label = `${TRACK_LABELS[track] || track} track: ${safe}`;
+    if (entry.label === label) return; // polled once a second: write only a change
+    entry.label = label;
     entry.bulb.style.background = LAMP_FILL[safe];
     entry.btn.setAttribute('aria-pressed', LAMP_ARIA_PRESSED[safe]);
-    entry.btn.setAttribute('aria-label', `${TRACK_LABELS[track] || track} track: ${safe}`);
+    entry.btn.setAttribute('aria-label', label);
   }
 
-  function readTrackState(track) {
+  function readTrackState(track, known) {
     try {
-      if (typeof engine?.getParams === 'function') {
-        const params = engine.getParams();
-        const s = params && params.tracks && params.tracks[track] && params.tracks[track].state;
-        if (s === 'auto' || s === 'on' || s === 'off') return s;
-      }
+      const params = known ?? (typeof engine?.getParams === 'function' ? engine.getParams() : null);
+      const s = params && params.tracks && params.tracks[track] && params.tracks[track].state;
+      if (s === 'auto' || s === 'on' || s === 'off') return s;
     } catch {
       // fall through to the last locally-known state
     }
@@ -1034,8 +1062,15 @@ export function initVisualiser(canvas, engine) {
 
   function refreshLampStates() {
     if (!lampHost) return;
+    // One copy of the params for the whole pass: getParams() copies the lot.
+    let params = null;
+    try {
+      params = typeof engine?.getParams === 'function' ? engine.getParams() : null;
+    } catch {
+      params = null;
+    }
     for (const track of TRACKS) {
-      const state = readTrackState(track);
+      const state = readTrackState(track, params);
       lampState.set(track, state);
       applyLampState(track, state);
     }
@@ -1169,7 +1204,7 @@ export function initVisualiser(canvas, engine) {
     btn.addEventListener('click', () => onRulerBarClick(bar));
     btn.addEventListener('keydown', onRulerKeydown);
     lampHost.appendChild(btn);
-    entry = { btn };
+    entry = { btn, left: '', width: '', height: '', label: '' };
     rulerButtons.set(bar, entry);
     return entry;
   }
@@ -1210,10 +1245,22 @@ export function initVisualiser(canvas, engine) {
         const entry = ensureRulerButton(bar);
         const nextX = i + 1 < visible.length ? visible[i + 1].x : x0 + w;
         const width = Math.max(MIN_BAR_TICK_SPACING_PX, nextX - x);
-        entry.btn.style.left = `${clampRange(x - width / 2, 0, cssWidth)}px`;
-        entry.btn.style.width = `${width}px`;
-        entry.btn.style.height = `${TOP_MARGIN_PLAIN}px`;
-        entry.btn.setAttribute('aria-label', rulerButtonLabel(bar));
+        // Whole pixels, and only what moved: this runs four times a second.
+        const place = {
+          left: `${Math.round(clampRange(x - width / 2, 0, cssWidth))}px`,
+          width: `${Math.round(width)}px`,
+          height: `${TOP_MARGIN_PLAIN}px`,
+        };
+        for (const key of ['left', 'width', 'height']) {
+          if (entry[key] === place[key]) continue;
+          entry[key] = place[key];
+          entry.btn.style[key] = place[key];
+        }
+        const label = rulerButtonLabel(bar);
+        if (entry.label !== label) {
+          entry.label = label;
+          entry.btn.setAttribute('aria-label', label);
+        }
       });
     } catch {
       // best-effort; the canvas-drawn brackets still function without it
@@ -1236,6 +1283,7 @@ export function initVisualiser(canvas, engine) {
     } else {
       ensureLoop();
     }
+    syncPolls();
   }
   try {
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -1259,6 +1307,7 @@ export function initVisualiser(canvas, engine) {
     }
     if (inView) ensureLoop();
     else stopLoop();
+    syncPolls();
   }
 
   try {
@@ -1273,7 +1322,7 @@ export function initVisualiser(canvas, engine) {
   // -- render loop -----------------------------------------------------
 
   function ensureLoop() {
-    if (destroyed || rafId !== null || !running || isHidden() || !inView) return;
+    if (destroyed || rafId !== null || restTimer !== null || !running || isHidden() || !inView) return;
     const reqAF = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null;
     if (!reqAF) {
       renderFrame();
@@ -1289,11 +1338,25 @@ export function initVisualiser(canvas, engine) {
       // explicit setFps() cap below that (e.g. 1fps) must not be raised back
       // up to REDUCED_MOTION_FPS just because reduced-motion is also active.
       const effectiveFps = reducedMotion ? Math.min(currentFps, REDUCED_MOTION_FPS) : currentFps;
-      if (ts - lastFrameTs >= 1000 / effectiveFps) {
-        // Timestamp-gated: still scheduled every rAF tick (skip frames, not
-        // timers), so we never fall out of sync with the browser's compositor.
+      const interval = 1000 / effectiveFps;
+      if (ts - lastFrameTs >= interval) {
         lastFrameTs = ts;
+        const before = drawnAt;
         renderFrame();
+        rafId = null;
+        // Paused, and the clock has stopped: this frame is the picture until
+        // something changes, and everything that can change it draws itself.
+        if (held && drawnAt === before) return;
+        // Asking for a frame makes the browser run one, drawn or not, so
+        // sleep until just before the next is due and only then ask.
+        const rest = interval - FRAME_REST_MARGIN_MS;
+        if (rest > 0) {
+          restTimer = setTimeout(() => {
+            restTimer = null;
+            rafId = reqAF(loop);
+          }, rest);
+          return;
+        }
       }
       rafId = reqAF(loop);
     };
@@ -1301,6 +1364,10 @@ export function initVisualiser(canvas, engine) {
   }
 
   function stopLoop() {
+    if (restTimer !== null) {
+      clearTimeout(restTimer);
+      restTimer = null;
+    }
     if (rafId !== null) {
       try {
         if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
@@ -1702,6 +1769,7 @@ export function initVisualiser(canvas, engine) {
     ctx2d.clearRect(0, 0, width, height);
 
     const nowCtx = engineNow();
+    drawnAt = nowCtx;
     cull(nowCtx);
 
     const { labelWidth, x0, w } = computeGeometry();
@@ -1754,27 +1822,12 @@ export function initVisualiser(canvas, engine) {
   setupLampHost();
   createLampButtons();
   try {
-    if (lampHost && typeof setInterval === 'function') {
-      lampPollId = setInterval(refreshLampStates, 1000); // light poll fallback, outside the rAF loop
-    }
-  } catch {
-    lampPollId = null;
-  }
-  try {
-    // Bars scroll continuously, so the ruler overlay needs a tighter poll
-    // than the lamps' to track the visible bar range between 'bar' events.
-    if (lampHost && typeof setInterval === 'function') {
-      rulerPollId = setInterval(updateRulerOverlay, 250);
-    }
-  } catch {
-    rulerPollId = null;
-  }
-
-  try {
     running = !!engine?.running;
+    held = running && engine.paused === true;
   } catch {
     running = false;
   }
+  syncPolls();
   refreshAnalysers();
   resize(); // also renders the first frame and positions the lamp overlay
   refreshLampStates();
@@ -1875,6 +1928,7 @@ export function initVisualiser(canvas, engine) {
       refreshLampStates();
       positionLamps();
     }
+    renderFrame(); // the loop may be at rest (stopped or paused)
   }
 
   return { destroy, setFps, getFps, refreshTracks };

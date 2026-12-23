@@ -941,6 +941,7 @@ export function createKnob(container, options) {
 
   let ghostValue = null; // number | {min,max} | null
   let liveValue = null; // where inside a span the value is right now, or null
+  let liveStale = false; // updateView() has rewritten the text "now X" was in
 
   function updateGhostView() {
     if (ghostValue == null) {
@@ -1109,6 +1110,7 @@ export function createKnob(container, options) {
     }
   }
   function applyLive() {
+    liveStale = false;
     // Only meaningful inside a span: in single mode the main pointer already
     // IS the live value, and a second mark on top of it would be noise.
     if (liveValue == null || mode !== 'range') {
@@ -1147,6 +1149,7 @@ export function createKnob(container, options) {
     applyGripLook();
     applyZeroedLook();
     applyLive();
+    liveStale = true;
     if (mode === 'range') {
       const maxDeg = degFor(valueMax);
       maxPointerGroup.setAttribute('transform', `rotate(${+maxDeg.toFixed(2)} ${CX} ${CY})`);
@@ -2167,7 +2170,11 @@ export function createKnob(container, options) {
       // `Number(null)` is 0, not NaN — checking finiteness alone would turn
       // "hide the mark" into "the mark is at zero".
       const n = v == null ? NaN : Number(v);
-      liveValue = Number.isFinite(n) ? n : null;
+      const next = Number.isFinite(n) ? n : null;
+      // Polled four times a second while playing: an unmoved mark is no news.
+      // Anything else that changes how it reads redraws it through updateView().
+      if (next === liveValue && !liveStale) return;
+      liveValue = next;
       applyLive();
     },
     destroy() {

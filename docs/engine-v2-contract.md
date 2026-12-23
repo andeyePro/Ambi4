@@ -973,6 +973,20 @@ play(); RangeValue walk: w∈[0,1], ±0.15/bar, effective = min+(max-min)·w.
 - Visual perf floor (immediate): no shadowBlur in any rAF loop (pre-rendered glow
   sprite/gradient allowed); visualiser + live scope ≤30 fps active, ≤2 fps hidden-tab
   (already off), pause via IntersectionObserver when scrolled out; dpr capped at 3 (v14; scope.js and visualiser.js MAX_DPR).
+- Nothing runs that nobody can see or hear (27.0 beta 4; budgets held by
+  tests/power-budget-smoke.mjs, as counts per second on a virtual clock):
+  - The scheduler sleeps until the next pulse enters its horizon (`nextWakeMs`)
+    instead of waking every 25 ms: about 3 wakes a second in view, 2 in a hidden
+    tab, where it books 2.5 s ahead. The notes are the same to the microsecond.
+    Jam listens between pulses, so while it is on every 25 ms wake stays, as it
+    does in the no-Worker fallback.
+  - A draw loop asks for an animation frame only when one is nearly due (asleep
+    on a timer between them): asking makes the browser run a frame, drawn or not.
+  - Paused, the displays draw one still picture and stop; what changes it
+    (Resume, a resize, a scope control, a repeat mark) draws it again. A hidden
+    tab stops both displays, the cost meters, the live marks and the playhead.
+  - A live trace is drawn as the lowest and highest sample of each CSS pixel, not
+    all 4096 of its window. A readout is written only when it changes.
 - Power governor (src/scripts/power.js): quality tiers eco|low|med|full + auto.
   Auto senses: PressureObserver (feature-detected), rAF frame-time EMA, audio
   underrun proxy (ctx.outputLatency drift / currentTime stalls), hardwareConcurrency,
