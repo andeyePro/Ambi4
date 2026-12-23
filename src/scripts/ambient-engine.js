@@ -6749,7 +6749,8 @@ export function createEngine(initialParams, options = {}) {
 
   // Pad breathing (v11)
   let padSwellPhase = 0;       // position in the pad's four-bar dynamic contour
-  let padRested = false;       // the chord span just gone was a rest
+  let padRested = true;        // the chord span just gone was a rest: true at a
+                               // start, so a piece never opens on a silent pad
   // The plan of the chord the pad last struck (null when it rested on it or
   // the pad was off), so a repeat that opens mid-chord can strike that chord
   // again on each replay.
@@ -14271,7 +14272,7 @@ export function createEngine(initialParams, options = {}) {
       );
       nextPulseTime = ctx.currentTime + 0.15;
       padSwellPhase = 0;
-      padRested = false;
+      padRested = true;
       lastPadStrike = null;
       promoted.clear();
       silentRun = 0;

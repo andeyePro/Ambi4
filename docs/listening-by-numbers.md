@@ -79,9 +79,8 @@ by a few units with the draw. For Breathe and Far Rain only the chord count has 
    under the sub bass, so on a phone the piece almost vanished. Levels of the buried tracks went up in Lofi Beats,
    Downtempo, New Age, Cinematic, Minimalism and Soul Groove; the bass was not touched. Acid Jazz (19 LU) and the
    preset First Light (21 LU) remain.
-3. **Silence after Play** (not fixed: it is in the engine). The pad may rest on a piece's first chord, when it is the
-   only track allowed in. That was 40 of 576 starts (7%), lasting 1.7 to 9 seconds. Any piece whose pad has some
-   Randomness can do it.
+3. **Silence after Play** (fixed in the engine). The pad could rest on a piece's first chord, when it is the only track
+   allowed in. That was 40 of 576 starts (7%), lasting 1.7 to 9 seconds, in any piece whose pad has some Randomness.
 4. **Presets that did not do what they say** (fixed). Breathe ("One chord") and Far Rain ("one low held chord") walked
    three or four chords. Breathe also skipped a whole nine-second breath now and then.
 5. **A track that could not be heard** (partly fixed). Night Shift's tick measured about 60 dB under its bass. Its
