@@ -28,7 +28,7 @@ export default async function drive(page) {
   const names = fetches.map((f) => f.name);
   check('no module is fetched twice', names.length - new Set(names).size, 0);
   const entry = fetches.find((f) => f.name.startsWith('index.'));
-  check('the engine starts downloading before the page script has arrived', fetches.find((f) => f.name.startsWith('ambient-engine.'))?.start < entry?.end, true);
+  check('the engine starts downloading before the page script has arrived', fetches.find((f) => f.name.startsWith('ambient-engine.'))?.start <= entry?.end, true); // both land in one millisecond on localhost
 
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
