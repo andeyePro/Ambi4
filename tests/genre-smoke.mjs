@@ -912,7 +912,10 @@ test('v27: the genres whose bass IS the hook compile that bass on and audible', 
     const params = compileGenre(bySlug(slug), { rng: seededRng(7) });
     assert.equal(params.tracks.bass.state, 'on', `${slug}: its signature bass is not forced on`);
     const loudest = loudestTrack(bySlug(slug));
-    assert.ok(params.tracks.bass.level >= loudest,
+    // Half the loudest DIAL, not all of it (27.0 beta 4): in Acid Jazz a bass at
+    // 20% still measures 11 to 13 LU above chords and tune at 33 to 40%
+    // (scripts/listening-by-numbers.mjs); at equal dials it buried them by 20.
+    assert.ok(params.tracks.bass.level >= loudest / 2 - 1e-9,
       `${slug}: a signature bass at ${params.tracks.bass.level} sits under its loudest track (${loudest}), so it is not the hook`);
   }
 });

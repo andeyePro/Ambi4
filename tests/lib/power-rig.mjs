@@ -257,7 +257,10 @@ export function createAudioRig(clock) {
       ctx.run();
       return {
         wired: ctx.wired.size,
-        sources: ctx.playing.size,
+        // A suspended context renders nothing: what is left in it costs nothing.
+        sources: ctx.state === 'running' ? ctx.playing.size : 0,
+        frozen: ctx.state === 'running' ? 0 : ctx.playing.size,
+        contextState: ctx.state,
         oscillators: [...ctx.playing].filter((n) => n.kind === 'oscillator').length,
         convolvers: [...ctx.wired].filter((n) => n.kind === 'convolver').length,
       };

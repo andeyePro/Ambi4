@@ -6626,6 +6626,9 @@ function loadVoices() {
   return voicesPromise;
 }
 
+/** Whether a track takes the Enters rule: the built-in ones, which a genre stages. */
+const hasEntryRule = (id) => TRACK_BY_ID.has(id);
+
 /**
  * `options.rng` replaces Math.random for EVERY draw the engine makes, including
  * the reverb impulse response — a seeded generator makes a performance
@@ -14600,7 +14603,7 @@ export function createEngine(initialParams, options = {}) {
     for (const name of trackOrder()) {
       if (!recipe.tracks || !recipe.tracks[name]) continue;
       if (recipe.tracks[name].autoThreshold === undefined) recipe.tracks[name].autoThreshold = autoThresholdFor(name);
-      if (TRACK_BY_ID.has(name) && recipe.tracks[name].entersAt === undefined) recipe.tracks[name].entersAt = Math.max(0, stageBarOf(name));
+      if (hasEntryRule(name) && recipe.tracks[name].entersAt === undefined) recipe.tracks[name].entersAt = Math.max(0, stageBarOf(name));
     }
     // v0.0.201: the same for the arp under auto — the pattern, rate and octaves
     // it plays are Complexity's choice, and the recipe names that choice

@@ -176,7 +176,7 @@ const seededRng = (seed) => {
   return next;
 };
 
-const SEEDS = Number(process.env.CONSONANCE_SEEDS) || 12;
+const SEEDS = Number(process.env.CONSONANCE_SEEDS) || 24; // twelve wobbled by 0.003 about the bar
 // Long enough for the loop to move many times: the hook's own mutation walked
 // a slot onto vii (Bm7b5) about once in four hundred bars before the genre's
 // hookRule held the loop's degrees.

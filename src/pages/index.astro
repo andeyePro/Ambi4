@@ -13565,10 +13565,25 @@ const VOICES: Record<string, [string, string][]> = {
           // The × that was pressed went with its row, and the redraw dropped
           // focus to the page. Land on the neighbouring lane's × — the one that
           // moved up into its place, else the one above — or on Add lane.
-          const heads = gridEl.querySelectorAll('.seq-lane-head');
-          const removeAt = (i) => (heads[i] ? heads[i].querySelector('.seq-lane-remove') : null);
-          const next = removeAt(index) || removeAt(index - 1) || addLaneButton;
-          if (next && typeof next.focus === 'function') next.focus();
+          // Read from the page, not this closure, and again once the editor has
+          // settled: the commit can rebuild the whole of it a moment later, and
+          // then this grid and its Add lane are gone too.
+          const land = () => {
+            const live = gridEl.isConnected ? gridEl.parentElement : document.getElementById(`voice-editor-${track}`);
+            const heads = live?.querySelectorAll('.seq-lane-head') || [];
+            const removeAt = (i) => (heads[i] ? heads[i].querySelector('.seq-lane-remove') : null);
+            const next = removeAt(index) || removeAt(index - 1)
+              || (addLaneButton.isConnected ? addLaneButton : live?.querySelector('.seq-lane-add'));
+            if (next && typeof next.focus === 'function') next.focus();
+          };
+          lastPress = null; // this press knows its own successor
+          land();
+          for (const ms of [0, 300]) {
+            setTimeout(() => {
+              const now = document.activeElement;
+              if (!now || now === document.body || !now.isConnected) land();
+            }, ms);
+          }
         }
 
         function renameLane(index, text) {

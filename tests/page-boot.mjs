@@ -41,7 +41,7 @@ import { readTutorialSteps, resolveTutorialTargets, readLessonChapters, readRule
 // your own --max-old-space-size runs in-process as given.
 const HEAP_FLAG = '--max-old-space-size';
 if (!process.execArgv.some((arg) => arg.startsWith(HEAP_FLAG))) {
-  const heapMb = Number(process.env.PAGE_BOOT_HEAP_MB) || 1280;
+  const heapMb = Number(process.env.PAGE_BOOT_HEAP_MB) || 2048;
   const child = spawnSync(
     process.execPath,
     [`${HEAP_FLAG}=${heapMb}`, ...process.execArgv, fileURLToPath(import.meta.url), ...process.argv.slice(2)],

@@ -106,7 +106,7 @@ async function checkBlock(name, fn) {
 
 let scenarioCounter = 0;
 
-async function bootScenario(SPEED = 6) {
+async function bootScenario(SPEED = 3) { // 6 made a half-second stall three seconds of music: a resync
   scenarioCounter += 1;
   const oscLog = []; // { t, node, type, freq, buffer? }
   let clockStart = null;
