@@ -361,37 +361,43 @@ function sketchbookMigrated() {
  * and by their own data alone: every track Level of a preset is scaled by one
  * factor (tests/preset-loudness-drive.mjs measures them). The graph digest
  * records track gains; no note moves (audio-reference is unchanged).
+ *
+ * Re-taken for 27.0 beta 4, on purpose: note lengths are counted on the swung
+ * grid. preset:first-light, preset:sketchbook (and the sketchbook link),
+ * genre:acid-jazz, bossa, deep-house, new-age, soul-groove, synthwave and
+ * techno-tools: arp lengths only (1 % in the last two), plus the onset of
+ * sketchbook's 5/4 pad breath, 0.03 beats later.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'c2e218a3628fc59316bbcf2c79a98c285cf4f9b8988527aa49df2a596ac3aa37',
   'preset:open-plan': 'd61414eb0dd126116ce90a618111094fed3415cf60ab7936a02ac4f9c19e8297',
   'preset:glass-office': 'c90988ee722469002ce9d3ea433577f574cc42ae623c8a84152dfb0c71d23fa1',
   'preset:long-read': '5cfdc6a1be3e6a9cca410c59d18b31c53ca5442966f3a9ca58359e2039759d43',
-  'preset:first-light': '71e27d81109321b682c29b1e7fb3c366f2552db4d9543ad9645f616088e13d82',
+  'preset:first-light': 'eb5313523252f5d2b9b40c71fd8dc6cbe20653ca4e51ebe9578a82071d897997',
   'preset:push': '15fe0929ff311293f928143e0e71039b661a4fdc3fcdf86a5b2bd6af8e16e2dd',
-  'preset:sketchbook': '0b3b3e5d1372fc4a8b293e1285d9857187dee9cce91cda08c7053f9a1e708604',
+  'preset:sketchbook': 'd807699d27a408caa6a005bc7b9321e56ffc5f663f89396940963284bb08021f',
   'preset:night-shift': '16a76876bb7f703622cbd731901570e1dc2ac710fab3dfd740daa96fcbd5305f',
   'preset:wind-down': '23bd26387f14f8459b3a1f49843908362d67566c979fc8aee0016d8ed4bec422',
   'preset:breathe': '5780bdb4b4af08906ce43f619470e31ab34de585bf43c52243db0efd367bcea1',
   'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
   'preset:dawn-song': 'd8b3cc6f965ab2e2e4a74c88cd40085bc530e07223d1e827b4e47354ef535b08',
-  'genre:acid-jazz': 'df0b54639ab8644d68f2db927fe24e1804771e8eacf9cbb4be64a1d5d2972931',
+  'genre:acid-jazz': '33c7df723738592597de453f33064b0c9a42361a73be32cdfebe254dcd72058a',
   'genre:ambient': 'b0bf207705bc6f89476993af302d56035b1bbbd57b8cac27abbad5ce20fc1571',
-  'genre:bossa': 'da8ff5be6c5bf3565baf1f27554bbecbb0636daa5f7c005e82ccf8289b128ff4',
+  'genre:bossa': '8f2a4b544a5aa8a1041f50e4e312a8153b4035712907ff5592f6fa5a3cac68e4',
   'genre:cinematic': 'e8d5a42f21162ffbe146165add255adb6680c6a22157fa1ba3d082f60b81244b',
-  'genre:deep-house': '973d43c5e6142013b3f2978b708ebbaab542bf33ea21edd3c6ccb10425ccdfac',
+  'genre:deep-house': '5e189ffd13e5aade07f4ea547a24a493f8c7440d9730986d7c3404a0783a0603',
   'genre:downtempo': '1a70b90ec1d50f9f31f80dcd4a6d67faa85b3dabb6574b2248e727721f8b20f4',
   'genre:lofi-beats': 'c319f22e5cd199b49a1357b698375de5f2626465667041bc02ae94046816096d',
   'genre:minimalism': '592b02c4677e98fd945f9f2e132755c7d91a80f9a95ba8a9b741a3ddc49eec05',
-  'genre:new-age': 'e1c1737cdef06e7c17dff1c85942e12c32fce5a720cf25383260808b39ab0e6a',
-  'genre:soul-groove': 'd569284fce766c2978961410c6db69670a5acdba14d18736bd324bc5cb2c37e8',
-  'genre:synthwave': 'fdad4ad5d32b93ca0f60701cd4013ace5c27f810309e84ff8be46088b794997a',
-  'genre:techno-tools': '228cb63e63b11ef8d500181b99103cb674413e531fcb285234f44d2b5a4a7d38',
+  'genre:new-age': '0b23e742dd67c67ee93d5972fb2f8dc1b3cb4539a69b2000bf5907e7b46dff45',
+  'genre:soul-groove': 'c469daaa51c20dd79b71721f5ca95e5746ef71b2d89e462bb5089ab2c710879c',
+  'genre:synthwave': 'e500f9803e692544cd226c67f1c06ecee524bdf9ebe664d5b355cc440a552021',
+  'genre:techno-tools': '3d13670af56a9d9023d3ba477407e5188a1e3a0a4ea846605959375d88e03a0e',
 });
 
 const FROZEN = {
   // open question 55: re-taken; a trimmed mono melody note now spans its swung gap.
-  sketchbook: '9668f7dbdce64d964aad96374ba8e7d5158ad3dda19526d4c9f12b486d6526fc',
+  sketchbook: '19f78a256eae5f9561647957ad144917f1816b602f09107dfccfe4a004a8982a',
   // v0.0.317: re-taken; its walk met a diminished chord (see FROZEN_SHIPPED).
   hand: 'c8d0a0fd277f773fb97bec676166b9dfaef8d8e16c8ab33948e29e61e0089c37',
 };
