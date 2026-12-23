@@ -145,10 +145,14 @@ for (const door of doors) {
   check(!door.built(), `${door.what}: nothing half-built stands behind the message`);
   delete mode[door.part];
   const before = asked.length;
-  note?.querySelector('button')?.click();
+  const again = note?.querySelector('button');
+  again?.focus();
+  again?.click();
   await waitUntil(() => door.built(), 8000);
   check(Boolean(door.built()), `${door.what}: Try again opens it`);
   check(!door.host().querySelector('.part-note'), `${door.what}: the message goes`);
+  await waitUntil(() => doc.activeElement !== doc.body, 1000);
+  check(doc.activeElement !== doc.body && !doc.activeElement.closest('[hidden]'), `${door.what}: the keyboard keeps its place`);
   check(asked.slice(before).some((url) => url.includes(`/${door.part}.`) && url.includes('?again=')), `${door.what}: the next try asks under a fresh address`);
 }
 
