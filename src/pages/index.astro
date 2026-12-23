@@ -19307,6 +19307,9 @@ const VOICES: Record<string, [string, string][]> = {
 
       function armPlayheadTimers(barTime, beatsPerBar) {
         clearPlayheadTimers();
+        // Nothing to light: no grid is open, or nobody can see one. Coming
+        // back to the tab arms the bar again (see visibilitychange).
+        if (openEditors.size === 0 || document.hidden) return;
         // AUDIT FIX: the playhead timed its sweep from a 40–120 clamp that
         // predates the 20–220 tempo range (desyncing above 120), and read
         // settings.bpm raw — a spread tempo is a {min,max} object, clamp()
@@ -19361,11 +19364,11 @@ const VOICES: Record<string, [string, string][]> = {
           const entry = perTrack ? perTrack[id] : null;
           const share = entry ? clamp(entry.activeNotes / COST_METER_FULL, 0, 1) : 0;
           meter.hidden = !perTrack;
+          // The label names the count the bar is drawn from: same label, same bar.
+          const label = `${TRACK_LABELS[id]} load: ${entry ? entry.activeNotes : 0} notes sounding`;
+          if (meter.getAttribute('aria-label') === label) continue;
           meter.firstElementChild.style.width = `${Math.round(share * 100)}%`;
-          meter.setAttribute(
-            'aria-label',
-            `${TRACK_LABELS[id]} load: ${entry ? entry.activeNotes : 0} notes sounding`
-          );
+          meter.setAttribute('aria-label', label);
         }
       }
 
@@ -19550,6 +19553,22 @@ const VOICES: Record<string, [string, string][]> = {
           clearInterval(resolvedTimer);
           resolvedTimer = null;
         }
+      }
+
+      /**
+       * The two polls above run only while the piece moves and the page can be
+       * seen: paused, every number they read is standing still, and in a hidden
+       * tab nobody is reading. Coming back reads once at once.
+       */
+      function syncPolling() {
+        const live = !!engine.running && !paused && !document.hidden;
+        if (live && resolvedTimer === null && engineCaps.getResolved) {
+          try {
+            applyResolved(engine.getResolved());
+          } catch {}
+        }
+        setCostPolling(live);
+        setResolvedPolling(live);
       }
 
       function voiceLabel(track, voiceId) {
@@ -21551,8 +21570,7 @@ const VOICES: Record<string, [string, string][]> = {
         pauseLabel.textContent = paused ? 'Resume' : 'Pause';
         pauseGlyph.hidden = paused;
         resumeGlyph.hidden = !paused;
-        setCostPolling(running);
-        setResolvedPolling(running);
+        syncPolling();
         refreshRecordAvailability();
         if (!running) clearPlayhead();
         try {
@@ -27901,7 +27919,9 @@ const VOICES: Record<string, [string, string][]> = {
               });
           }
         }
-        updateTimerUI();
+        // Hidden, a running countdown waits: coming back ticks at once. One
+        // that has just run out is written now, or nothing would clear it.
+        if (!document.hidden || (sleepTarget === null && alarmTarget === null)) updateTimerUI();
         idleTickerIfDone();
       }
 
@@ -27966,7 +27986,11 @@ const VOICES: Record<string, [string, string][]> = {
       // ---- lifecycle recovery (throttled tabs, bfcache, iOS interrupts) --
 
       document.addEventListener('visibilitychange', () => {
+        syncPolling();
+        if (document.hidden) clearPlayheadTimers();
         if (document.visibilityState !== 'visible') return;
+        // The bar in force: its remaining steps light where the music is.
+        if (engine.running && !paused) armPlayheadTimers(lastBarTime, currentBeatsPerBar);
         // Timers may have been clamped while hidden — re-check immediately.
         if (sleepTarget !== null || alarmTarget !== null) tick();
         if (alarmTarget !== null) acquireWakeLock();
