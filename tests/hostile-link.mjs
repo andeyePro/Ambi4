@@ -29,7 +29,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { JSDOM } from 'jsdom';
+import { JSDOM, retire } from './lib/jsdom.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -345,7 +345,7 @@ if (!(await waitUntil(() => clipboard.text.includes('#p=')))) {
 }
 const mintedPayload = decodeLink(clipboard.text);
 const senderSnapshot = savedSnapshot(sender, 'hostile sender');
-sender.close();
+retire(sender);
 if (!mintedPayload || !mintedPayload.o || !isPlain(mintedPayload.d)) {
   realError(`hostile-link FAILED — the sender minted ${mintedPayload ? 'a whole-tree' : 'no readable'} link, not a compact one`);
   process.exit(1);
@@ -400,13 +400,13 @@ function tamper(base, fields, value) {
 // ==========================================================================
 async function openAndRead(url, label) {
   const { win, failed } = await boot(url, label);
-  if (failed) { win.close(); return { failed }; }
+  if (failed) { retire(win); return { failed }; }
   const engine = win.__ambi4Engine;
   const params = structuredClone(engine.getParams());
   const snapshot = savedSnapshot(win, `hostile ${label}`);
   const stored = await storedGenerator(win);
   const readouts = badReadouts(win);
-  win.close();
+  retire(win);
   return { params, snapshot, stored, readouts };
 }
 

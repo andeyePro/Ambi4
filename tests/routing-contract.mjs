@@ -19,6 +19,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — the same shape as tests/engine-smoke.mjs's,
@@ -128,6 +129,7 @@ globalThis.AudioContext = class extends MockAudioContext {
   }
 };
 
+const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { sanitiseParams, TRACK_ORDER } = engineModule;
 
@@ -146,11 +148,11 @@ function tracksAll(state, common = {}) {
 
 const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
-async function advance(seconds, { step = 0.12, sleep = 16 } = {}) {
+async function advance(seconds, { step = 0.12 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await new Promise((resolve) => setTimeout(resolve, sleep));
+    await handTicker.tick();
   }
 }
 

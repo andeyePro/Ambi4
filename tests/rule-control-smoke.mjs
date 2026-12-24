@@ -8,7 +8,7 @@
  * summaries say what a pool and a chance are in words.
  */
 import assert from 'node:assert/strict';
-import { JSDOM } from 'jsdom';
+import { JSDOM } from './lib/jsdom.mjs';
 
 const mod = await import('../src/scripts/rule-control.js');
 const { createRule, layerShown, poolSummary, chanceSummary, RULE_LEVELS } = mod;

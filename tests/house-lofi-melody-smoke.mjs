@@ -51,6 +51,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — the same thin shape downtempo-lock-smoke.mjs
@@ -167,6 +168,7 @@ class MockAudioContext {
 globalThis.AudioContext = MockAudioContext;
 globalThis.document = { hidden: true, addEventListener() {} };
 
+const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { compileGenre } = await import('../src/scripts/genre-compiler.js');
 
@@ -193,7 +195,7 @@ async function play(genre, seed) {
   const seconds = spb * 4 * BARS;
   for (let t = 0; t < seconds; t += 0.5) {
     for (const ctx of liveContexts) ctx.currentTime += 0.5;
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await handTicker.tick();
   }
   engine.stop();
   liveContexts.length = 0;

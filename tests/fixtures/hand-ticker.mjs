@@ -18,14 +18,15 @@
  * The engine takes the Worker path only where Worker, Blob and
  * URL.createObjectURL exist (Node 22 has the last two). `size` is the number
  * of live hand tickers: assert it after a start() so a suite cannot drift
- * back onto real timers unnoticed.
+ * back onto real timers unnoticed (tick() itself refuses if none was ever made).
  */
 
 const tickers = new Set();
+let made = 0;
 
 export function installHandTicker() {
   globalThis.Worker = class HandTickerWorker {
-    constructor() { this.onmessage = null; tickers.add(this); }
+    constructor() { this.onmessage = null; tickers.add(this); made += 1; }
     postMessage() {}
     terminate() { tickers.delete(this); }
   };
@@ -33,6 +34,7 @@ export function installHandTicker() {
     get size() { return tickers.size; },
     /** One scheduler pass for every live engine, then let promises settle. */
     async tick() {
+      if (!made) throw new Error('hand-ticker: no engine has taken it, so this suite is on real timers');
       for (const ticker of [...tickers]) ticker.onmessage?.({ data: 0 });
       await new Promise((resolve) => setImmediate(resolve));
     },

@@ -64,9 +64,9 @@
  *
  * ── The clock ─────────────────────────────────────────────────────────────
  *
- * The mock clock races the engine's real setInterval scheduler, so a loaded
- * box loses bars to it. Any test that needs N bars waits for the BARS
- * (advanceUntil), never for the seconds. D1 and D3 run on the fast hidden-tab
+ * The scheduler is ticked by hand, once per step of the mock clock, so nothing
+ * depends on how busy the machine is. Any test that needs N bars waits for the
+ * BARS (advanceUntil), never for the seconds. D1 and D3 run on the fast hidden-tab
  * clock (lookahead 2.5 s, 0.5 s jumps); D2 must not, because a 2.5 s lookahead
  * would swamp the very latency it is measuring.
  *
@@ -78,6 +78,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock. Thin, like genre-smoke's — with one addition:
@@ -205,6 +206,7 @@ const {
   ENERGY_COMPLEXITY_KNOTS,
   complexityFromEnergy,
 } = await import('../src/scripts/energy-map.js');
+const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const {
   autoActiveTracks,
@@ -1039,31 +1041,30 @@ const WINDOW_START = 6;
 const WINDOW_END = 14;
 
 /** Clock settings: FAST needs the hidden-tab lookahead, SLOW does not. */
-const FAST = { step: 0.5, sleep: 6 };
-const SLOW = { step: 0.08, sleep: 8 };
+const FAST = { step: 0.5 };
+const SLOW = { step: 0.08 };
 
 /** Measurements go to stdout whether the test passes or fails — that is the point. */
 const report = (line) => console.log(line);
 
-async function advance(seconds, { step = 0.08, sleep = 15 } = {}) {
+async function advance(seconds, { step = 0.08 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await new Promise((resolve) => setTimeout(resolve, sleep));
+    await handTicker.tick();
   }
 }
 
 /**
- * Advance until `ready()` holds, up to a `seconds` budget. The scheduler is a
- * real timer racing a mock clock, so a busy machine buys fewer bars per mock
- * second — anything needing N bars waits for the bars, not the seconds.
+ * Advance until `ready()` holds, up to a `seconds` budget, one scheduler pass
+ * per clock step (tests/fixtures/hand-ticker.mjs).
  */
-async function advanceUntil(ready, seconds, { step = 0.08, sleep = 15 } = {}) {
+async function advanceUntil(ready, seconds, { step = 0.08 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     if (ready()) return true;
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await new Promise((resolve) => setTimeout(resolve, sleep));
+    await handTicker.tick();
   }
   return ready();
 }

@@ -28,6 +28,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — the thin shape auto-ladder-smoke.mjs uses; this
@@ -143,6 +144,7 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
+const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { compileGenre } = await import('../src/scripts/genre-compiler.js');
 const { setGenreTable } = engineModule;
@@ -154,12 +156,12 @@ async function hiddenTab(fn) {
   try { return await fn(); } finally { delete globalThis.document; }
 }
 
-async function advanceUntil(ready, seconds, { step = 0.5, sleep = 4 } = {}) {
+async function advanceUntil(ready, seconds, { step = 0.5 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     if (ready()) return true;
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await new Promise((resolve) => setTimeout(resolve, sleep));
+    await handTicker.tick();
   }
   return ready();
 }

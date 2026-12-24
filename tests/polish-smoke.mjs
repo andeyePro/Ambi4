@@ -25,6 +25,7 @@
  *     recipe names polish only when it is set and round-trips it as text.
  */
 import assert from 'node:assert/strict';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // A graph-recording AudioContext mock (tests/saturation-smoke.mjs's).
@@ -127,6 +128,7 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
+const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { createEngine, sanitiseParams } = engineModule;
 const { recipeFromParams, recipeToText, recipeFromText } = await import('../src/scripts/recipe.js');
@@ -134,15 +136,14 @@ const { recipeFromParams, recipeToText, recipeFromText } = await import('../src/
 const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
 /**
- * Move the mock clock. `sleep` longer than the engine's 25 ms scheduler tick
- * means every clock value is ticked at least once, and a second tick at the
- * same value schedules nothing new — so two runs schedule the same notes in
- * the same order, which is what lets the whole graph be compared.
+ * Move the mock clock, one scheduler pass per step (tests/fixtures/
+ * hand-ticker.mjs) — so two runs schedule the same notes in the same order,
+ * which is what lets the whole graph be compared.
  */
-async function advance(seconds, step = 0.1, sleep = 3) {
+async function advance(seconds, step = 0.1) {
   for (let t = 0; t < seconds; t += step) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await new Promise((resolve) => setTimeout(resolve, sleep));
+    await handTicker.tick();
   }
 }
 
@@ -155,7 +156,7 @@ const BASE = {
 };
 
 /** Build, start and run an engine for a few seconds; returns it and its mock context. */
-async function run(extra = {}, seconds = 4, sleep = 3) {
+async function run(extra = {}, seconds = 4) {
   const before = liveContexts.length;
   const tracks = Object.fromEntries(Object.entries(BASE.tracks)
     .map(([name, track]) => [name, { ...track, ...((extra.tracks || {})[name] || {}) }]));
@@ -163,7 +164,7 @@ async function run(extra = {}, seconds = 4, sleep = 3) {
   await engine.start();
   const ctx = liveContexts[before];
   assert.ok(ctx, 'the engine never built an AudioContext');
-  await advance(seconds, 0.1, sleep);
+  await advance(seconds);
   return { engine, ctx };
 }
 
@@ -243,10 +244,10 @@ const test = (name, fn) => tests.push([name, fn]);
 test('absent and 0 build the identical graph, and automate it identically', async () => {
   // Events are read BEFORE stop: a stop's release lands wherever the wall
   // clock put it, which differs run to run whatever the params.
-  const a = await run({}, 2.5, 40);
+  const a = await run({}, 2.5);
   const eventsA = mixEvents(a.ctx);
   a.engine.stop();
-  const b = await run({ polish: { glue: 0, tone: 0 } }, 2.5, 40);
+  const b = await run({ polish: { glue: 0, tone: 0 } }, 2.5);
   const eventsB = mixEvents(b.ctx);
   b.engine.stop();
   for (const r of [a, b]) {

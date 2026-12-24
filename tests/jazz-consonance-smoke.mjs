@@ -43,6 +43,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 function makeParam(value) {
   return {
@@ -153,6 +154,7 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
+const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { compileGenre } = await import('../src/scripts/genre-compiler.js');
 globalThis.document = { hidden: true, addEventListener() {} };
@@ -181,7 +183,7 @@ async function play(genre, seed) {
   const seconds = (60 / (params.bpm * params.speed)) * 4 * BARS;
   for (let t = 0; t < seconds; t += 0.5) {
     for (const ctx of liveContexts) ctx.currentTime += 0.5;
-    await new Promise((resolve) => setTimeout(resolve, 4));
+    await handTicker.tick();
   }
   engine.stop();
   liveContexts.length = 0;

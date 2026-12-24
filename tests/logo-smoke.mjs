@@ -18,7 +18,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { JSDOM } from 'jsdom';
+import { JSDOM } from './lib/jsdom.mjs';
 import {
   buildSvg, frameSvg, cardSvg, tracePath, evalTrack, evalSpan, TRACKS, TRACES, MASTER_S,
 } from '../scripts/build-logo.mjs';

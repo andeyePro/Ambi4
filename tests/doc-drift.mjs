@@ -126,7 +126,15 @@ read('README.md').split('\n').forEach((line, i) => scan(`README.md:${i + 1}`, li
     process.exit(1);
   }
   const source = read('src/pages/index.astro');
-  const lineOf = (offset) => source.slice(0, offset).split('\n').length;
+  // Asked for every string on the page, so the line starts are found once.
+  const starts = [0];
+  for (let at = source.indexOf('\n'); at >= 0; at = source.indexOf('\n', at + 1)) starts.push(at + 1);
+  const lineOf = (offset) => {
+    let lo = 0;
+    let hi = starts.length;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (starts[mid] <= offset) lo = mid; else hi = mid; }
+    return lo + 1;
+  };
 
   // Every script body: the frontmatter, and each <script> that is not JSON.
   const scripts = [];
