@@ -24,20 +24,8 @@
 // mono track's re-struck note leaves over. tests/engine-leftovers-smoke.mjs
 // holds this literal to the engine's export, so the two cannot drift.
 const MONO_HANDOVER_FADE = 0.5;
-// The texture track's, longer: its whistle falls fast on its own.
-const MONO_HANDOVER_FADE_TEXTURE = 0.75;
-const HANDOVER_FADES = { default: MONO_HANDOVER_FADE, texture: MONO_HANDOVER_FADE_TEXTURE };
-// 2026-12-18: the engine's STEAL_FADE (a sounding note the power budget takes)
-// and KEY_RELEASE_FADE (a key let go), held to the engine's exports the same
-// way. Both are rendered below as a release on a sounding note.
-const STEAL_FADE = 0.75;
-const KEY_RELEASE_FADE = 0.75;
-// The finish-outro drive's law: a sounding note falls no more than this many dB
-// in any 100 ms while it is within RELEASE_FLOOR_DB of where it was.
-const MAX_DROP_DB = 30;
-const RELEASE_FLOOR_DB = 24; // inlined in PROBE, which runs in the page
 
-const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
+const PROBE = async (moduleUrl, targets, handoverFade) => {
   const mod = await import(moduleUrl);
   const VOICES = mod.VOICES;
   const SR = 48000;
@@ -244,7 +232,7 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
         bus6.connect(ctx6.destination);
         const h = voice.play(ctx6, bus6, { when: 0.25, freq: 110, midi: 45, velocity: 0.9, duration: 1.2 }, null);
         const cancellable = h && typeof h.cancel === 'function';
-        if (cancellable) h.cancel(0.6, handoverFades[track] ?? handoverFades.default);
+        if (cancellable) h.cancel(0.6, handoverFade);
         voice.play(ctx6, bus6, { when: 0.6, freq: 146.83, midi: 50, velocity: 0.9, duration: 0.4 }, null);
         const d6 = (await ctx6.startRendering()).getChannelData(0);
         const event = steepIn(d6, SR, 0.595, 0.65);
@@ -262,86 +250,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
         } : { skipped: 'no cancel handle' };
       } catch (err) {
         handover = { error: String(err && err.message ? err.message : err) };
-      }
-
-      // 2026-12-18: a RELEASE on a sounding note — the power budget stealing it
-      // (STEAL_FADE), the player letting go of its key (KEY_RELEASE_FADE) or a
-      // mono track's next note taking over (the old note alone, without the
-      // new one on top to hide its fall).
-      // Both went through the 50 ms cut. Rendered twice, cancelled and not, so
-      // a fall the voice makes on its own is told apart from the fade's: the
-      // law is the finish-outro drive's, no more than 30 dB in any 100 ms while
-      // the note is within 24 dB of where it was, and it is only the fade's
-      // fault where the same note left alone falls less than that.
-      const releases = [];
-      for (const [name, fades] of releaseFades) {
-        const fade = typeof fades === 'number' ? fades : fades[track] ?? fades.default;
-        try {
-          // Both renders draw the same "random" numbers (a granular texture
-          // scatters its grains with Math.random), so the note left alone is
-          // the same note, and the difference between them is the fade.
-          const render = async (cancelIt) => {
-            const c = new OfflineAudioContext(1, SR * 2, SR);
-            const b = c.createGain();
-            b.gain.value = 1;
-            b.connect(c.destination);
-            const random0 = Math.random;
-            let seed = 12345;
-            Math.random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
-            let h;
-            try {
-              h = voice.play(c, b, { when: 0.25, freq: 110, midi: 45, velocity: 0.9, duration: 1.2 }, null);
-            } finally {
-              Math.random = random0;
-            }
-            const ok = h && typeof h.cancel === 'function';
-            if (ok && cancelIt) h.cancel(0.6, fade);
-            return { ok, d: (await c.startRendering()).getChannelData(0) };
-          };
-          const cut2 = await render(true);
-          if (!cut2.ok) { releases.push({ name, skipped: 'no cancel handle' }); continue; }
-          const ref = await render(false);
-          const W = 1280; // ~27 ms, the finish-outro drive's RMS window
-          const rmsAt = (d, t) => {
-            const i0 = Math.round(t * SR);
-            let sum = 0;
-            for (let i = i0; i < i0 + W && i < d.length; i++) sum += d[i] * d[i];
-            return Math.sqrt(sum / W);
-          };
-          const dB = (v) => 20 * Math.log10(Math.max(v, 1e-9));
-          const start = rmsAt(cut2.d, 0.6 - W / SR);
-          let worst = 0;
-          let worstAt = null;
-          let refThere = null;
-          for (let t = 0.6 - W / SR; t < 1.3; t += 128 / SR) {
-            const level = rmsAt(cut2.d, t);
-            // 24 dB: RELEASE_FLOOR_DB, inlined (PROBE runs in the page, as a string).
-            if (dB(level) < dB(start) - 24) break;
-            const drop = dB(level) - dB(rmsAt(cut2.d, t + 0.1));
-            if (drop > worst) {
-              worst = drop;
-              worstAt = t;
-              refThere = dB(rmsAt(ref.d, t)) - dB(rmsAt(ref.d, t + 0.1));
-            }
-          }
-          const event = steepIn(cut2.d, SR, 0.595, 0.65);
-          const reference = steepIn(cut2.d, SR, 0.45, 0.59);
-          releases.push({
-            name,
-            fade,
-            dropDb: +worst.toFixed(1),
-            at: worstAt === null ? null : +worstAt.toFixed(3),
-            voiceAloneDropDb: refThere === null ? null : +refThere.toFixed(1),
-            startDb: +dB(start).toFixed(1),
-            recurs: recursAtPeriod(cut2.d, SR, Math.round(event.at * SR), 110),
-            jump: event.worst,
-            spikes: event.spikes,
-            eventSteepness: event.steepness,
-            referenceSteepness: reference.steepness,
-          });
-        } catch (err) {
-          releases.push({ name, error: String(err && err.message ? err.message : err) });
-        }
       }
 
       // The legato slur chain: takeOver() runs only when legatoFrom arrives,
@@ -446,7 +354,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
         fastLine: fast,
         cancelCut: cut,
         monoHandover: handover,
-        releases,
         slurChain: slur,
         shortSlur,
       });
@@ -505,9 +412,8 @@ export default async function drive(page) {
   // null: every voice the shipped library exposes (see PROBE).
   const targets = null;
   const rows = await page.evaluate(
-    ([fn, url, list, fade, rel]) => new Function(`return (${fn})`)()(url, list, fade, rel),
-    [PROBE.toString(), moduleUrl, targets, HANDOVER_FADES,
-      [['steal', STEAL_FADE], ['key release', KEY_RELEASE_FADE], ['mono hand-over', HANDOVER_FADES]]],
+    ([fn, url, list, fade]) => new Function(`return (${fn})`)()(url, list, fade),
+    [PROBE.toString(), moduleUrl, targets, MONO_HANDOVER_FADE],
   );
 
   const failed = rows.filter((r) => r.error);
@@ -655,15 +561,6 @@ export default async function drive(page) {
     claim(`${label} mono hand-over`, row.monoHandover?.handoverJump,
       row.monoHandover?.eventSteepness, row.monoHandover?.referenceSteepness, row.monoHandover?.spikes,
       row.monoHandover?.recurs);
-    for (const r of row.releases || []) {
-      if (r.error || r.skipped) continue;
-      claim(`${label} ${r.name}`, r.jump, r.eventSteepness, r.referenceSteepness, r.spikes, r.recurs);
-      // A fall the voice makes on its own (a pluck's decay) is not the fade's.
-      if (r.dropDb > MAX_DROP_DB && !(r.voiceAloneDropDb > MAX_DROP_DB)) {
-        problems.push(`${label} ${r.name}: falls ${r.dropDb} dB in 100 ms at ${r.at} s over a ${r.fade} s fade `
-          + `(the note left alone falls ${r.voiceAloneDropDb} dB there; law ${MAX_DROP_DB} dB) — a cut, not a release`);
-      }
-    }
     claim(`${label} slur handover 2`, row.slurChain?.handoverJump2,
       row.slurChain?.handoverSteepness2, row.slurChain?.bodySteepness, row.slurChain?.spikes2,
       row.slurChain?.recurs2);
@@ -694,14 +591,5 @@ export default async function drive(page) {
       + 'fixed, or no longer reached by the harness. Remove them from KNOWN:\n  ' + stale.join('\n  '),
     );
   }
-  const releaseRows = rows.flatMap((r) => (r.releases || []).filter((x) => !x.error && !x.skipped)
-    .map((x) => ({ voice: `${r.track}/${r.id}`, ...x })));
-  if (!releaseRows.length) {
-    throw new Error('onset-render: no voice rendered a release: nothing measured '
-      + JSON.stringify(rows.slice(0, 2).map((r) => r.releases)));
-  }
-  const steepestRelease = releaseRows.reduce((a, b) => (b.dropDb > a.dropDb ? b : a));
-  return { moduleUrl, rows, knownClicks: known, asserted: rows.filter((r) => !r.error).length * 6,
-    releases: releaseRows.length, steepestRelease,
-    steepReleases: releaseRows.filter((r) => r.dropDb > 20).map((r) => `${r.voice} ${r.name} ${r.dropDb}/${r.voiceAloneDropDb}@${r.at}`) };
+  return { moduleUrl, rows, knownClicks: known, asserted: rows.filter((r) => !r.error).length * 6 };
 }

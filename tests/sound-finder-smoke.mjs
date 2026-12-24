@@ -10,7 +10,7 @@
  * every word has its opposite — and the lookup's own laws. What it cannot
  * hold is the CLAIM (that "bright" is brighter): that is measured in a
  * browser render, tests/pending/sound-finder-render-drive.mjs, parked until
- * the bridge key returns (open question 13).
+ * the bridge key returns (fromClaude 13).
  */
 
 import assert from 'node:assert/strict';

@@ -488,28 +488,6 @@ for (const [valueLabel, value] of HOSTILE) {
   }
 }
 
-// v0.0.319: the pins (k) are laid over the base before the diff, so a
-// hostile pin reaches the same fields a hostile diff does — every pin at each
-// hostile value (null included: a null pin removes the base's value), then
-// pins of the wrong shape altogether. A malformed k must read as no pins.
-if (!Array.isArray(mintedPayload.k)) failures.push(`the minted link carries no pin list k (got ${JSON.stringify(mintedPayload.k)})`);
-else {
-  const shapes = [
-    ...HOSTILE.map(([valueLabel, value]) => [`every pin = ${valueLabel}`, mintedPayload.k.map(() => structuredClone(value))]),
-    ['k = "fast"', 'fast'],
-    ['k = {}', {}],
-    ['k = { 0: "fast", root: "fast" }', { 0: 'fast', root: 'fast' }],
-    ['k with 200 extra entries', [...mintedPayload.k, ...Array.from({ length: 200 }, () => 'fast')]],
-  ];
-  for (const [label, k] of shapes) {
-    forgetDevice();
-    const before = failures.length;
-    judge(`link pins: ${label}`, await openAndRead(`https://ambi4.work/#p=${encodePayload({ ...mintedPayload, k })}`, `pins-${bootCount}`), MASTER_FIELDS);
-    recordFailures(before, label);
-    boots += 1;
-  }
-}
-
 // One whole-tree link with a non-null value too — the legacy branch with a string.
 {
   const fields = [...MASTER_FIELDS, ...TRACK_FIELDS];

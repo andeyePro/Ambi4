@@ -28,9 +28,6 @@ export { PARAM_REGISTRY, RESERVED_TOKENS, paramRow, isRangeable } from './param-
 // v0.0.251: which Filter dials each type listens to, and the Vowel filter's
 // letters — the page's editors read both from here rather than restating them.
 export { FILTER_TYPE_DIALS } from './param-registry.js';
-// The one spelling of a dial's address and of a modulation source.
-import { GLOBAL_OWNER, splitAddress, toAddress, toWalkKey, paramSourceAddress, closesLoop } from './dial-address.js';
-export { GLOBAL_OWNER, splitAddress, toAddress, paramSource, paramSourceAddress, closesLoop } from './dial-address.js';
 export { VOWELS as PATCH_VOWELS } from './vowel-formants.js';
 
 // The recipe schema (TODO.md "Reconstructible Ambi4"): a pure module, no
@@ -223,13 +220,6 @@ function stageIndexOf(name, tracks = TRACK_REGISTRY) {
   return track ? track.stageIndex : -1;
 }
 
-/** The staged entry per built-in track: the bars that pass before it may sound. */
-export const STAGE_BARS = Object.freeze(Object.fromEntries(
-  TRACK_REGISTRY.map((track) => [track.id, track.stageIndex]),
-));
-/** What a track's own `entersAt` may say, in bars. */
-export const ENTERS_AT_RANGE = Object.freeze([0, 16]);
-
 /** The last bar of the staged entry: by then every track has had its turn. */
 const MAX_STAGE_INDEX = Math.max(...TRACK_REGISTRY.map((track) => track.stageIndex));
 
@@ -279,88 +269,18 @@ export const SWING_UNIT = 0.5;
  * inside each half is stretched or squeezed with it, so a sixteenth between
  * two swung eighths keeps its place in the figure instead of colliding with
  * them. Pair starts (the downbeats) never move.
- *
- * `origin` and `span` (open question 53): the pairs are counted from `origin` —
- * the start of the pulse `beat` falls in — so a pulse onset never moves, and a
- * pair that would run past `span` beats from it (the third eighth of a 6/8
- * dotted crotchet, a 7/16 pulse shorter than a pair) has no partner to swing
- * against and stays straight. With whole-beat pulses this is exactly the
- * beat-paired arithmetic it replaced.
  */
-export function swungBeat(beat, unit = SWING_UNIT, swing = 0, { origin = 0, span = Infinity } = {}) {
+export function swungBeat(beat, unit = SWING_UNIT, swing = 0) {
   const amount = clamp(Number(swing) || 0, 0, 1);
   if (amount <= 0 || !(unit > 0) || !Number.isFinite(beat)) return beat;
   const pair = unit * 2;
-  const base = origin + Math.floor((beat - origin) / pair) * pair;
-  if (base - origin + pair > span + 1e-9) return beat;
+  const base = Math.floor(beat / pair) * pair;
   const phase = beat - base;
   const split = unit * (1 + amount * 0.5);
   if (phase <= unit) return base + phase * (split / unit);
   return base + split + (phase - unit) * ((pair - split) / (pair - unit));
 }
-/** swungBeat backwards: the beat as written that sounds at `beat`. */
-function unswungBeat(beat, unit, amount, { origin = 0, span = Infinity } = {}) {
-  const pair = unit * 2;
-  const base = origin + Math.floor((beat - origin) / pair) * pair;
-  if (base - origin + pair > span + 1e-9) return beat;
-  const split = unit * (1 + amount * 0.5);
-  const phase = beat - base;
-  return phase <= split ? base + phase * (unit / split)
-    : base + unit + (phase - split) * ((pair - unit) / (pair - split));
-}
 const round3 = (v) => Math.round(v * 1000) / 1000;
-
-/**
- * Whether a step divides its beat in three. Swing is the eighth-pair law: it
- * bends a pair of eighths towards the triplet's long-short. Steps already in
- * triplets have no pair to bend, and swung by it they came out in three
- * unequal lengths, so a triplet grid is never swung, whatever the dial says.
- */
-export function isTripletStep(stepBeats) {
-  const slots = 1 / Number(stepBeats);
-  return Number.isFinite(slots) && slots > 0 && Math.abs(slots * 16 - Math.round(slots * 16 / 3) * 3) < 1e-6;
-}
-
-/**
- * Where a beat of ONE BAR lands once swung: the bar's pulses are handed in, so
- * the scheduler (a live bar) and the step grid (a metre) read the same law.
- * open question 53: the pairs count from each PULSE's own start, not from each
- * whole beat. Counted from the beat, a pulse that does not sit on a whole beat
- * was itself swung (6/8's second dotted crotchet at 1.75 at Swing 1; 9/8, 7/16
- * and 11/16 the same). A beat on or past the barline is in the next bar, whose
- * downbeat never moves either. Before the bar there is no pulse to measure in:
- * the old reading.
- */
-function swungInBar(beat, amount, { starts, pulses, beats }, law = swungBeat) {
-  if (!(amount > 0) || !Number.isFinite(beat)) return beat;
-  if (beat >= beats - 1e-9) return law(beat, SWING_UNIT, amount, { origin: beats });
-  if (beat < 0) return law(beat, SWING_UNIT, amount, {});
-  let index = 0;
-  for (let i = 0; i < starts.length; i++) if (starts[i] <= beat + 1e-9) index = i;
-  return law(beat, SWING_UNIT, amount, { origin: starts[index] ?? 0, span: pulses[index] ?? Infinity });
-}
-
-/** A metre as swungInBar reads it: its pulses, their starts and its length. */
-function barShape(timeSignature) {
-  const pulses = metrePulses(timeSignature) ?? [1, 1, 1, 1];
-  const starts = [];
-  let beats = 0;
-  for (const pulse of pulses) { starts.push(beats); beats += pulse; }
-  return { starts, pulses, beats };
-}
-
-/**
- * The step grid under swing: where each of `count` slots of `stepBeats` STARTS,
- * in beats, with the end of the last one behind them (count + 1 numbers). The
- * page draws its columns, moves its playhead and places the app's own notes
- * from these, so a step is drawn where it plays. A triplet grid is straight at
- * any swing (isTripletStep).
- */
-export function swungSlots(timeSignature, stepBeats, count, swing = 0) {
-  const amount = isTripletStep(stepBeats) ? 0 : clamp(Number(swing) || 0, 0, 1);
-  const shape = barShape(timeSignature);
-  return Array.from({ length: count + 1 }, (unused, i) => swungInBar(i * stepBeats, amount, shape));
-}
 
 /** Equal temperament, A4 = 440 Hz, MIDI 69. */
 export function midiToFreq(midi) {
@@ -1033,7 +953,7 @@ export function sequencerStepsPerBar(timeSignature) {
 export const SEQUENCER_STEP_BEATS = 0.25;
 
 /**
- * v0.0.131 — the editing RESOLUTION owner item 89 asked for: "the ability to
+ * v0.0.131 — the editing RESOLUTION his item 89 asked for: "the ability to
  * choose the editing resolution, so you can input whole notes, semi-brieves,
  * quavers, semi-quavers, demi-semi-quavers, triplets… a x2 /2 controller could
  * easily control all eventualities other than triplets."
@@ -1176,14 +1096,8 @@ function defaultStepLane() {
  * played before the origin is as playable as one after it, which is what the
  * positive modulo — rather than a clamp — is for. Anything unusable answers
  * null: a caller with no clock must drop the note, not write it to slot 0.
- *
- * `swing` and `timeSignature` (with `barSeconds`): the slots are where they
- * SOUND, swungSlots, so a take played with the swing lands on the steps it was
- * played on. On a straight ruler a swung off-beat was written a step late.
  */
-export function captureSlot(seconds, {
-  origin = 0, stepSeconds, stepCount, barSeconds, stepBeats, swing = 0, timeSignature,
-} = {}) {
+export function captureSlot(seconds, { origin = 0, stepSeconds, stepCount, barSeconds } = {}) {
   const step = Number(stepSeconds);
   const slots = Math.round(Number(stepCount));
   const at = Number(seconds);
@@ -1202,13 +1116,6 @@ export function captureSlot(seconds, {
   const bar = Number(barSeconds);
   if (Number.isFinite(bar) && bar > 0) {
     const phase = (((at - from) % bar) + bar) % bar;
-    if (swing > 0 && timeSignature && stepBeats > 0) {
-      const beat = phase * (stepBeats / step);
-      const edges = swungSlots(timeSignature, stepBeats, slots - 1, swing);
-      let slot = 0;
-      for (let i = 1; i < slots; i++) if (Math.abs(edges[i] - beat) < Math.abs(edges[slot] - beat)) slot = i;
-      return bar * (stepBeats / step) - beat < Math.abs(edges[slot] - beat) ? 0 : slot;
-    }
     const slot = Math.round(phase / step);
     if (slot >= slots) return 0;
     // A bar that ends mid-slot (the arp in 7/8 at 1/4 is 3.5 slots): an
@@ -1251,17 +1158,6 @@ export function quantiseCapture(notes, options = {}) {
   const kit = laneIds && laneIds.length ? laneIds : null;
   const steps = kit ? Object.fromEntries(kit.map((id) => [id, blank()])) : blank();
   const span = Number(stepSeconds);
-  // How many steps long a note held `held` seconds from `slot` is. Under swing
-  // the steps differ in length, so its end is read back through the swing law:
-  // the length swungSpan gives the written gate is then the length it was held.
-  const amount = isTripletStep(stepBeats) ? 0 : clamp(Number(options.swing) || 0, 0, 1);
-  const shape = amount > 0 && options.timeSignature ? barShape(options.timeSignature) : null;
-  const stepsHeld = (slot, held) => {
-    if (!shape) return held / span;
-    const from = slot * stepBeats;
-    const end = swungInBar(from, amount, shape) + (held / span) * stepBeats;
-    return (swungInBar(end, amount, shape, unswungBeat) - from) / stepBeats;
-  };
   let written = 0;
   for (const note of Array.isArray(notes) ? notes : []) {
     if (!note || typeof note !== 'object') continue;
@@ -1277,7 +1173,7 @@ export function quantiseCapture(notes, options = {}) {
     // An open row (end null) has no length: Number(null) is 0, not a gap.
     const held = note.end == null ? NaN : Number(note.end) - Number(note.start);
     if (Number.isFinite(held) && held > 0 && Number.isFinite(span) && span > 0) {
-      step.gate = round3(clamp(stepsHeld(slot, held), STEP_GATE_RANGE[0], STEP_GATE_RANGE[1]));
+      step.gate = round3(clamp(held / span, STEP_GATE_RANGE[0], STEP_GATE_RANGE[1]));
     }
     target[slot] = step;
     written += 1;
@@ -1582,102 +1478,41 @@ function genreSlug(value) {
   return genreTable && !genreTable.has(slug) ? undefined : slug;
 }
 
-/** The modulation sources this build honours besides a dial (`param.` plus
- * the dial's own address). A link naming any other is REFUSED (and reported by
- * routingRefusals), never guessed at. */
+/** The grammar of a walk key ('track:param', '@global' included) — the
+ * address a sampling override or a routing edge names a dial by. */
+const WALK_KEY_GRAMMAR = /^[@A-Za-z][A-Za-z0-9_-]{0,31}:[A-Za-z0-9_.-]{1,64}$/;
+
+/** The modulation sources this build honours. A link naming any other is
+ * REFUSED (and reported by routingRefusals), never guessed at. */
 const ROUTING_SOURCES = Object.freeze(['lfo.1', 'macro.1']);
 const ROUTING_EDGE_CAP = 64;
 
-/** The track dials that can be read as a source, by the name they walk under,
- * with the domain a position is measured across. Every one is a dial on the
- * page; patch dials are read off the registry instead (sourceDialRow). */
-const SOURCE_TRACK_DIALS = Object.freeze({
-  level: [0, 1],
-  randomness: [0, 1],
-  dissonance: [0, 1],
-  swing: TRACK_SWING_RANGE,
-  density: TRACK_DENSITY_RANGE,
-  glide: [0, 1],
-  driftRate: DRIFT_RATE_RANGE,
-  passingNotes: DIAL_DOMAIN.passingNotes,
-  pan: DIAL_DOMAIN.pan,
-  timing: DIAL_DOMAIN.timing,
-  [DIAL_WALK_KEY.dynamics]: DIAL_DOMAIN.dynamics,
-  [DIAL_WALK_KEY.octaveWander]: DIAL_DOMAIN.octaveWander,
-  [DIAL_WALK_KEY.voiceWander]: DIAL_DOMAIN.voiceWander,
-});
-
-/** The amount dials that keep an old name on the wire, back to their field. */
-const SOURCE_AMOUNT_DIALS = Object.freeze(Object.fromEntries(
-  ['dynamics', 'octaveWander', 'voiceWander'].map((id) => [DIAL_WALK_KEY[id], id]),
-));
-
-/** `patch.<voice>.<section>.<field>` as its parts and registry row, or null. */
-function patchDialParts(dial) {
-  const match = /^patch\.([^.]+)\.([^.]+)\.([^.]+)$/.exec(dial);
-  if (!match) return null;
-  const path = `patch.${match[2]}.${match[3]}`;
-  const row = Object.prototype.hasOwnProperty.call(PARAM_REGISTRY, path) ? PARAM_REGISTRY[path] : null;
-  return row && row.kind === 'number'
-    ? { voiceId: match[1], section: match[2], field: match[3], row } : null;
-}
-
-/** { domain, curve } of the dial at `address` read as a source, or null when
- * this build has no such dial. Whether its TRACK is in the piece is not asked:
- * a stored link outlives the setup it was made in, and an edge on a missing
- * track is inert rather than refused, at either end. */
-function sourceDialRow(address) {
-  const { owner, dial } = splitAddress(address);
-  const own = (table) => Object.prototype.hasOwnProperty.call(table, dial);
-  if (owner === GLOBAL_OWNER) return own(NUMERIC_RANGES) ? { domain: NUMERIC_RANGES[dial], curve: 'linear' } : null;
-  if (own(SOURCE_TRACK_DIALS)) return { domain: SOURCE_TRACK_DIALS[dial], curve: 'linear' };
-  const patch = patchDialParts(dial);
-  return patch ? { domain: patch.row.domain, curve: patch.row.curve } : null;
-}
-
-/** Why one offered edge cannot be stored whatever the others say, or null. */
+/** Why one offered edge cannot be stored, or null if it can. Destinations
+ * share the walk-key grammar, whose track part has no '.', so no destination
+ * can ever name a source ('lfo.1', 'macro.1'): a cycle through a source is
+ * unspellable, not merely unhandled. */
 function routingEdgeRefusal(edge) {
   if (!edge || typeof edge !== 'object' || Array.isArray(edge)) return 'malformed';
-  const read = paramSourceAddress(edge.source);
-  if (!ROUTING_SOURCES.includes(edge.source) && !(read && sourceDialRow(read))) return 'unknown-source';
-  return toAddress(edge.destination) ? null : 'bad-destination';
-}
-
-/**
- * An offered routing list as the edges to keep and the ones refused, the one
- * reading both the sanitiser and routingRefusals take. One slot per
- * destination: the LAST edge naming a dial wins, whichever way either spelled
- * it. Then, in list order, an edge that would close a loop of dials driving
- * dials is refused (`circular`): a loop has no first value, so there is
- * nothing honest to play, and the older edges are the ones already sounding.
- */
-function foldRouting(list) {
-  const refused = [];
-  const refuse = (edge, index, reason) => refused.push({
-    index, reason,
-    source: edge && typeof edge === 'object' ? edge.source : undefined,
-    destination: edge && typeof edge === 'object' ? edge.destination : undefined,
-  });
-  const byDest = new Map();
-  list.forEach((edge, index) => {
-    const reason = index >= ROUTING_EDGE_CAP ? 'over-cap' : routingEdgeRefusal(edge);
-    if (reason) refuse(edge, index, reason);
-    else byDest.set(toAddress(edge.destination), { edge, index });
-  });
-  const edges = [];
-  for (const [destination, { edge, index }] of [...byDest].sort((a, b) => a[1].index - b[1].index)) {
-    if (closesLoop(edges, edge.source, destination)) refuse(edge, index, 'circular');
-    else edges.push({ source: edge.source, destination });
-  }
-  refused.sort((a, b) => a.index - b.index);
-  return { edges, refused };
+  if (!ROUTING_SOURCES.includes(edge.source)) return 'unknown-source';
+  if (typeof edge.destination !== 'string' || !WALK_KEY_GRAMMAR.test(edge.destination)) return 'bad-destination';
+  return null;
 }
 
 /** The edges of an offered routing list the sanitiser will not keep, with
  * the reason, so a share link's loss is reported rather than silent. */
 export function routingRefusals(list) {
   if (!Array.isArray(list)) return list === undefined ? [] : [{ index: -1, reason: 'not-a-list' }];
-  return foldRouting(list).refused;
+  const out = [];
+  list.forEach((edge, index) => {
+    const reason = index >= ROUTING_EDGE_CAP ? 'over-cap' : routingEdgeRefusal(edge);
+    if (!reason) return;
+    out.push({
+      index, reason,
+      source: edge && typeof edge === 'object' ? edge.source : undefined,
+      destination: edge && typeof edge === 'object' ? edge.destination : undefined,
+    });
+  });
+  return out;
 }
 
 /** v0.0.216: the param half of a walk key — what `tracks[t].walkHold` lists. */
@@ -1774,7 +1609,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   // dial that is not drifting.
   spans: Object.freeze({}),
   // v0.0.167 (routing phase 4, engine half): WHEN each spread's walk
-  // advances, per dial — sparse, keyed by the dial's address ('pad.level').
+  // advances, per dial — sparse, keyed like the walks ('track:param').
   sampling: Object.freeze({}),
   stepRule: Object.freeze({}),
   // v0.0.168 (routing phase 5, first slice): the modulation graph's edges —
@@ -2319,98 +2154,6 @@ function sanitiseStepLane(value, base, stepBeats = SEQUENCER_STEP_BEATS) {
     );
   }
   return lane;
-}
-
-/**
- * open question 58: one lane moved to another step size, each step kept at its
- * PLACE IN TIME. A step goes to the slot nearest where it sounded (half-way
- * goes to the earlier one); steps that land together merge, and the one that
- * was nearest to that slot speaks for them. A tied run keeps its length, cut
- * short before the next step that sounds. A step inside the bar stays inside
- * it; the stored tail past the bar (a longer metre's steps) keeps to the tail.
- *
- * `keepOpen`: a lane nobody wrote, the all-on default an Auto pattern carries,
- * stays all-on, because it is a gate that lets everything through, not a line.
- *
- * Pure. The STORED grid moves only when a PERSON changes the step size: a params
- * object that arrives with a `stepBeats` (a link, a preset, a stored setup) was
- * written on that grid and is never moved. Every optional field is spelled out,
- * null when absent, because the step merge law reads an absent one as "keep".
- * `arp.origins`, an array, is filled with the step each slot came from.
- */
-function regridLane(lane, fromBeats, toBeats, timeSignature, keepOpen, arp = null) {
-  const slots = arp ? arp.slots : laneSlotsFor(toBeats);
-  const blank = () => ({ ...SILENT_STEP, tie: null, gate: null, group: null, midi: null });
-  if (!Array.isArray(lane)) return Array.from({ length: slots }, blank);
-  if (keepOpen && !laneWritten(lane)) return Array.from({ length: slots }, () => ({ ...blank(), on: true }));
-  const steps = lane.map((step) => sanitiseStep(step, SILENT_STEP));
-  const fromBar = arp ? arp.fromBar : stepsPerBarAt(timeSignature, fromBeats);
-  const toBar = arp ? arp.toBar : stepsPerBarAt(timeSignature, toBeats);
-  const nearest = (at) => Math.ceil(at - 0.5 - 1e-6);
-  const won = new Map();
-  for (let i = 0; i < steps.length; i++) {
-    const inBar = i < fromBar;
-    const region = inBar ? fromBar : steps.length;
-    let span = 1;
-    if (steps[i].on) while (i + span < region && steps[i + span - 1].tie === true) span += 1;
-    const at = (i * fromBeats) / toBeats;
-    const slot = inBar ? Math.min(nearest(at), toBar - 1) : Math.max(nearest(at), toBar);
-    if (slot < slots) {
-      const distance = Math.abs(at - slot);
-      const held = won.get(slot);
-      const better = !held || (steps[i].on !== held.step.on ? steps[i].on : distance < held.distance - 1e-6);
-      if (better) {
-        const end = Math.min(nearest(((i + span) * fromBeats) / toBeats), inBar ? toBar : slots);
-        won.set(slot, { from: i, step: steps[i], distance, span: span > 1 ? Math.max(1, end - slot) : 1 });
-      }
-    }
-    i += span - 1;
-  }
-  const out = Array.from({ length: slots }, blank);
-  const order = [...won.keys()].sort((a, b) => a - b);
-  for (const [slot, { step, from }] of won) {
-    out[slot] = { ...blank(), ...step, tie: null };
-    if (arp && arp.origins) arp.origins[slot] = from;
-  }
-  // Ties last: a silent step inside a run must not wipe the run's.
-  order.forEach((slot) => {
-    const { step, span } = won.get(slot);
-    if (!step.on) return;
-    const next = order.find((other) => other > slot && won.get(other).step.on) ?? slots;
-    for (let i = slot; i < Math.min(slot + span, next) - 1; i++) out[i].tie = true;
-  });
-  return out;
-}
-
-/** A track's whole sequencer list moved to another step size (regridLane). */
-export function regridSequencers(sequencers, fromBeats, toBeats, timeSignature = '4/4', arp = null) {
-  return (Array.isArray(sequencers) ? sequencers : []).map((sequencer) => {
-    const move = (lane) => regridLane(lane, fromBeats, toBeats, timeSignature, sequencer.mode !== 'manual', arp);
-    const steps = sequencer.steps;
-    return {
-      ...sequencer,
-      steps: steps && typeof steps === 'object' && !Array.isArray(steps)
-        ? Object.fromEntries(Object.entries(steps).map(([id, lane]) => [id, move(lane)]))
-        : move(steps),
-    };
-  });
-}
-
-/**
- * The arp's grid moved to another Rate by the same law: its steps are counted
- * in the rate, not in `stepBeats`, its bar rounds up (arpLaneLength), and its
- * lane always stores the same number of slots. The page calls it when a person
- * changes the Rate, which rewrites the grid; the engine calls it when Auto
- * plays another Rate than the grid is written in, for the bar it plans, and the
- * grid itself stays as written.
- */
-export function regridArpSequencers(sequencers, fromRate, toRate, timeSignature = '4/4', origins = null) {
-  return regridSequencers(sequencers, ARP_RATES[fromRate] ?? 0.5, ARP_RATES[toRate] ?? 0.5, timeSignature, {
-    slots: SEQUENCER_STEP_COUNT,
-    fromBar: arpLaneLength(timeSignature, fromRate),
-    toBar: arpLaneLength(timeSignature, toRate),
-    origins,
-  });
 }
 
 /** A track's slot length: one of the ×2/÷2 ladder, defaulting to the sixteenth. */
@@ -3051,11 +2794,6 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
     // inherits the stored value) decides what that number is.
     const autoThreshold = nullableNumber(partial, baseTrack, 'autoThreshold', [0, 1]);
     if (autoThreshold !== null) track.autoThreshold = autoThreshold;
-    // 27.0 beta 5: how many bars into the piece the track may first sound,
-    // over the engine's staged entry. Sparse, the same three-way answer.
-    // Built-ins only: the Rules panel, where it is set, has no row for the rest.
-    const entersAt = TRACK_BY_ID.has(name) ? nullableNumber(partial, baseTrack, 'entersAt', ENTERS_AT_RANGE) : null;
-    if (entersAt !== null) track.entersAt = Math.round(entersAt);
     // v0.0.254: the track's Drive — sparse like the master's (0/null is off
     // and never stored; a sent number replaces; junk or absence inherits).
     const drive = driveOf(partial ? partial.drive : undefined, driveOf(baseTrack.drive));
@@ -3733,17 +3471,17 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
   if (!out.spans) out.spans = {};
   // v0.0.167: sampling — when a spread's walk advances. Values are the
   // reserved tokens the engine HONOURS today: bar (the default, never
-  // stored), chord, section. 'note' is dropped: a spread moves once a bar at
-  // most, and a token accepted but played as bar would be a lying control. A
-  // spread that never moves is tracks[t].walkHold. Supplying `sampling` replaces the map; absent inherits.
+  // stored), chord, section. 'note' stays OFF the wire until the per-note
+  // resolution path exists — a token accepted but played as bar would be a
+  // lying control. Supplying `sampling` replaces the map; absent inherits.
   {
     const asked = at('sampling');
     const source = asked !== undefined ? asked : from.sampling;
     const map = {};
     if (source && typeof source === 'object' && !Array.isArray(source)) {
       for (const [key, value] of Object.entries(source)) {
-        const address = toAddress(key);
-        if (address && (value === 'chord' || value === 'section')) map[address] = value;
+        if (!WALK_KEY_GRAMMAR.test(key)) continue;
+        if (value === 'chord' || value === 'section') map[key] = value;
       }
     }
     out.sampling = map;
@@ -3757,20 +3495,28 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
     const map = {};
     if (source && typeof source === 'object' && !Array.isArray(source)) {
       for (const [key, value] of Object.entries(source)) {
-        const address = toAddress(key);
-        if (address && value !== 'absolute' && STEP_RULES.includes(value)) map[address] = value;
+        if (!WALK_KEY_GRAMMAR.test(key)) continue;
+        if (value !== 'absolute' && STEP_RULES.includes(value)) map[key] = value;
       }
     }
     out.stepRule = map;
   }
   // v0.0.168: the graph's edges. One slot per destination (D4) — the LAST
   // edge naming a destination wins, because the newest patch REPLACES the
-  // occupant; nothing sums, nothing fights. Sources, addresses and loops are
-  // foldRouting's. Supplying replaces; absent inherits — same law as sampling.
+  // occupant; nothing sums, nothing fights. Sources are the two that exist;
+  // destinations use the walk-key grammar. Supplying replaces; absent
+  // inherits — same law as sampling.
   {
     const asked = at('routing');
     const source = asked !== undefined ? asked : from.routing;
-    out.routing = Array.isArray(source) ? foldRouting(source).edges : [];
+    const byDest = new Map();
+    if (Array.isArray(source)) {
+      for (const edge of source.slice(0, ROUTING_EDGE_CAP)) {
+        if (routingEdgeRefusal(edge)) continue;
+        byDest.set(edge.destination, { source: edge.source, destination: edge.destination });
+      }
+    }
+    out.routing = [...byDest.values()];
   }
   {
     const lfoAsked = at('lfo1');
@@ -3795,23 +3541,6 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
   {
     const drive = driveOf(at('drive'), driveOf(from.drive));
     if (drive > 0) out.drive = drive;
-  }
-  // Polish (Glue and Tone) — sparse the same way: present only while a field
-  // is off its zero, and holding only the fields that are. null clears the
-  // lot; a field the partial does not name keeps its stored value; junk (a
-  // span included — neither is rangeable) keeps the stored one too.
-  {
-    const asked = at('polish');
-    const base = polishOf(from);
-    const v = asked && typeof asked === 'object' && !Array.isArray(asked) ? asked : null;
-    const field = (key) => (asked === null ? null : v && key in v ? v[key] : undefined);
-    const glue = glueOf(field('glue'), base.glue);
-    const tone = toneOf(field('tone'), base.tone);
-    if (glue > 0 || tone !== 0) {
-      out.polish = {};
-      if (glue > 0) out.polish.glue = glue;
-      if (tone !== 0) out.polish.tone = tone;
-    }
   }
   out.root = normaliseRoot(at('root')) ?? normaliseRoot(from.root) ?? DEFAULT_PARAMS.root;
   out.mode = oneOf(at('mode'), Object.keys(SCALES), oneOf(from.mode, Object.keys(SCALES), DEFAULT_PARAMS.mode));
@@ -4022,11 +3751,9 @@ export function diminishedDegree(degree, scale) {
  * nearest neighbours. Degree 0 is never redirected away from (a person who
  * picks locrian picked its tonic), nor is anything in a scale with no
  * consonant degree left to go to. Without a `scale` the walk is unguarded,
- * as it always was. Exported for the genre compiler, which steers a WRITTEN
- * loop the same way when a mode a person added puts a numeral on the
- * diminished degree (genre-compiler.js steerNumeral); `current` -1 there.
+ * as it always was.
  */
-export function consonantDegree(target, current, scale) {
+function consonantDegree(target, current, scale) {
   if (!Array.isArray(scale) || target === 0 || !diminishedDegree(target, scale)) return target;
   const n = scale.length;
   for (const step of [-2, 1, -1, 2, -3, 3]) {
@@ -4732,10 +4459,8 @@ const BASS_RANGE = Object.freeze({ low: 28, high: 55 });
  * response) keeps the melody's sources. See docs/engine-v2-contract.md.
  */
 export const NOTE_SOURCES = Object.freeze({
-  // the chord struck on its span / the half-bar re-attack / the energy octave
-  // double of its top voice / silence floor / final bar / a repeat's replay
-  // striking again the chord its opening bar sits inside
-  pad: Object.freeze(['voicing', 'breath', 'double', 'cover', 'closing', 'restrike']),
+  // the chord struck on its span / the half-bar re-attack / silence floor / final bar
+  pad: Object.freeze(['voicing', 'breath', 'cover', 'closing']),
   // groove step by tone / the off-beat lean into the next chord / the root an
   // empty pattern still owes / a hand-sequenced step / floor / final bar
   bass: Object.freeze(['groove-root', 'groove-fifth', 'groove-octave', 'approach', 'owed-root', 'step', 'cover', 'closing']),
@@ -5244,17 +4969,8 @@ const floorAutoThreshold = (name) => AUTO_THRESHOLDS[name];
  */
 export function autoActiveTracks(intensity = 0.5, complexity = 0.5,
   tracks = TRACK_ORDER, thresholdFor = floorAutoThreshold) {
-  const energy = ladderEnergy(intensity, complexity);
+  const energy = 0.55 * clamp(Number(intensity) || 0, 0, 1) + 0.45 * clamp(Number(complexity) || 0, 0, 1);
   return tracks.filter((name) => energy >= thresholdFor(name));
-}
-
-/**
- * The energy the auto ladder reads: section intensity and complexity blended.
- * Exported (open question 50) so the genre compiler can ask how high a drawn
- * piece's arc ever climbs without a second copy of the blend.
- */
-export function ladderEnergy(intensity = 0.5, complexity = 0.5) {
-  return 0.55 * clamp(Number(intensity) || 0, 0, 1) + 0.45 * clamp(Number(complexity) || 0, 0, 1);
 }
 
 // -- the silence floor (v14) ------------------------------------------------
@@ -5434,9 +5150,7 @@ export function generatePercussionPattern({
 const LOOKAHEAD = 0.12;         // seconds of audio scheduled ahead of the clock (visible tab)
 const LOOKAHEAD_HIDDEN = 2.5;   // hidden tabs clamp timers to >=1 s, so stay well ahead
 const RESYNC_GAP = 1.5;         // behind by more than any timer clamp explains → resync
-const TICK_MS = 25;             // scheduler wake-up interval, at its busiest
-const TICK_HOLD_MS = 500;       // the longest a visible tab sleeps between wakes
-const TICK_HIDDEN_MS = 500;     // a hidden one wakes this often: 2.5 s ahead, it has 2 s to spare
+const TICK_MS = 25;             // scheduler wake-up interval
 const RESUME_TIMEOUT_MS = 2000; // Safari can leave ctx.resume() pending forever
 const CANCEL_TAIL = 12.5;       // max patch release (12 s) + margin; live-note prune window
 const NOTE_RATE_WINDOW = 20;    // seconds of onset history behind getStats().notesPerMin
@@ -5465,43 +5179,6 @@ const PAD_RELEASE = 3;
  * finish-outro drive, over its 30 dB law. At 0.5 s the same notes pass.
  */
 export const MONO_HANDOVER_FADE = 0.5;
-/**
- * The same hand-over on the texture track. Its whistle (texture/call) falls
- * 15.9 dB per 100 ms on its own, and 0.5 s on top of that made 32 dB per
- * 100 ms, over the 30 dB law; 0.75 s makes 26.6 (STEAL_FADE's measurement,
- * below). A texture is a wash, so the longer overlap does not blur a line.
- */
-export const MONO_HANDOVER_FADE_TEXTURE = 0.75;
-/** How long the note a mono track replaces takes to leave, by the voice family it plays. */
-export const monoHandoverFade = (family) => (family === 'texture' ? MONO_HANDOVER_FADE_TEXTURE : MONO_HANDOVER_FADE);
-/**
- * 2026-12-18: the fade a note STOLEN by the power budget (stealForBudget)
- * leaves over, when it is sounding by the time the new note needs its room.
- * It used the voices' 50 ms cancel, a cut. A steal frees power, so a longer
- * fade costs polyphony: a stolen note keeps rendering for the fade while it is
- * already off the budget's books. Measured (120 s at Energy 100 %, the eco
- * 8-note and low 14-note caps, six genres): most steals take a note that is
- * still QUEUED, which never sounded and is silenced at once whatever this is;
- * sounding steals run at 0.01-0.31 a second, so at 0.5 s the cap is exceeded
- * by 0.15 notes on average (0.02 at 50 ms; it grows in proportion, ~0.23 at
- * 0.75 s), and the worst instant over the cap is the same at every fade (+1
- * to +5: a burst of steals at one onset). So the fade is set by the law, not
- * by power: no sounding note may fall more than 30 dB in 100 ms
- * (tests/onset-render.mjs renders it on every voice). The mono hand-over's
- * 0.5 s (16 dB per 100 ms) failed it on texture/call, a whistle that falls
- * 15.9 dB per 100 ms on its own where it was stolen: 32 dB. 0.75 s is 10.7 dB
- * per 100 ms, 26.6 there.
- */
-export const STEAL_FADE = 0.75;
-/**
- * 2026-12-18: the fade a key the player lets go of leaves over (noteOff). It
- * used the voices' 50 ms cancel, so a held chord vanished at the key-up; a
- * release is what ends a note the player is sounding. The steal's 0.75 s, for
- * the same measured reason (10.7 dB per 100 ms leaves room under the 30 dB
- * law for a voice's own fall), and short enough that a line played legato on
- * the keys does not smear.
- */
-export const KEY_RELEASE_FADE = 0.75;
 const FADE_IN = 1.2;         // start() fade
 const FINISH_FADE = 8;       // finish() default outro fade
 const FINISH_FADE_RANGE = [1, 30];
@@ -5657,50 +5334,23 @@ const floorMix = (name) => TRACK_MIX[name];
  * smoothstep, and at full Energy every track's ceiling is fully open whatever
  * the section says.
  *
- * From 0.15 to 0.85 the ceiling is returned UNCHANGED, bit for bit (below
- * 0.15 it closes: ENERGY_TONE_CLOSE_BELOW), so every piece at the default
- * Energy (complexity 0.42) and every shipped preset and genre (the highest
- * compiles to 0.825, lofi-beats) sounds exactly as before.
+ * At or below 0.85 the ceiling is returned UNCHANGED, bit for bit, so every
+ * piece at the default Energy (complexity 0.42) and every shipped preset and
+ * genre (the highest compiles to 0.825, lofi-beats) sounds exactly as before.
  * 0.85 rather than the 0.75 the rhythm axes use is that margin. It is the track's
  * shared tone stage, not a voice's Cutoff dial: no user-visible dial is
- * scaled behind its back (that axis waits on the patch sockets, open question 2),
+ * scaled behind its back (that axis waits on the patch sockets, fromClaude 2),
  * and the value is reported as `tone` in getResolved().tracks so it can be
  * read rather than taken on trust. Pure arithmetic; exported for the tests.
  */
 export const ENERGY_TONE_OPEN_FROM = 0.85;
 export const ENERGY_TONE_OPEN_HZ = 18000;
-/**
- * 2026-12-18, the same sentence read from the bottom: "Less energy brings in
- * less, of any or all of these" — the LPFs too. Below ENERGY_TONE_CLOSE_BELOW
- * (BASS_CALM_BELOW, Energy 9 %: under every stock genre's and preset's own
- * complexity, the lowest being Techno Tools at 0.175) the ceiling closes, on
- * the same smoothstep, by up to ENERGY_TONE_CLOSE_OCTAVES at complexity 0.
- * Between the two windows the ceiling is untouched, bit for bit.
- */
-export const ENERGY_TONE_CLOSE_BELOW = BASS_CALM_BELOW;
-export const ENERGY_TONE_CLOSE_OCTAVES = 1;
-
-/**
- * How far into the top of the dial this complexity sits: 0 at and below
- * ENERGY_TONE_OPEN_FROM, 1 at full Energy, a smoothstep between. One curve
- * for every top-of-the-dial axis (the open LPFs here; the instruments that
- * stop sitting bars out; the pad's octave double), so they arrive together.
- */
-export function energyTopOpen(complexity) {
-  const c = Number.isFinite(complexity) ? Math.min(1, Math.max(0, complexity)) : 0;
-  if (!(c > ENERGY_TONE_OPEN_FROM)) return 0;
-  const t = (c - ENERGY_TONE_OPEN_FROM) / (1 - ENERGY_TONE_OPEN_FROM);
-  return t * t * (3 - 2 * t);
-}
-
 export function energyToneCeiling(ceiling, complexity) {
   const c = Number.isFinite(complexity) ? Math.min(1, Math.max(0, complexity)) : 0;
-  if (c < ENERGY_TONE_CLOSE_BELOW && ceiling > 0) {
-    const t = 1 - c / ENERGY_TONE_CLOSE_BELOW;
-    return ceiling * Math.pow(2, -ENERGY_TONE_CLOSE_OCTAVES * t * t * (3 - 2 * t));
-  }
   if (!(c > ENERGY_TONE_OPEN_FROM) || !(ceiling > 0) || ceiling >= ENERGY_TONE_OPEN_HZ) return ceiling;
-  return ceiling * Math.pow(ENERGY_TONE_OPEN_HZ / ceiling, energyTopOpen(c));
+  const t = (c - ENERGY_TONE_OPEN_FROM) / (1 - ENERGY_TONE_OPEN_FROM);
+  const open = t * t * (3 - 2 * t);
+  return ceiling * Math.pow(ENERGY_TONE_OPEN_HZ / ceiling, open);
 }
 
 /**
@@ -5882,15 +5532,6 @@ export function holdOutputAt(gain, time, ramp, floor = SILENCE) {
   }
 }
 
-/**
- * How far ahead of the clock a swap is scheduled, seconds. The audio thread
- * keeps rendering while the page schedules, and Chromium moves an event that is
- * already in the past up to its own clock: a swap asked for at `currentTime`
- * put the new return's 0 on the very start of its rise curve, the curve threw,
- * and the tail never changed. 20 ms is several quanta clear of that.
- */
-export const REVERB_SWAP_LEAD = 0.02;
-
 /** How long each side of a swap fades: { inSeconds, outSeconds }. */
 export function reverbSwapShape(oldSeconds) {
   const old = Number.isFinite(oldSeconds) && oldSeconds > 0 ? oldSeconds : REVERB_CROSSFADE;
@@ -5952,14 +5593,13 @@ export function scheduleReverbSwap(previousGain, nextGain, { time, sampleRate = 
   } else {
     // Without cancelAndHoldAtTime the outgoing return's rise is ramps (above),
     // so a swap landing mid-rise cancels the ramps still to come and holds
-    // the value the rise HAS (outFrom). `time` is a moment ahead
-    // (REVERB_SWAP_LEAD), so the hold is a ramp to that value: a plain set
-    // would leave the last ramp point standing until then, a step. Before v0.0.297 the rise here was a
+    // the value the rise HAS (outFrom). `time` is now, so nothing is heard
+    // between the cancel and the hold. Before v0.0.297 the rise here was a
     // curve, the hold landed inside it and threw, after the new tail was
     // wired and before anything could retire it: a second reverb for the
     // rest of the visit.
     previousGain.cancelScheduledValues(time);
-    previousGain.linearRampToValueAtTime(outFrom, time);
+    previousGain.setValueAtTime(outFrom, time);
   }
   previousGain.setValueCurveAtTime(fall, time + quantum, outSeconds);
   return {
@@ -6179,242 +5819,6 @@ function dropDriveStage(from) {
   DRIVE_STAGES.delete(from);
 }
 
-// ---------------------------------------------------------------------------
-// Polish — the master's glue compressor and tilt EQ (TODO.md "Default-sound
-// improvements that are actually cheap"). Two Web Audio nodes' worth each,
-// nothing to download, nearly free on Eco. Warmth, the third of the three,
-// is the master Drive above: one saturator on the master, not two, so Polish
-// is Glue, Drive and Tone side by side (docs/engine-v2-contract.md § Polish).
-//
-// SPARSE BY CONTRACT, exactly as Drive is. `params.polish` is absent unless a
-// field is off its zero; absent or zero builds NOTHING, so every stock piece
-// renders the graph — and the samples — it always has. The stages are built
-// lazily, the first time a dial leaves zero.
-//
-// WHERE. The chain on the master is now
-//   master ─(drive)─► safety compressor ─(tone)─► makeup ─(glue)─► fader ─► limiter
-// Tone hangs beside the compressor → makeup wire and Glue beside makeup →
-// fader, so the three compose in SERIES (each hears the one before it) while
-// each still uses the Drive stage's crossfade beside the untouched wire:
-//   from ──────────────────────────────► to       (today's wire, never cut)
-//   from ─► <the stage's nodes> ─► wet(w) ─► to
-//   from ─► cancel(−w) ────────────────► to
-// so `to` hears (1 − w)·x + w·stage(x), w born 0 and moved only by
-// setTargetAtTime. At w = 1 the dry half cancels exactly (x − x is 0 in
-// floating point), and back at 0 both branches add zeros.
-//
-// GLUE. A DynamicsCompressor on the full mix after the makeup, where the
-// programme sits around −20 dBFS RMS with peaks near −9 (v0.0.69's bus
-// reading plus MASTER_MAKEUP). g in [0, 1] moves threshold −10 → −28 dB and
-// ratio 1 → 4, knee 12 dB, attack 20 ms, release 250 ms — a bus compressor's
-// numbers, slow enough to ride the phrase rather than the note. Web Audio's
-// compressor adds its own makeup gain, (1 / curve(1))^0.6 by the spec's
-// static curve; glueTrim() recomputes that curve and cancels it, so material
-// BELOW the threshold leaves at the level it arrived and only the loud
-// moments are pulled down. That is what "glue" means here: the dynamic range
-// narrows, the quiet does not get louder. tests/polish-render.mjs measures
-// the gain reduction on a loud burst and the level held on a quiet sine.
-//
-// TONE. A tilt: a low shelf and a high shelf at the same pivot,
-// TONE_PIVOT_HZ, with opposite gains ±t·TONE_SHELF_DB. Web Audio's shelves
-// are the cookbook's (S = 1), half their gain at the corner, so the two
-// cancel at the pivot and the spectrum tips around it: t = +1 lifts the top
-// and thins the bottom, t = −1 the reverse. Measured as a slope across
-// 100 Hz–6.4 kHz (six octaves centred on the pivot) by the same render test.
-//
-// Every move — the crossfade and every parameter inside a stage — is a
-// setTargetAtTime glide with the Drive stage's constant. No setValueAtTime,
-// no disconnect, no reconnect on a sounding path.
-// ---------------------------------------------------------------------------
-
-export const GLUE_THRESHOLD_TOP_DB = -10;
-export const GLUE_THRESHOLD_RANGE_DB = 18;
-export const GLUE_RATIO_RANGE = 3;
-export const GLUE_KNEE_DB = 12;
-export const GLUE_ATTACK = 0.02;
-export const GLUE_RELEASE = 0.25;
-/** How long a newborn glue compressor's look-ahead takes to fill before its crossfade starts. */
-export const GLUE_SETTLE = 0.02;
-export const TONE_PIVOT_HZ = 800;
-export const TONE_SHELF_DB = 6;
-
-/** Glue as stored: [0, 1]; null clears to 0, junk keeps the fallback. */
-function glueOf(value, fallback = 0) {
-  return driveOf(value, fallback);
-}
-
-/** Tone as stored: [−1, 1]; null clears to 0, junk keeps the fallback. */
-function toneOf(value, fallback = 0) {
-  if (value === null) return 0;
-  if (value === undefined || value === '' || typeof value === 'object' || typeof value === 'boolean') return fallback;
-  const num = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(num)) return fallback;
-  return Math.min(1, Math.max(-1, num));
-}
-
-/** The polish fields of a params object, zero where absent. */
-function polishOf(params) {
-  const p = params && params.polish && typeof params.polish === 'object' ? params.polish : {};
-  return { glue: glueOf(p.glue), tone: toneOf(p.tone) };
-}
-
-const dbToGain = (db) => Math.pow(10, db / 20);
-const gainToDb = (g) => 20 * Math.log10(g);
-
-/**
- * The makeup gain, in dB, a spec DynamicsCompressor adds to everything it
- * passes: the static curve's gain at full scale, inverted and raised to 0.6
- * (Web Audio API § DynamicsCompressorNode — the knee is the spec's
- * exponential, its k found by the same 15-step bisection). Pure, so the
- * render test can check the node against it.
- */
-export function compressorMakeupDb(threshold, knee, ratio) {
-  const lt = dbToGain(threshold);
-  const kneeCurve = (x, k) => (x < lt ? x : lt + (1 - Math.exp(-k * (x - lt))) / k);
-  const slopeAt = (x, k) => {
-    if (x < lt) return 1;
-    const x2 = x * 1.001;
-    return (gainToDb(kneeCurve(x2, k)) - gainToDb(kneeCurve(x, k))) / (gainToDb(x2) - gainToDb(x));
-  };
-  const kneeEndDb = threshold + knee;
-  const kneeEnd = dbToGain(kneeEndDb);
-  let minK = 0.1;
-  let maxK = 10000;
-  let k = 5;
-  for (let i = 0; i < 15; i++) {
-    if (slopeAt(kneeEnd, k) < 1 / ratio) maxK = k;
-    else minK = k;
-    k = Math.sqrt(minK * maxK);
-  }
-  const yKneeEndDb = gainToDb(kneeCurve(kneeEnd, k));
-  const full = 1 < lt ? 1 : 1 < kneeEnd ? kneeCurve(1, k) : dbToGain(yKneeEndDb + (0 - kneeEndDb) / ratio);
-  return 0.6 * -gainToDb(full);
-}
-
-/** The documented Glue law for g in [0, 1]: the compressor's settings and the trim that cancels its makeup. */
-export function glueLaw(glue) {
-  const g = Math.min(1, Math.max(0, Number(glue) || 0));
-  const threshold = GLUE_THRESHOLD_TOP_DB - g * GLUE_THRESHOLD_RANGE_DB;
-  const ratio = 1 + g * GLUE_RATIO_RANGE;
-  const trim = dbToGain(-compressorMakeupDb(threshold, GLUE_KNEE_DB, ratio));
-  return { threshold, ratio, knee: GLUE_KNEE_DB, attack: GLUE_ATTACK, release: GLUE_RELEASE, trim };
-}
-
-/** The documented Tone law for t in [−1, 1]: the two shelves' gains in dB. */
-export function toneLaw(tone) {
-  const t = Math.min(1, Math.max(-1, Number(tone) || 0));
-  return { low: -t * TONE_SHELF_DB, high: t * TONE_SHELF_DB, frequency: TONE_PIVOT_HZ };
-}
-
-// Keyed by the node a stage hangs off (the graph's compressor for Tone, its
-// makeup gain for Glue), so a rebuilt context takes its stages with it.
-const GLUE_STAGES = new WeakMap();
-const TONE_STAGES = new WeakMap();
-
-/** wet and cancel, born silent, wired beside from → to; `head` is where the stage's own path starts. */
-function polishCrossfade(ctx, from, to, head, tail) {
-  const wet = ctx.createGain();
-  wet.gain.value = 0;
-  const cancel = ctx.createGain();
-  cancel.gain.value = 0;
-  from.connect(head);
-  tail.connect(wet);
-  wet.connect(to);
-  from.connect(cancel);
-  cancel.connect(to);
-  return { wet, cancel };
-}
-
-function createGlueStage(ctx, from, to, glue) {
-  const law = glueLaw(glue);
-  // Plain .value writes are safe ONLY here: the branch is silent until
-  // wet/cancel move, and they are born at 0.
-  const compressor = ctx.createDynamicsCompressor();
-  compressor.threshold.value = law.threshold;
-  compressor.ratio.value = law.ratio;
-  compressor.knee.value = law.knee;
-  compressor.attack.value = law.attack;
-  compressor.release.value = law.release;
-  const trim = ctx.createGain();
-  trim.gain.value = law.trim;
-  compressor.connect(trim);
-  const stage = { compressor, trim, ...polishCrossfade(ctx, from, to, compressor, trim), amount: 0 };
-  GLUE_STAGES.set(from, stage);
-  return stage;
-}
-
-function createToneStage(ctx, from, to, tone) {
-  const law = toneLaw(tone);
-  const low = ctx.createBiquadFilter();
-  low.type = 'lowshelf';
-  low.frequency.value = law.frequency;
-  low.gain.value = law.low;
-  const high = ctx.createBiquadFilter();
-  high.type = 'highshelf';
-  high.frequency.value = law.frequency;
-  high.gain.value = law.high;
-  low.connect(high);
-  const stage = { low, high, ...polishCrossfade(ctx, from, to, low, high), amount: 0 };
-  TONE_STAGES.set(from, stage);
-  return stage;
-}
-
-function glideCrossfade(stage, on, time) {
-  stage.wet.gain.setTargetAtTime(on ? 1 : 0, time, DRIVE_GLIDE);
-  stage.cancel.gain.setTargetAtTime(on ? -1 : 0, time, DRIVE_GLIDE);
-}
-
-/** Bring the Glue stage into line: nothing while 0 with none built; every move a glide. */
-function applyGlueStage(ctx, from, to, glue, time) {
-  let stage = GLUE_STAGES.get(from);
-  let fadeAt = time;
-  if (!stage) {
-    if (!(glue > 0)) return null;
-    stage = createGlueStage(ctx, from, to, glue);
-    // A compressor is born with an empty look-ahead line (~6 ms in the spec's
-    // implementation), so its output starts with a step when the line fills.
-    // The crossfade waits that out at exactly 0 rather than letting the first
-    // percent of wet carry the step to the mix: measured, starting at once
-    // put a second-difference spike five times the sine's own into the
-    // output (tests/polish-render.mjs).
-    fadeAt = time + GLUE_SETTLE;
-  }
-  if (stage.amount === glue) return stage;
-  if (glue > 0) {
-    const law = glueLaw(glue);
-    stage.compressor.threshold.setTargetAtTime(law.threshold, time, DRIVE_GLIDE);
-    stage.compressor.ratio.setTargetAtTime(law.ratio, time, DRIVE_GLIDE);
-    stage.trim.gain.setTargetAtTime(law.trim, time, DRIVE_GLIDE);
-  }
-  // Out by the crossfade alone; the compressor keeps its last law, so a dial
-  // turned back up fades in from the setting it faded out with.
-  glideCrossfade(stage, glue > 0, fadeAt);
-  stage.amount = glue;
-  return stage;
-}
-
-/** Bring the Tone stage into line, by the same rules. */
-function applyToneStage(ctx, from, to, tone, time) {
-  let stage = TONE_STAGES.get(from);
-  if (!stage) {
-    if (tone === 0) return null;
-    stage = createToneStage(ctx, from, to, tone);
-  }
-  if (stage.amount === tone) return stage;
-  if (tone !== 0) {
-    const law = toneLaw(tone);
-    stage.low.gain.setTargetAtTime(law.low, time, DRIVE_GLIDE);
-    stage.high.gain.setTargetAtTime(law.high, time, DRIVE_GLIDE);
-  }
-  glideCrossfade(stage, tone !== 0, time);
-  stage.amount = tone;
-  return stage;
-}
-
-/** The two stages as standalone seams — the functions the engine calls — for the render test. */
-export const connectGlueStage = applyGlueStage;
-export const connectToneStage = applyToneStage;
-
 /**
  * One track's chain — input → tone → dry, both sends and an analyser — wired
  * into a graph that already exists.
@@ -6599,7 +6003,7 @@ function buildGraph(ctx, tracks = TRACK_ORDER, mixFor = floorMix, rng = Math.ran
   // `convolver`, `reverbReturn` and `reverbSeconds` are the LIVE tail: a swap
   // replaces all three, which is why nothing else holds a reference to them.
   const graph = {
-    master, compressor, makeup, output, limiter, masterAnalyser, outputAnalyser, reverbBus, convolver, reverbReturn,
+    master, compressor, output, limiter, masterAnalyser, outputAnalyser, reverbBus, convolver, reverbReturn,
     reverbSeconds: DEFAULT_PARAMS.reverbTail, delay, feedback, tracks: {},
   };
   for (const name of tracks) graph.tracks[name] = createTrackChain(ctx, graph, mixFor(name));
@@ -6625,9 +6029,6 @@ function loadVoices() {
   }
   return voicesPromise;
 }
-
-/** Whether a track takes the Enters rule: the built-in ones, which a genre stages. */
-const hasEntryRule = (id) => TRACK_BY_ID.has(id);
 
 /**
  * `options.rng` replaces Math.random for EVERY draw the engine makes, including
@@ -6657,18 +6058,7 @@ export function createEngine(initialParams, options = {}) {
     const override = track && Number.isFinite(track.autoThreshold) ? track.autoThreshold : null;
     return override !== null ? override : layerAutoThresholdFor(name);
   };
-  /** The bar a track may first sound in: its own `entersAt`, else its staged turn. */
-  const stageBarOf = (name) => {
-    const own = params.tracks && params.tracks[name] ? params.tracks[name].entersAt : undefined;
-    return Number.isFinite(own) ? own : stageIndexOf(name);
-  };
-  let rng = options && typeof options.rng === 'function' ? options.rng : Math.random;
-  /** Run `plan` with every draw it makes taken from `stream`, then hand the piece's rng back. */
-  function withStream(stream, plan) {
-    const piece = rng;
-    rng = stream;
-    try { return plan(); } finally { rng = piece; }
-  }
+  const rng = options && typeof options.rng === 'function' ? options.rng : Math.random;
 
   let ctx = null;
   let graph = null;
@@ -6828,12 +6218,7 @@ export function createEngine(initialParams, options = {}) {
 
   // Pad breathing (v11)
   let padSwellPhase = 0;       // position in the pad's four-bar dynamic contour
-  let padRested = true;        // the chord span just gone was a rest: true at a
-                               // start, so a piece never opens on a silent pad
-  // The plan of the chord the pad last struck (null when it rested on it or
-  // the pad was off), so a repeat that opens mid-chord can strike that chord
-  // again on each replay.
-  let lastPadStrike = null;
+  let padRested = false;       // the chord span just gone was a rest
 
   // The v14 silence floor: tracks promoted for one bar to cover a gap, how
   // many bars have now passed with nothing audible, and the end of the last
@@ -6841,9 +6226,6 @@ export function createEngine(initialParams, options = {}) {
   const promoted = new Set();
   let silentRun = 0;
   let lastNoteEnd = 0;
-  // The bar's bass line, planned at the barline and SENT a pulse at a time:
-  // each entry waits for the pulse it falls in.
-  let bassQueue = [];
 
   // Melodic state — the v12 motif: one cell per section, developed bar by bar,
   // banked and recalled through the same machinery as the hook.
@@ -7044,51 +6426,7 @@ export function createEngine(initialParams, options = {}) {
   const routedPositions = new Map();
   let lfo1Phase = 0;
 
-  /**
-   * Where a dial stands in its own travel right now, 0–1: what an edge whose
-   * source is `param.<address>` delivers. A spread dial is read where its walk
-   * (or its own source) has put it this bar, a dial that follows another (Auto,
-   * a track's Swing) at what it follows, and a log dial by its travel rather
-   * than its units, so half way round Cutoff is half way through the span it
-   * drives. undefined when the piece has no such dial: that edge is inert.
-   */
-  function dialPosition(address) {
-    const row = sourceDialRow(address);
-    const { owner, dial } = splitAddress(address);
-    if (!row) return undefined;
-    let value;
-    if (owner === GLOBAL_OWNER) {
-      const span = params.spans ? params.spans[dial] : null;
-      value = span ? resolveRange(owner, dial, span) : params[dial];
-    } else if (!params.tracks[owner]) {
-      return undefined;
-    } else if (dial === 'randomness') value = macroAmount(owner);
-    else if (dial === 'dissonance') value = trackDissonance(owner);
-    else if (dial === 'swing') value = trackSwing(owner);
-    else if (dial === 'density') value = trackDensity(owner);
-    else if (dial === 'passingNotes') value = trackPassingNotes(owner);
-    else if (dial === 'pan' || dial === 'timing') value = spreadCentre(owner, dial);
-    else if (SOURCE_AMOUNT_DIALS[dial]) value = dialAmount(owner, SOURCE_AMOUNT_DIALS[dial]);
-    else if (Object.prototype.hasOwnProperty.call(SOURCE_TRACK_DIALS, dial)) value = resolveRange(owner, dial, params.tracks[owner][dial]) ?? 0;
-    else {
-      const { voiceId, section, field } = patchDialParts(dial);
-      const fieldOf = (patch) => (patch && patch[section] ? patch[section][field] : undefined);
-      const bank = params.patches[owner];
-      const entry = voiceBank(owner)[voiceId];
-      const stored = fieldOf(bank && bank[voiceId]);
-      value = resolveRange(owner, dial, stored === undefined ? fieldOf(entry && entry.defaults) : stored);
-    }
-    if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
-    const [lo, hi] = row.domain;
-    const at = clamp(value, lo, hi);
-    return clamp(row.curve === 'log'
-      ? Math.log(at / lo) / Math.log(hi / lo)
-      : (at - lo) / (hi - lo), 0, 1);
-  }
-
   function routingSourceValue(source) {
-    const read = paramSourceAddress(source);
-    if (read) return dialPosition(read);
     if (source === 'lfo.1') {
       return clamp(0.5 - Math.cos(lfo1Phase * Math.PI * 2) * 0.5, 0, 1);
     }
@@ -7103,35 +6441,22 @@ export function createEngine(initialParams, options = {}) {
       ? Math.max(1, params.lfo1.bars) : 4;
     lfo1Phase = (lfo1Phase + 1 / bars) % 1;
     const edges = Array.isArray(params.routing) ? params.routing : [];
-    // A dial that drives another is itself delivered first, so a chain lands
-    // whole on the barline rather than a bar late per link. The list holds no
-    // loop (foldRouting), so the walk up always ends.
-    const byDest = new Map(edges.map((edge) => [edge.destination, edge]));
-    const delivered = new Set();
-    const deliver = (edge) => {
-      if (delivered.has(edge)) return;
-      delivered.add(edge);
-      const upstream = byDest.get(paramSourceAddress(edge.source));
-      if (upstream) deliver(upstream);
-      const key = toWalkKey(edge.destination);
-      const track = splitAddress(edge.destination).owner;
+    for (const edge of edges) {
+      const key = edge.destination;
+      const track = key.slice(0, key.indexOf(':'));
       // Hold and freeze cover a routed dial exactly as they cover a walk:
       // the held value stands until the track is released.
-      if (held.has(track) || isFrozenTrack(track)) return;
+      if (held.has(track) || isFrozenTrack(track)) continue;
       const sampling = walkSampling(key);
       if (routedPositions.has(key)) {
-        if (sampling === 'chord' && !samplingChordFresh) return;
-        if (sampling === 'section' && !samplingSectionFresh) return;
+        if (sampling === 'chord' && !samplingChordFresh) continue;
+        if (sampling === 'section' && !samplingSectionFresh) continue;
       }
       const value = routingSourceValue(edge.source);
       if (value !== undefined) routedPositions.set(key, value);
-      // The dial it read has gone (its track was removed, or a source voice
-      // has no such field): the destination's own walk takes it back.
-      else routedPositions.delete(key);
-    };
-    edges.forEach(deliver);
+    }
     for (const key of [...routedPositions.keys()]) {
-      if (!byDest.has(toAddress(key))) routedPositions.delete(key);
+      if (!edges.some((e) => e.destination === key)) routedPositions.delete(key);
     }
   }
 
@@ -7139,7 +6464,7 @@ export function createEngine(initialParams, options = {}) {
    * registry default for every row today — when rows diverge, this is where
    * the registry's own sampling column gets read). */
   function walkSampling(key) {
-    const token = params.sampling ? params.sampling[toAddress(key)] : undefined;
+    const token = params.sampling ? params.sampling[key] : undefined;
     return token === 'chord' || token === 'section' ? token : 'bar';
   }
 
@@ -7236,7 +6561,7 @@ export function createEngine(initialParams, options = {}) {
    * and the deterministic ones make no draw at all.
    */
   function stepRuleNext(track, key, previous, draw) {
-    const rule = params.stepRule ? params.stepRule[toAddress(key)] : undefined;
+    const rule = params.stepRule ? params.stepRule[key] : undefined;
     if (!rule || previous === undefined) return draw();
     const size = walkStep(track);
     const snap = (v) => +clamp(v, 0, 1).toFixed(9);
@@ -7358,7 +6683,7 @@ export function createEngine(initialParams, options = {}) {
    * Anything that reads params.bpm (and the several dozen sites that do) is
    * therefore untouched by the whole feature.
    */
-  const GLOBAL_WALK_KEY = GLOBAL_OWNER;
+  const GLOBAL_WALK_KEY = '@global';
   // A drifting master level glides over most of a bar rather than stepping:
   // the walk is meant to be heard as the piece breathing, not as a fader being
   // nudged once a bar.
@@ -7904,7 +7229,7 @@ export function createEngine(initialParams, options = {}) {
     const config = params.tracks[track];
     if (!config || config.state === 'off') return null;
     if (config.state === 'on' && isHandWritten(track)) return 0;
-    return Math.max(0, stageBarOf(track));
+    return Math.max(0, stageIndexOf(track));
   }
 
   // -- repeat brackets -------------------------------------------------------
@@ -8147,9 +7472,9 @@ export function createEngine(initialParams, options = {}) {
     // somebody just typed after Blank slate, and two silent bars read as "it
     // does not work". Every generated track — and every stored piece, whose
     // sequencers carry no `hand` — waits exactly as before. Whether this
-    // should also hold inside a genre is an open question for the owner (his ruling 7).
+    // should also hold inside a genre is asked in fromClaude (his ruling 7).
     if (state === 'on' && isHandWritten(name)) return true;
-    if (currentBarNumber < stageBarOf(name)) return false;
+    if (currentBarNumber < stageIndexOf(name)) return false;
     if (state === 'on') return true;
     // v0.0.73: what this SECTION says about this track, if it says anything.
     // Sits below the track's own 'on'/'off' — a track switched off by hand
@@ -8400,7 +7725,7 @@ export function createEngine(initialParams, options = {}) {
     nextReturn.connect(graph.master);
     graph.reverbBus.connect(next);
 
-    const time = ctx.currentTime + REVERB_SWAP_LEAD;
+    const time = ctx.currentTime;
     const previous = graph.reverbReturn;
     // Held at the value it HAS — it may itself be mid fade-in — which the
     // rise we scheduled for it says exactly; never the last completed event.
@@ -8416,26 +7741,21 @@ export function createEngine(initialParams, options = {}) {
     // the return level — a hard cut of the whole wet signal per dial step.
     // The fade runs on the audio clock and the timer on the wall clock: while
     // the context is suspended (a pause) the fade stands still, so the timer
-    // must not cut a return still near full level (bug hunt). It gives up
-    // there, and the context running again arms it afresh for what is left of
-    // the fade (handleStateChange): a paused page wakes for nothing.
+    // waits rather than cutting a return still near full level (bug hunt).
     const fade = { convolver: graph.convolver, ret: previous, timer: null, endsAt: swap.endsAt };
+    const retire = () => {
+      if (ctx && ctx.state === 'suspended' && ctx.currentTime < fade.endsAt) {
+        fade.timer = setTimeout(retire, 250);
+        return;
+      }
+      endReverbFade(fade);
+    };
+    fade.timer = setTimeout(retire, (swap.endsAt - time) * 1000 + 20);
     reverbFades.add(fade);
-    armReverbFade(fade);
     graph.convolver = next;
     graph.reverbReturn = nextReturn;
     graph.reverbSeconds = seconds;
     graph.reverbRise = swap.rise;
-  }
-
-  /** Retire `fade` once the audio clock has carried it to zero. */
-  function armReverbFade(fade) {
-    if (fade.timer !== null) clearTimeout(fade.timer);
-    fade.timer = setTimeout(() => {
-      fade.timer = null;
-      if (ctx && ctx.state !== 'running' && ctx.currentTime < fade.endsAt) return;
-      endReverbFade(fade);
-    }, Math.max(0, fade.endsAt - ctx.currentTime) * 1000 + 20);
   }
 
   /** Unwire one outgoing tail; its fade has reached zero. */
@@ -8485,7 +7805,6 @@ export function createEngine(initialParams, options = {}) {
     applyTracks(rampSeconds);
     applySends(rampSeconds);
     applyDrive(now);
-    applyPolish(now);
 
     // Feedback rises a little with complexity but never past the safe ceiling.
     const feedback = 0.18 + params.complexity * 0.17;
@@ -8509,18 +7828,6 @@ export function createEngine(initialParams, options = {}) {
       if (!chain || !track) continue;
       applyDriveStage(ctx, chain.input, chain.tone, '2x', driveOf(track.drive), at);
     }
-  }
-
-  /**
-   * Polish: Tone beside the safety compressor → makeup wire, Glue beside
-   * makeup → fader (see § Polish). Both zero with no stage built is a no-op.
-   */
-  function applyPolish(time) {
-    if (!ctx || !graph || !graph.makeup) return;
-    const at = time ?? ctx.currentTime;
-    const { glue, tone } = polishOf(params);
-    applyToneStage(ctx, graph.compressor, graph.makeup, tone, at);
-    applyGlueStage(ctx, graph.makeup, graph.output, glue, at);
   }
 
   function retuneDelay(time, secPerBeat) {
@@ -9001,11 +8308,7 @@ export function createEngine(initialParams, options = {}) {
       }
       if (allocated < maxNotes || !victim) return;
       try {
-        // Sounding now: released at `at` over STEAL_FADE, not cut. Not yet
-        // begun: silenced now, so it never starts (a fade would let a queued
-        // note begin inside it, and sound where it was taken back).
-        if (ctx && victim.when <= ctx.currentTime) victim.handle.cancel(at, STEAL_FADE);
-        else victim.handle.cancel();
+        victim.handle.cancel();
       } catch {
         // Unstealable, but it is off the books either way.
       }
@@ -9061,39 +8364,7 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
-  /**
-   * The tempo changes at `at`: a held note's length is so many BEATS, so what
-   * is left of it stretches or shrinks with them. Its end was booked in
-   * seconds when it was struck, so a slowdown inside a bar let the note go
-   * before the next one came: a hole in a slurred line.
-   * `due` is where each note's end belongs; a voice is asked to hold on when
-   * that is later than the end it was given. One that ends early instead is
-   * left alone, as it always was: the next note takes it over. The voices that
-   * can hold on are the ones that slur (extend() in engine-voices.js).
-   */
-  function retimeHeld(at, ratio) {
-    if (!(ratio > 0) || ratio === 1 || outroStarted) return;
-    for (const entry of liveNotes) {
-      if (entry.fromHands || entry.seconds || !(entry.when < at)) continue;
-      const due = entry.due ?? entry.until;
-      if (!(due > at) || !(entry.until > at)) continue;
-      entry.due = at + (due - at) * ratio;
-      if (!(entry.due > entry.until + 1e-3) || typeof entry.handle?.extend !== 'function') continue;
-      try {
-        if (!entry.handle.extend(entry.due)) continue;
-      } catch { continue; } // the note ends where it would have
-      entry.until = entry.due;
-      entry.end = entry.until + CANCEL_TAIL;
-      if (entry.until > lastNoteEnd) lastNoteEnd = entry.until;
-      const mono = monoNotes.get(entry.track);
-      if (mono && mono.entry === entry) {
-        mono.until = entry.until;
-        mono.note.duration = entry.until - mono.note.when;
-      }
-    }
-  }
-
-  function releaseMono(track, previous, at) {
+  function releaseMono(previous, at) {
     // Same trim as a legato handover: the note stops here, whatever span it
     // was scheduled with.
     if (previous.note) {
@@ -9102,7 +8373,7 @@ export function createEngine(initialParams, options = {}) {
     if (previous.handle) {
       try {
         // A crossfade, not the 50 ms cut (MONO_HANDOVER_FADE).
-        previous.handle.cancel(at, monoHandoverFade(voiceSetFor(track)));
+        previous.handle.cancel(at, MONO_HANDOVER_FADE);
       } catch {
         // A note that will not cancel is still just one note.
       }
@@ -9166,7 +8437,6 @@ export function createEngine(initialParams, options = {}) {
           // The voice took the sounding note over: nothing was born, so the
           // note already on the books simply rings on at the new pitch.
           previous.entry.until = full.when + full.duration;
-          previous.entry.due = previous.entry.until;
           previous.entry.end = previous.entry.until + CANCEL_TAIL;
           previous.entry.velocity = full.velocity;
           previous.entry.handle = cancellable ?? previous.entry.handle;
@@ -9181,7 +8451,7 @@ export function createEngine(initialParams, options = {}) {
           previous.note.duration = Math.max(0.02, full.when - previous.note.when);
           previous.note = full;
         } else {
-          if (previous) releaseMono(track, previous, full.when);
+          if (previous) releaseMono(previous, full.when);
           // Every note is booked, handle or not: the cost meters count them
           // all. A handle also lets stop() and the power budget hard-stop the
           // note — a suspended context would otherwise freeze its tail, which
@@ -9193,8 +8463,6 @@ export function createEngine(initialParams, options = {}) {
             when: full.when,
             until: full.when + full.duration,
             end: full.when + full.duration + CANCEL_TAIL,
-            // A drifting texture note is timed in seconds, not in beats.
-            seconds: note.source === 'drift',
           };
           liveNotes.add(entry);
           if (mono) {
@@ -9476,8 +8744,7 @@ export function createEngine(initialParams, options = {}) {
   function releaseKey(held, at) {
     if (held.handle) {
       try {
-        // A release, not the 50 ms cut (KEY_RELEASE_FADE).
-        held.handle.cancel(at, KEY_RELEASE_FADE);
+        held.handle.cancel(at);
       } catch {
         // A note that will not cancel still rings out on its own envelope.
       }
@@ -9919,7 +9186,6 @@ export function createEngine(initialParams, options = {}) {
     const next = on === true;
     if (next === jamOn) return getJam();
     jamOn = next;
-    if (ticker !== null) ticker.every(nextWakeMs());
     jamNotes.length = 0;
     jamBreathSamples.length = 0;
     resetJamTempo();
@@ -10042,12 +9308,8 @@ export function createEngine(initialParams, options = {}) {
         entry.end = from + CANCEL_TAIL;
       }
     }
-    // A mono record that has not begun by `from` (the next bar's note, booked
-    // early in a hidden tab) is no note to slur from: a note played at `from`
-    // would glide onto a rig that starts later, silent until then.
     const mono = monoNotes.get(track);
-    if (mono && (!liveNotes.has(mono.entry) || mono.entry.until <= from + 1e-6
-      || mono.entry.when > from + 1e-6)) monoNotes.delete(track);
+    if (mono && (!liveNotes.has(mono.entry) || mono.entry.until <= from + 1e-6)) monoNotes.delete(track);
     return { sounding, queued };
   }
 
@@ -10091,16 +9353,6 @@ export function createEngine(initialParams, options = {}) {
         playNote('bass', { midi: fit(n.midi), when: n.at, duration: n.dur, velocity: n.vel, source: 'jam' });
       }
     });
-    // The rest of the bar being scheduled is still waiting for its pulses
-    // (bassQueue), so it moves where it waits. A note due before `from` keeps
-    // the chord it was planned on, as one already sent would.
-    if (r.time === currentBarTime && r.bar === bar) {
-      for (const entry of bassQueue) {
-        const due = nextPulseTime + (bar.starts[entry.pulse] + entry.offset - bar.starts[pulseIndex]) * bar.secPerBeat + entry.nudge;
-        if (due < from - JAM.NUDGE_SLACK) continue;
-        entry.note = { ...entry.note, midi: fit(entry.note.midi), source: 'jam' };
-      }
-    }
     r.bassDegree = ((degree % len) + len) % len;
   }
 
@@ -10529,10 +9781,6 @@ export function createEngine(initialParams, options = {}) {
     ...(sequencer.hand === true ? { hand: true } : {}),
   });
 
-  /** The swing a track's grid of `stepBeats` sounds with: none on a triplet one. */
-  const gridSwing = (track, stepBeats) => (isTripletStep(stepBeats) || !params.tracks[track] ? 0
-    : isRunning && bar && Number.isFinite(bar.swings[track]) ? bar.swings[track] : trackSwing(track));
-
   /**
    * The grid a capture quantises onto: this metre's slots, at this tempo, keyed
    * to a real downbeat while the piece plays and to the arming moment while it
@@ -10561,8 +9809,6 @@ export function createEngine(initialParams, options = {}) {
         // this, laneSlotsFor(stepBeats) — the same law every other track's
         // grid already carries below.
         stepBeats: rateBeats,
-        timeSignature: metre,
-        swing: gridSwing(track, rateBeats),
       };
     }
     // A take is quantised onto the TRACK's own grid — its resolution as well
@@ -10576,8 +9822,6 @@ export function createEngine(initialParams, options = {}) {
       barSeconds: secPerBeat * beatsPerBar(metre),
       stepCount: stepsPerBarAt(metre, beats),
       stepBeats: beats,
-      timeSignature: metre,
-      swing: gridSwing(track, beats),
     };
   }
 
@@ -11289,15 +10533,10 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
-  /**
-   * How many beats the bar's chord at `index` holds (harmony.beats only), as
-   * `track` swings them: a chord that starts on an off-beat (beat 2 of 6/8)
-   * starts, and ends the one before it, where the kit plays that eighth.
-   */
-  function barChordBeats(index, track = 'pad') {
+  /** How many beats the bar's chord at `index` holds (harmony.beats only). */
+  function barChordBeats(index) {
     const next = barChords[index + 1];
-    const { beat } = barChords[index];
-    return swungSpan(beat, (next ? next.beat : bar.beats) - beat, track);
+    return (next ? next.beat : bar.beats) - barChords[index].beat;
   }
 
   /** The current chord, voiced upward from `baseOctave` with no crossings. */
@@ -11349,11 +10588,7 @@ export function createEngine(initialParams, options = {}) {
       // Rests thin out as the section lifts; re-attacks do the opposite. Both
       // draws are made whatever the spread is, but at randomness 0 — the hold
       // position of the dial — the pad simply keeps playing what it played.
-      // Energy's top (owner item 80, "all instruments would be in"): from
-      // 0.85 the rest chance shrinks to nothing at full. The draw is still
-      // made, so no stream moves; at or below 0.85 the factor is exactly 1.
-      rest: rng() < (PAD_REST_BASE + spread * PAD_REST_SPAN) * (1 - intensity)
-        * (1 - energyTopOpen(params.complexity)) && spread > 0,
+      rest: rng() < (PAD_REST_BASE + spread * PAD_REST_SPAN) * (1 - intensity) && spread > 0,
       reattack: rng() < (PAD_REATTACK_BASE + spread * PAD_REATTACK_SPAN) * (0.5 + intensity)
         && spread > 0,
       // A smooth contour rather than a per-bar draw: the pad swells and settles
@@ -11380,45 +10615,16 @@ export function createEngine(initialParams, options = {}) {
         source,
       });
     });
-    // Energy's top (owner item 80, "doubling in many for a wall of sound"):
-    // the arp was the only instrument that doubled, so a piece without one
-    // (Far Rain, Lofi Beats) had no doubling at any Energy. From 0.85 the
-    // pad's top voice gains its octave above, its level rising with the dial
-    // (energyTopOpen) and mirrored across the field. Deterministic, no draw:
-    // no stream moves. A mono pad has room for one note, so it has none.
-    // v0.0.319: the doubled voice is the highest one whose octave above
-    // makes no minor ninth with the voicing (a first-inversion maj7, E G B C,
-    // doubled on its C put a second B-C clash on every strike: Lofi's pad
-    // measured 0.18 per strike at full Energy against its 0.08 bar). A
-    // voicing where every voice would clash is not doubled.
-    const open = energyTopOpen(params.complexity);
-    const minorSecond = (a, b) => a !== b && ((Math.max(a, b) - Math.min(a, b)) % 12) === 1;
-    const clashFree = (index) => midis.every((m, j) => j === index || !minorSecond(midis[index] + 12, m));
-    let top = midis.length - 1;
-    while (top >= 0 && !clashFree(top)) top -= 1;
-    if (open > 0 && top >= 0 && !isMono('pad')) {
-      const spread = midis.length > 1 ? 0.25 : 0;
-      playNote('pad', {
-        midi: midis[top] + 12,
-        when: time + plan.nudges[top],
-        duration,
-        velocity: velocity * plan.jitters[top] * 0.6 * open,
-        pan: -(spread + plan.pans[top]),
-        source: source === 'restrike' ? source : 'double',
-      });
-    }
   }
 
-  function playChordVoicing(time, duration, plan, source = 'voicing', fromBeat = 0) {
-    attackChord(time, duration, plan, 1, source);
+  function playChordVoicing(time, duration, plan) {
+    attackChord(time, duration, plan, 1);
     if (!plan.reattack) return;
     // The breath: the same voicing struck again, softer, half a bar in and
-    // ringing to the end of the chord span. Half of a 3/4 bar is the "and" of
-    // two, so under swing it moves with the eighth everybody else plays there.
-    const halfBeats = bar.beats * 0.5;
-    const half = bar.duration * 0.5 + (swungSpan(fromBeat, halfBeats, 'pad') - halfBeats) * bar.secPerBeat;
+    // ringing to the end of the chord span.
+    const half = bar.duration * 0.5;
     if (duration - half < 0.2) return;
-    attackChord(time + half, duration - half, plan, PAD_REATTACK_LEVEL, source === 'voicing' ? 'breath' : source);
+    attackChord(time + half, duration - half, plan, PAD_REATTACK_LEVEL, 'breath');
   }
 
   // -- the silence floor -----------------------------------------------------
@@ -11456,7 +10662,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function coverCandidates() {
     return COVER_ORDER.filter((name) => params.tracks[name].state !== 'off'
-      && currentBarNumber >= stageBarOf(name)
+      && currentBarNumber >= stageIndexOf(name)
       && !isManual(name));
   }
 
@@ -11484,8 +10690,7 @@ export function createEngine(initialParams, options = {}) {
       return;
     }
     const octave = track === 'texture' ? 6 : track === 'bass' ? 2 : 4;
-    const midi = track === 'bass' ? bassRoot(chordDegree, rootPc)
-      : scaleDegreeToMidi(chordDegree, scale(), rootPc, octave);
+    const midi = scaleDegreeToMidi(chordDegree, scale(), rootPc, octave);
     const length = bar.duration * (track === 'texture' ? 1.5 : 0.9);
     playNote(track, {
       midi,
@@ -11537,21 +10742,9 @@ export function createEngine(initialParams, options = {}) {
    * asking (v21). Without a track it is the global amount — what the bar as a
    * whole is swung by.
    */
-  const swung = (beat, track = null) => {
-    return swungInBar(beat, track === null ? bar.swing : bar.swings[track] ?? bar.swing, bar);
-  };
-
-  /**
-   * How long `beats` written from `beat` last once the bar is swung: a note's
-   * END is on the swung grid exactly as its start is. Counted straight, the
-   * short half of a swung pair ran into the next step and the long half left a
-   * hole before it, on every track whose length is its own (a drawn step, a
-   * gate, a tie). With no swing it is `beats`, to the bit.
-   */
-  const swungSpan = (beat, beats, track = null) => {
-    const extra = (swung(beat + beats, track) - (beat + beats)) - (swung(beat, track) - beat);
-    return extra === 0 ? beats : Math.max(0, beats + extra);
-  };
+  const swung = (beat, track = null) => swungBeat(
+    beat, SWING_UNIT, track === null ? bar.swing : bar.swings[track] ?? bar.swing,
+  );
 
   /** Which pulse of the current bar a beat position falls in. */
   function pulseAtBeat(beat) {
@@ -11573,13 +10766,6 @@ export function createEngine(initialParams, options = {}) {
    * the fifth — every strong beat voices the root of the current chord.
    */
   function planBassManual() {
-    // 2026-12-18: every draw the grid makes (each step's Chance, the fifth,
-    // the velocity, the pocket) comes from the bass's own stream, as the
-    // groove's do. Drawn from the piece's rng, a step turned on or off changed
-    // how many draws the bar took, so editing the bass grid re-shuffled the
-    // pad, chords and melody from that bar on. The stream is seeded here
-    // unconditionally, so even a grid with nothing on spends its one draw.
-    const draw = bassStream();
     const lane = sequencerFor('bass').steps;
     const slots = trackSlots('bass');
     const stepBeats = trackStepBeats('bass');
@@ -11589,7 +10775,7 @@ export function createEngine(initialParams, options = {}) {
       const step = lane[i];
       if (!step.on) continue;
       const prob = groupedProb(sounded, step, effectiveProb('bass', `step.${i}`, step.prob));
-      const fires = draw() < prob;
+      const fires = rng() < prob;
       if (step.group !== undefined) sounded.set(step.group, fires);
       if (!fires) continue;
       const beat = i * stepBeats;
@@ -11597,12 +10783,12 @@ export function createEngine(initialParams, options = {}) {
         index: i,
         beat,
         pinned: Number.isFinite(step.midi) ? step.midi : null,
-        fifth: !isStrongBeat(beat) && draw() < 0.35,
+        fifth: !isStrongBeat(beat) && rng() < 0.35,
         // v21: undefined here means "ring until the next step", the length
         // every manual bass grid before it had.
         gate: step.gate,
-        velocity: between(step.vmin, step.vmax, draw) * velocityJitter('bass', draw),
-        nudge: bassPocketFor(draw),
+        velocity: between(step.vmin, step.vmax, rng) * velocityJitter('bass'),
+        nudge: bassPocketFor(),
       });
     }
     steps = mergeTies(steps, lane, slots);
@@ -11617,10 +10803,10 @@ export function createEngine(initialParams, options = {}) {
    * deep. An auto line takes the groove's own pocket; a manual grid, which has
    * no groove, draws its own on the same terms.
    */
-  function bassPocketFor(from = rng) {
+  function bassPocketFor() {
     const amount = spreadAmount('bass', 'timing');
     if (bassPocket === null) {
-      bassPocket = bassPocketSeconds(amount, from);
+      bassPocket = bassPocketSeconds(amount, rng);
       bassPocketAmount = amount;
     } else if (amount !== bassPocketAmount && !macroPatched('bass', 'timing')) {
       // v0.0.292: the Timing dial's spread is the pocket's DEPTH, and the
@@ -11632,7 +10818,7 @@ export function createEngine(initialParams, options = {}) {
       // every bar, and a pocket that followed it would be jitter.
       bassPocket = bassPocketAmount > 0
         ? clamp(bassPocket * (amount / bassPocketAmount), 0, BASS_POCKET)
-        : bassPocketSeconds(amount, from);
+        : bassPocketSeconds(amount, rng);
       bassPocketAmount = amount;
     }
     // v0.0.275: the Timing dial's centre moves the whole line; its spread is
@@ -11891,59 +11077,6 @@ export function createEngine(initialParams, options = {}) {
     return ((hook.degrees[at] % n) + n) % n;
   }
 
-  /**
-   * A chord degree's bass root: octave 2, FOLDED into BASS_RANGE (open question
-   * 54). Unfolded, a high degree in a high key — B's V, F#3 — put the root and
-   * its fifth past G3: 501 of 7,819 bass notes across the stock genres × 12
-   * roots, tests/bass-range-smoke.mjs.
-   */
-  function bassRoot(degree, rootPc) {
-    return foldIntoRange(scaleDegreeToMidi(degree, scale(), rootPc, 2), BASS_RANGE.low, BASS_RANGE.high);
-  }
-
-  /**
-   * The bass line is PLANNED at the barline — every draw it makes, in the
-   * order it always made them — but each note is SENT by the pulse it falls
-   * in, timed from that pulse at the tempo then in force. Sent whole at the barline, a mid-bar tempo change
-   * left the rest of the bar's bass on the old tempo, and a speed-up put
-   * notes past the real barline (where playNote's ceiling then piled them).
-   *
-   * `beat` picks the pulse, `at` is the (swung) position the note sounds at,
-   * `durationAt(secPerBeat)` its length at the tempo it is sent at. The end it
-   * would have at the planning tempo is credited to lastNoteEnd now, as the
-   * note sent here used to, so the silence floor's barWillSound — read later
-   * in this same beginBar — decides exactly what it decided before.
-   */
-  function queueBass(beat, at, nudge, durationAt, note) {
-    const pulse = pulseAtBeat(beat);
-    bassQueue.push({ pulse, offset: at - bar.starts[pulse], nudge, durationAt, note });
-    const floor = currentBarTime;
-    const ceiling = floor + bar.duration - 1e-4;
-    const when = clamp(floor + at * bar.secPerBeat + nudge, floor, Math.max(floor, ceiling));
-    const end = when + Math.max(0.02, durationAt(bar.secPerBeat) || 0.3);
-    if (end > lastNoteEnd) lastNoteEnd = end;
-  }
-
-  /**
-   * Send the queued bass notes that fall in this pulse, at the live tempo. A
-   * sent note leaves the queue, so what is left is what Jam may still move
-   * (jamMoveBass). A bass switched off mid-bar sends no more of it.
-   */
-  function sendBassPulse(time, index) {
-    if (!bassQueue.length) return;
-    const due = bassQueue.filter((entry) => entry.pulse === index);
-    if (!due.length) return;
-    bassQueue = bassQueue.filter((entry) => entry.pulse !== index);
-    if (params.tracks.bass.state === 'off') return;
-    for (const entry of due) {
-      playNote('bass', {
-        ...entry.note,
-        when: time + entry.offset * bar.secPerBeat + entry.nudge,
-        duration: entry.durationAt(bar.secPerBeat),
-      });
-    }
-  }
-
   function scheduleBass(time, barDuration, plan) {
     const rootPc = pitchClass(params.root);
     // A perfect fifth above the root, NOT the scale's fifth degree: in a
@@ -11979,17 +11112,13 @@ export function createEngine(initialParams, options = {}) {
       }
       return octave;
     };
-    // open question 54: the root is folded into BASS_RANGE (bassRoot), and a
-    // fifth that would pass the top of the range is taken an octave down —
-    // the same pitch class, below the root. A pinned grid pitch is never moved.
     const tonesAt = (beat) => {
-      const root = bassRoot(chordAtBeat(beat).degree, rootPc);
+      const root = scaleDegreeToMidi(chordAtBeat(beat).degree, scale(), rootPc, 2);
       const octave = root + 12 <= BASS_RANGE.high ? root + 12
         : root - 12 >= BASS_RANGE.low ? root - 12 : root;
-      const fifth = fifthAbove(beat, root, octave);
       return {
         root,
-        fifth: fifth > BASS_RANGE.high ? fifth - 12 : fifth,
+        fifth: fifthAbove(beat, root, octave),
         octave,
       };
     };
@@ -12002,16 +11131,14 @@ export function createEngine(initialParams, options = {}) {
         // measured 1.8 s either way at 120 bpm, which is what he reported.
         // Sustain is now something the grid says: tie the steps, or set a gate.
         const at = swung(step.beat, 'bass');
-        const stepBeats = trackStepBeats('bass');
-        const gatedBeats = swungSpan(step.beat, drawnSpan(step, stepBeats), 'bass');
-        const slotBeats = swungSpan(step.beat, stepBeats, 'bass');
+        const gated = drawnSpan(step, trackStepBeats('bass')) * bar.secPerBeat;
         const tones = tonesAt(step.beat);
-        queueBass(step.beat, at, step.nudge, (spb) => (
+        playNote('bass', {
+          midi: step.pinned ?? (step.fifth ? tones.fifth : tones.root),
+          when: time + at * bar.secPerBeat + step.nudge,
           // As the melody's: a floor of at most 60 % of the slot, so a short
           // gate at a fast rung does not reach the next onset and slur.
-          Math.max(Math.min(0.08, 0.6 * slotBeats * spb), gatedBeats * spb)
-        ), {
-          midi: step.pinned ?? (step.fifth ? tones.fifth : tones.root),
+          duration: Math.max(Math.min(0.08, 0.6 * trackStepBeats('bass') * bar.secPerBeat), gated),
           velocity: step.velocity,
           source: 'step',
         });
@@ -12029,7 +11156,7 @@ export function createEngine(initialParams, options = {}) {
     // keeps its rhythm, and it only ever takes an off-beat, so every felt pulse
     // still voices the root.
     const nearestTo = (event, degree) => {
-      const to = bassRoot(degree, rootPc);
+      const to = scaleDegreeToMidi(degree, scale(), rootPc, 2);
       const tones = tonesAt(event.beat);
       const options = [tones.root, tones.fifth, tones.octave];
       return options.reduce(
@@ -12080,19 +11207,17 @@ export function createEngine(initialParams, options = {}) {
       const next = i + 1 < events.length ? events[i + 1].beat : bar.beats;
       const gate = clamp(event.gate ?? 0.9, 0.12, 1);
       const at = swung(event.beat, 'bass');
-      const spanBeats = swung(next, 'bass') - at;
-      queueBass(event.beat, at, event.nudge, (spb) => {
-        const span = spanBeats * spb;
-        // The floor is the shortest note worth playing, NOT a flat 0.1 s: a
-        // fixed floor is longer than a clipped sixteenth at anything above a
-        // slow tempo, so every short note in the line came out the same length
-        // whatever its gate said, and the staccato/held mix the groove had
-        // chosen never reached the ear. Capped at the span so it can never
-        // stretch a note past its slot.
-        const floor = Math.min(BASS_MIN_NOTE, span * 0.6);
-        return Math.max(floor, span * (gate >= 0.95 ? legato : gate));
-      }, {
+      const span = (swung(next, 'bass') - at) * bar.secPerBeat;
+      // The floor is the shortest note worth playing, NOT a flat 0.1 s: a fixed
+      // floor is longer than a clipped sixteenth at anything above a slow tempo,
+      // so every short note in the line came out the same length whatever its
+      // gate said, and the staccato/held mix the groove had chosen never reached
+      // the ear. Capped at the span so it can never stretch a note past its slot.
+      const floor = Math.min(BASS_MIN_NOTE, span * 0.6);
+      playNote('bass', {
         midi: event.midi,
+        when: time + at * bar.secPerBeat + event.nudge,
+        duration: Math.max(floor, span * (gate >= 0.95 ? legato : gate)),
         velocity: event.velocity,
         source: event.approach ? 'approach' : `groove-${event.tone === 'fifth' || event.tone === 'octave' ? event.tone : 'root'}`,
       });
@@ -12101,11 +11226,10 @@ export function createEngine(initialParams, options = {}) {
       // Under harmony.beats it owes every CHORD its root, each ending with
       // its own chord, so no root rings on under the chord after it.
       barChords.forEach((chord, i) => {
-        // The pocket is drawn HERE, at the plan, in the order it always was.
-        const nudge = bassPocketFor();
-        const beats = barChordBeats(i, 'bass');
-        queueBass(chord.beat, swung(chord.beat, 'bass'), nudge, (spb) => beats * spb * 0.95, {
+        playNote('bass', {
           midi: tonesAt(chord.beat).root,
+          when: time + chord.beat * bar.secPerBeat + bassPocketFor(),
+          duration: barChordBeats(i) * bar.secPerBeat * 0.95,
           velocity: 0.8,
           source: 'owed-root',
         });
@@ -12113,8 +11237,10 @@ export function createEngine(initialParams, options = {}) {
     } else if (!events.length) {
       // A pattern that emptied itself still owes the bar its root — in the
       // line's own pocket, like every other note it plays.
-      queueBass(0, 0, bassPocketFor(), (spb) => bar.beats * spb * 0.95, {
+      playNote('bass', {
         midi: root,
+        when: time + bassPocketFor(),
+        duration: barDuration * 0.95,
         velocity: 0.8,
         source: 'owed-root',
       });
@@ -12287,6 +11413,8 @@ export function createEngine(initialParams, options = {}) {
   function planMelody(intensity) {
     if (isManual('melody')) return planMelodyManual();
     if (!motif) return emptyMelodyPlan();
+    const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
+    const scaleLength = scale().length;
     const op = phraseOp();
     const spread = trackRandomness('melody');
     // v21 density thins or thickens the line the only two ways a motif can
@@ -12294,28 +11422,10 @@ export function createEngine(initialParams, options = {}) {
     const density = trackDensity('melody');
     // Phrase breathing: a bar the melody sits out. Only ever mid-phrase — the
     // statement and the cadence are the two bars the phrase is made of.
-    // Energy's top (owner item 80, "all instruments would be in, and showing
-    // off"): from 0.85 the rest chance shrinks to nothing at full. The draw is
-    // still made, so no stream moves; at or below 0.85 the factor is exactly 1.
-    // A bar only Energy's top keeps in plays from a stream of its own, seeded
-    // by that same draw: its notes used to draw from the piece's rng, so every
-    // pad voicing after it changed too (Lofi's pad: 0.060 minor seconds a
-    // strike without the extra bars, 0.093 with them).
-    if (phraseBar > 0 && phraseBar < PHRASE_BARS - 1) {
-      const roll = rng();
-      const chance = clamp((0.1 + spread * 0.18) * (1 - intensity * 0.6) / Math.max(density, 0.05), 0, 1);
-      if (spread > 0 && roll < chance * (1 - energyTopOpen(params.complexity))) return emptyMelodyPlan();
-      if (spread > 0 && roll < chance) {
-        return withStream(seededStream(Math.floor(roll * 4294967296)), () => planMelodyCell(op, intensity, spread, density));
-      }
-    }
-    return planMelodyCell(op, intensity, spread, density);
-  }
-
-  /** The bar planMelody decided to play: its development, ornaments and leans. */
-  function planMelodyCell(op, intensity, spread, density) {
-    const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
-    const scaleLength = scale().length;
+    const resting = phraseBar > 0 && phraseBar < PHRASE_BARS - 1
+      && rng() < clamp((0.1 + spread * 0.18) * (1 - intensity * 0.6) / Math.max(density, 0.05), 0, 1)
+      && spread > 0;
+    if (resting) return emptyMelodyPlan();
 
     const cell = developMotif(motif, op, { beatsPerBar: barBeats, scaleLength, rng });
     // A calm section shortens the cell from its tail rather than punching holes
@@ -12541,30 +11651,6 @@ export function createEngine(initialParams, options = {}) {
     return { ...auto, gate: params.arp.gate, steps: autoArpSteps };
   }
 
-  let arpLaneAt = null; // the last lane moved to Auto's Rate, and where it came from
-
-  /**
-   * The arp's written lane as this bar plays it: `{ steps, origin(slot) }`. It
-   * is counted in the stored Rate, so while Auto plays another one each step
-   * goes to the slot at its own place in the bar, as a Rate chosen by hand
-   * sends it. Read slot for slot, a beat drawn at an eighth's Rate played in
-   * the first half of the bar whenever Auto moved to sixteenths.
-   */
-  function arpLaneFor(rate) {
-    const sequencer = sequencerFor('arp');
-    const written = params.arp.rate;
-    if (rate === written) return { steps: sequencer.steps, origin: (slot) => slot };
-    const metre = metreAt(params.timeSignature, currentBarNumber);
-    const was = arpLaneAt;
-    if (!was || was.sequencer !== sequencer || was.written !== written || was.rate !== rate || was.metre !== metre) {
-      const origins = [];
-      const steps = regridArpSequencers([sequencer], written, rate, metre, origins)[0].steps
-        .map((step) => sanitiseStep(step, SILENT_STEP)); // its cleared fields absent, as a stored lane's are
-      arpLaneAt = { sequencer, written, rate, metre, steps, origin: (slot) => origins[slot] ?? slot };
-    }
-    return arpLaneAt;
-  }
-
   /**
    * Grid positions for one bar of arpeggio. Swing-free by construction. Steps
    * carry an INDEX into the arp sequence rather than a MIDI note, and a gate in
@@ -12578,7 +11664,7 @@ export function createEngine(initialParams, options = {}) {
     const manual = isManual('arp');
     const cfg = effectiveArp(intensity, !manual);
     const stepBeats = ARP_RATES[cfg.rate] ?? 0.5;
-    const { steps: lane, origin } = manual ? arpLaneFor(cfg.rate) : { steps: null, origin: null };
+    const lane = manual ? sequencerFor('arp').steps : null;
     const laneLength = manual ? arpLaneLength(metreAt(params.timeSignature, currentBarNumber), cfg.rate) : 0;
     const sequence = buildArpSequence(chordMidis(4, 4), cfg.pattern, cfg.octaves);
     if (!sequence.length) return null;
@@ -12603,7 +11689,7 @@ export function createEngine(initialParams, options = {}) {
         const step = lane[index];
         if (!step.on) continue;
         gate = step.gate;
-        const prob = groupedProb(sounded, step, effectiveProb('arp', `step.${origin(index)}`, step.prob));
+        const prob = groupedProb(sounded, step, effectiveProb('arp', `step.${index}`, step.prob));
         const fires = rng() < prob;
         if (step.group !== undefined) sounded.set(step.group, fires);
         if (!fires) continue;
@@ -12764,7 +11850,7 @@ export function createEngine(initialParams, options = {}) {
     }
     if (isActive('bass')) {
       playNote('bass', {
-        midi: bassRoot(0, rootPc),
+        midi: scaleDegreeToMidi(0, scale(), rootPc, 2),
         when: time,
         duration: hold,
         velocity: 0.75,
@@ -12996,7 +12082,6 @@ export function createEngine(initialParams, options = {}) {
     currentBarTime = time;
     landJamTempo(time);
     landJamKey(time);
-    bassQueue = [];
     if (params.timeSignature !== bankTimeSignature) {
       // Stored percussion patterns carry pulse indexes, and motif cells and
       // bass patterns carry beat positions, from the metre they were made in;
@@ -13027,7 +12112,6 @@ export function createEngine(initialParams, options = {}) {
       starts.push(acc);
       acc += p;
     }
-    const secPerBeatBefore = bar ? bar.secPerBeat : null;
     const keyBefore = bar ? { scale: bar.scale, rootPc: bar.rootPc } : null;
     bar = {
       // When the bar starts — read by the note-role telemetry to place a
@@ -13048,12 +12132,8 @@ export function createEngine(initialParams, options = {}) {
       // barline like every other timing decision. v21 snapshots the per-track
       // amounts alongside it: same warp law, one resolved value per track.
       swing: clamp(params.swing, 0, 1),
-      // A triplet grid is straight at any swing (isTripletStep); the arp's grid
-      // is its plan's, settled below.
-      swings: Object.fromEntries(trackOrder().map((name) => [name, trackSwing(name)])
-        .map(([name, amount]) => [name, name !== 'arp' && isTripletStep(trackStepBeats(name)) && isManual(name) ? 0 : amount])),
+      swings: Object.fromEntries(trackOrder().map((name) => [name, trackSwing(name)])),
     };
-    if (secPerBeatBefore) retimeHeld(time, secPerBeat / secPerBeatBefore);
 
     // A key or scale change lands on this barline for every track — but the
     // pad was struck for the bars its chord still had to run, so it went on
@@ -13257,34 +12337,13 @@ export function createEngine(initialParams, options = {}) {
     // A repeat coming round (2026-11-06 hunt): a chord struck in the loop's
     // last bar for several bars rang on over the re-struck opening — two
     // different chords at once. At the loop's start on every replay the old
-    // pad is released over PAD_RELEASE.
-    //
-    // A loop that opens MID-chord: the chord sounding
-    // over its first bar was struck before the loop, so the release above left
-    // every replay's opening bars with no pad at all. The first traversal
-    // captures the plan that chord was struck with ('padCarry' — no new draws,
-    // so the stream is unchanged), and each replay strikes it again at the
-    // loop's start for the bars it still runs inside the loop (the run of
-    // captured frames that are not fresh). This is the one onset a replay has
-    // that the first pass did not: the first pass heard that chord ring in
-    // from before the bracket, and a replay can only have it by striking it.
-    const loopOpening = loopRegion && barIndex === loopRegion.start;
-    const padCarry = loopOpening && !frame.fresh ? once('padCarry', () => lastPadStrike) : null;
-    if (replaying && loopOpening) {
-      releaseSoundingPad(time);
-      if (padCarry && isActive('pad')) {
-        let carried = 0;
-        for (let b = loopRegion.start; b < loopRegion.end; b += 1) {
-          const harmony = loopCapture.get(b)?.harmony;
-          if (!harmony || harmony.fresh || harmony.degree !== frame.degree) break;
-          carried += 1;
-        }
-        if (carried > 0) playChordVoicing(time, bar.duration * carried, padCarry, 'restrike');
-      }
-    }
+    // pad is released over PAD_RELEASE. (A loop that opens mid-chord
+    // still replays its opening bar without the chord struck before the loop:
+    // re-striking it would add an onset the first pass did not have, against
+    // the law that every pass replays the first — the owner's call, TODO.)
+    if (replaying && loopRegion && barIndex === loopRegion.start) releaseSoundingPad(time);
     if (frame.fresh) {
       chordBarsLeft = frame.span;
-      lastPadStrike = null;
       if (isActive('pad')) {
         const plan = planFor('pad', undefined, planPad);
         // The no-two-consecutive-rests rule is enforced HERE rather than in the
@@ -13292,7 +12351,6 @@ export function createEngine(initialParams, options = {}) {
         // instead of going silent for the length of the hold.
         const resting = once('padRest', () => plan.rest && !padRested);
         padRested = resting;
-        lastPadStrike = resting ? null : plan;
         // Under harmony.beats the pad voices the bar's FIRST chord here, for
         // that chord's length only; each later chord is voiced by the pulse
         // it starts in (schedulePulse), struck as the one before it ends —
@@ -13334,7 +12392,6 @@ export function createEngine(initialParams, options = {}) {
       ? planFor('texture', undefined, () => planTexture(intensity)) : [];
     arpPlan = isActive('arp') && responder !== 'arp'
       ? planFor('arp', undefined, () => planArp(intensity)) : null;
-    if (arpPlan && isTripletStep(arpPlan.stepBeats)) bar.swings.arp = 0;
     advanceArpAdditive();
     percussionPlan = isActive('percussion')
       ? planFor('percussion', undefined, () => planPercussion(intensity)) : [];
@@ -13355,10 +12412,6 @@ export function createEngine(initialParams, options = {}) {
 
   /** Schedule the events that fall inside one pulse of the current bar. */
   function schedulePulse(time, index) {
-    // The bass is planned in beginBar and sent here, pulse by pulse, so a
-    // tempo change mid-bar reaches it too. Before the outro check: the bar
-    // the outro starts in still plays the bass it planned.
-    sendBassPulse(time, index);
     // Melody, texture, arp and percussion all live at pulse level, and the
     // closing bar wants none of them.
     if (outroStarted) return;
@@ -13372,10 +12425,10 @@ export function createEngine(initialParams, options = {}) {
     if (barChords) {
       barChords.forEach((chord, i) => {
         if (i === 0 || chord.beat < from - 1e-9 || chord.beat >= to - 1e-9) return;
-        const at = time + (swung(chord.beat, 'pad') - from) * bar.secPerBeat;
+        const at = time + (chord.beat - from) * bar.secPerBeat;
         withChordAt(chord.beat, () => {
           if (barPadPlan && isActive('pad')) {
-            playChordVoicing(at, barChordBeats(i) * bar.secPerBeat, barPadPlan, 'voicing', chord.beat);
+            playChordVoicing(at, barChordBeats(i) * bar.secPerBeat, barPadPlan);
           }
           emitChord(currentBarNumber, at, chord.beat);
         });
@@ -13426,13 +12479,6 @@ export function createEngine(initialParams, options = {}) {
           )
           : Infinity;
         const at = time + (swung(note.beat, 'melody') - from) * bar.secPerBeat + (note.nudge ?? 0);
-        // open question 55: a trimmed note's length is measured AFTER swing, as
-        // the bass's is. Trimmed to the straight gap, the long half of a swung
-        // pair left a hole and the short half ran into the next note.
-        // 27.0 beta 4: a gated or polyphonic note's too, which has no gap to be
-        // trimmed to but ends on the same swung grid.
-        const heldBeats = gap === Infinity ? swungSpan(note.beat, note.duration, 'melody')
-          : swung(note.beat + Math.min(note.duration, gap), 'melody') - swung(note.beat, 'melody');
         let midi;
         if (note.pinned != null) {
           // A pinned step plays the note it names — no transposition, no
@@ -13453,9 +12499,8 @@ export function createEngine(initialParams, options = {}) {
         // was longer than a slot at fast rungs, so a short gate overlapped the
         // next onset and the mono track slurred into it (2026-11-06 hunt:
         // 4,746 overlaps, all from these floors). The auto line keeps 0.1 s.
-        const melodyFloor = isManual('melody')
-          ? Math.min(0.1, 0.6 * swungSpan(note.beat, trackStepBeats('melody'), 'melody') * bar.secPerBeat) : 0.1;
-        const melodyDuration = clamp(heldBeats * bar.secPerBeat * overlap, melodyFloor, 3);
+        const melodyFloor = isManual('melody') ? Math.min(0.1, 0.6 * trackStepBeats('melody') * bar.secPerBeat) : 0.1;
+        const melodyDuration = clamp(Math.min(note.duration, gap) * bar.secPerBeat * overlap, melodyFloor, 3);
         playNote(responder ?? 'melody', {
           midi,
           when: at,
@@ -13503,7 +12548,7 @@ export function createEngine(initialParams, options = {}) {
           playNote('texture', {
             midi,
             when: time + (swung(event.beat, 'texture') - from) * bar.secPerBeat + (event.nudge ?? 0),
-            duration: Math.max(0.05, swungSpan(event.beat, event.beats, 'texture') * bar.secPerBeat),
+            duration: Math.max(0.05, event.beats * bar.secPerBeat),
             velocity: event.velocity,
             pan: event.pan,
             source: 'step',
@@ -13565,9 +12610,8 @@ export function createEngine(initialParams, options = {}) {
         const midi = foldIntoRange(
           figure[seqIndex % figure.length] + 12 * (step.octave ?? 0), ARP_LOW, ARP_HIGH,
         );
-        const at = swung(step.beat, 'arp');
-        const when = time + (at - from) * bar.secPerBeat + (step.nudge ?? 0);
-        const duration = Math.max(0.05, swungSpan(step.beat, step.gateBeats, 'arp') * bar.secPerBeat);
+        const when = time + (swung(step.beat, 'arp') - from) * bar.secPerBeat + (step.nudge ?? 0);
+        const duration = Math.max(0.05, step.gateBeats * bar.secPerBeat);
         playNote('arp', {
           midi,
           when,
@@ -13587,14 +12631,12 @@ export function createEngine(initialParams, options = {}) {
             velocity: step.velocity * ARP_PHASE_VELOCITY,
             pan: -(step.pan ?? 0),
           };
-          // Measured from where the lead SOUNDS: a swung last eighth plus the
-          // lag can be past the barline when the written step plus it is not.
-          if (at + offset < bar.beats - 1e-6) {
+          if (step.beat + offset < bar.beats - 1e-6) {
             playNote('arp', { ...copy, when: when + offset * bar.secPerBeat, phase: true, source: 'phase' });
           } else if (!finishRequest) {
             // Late past the barline: it belongs to the next bar's first beat.
             // Not owed into a closing bar, which is pad and bass alone.
-            arpPhaseCarry.push({ ...copy, beat: at + offset - bar.beats, nudge: step.nudge ?? 0 });
+            arpPhaseCarry.push({ ...copy, beat: step.beat + offset - bar.beats, nudge: step.nudge ?? 0 });
           }
         }
         // A doubling that folds back onto its own note is not a doubling: it
@@ -13667,7 +12709,7 @@ export function createEngine(initialParams, options = {}) {
         playNote(name, {
           midi,
           when: time + (swung(note.beat, name) - from) * bar.secPerBeat + (note.nudge ?? 0),
-          duration: Math.max(0.05, swungSpan(note.beat, note.duration, name) * bar.secPerBeat),
+          duration: Math.max(0.05, note.duration * bar.secPerBeat),
           velocity: note.velocity,
           pan: note.pan,
           source: 'step',
@@ -13682,30 +12724,7 @@ export function createEngine(initialParams, options = {}) {
     lateLastAt = ctx ? ctx.currentTime : 0;
   }
 
-  /** One scheduler pass, then sleep until there is something to schedule. */
   function tick() {
-    schedulePass();
-    if (ticker !== null) ticker.every(nextWakeMs());
-  }
-
-  /**
-   * How long the scheduler may sleep. It used to wake every 25 ms and find
-   * nothing to do nine times in ten; the next pulse's own time says when there
-   * will be. The wake lands as that pulse enters the horizon, so it is
-   * scheduled as far ahead as it ever was. The audio clock never outruns the
-   * worker's, so a sleep is never too long; one a hair short is followed by a
-   * TICK_MS one. Nothing between two pulses reads a parameter, so no edit
-   * waits on this. Jam does listen between them, and keeps every wake.
-   */
-  function nextWakeMs() {
-    if (!ctx || jamOn) return TICK_MS;
-    const hidden = typeof document !== 'undefined' && document.hidden === true;
-    if (hidden) return TICK_HIDDEN_MS;
-    const idle = nextPulseTime - LOOKAHEAD - ctx.currentTime;
-    return clamp(Math.ceil(idle * 1000), TICK_MS, TICK_HOLD_MS);
-  }
-
-  function schedulePass() {
     if (!ctx || !isRunning || outroScheduled) return;
     // Hidden tabs clamp timers (setInterval to >=1 s; Chrome's intensive
     // throttling far harder), so the horizon widens while hidden. Events fire
@@ -13761,7 +12780,6 @@ export function createEngine(initialParams, options = {}) {
           ? bar.secPerBeat
           : 60 / clamp(params.bpm * params.speed, 10, 400);
         if (live !== bar.secPerBeat) {
-          retimeHeld(nextPulseTime, live / bar.secPerBeat);
           bar.secPerBeat = live;
           // The bar's END moves: what has played stays at the old tempo, the
           // rest runs at the new one. `bar.beats * live` treated the whole
@@ -13804,9 +12822,7 @@ export function createEngine(initialParams, options = {}) {
    * throttling (a page-level setInterval clamps to >=1 s in hidden tabs, and
    * to once a minute under Chrome's intensive throttling), so the tick lives
    * in an inline-blob Worker wherever one can be created, with a plain
-   * setInterval as the fallback. every(ms) re-times the Worker (a posted
-   * number > 0 is its interval, first due that long from now); the fallback
-   * keeps its 25 ms, since a throttled page timer has nothing to spare.
+   * setInterval as the fallback.
    */
   function createTicker() {
     try {
@@ -13817,13 +12833,7 @@ export function createEngine(initialParams, options = {}) {
         const worker = new Worker(url);
         worker.onmessage = () => tick();
         worker.postMessage(TICK_MS);
-        let current = TICK_MS;
         return {
-          every(ms) {
-            if (ms === current) return;
-            current = ms;
-            worker.postMessage(ms);
-          },
           stop() {
             try { worker.terminate(); } catch { /* already dead is fine */ }
             try { URL.revokeObjectURL(url); } catch { /* best effort */ }
@@ -13834,7 +12844,7 @@ export function createEngine(initialParams, options = {}) {
       // Worker creation can be blocked (CSP worker-src); the interval still works.
     }
     const id = setInterval(tick, TICK_MS);
-    return { every() {}, stop() { clearInterval(id); } };
+    return { stop() { clearInterval(id); } };
   }
 
   function startScheduler() {
@@ -14042,9 +13052,6 @@ export function createEngine(initialParams, options = {}) {
    * sit silent forever with running=true.
    */
   function handleStateChange() {
-    // The audio clock moves again: reverb tails caught mid-fade by a pause
-    // finish, and are unwired, after what their fades have left.
-    if (ctx && ctx.state === 'running') for (const fade of reverbFades) armReverbFade(fade);
     // A pause suspends the context deliberately; waking it here would unfreeze
     // the clock the pause exists to stop.
     if (!ctx || !isRunning || paused || ctx.state === 'running') return;
@@ -14143,8 +13150,6 @@ export function createEngine(initialParams, options = {}) {
       // Same piece, fresh clock: re-anchor the scheduler and fade back in.
       nextPulseTime = ctx.currentTime + 0.15;
       pulseIndex = 0;
-      // A sleep measured on the old clock would run past that pulse.
-      if (ticker !== null) ticker.every(TICK_MS);
       applyLevels(FADE_IN);
       playOutputElement();
     }
@@ -14343,7 +13348,6 @@ export function createEngine(initialParams, options = {}) {
       barIndex = 0;
       currentBarNumber = 0;
       currentBarTime = 0;
-      bassQueue = [];
       structureBar = 0;
       structureKey = '';
       sectionAnnounced = false;
@@ -14396,11 +13400,6 @@ export function createEngine(initialParams, options = {}) {
       // the last run, and drift walks that begin wherever this run takes them.
       walkPhases.clear();
       walkTicks.clear();
-      // The shaped spreads too: a Rise begins at the bottom and a seeded Step
-      // draws its first value afresh, so "the same path each Play" is one.
-      driftPhases.clear();
-      stepHolds.clear();
-      stepDirections.clear();
       resolvedPatches.clear();
       frozenPlans.clear();
       held.clear();
@@ -14425,8 +13424,7 @@ export function createEngine(initialParams, options = {}) {
       );
       nextPulseTime = ctx.currentTime + 0.15;
       padSwellPhase = 0;
-      padRested = true;
-      lastPadStrike = null;
+      padRested = false;
       promoted.clear();
       silentRun = 0;
       lastNoteEnd = 0;
@@ -14558,11 +13556,8 @@ export function createEngine(initialParams, options = {}) {
     if (tracksChanged) {
       const gone = tracksBefore.filter((id) => !trackOrder().includes(id));
       if (gone.length) {
-        const named = (address) => gone.includes(splitAddress(address)?.owner);
-        // Either end: a dial the track owned drives nothing once it has gone,
-        // and the dial it drove goes back to its own drift.
-        params.routing = (params.routing || []).filter((edge) => !named(edge.destination)
-          && !named(paramSourceAddress(edge.source)));
+        const named = (key) => gone.includes(String(key).slice(0, String(key).indexOf(':')));
+        params.routing = (params.routing || []).filter((edge) => !named(edge.destination));
         for (const key of Object.keys(params.sampling || {})) if (named(key)) delete params.sampling[key];
         for (const key of Object.keys(params.stepRule || {})) if (named(key)) delete params.stepRule[key];
       }
@@ -14603,7 +13598,6 @@ export function createEngine(initialParams, options = {}) {
     for (const name of trackOrder()) {
       if (!recipe.tracks || !recipe.tracks[name]) continue;
       if (recipe.tracks[name].autoThreshold === undefined) recipe.tracks[name].autoThreshold = autoThresholdFor(name);
-      if (hasEntryRule(name) && recipe.tracks[name].entersAt === undefined) recipe.tracks[name].entersAt = Math.max(0, stageBarOf(name));
     }
     // v0.0.201: the same for the arp under auto — the pattern, rate and octaves
     // it plays are Complexity's choice, and the recipe names that choice
@@ -14683,7 +13677,7 @@ export function createEngine(initialParams, options = {}) {
     const walks = {};
     for (const name of trackOrder()) {
       const prefix = `${name}:`;
-      for (const key of [...live.keys()].filter((k) => k.startsWith(prefix)).sort()) walks[toAddress(key)] = live.get(key);
+      for (const key of [...live.keys()].filter((k) => k.startsWith(prefix)).sort()) walks[key] = live.get(key);
     }
     if (Object.keys(walks).length) recipe.walks = walks;
     return recipe;
@@ -14704,9 +13698,9 @@ export function createEngine(initialParams, options = {}) {
     const { walks, ...rest } = recipe;
     setParams(rest);
     if (!walks || typeof walks !== 'object') return;
-    for (const [address, value] of Object.entries(walks)) {
-      const key = toWalkKey(address);
-      if (!key || !params.tracks[splitAddress(address).owner]) continue;
+    for (const [key, value] of Object.entries(walks)) {
+      if (!WALK_KEY_GRAMMAR.test(key) || key[0] === '@') continue;
+      if (!params.tracks[key.slice(0, key.indexOf(':'))]) continue;
       const position = typeof value === 'number' ? value : Number.NaN;
       if (Number.isFinite(position)) pendingWalkPositions.set(key, clamp(position, 0, 1));
     }

@@ -158,7 +158,7 @@ export default async function drive(page) {
   timings.push({ phase: '4x + Slow 3G', step: 'navigation → playing (sum)', ms: tApp + tFirstBar });
   const playState = await page.evaluate(() => ({
     label: document.querySelector('.play-toggle-label')?.textContent.trim(),
-    pressed: document.getElementById('toggle-play').getAttribute('data-on'),
+    pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'),
     readout: document.getElementById('processor-readout')?.textContent,
     stats: window.__ambi4Governor?.stats?.() || null,
   }));
