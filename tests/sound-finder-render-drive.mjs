@@ -46,7 +46,7 @@
  */
 const PROBE = async (voicesUrl, finderUrl, registryUrl, matchUrl) => {
   const { VOICES } = await import(voicesUrl);
-  const { SOUND_WORDS, moveValue } = await import(finderUrl);
+  const { SOUND_WORDS, moveValue } = (await import(finderUrl)).soundFinder; // shipped inside the track editor's file
   const { PARAM_REGISTRY } = await import(registryUrl);
   // v0.0.237: seeded, and read from the moment the note is PLAYED. Run for
   // the first time on 2026-10-23 (it had looked for a param-registry chunk
@@ -58,7 +58,7 @@ const PROBE = async (voicesUrl, finderUrl, registryUrl, matchUrl) => {
   // reads the first frame within 26 dB of the peak), so an onset-relative
   // "held note" on a pad was mostly its release. A pad that has barely
   // swelled when the note ends is what a 1.2 s note on that pad IS.
-  const M = await import(matchUrl);
+  const { sampleMatch: M } = await import(matchUrl);
   const SR = 48000;
   const RENDER = 8;
   const NOTE = { when: 0.05, freq: 220, midi: 57, velocity: 0.9, duration: 1.2 };
@@ -307,7 +307,7 @@ export default async function drive(page) {
       return nested ? `/_astro/${nested[0]}` : null;
     };
     // The registry is bundled into the engine chunk, which re-exports it.
-    return { voices: find('engine-voices'), finder: find('sound-finder'), registry: find('param-registry') || find('ambient-engine'), match: find('sample-match') };
+    return { voices: find('engine-voices'), finder: find('track-editor'), registry: find('param-registry') || find('ambient-engine'), match: find('track-editor') };
   });
   if (!urls.voices || !urls.finder || !urls.registry || !urls.match) throw new Error(`sound-finder-render: module urls missing ${JSON.stringify(urls)}`);
   const { rows, rerenders } = await page.evaluate(

@@ -17,7 +17,7 @@
  */
 const PROBE = async (voicesUrl, matchUrl, engineUrl) => {
   const { VOICES } = await import(voicesUrl);
-  const M = await import(matchUrl);
+  const { sampleMatch: M } = await import(matchUrl); // shipped inside the track editor's file
   const { PARAM_REGISTRY } = await import(engineUrl);
   const renderAt = async (SR, set, id, patch, note, seconds = M.MAX_SECONDS) => {
     const ctx = new OfflineAudioContext(1, Math.round(SR * seconds), SR);
@@ -116,7 +116,7 @@ export default async function drive(page) {
       const nested = js.match(new RegExp(`${name}\\.[A-Za-z0-9_-]+\\.js`));
       return nested ? `/_astro/${nested[0]}` : null;
     };
-    return { voices: find('engine-voices'), match: find('sample-match'), engine: find('ambient-engine') };
+    return { voices: find('engine-voices'), match: find('track-editor'), engine: find('ambient-engine') };
   });
   if (!urls.voices || !urls.match || !urls.engine) throw new Error(`sample-match-drive: module urls missing ${JSON.stringify(urls)}`);
   const rows = await page.evaluate(
