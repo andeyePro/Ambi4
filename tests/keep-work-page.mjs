@@ -59,13 +59,15 @@ function moveSwing(win) {
   for (let i = 0; i < 5; i += 1) press(win, knob, 'ArrowUp');
 }
 const undoIn = (el) => [...(el?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Undo');
+/** A step that stops short is a failure, and the ones after it still run. */
+const step = async (run) => { try { await run(); } catch (err) { fail(`a step stopped: ${err && err.message} ${String(err && err.stack).match(/keep-work-page\.mjs:\d+/)?.[0] ?? ''}`); } };
 const essence = { tempo: { min: 80, max: 90 } };
 const genre = (slug, name) => ({ slug, name, essence });
 const voice = (id, name, base = 'warm') => ({ id, name, voiceSet: 'pad', voice: base, patch: {} });
 const layout = { pins: [], tab: 'simple', editor: null };
 
 // ---- 1, 2, 3 ---------------------------------------------------------------
-{
+await step(async () => {
   const win = await open('two-tabs', { stored: { presets: [{ name: 'old', params: {} }, { name: 'going', params: {} }] } });
   same('1: the list at boot', listed(win), 'old|going');
   write(win, 'presets', [{ name: 'old', params: {} }, { name: 'theirs', params: { bpm: 71 } }, { name: 'both', params: { bpm: 72 } }]);
@@ -100,9 +102,9 @@ const layout = { pins: [], tab: 'simple', editor: null };
   if (!listed(win).includes('later')) fail(`3: a storage event did not bring the preset in (${listed(win)})`);
   if (![...$(win, 'genre-select').querySelectorAll('option')].some((o) => o.textContent.includes('Theirs'))) fail("3: another tab's genre is not in the picker");
   win.close();
-}
+});
 // ---- 4, 6 -------------------------------------------------------------------
-{
+await step(async () => {
   const win = await open('cleared', { stored: { presets: [{ name: 'kept', params: {} }] } });
   win.localStorage.clear();
   moveSwing(win);
@@ -113,9 +115,9 @@ const layout = { pins: [], tab: 'simple', editor: null };
   await sleep(400);
   same('4: a cleared store is stored again', names(win), 'kept');
   win.close();
-}
+});
 // ---- 5 ----------------------------------------------------------------------
-{
+await step(async () => {
   const win = await open('declined', { stored: { presets: [{ name: 'kept', params: {} }] } });
   prefs.setConsent(false); // another tab's No thanks wipes the store
   same('5: control, wiped', names(win), '');
@@ -128,9 +130,9 @@ const layout = { pins: [], tab: 'simple', editor: null };
   await sleep(400);
   same('5: presets listed here are stored on a yes', names(win), 'kept');
   win.close();
-}
+});
 // ---- 7, 8, 9 -----------------------------------------------------------------
-{
+await step(async () => {
   const win = await open('names');
   save(win, '');
   moveSwing(win);
@@ -166,8 +168,8 @@ const layout = { pins: [], tab: 'simple', editor: null };
   undoIn(line)?.click();
   same('9: the layout is back', Object.keys(read(win, 'layout').saved).join('|'), 'Desk');
   win.close();
-}
-{
+});
+await step(async () => {
   const win = await open('genre', { stored: { genres: [genre('u-mine', 'Mine')], genre: { favourites: ['u-mine'] } } });
   const select = $(win, 'genre-select');
   select.value = 'g:u-mine';
@@ -179,9 +181,9 @@ const layout = { pins: [], tab: 'simple', editor: null };
   press(win, win.document.body, 'z', { metaKey: true });
   same('9: ⌘Z brings the genre back, and its tag', JSON.stringify([read(win, 'genres')[0]?.slug, win.__ambi4Engine.getParams().genre]), '["u-mine","u-mine"]');
   win.close();
-}
+});
 // ---- 10, 11 --------------------------------------------------------------------
-{
+await step(async () => {
   const odd = ['__proto__', '🎹 <b>été</b>', 'constructor'];
   const saved = Object.create(null);
   for (const n of odd) saved[n] = layout;
@@ -243,9 +245,9 @@ const layout = { pins: [], tab: 'simple', editor: null };
   press(win, nameBox(), 'Enter');
   same('10: voices after a Save here', (read(win, 'voices') || []).map((v) => v.name).sort().join('|'), 'Another|From later|Mine');
   win.close();
-}
+});
 // ---- 12 -----------------------------------------------------------------------
-{
+await step(async () => {
   const win = await open('asked', { cookie: null, stored: { presets: [{ name: 'kept', params: {} }] } });
   moveSwing(win);
   const card = () => win.document.querySelector('#consent-slot button');
@@ -257,7 +259,7 @@ const layout = { pins: [], tab: 'simple', editor: null };
   if (card()) fail('12: the card still asks after another tab answered');
   same('12: nothing was deleted', names(win), 'kept');
   win.close();
-}
+});
 forgetDevice();
 
 if (failures.length) {
