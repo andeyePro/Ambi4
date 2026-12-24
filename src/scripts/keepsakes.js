@@ -142,14 +142,14 @@ export function readCopy(text) {
     data = JSON.parse(String(text).replace(/^\uFEFF/, ''));
   } catch {
     return { error: /^\s*\{/.test(String(text)) && String(text).includes(COPY_KIND)
-      ? 'That copy is damaged or was cut short, so nothing from it was added.'
-      : 'That is not an Ambi4 copy, so nothing was added.' };
+      ? 'That file is damaged or was cut short, so nothing from it was added.'
+      : 'That file was not saved by Ambi4, so nothing was added.' };
   }
   const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
   if (isObject(data) && data.kind === undefined && typeof data.name === 'string' && isObject(data.params)) {
     return { parts: { presets: [{ name: data.name, params: data.params }] }, newer: false };
   }
-  if (!isObject(data) || data.kind !== COPY_KIND) return { error: 'That is not an Ambi4 copy, so nothing was added.' };
+  if (!isObject(data) || data.kind !== COPY_KIND) return { error: 'That file was not saved by Ambi4, so nothing was added.' };
   const { kind: _kind, v, app: _app, made: _made, ...parts } = data;
   return { parts, newer: Number(v) > COPY_VERSION };
 }

@@ -56,8 +56,8 @@ assert.deepEqual(mergeKept(shapeOf(['a'], marks), ['b'], ['a'], marks).list, ['b
 
 const file = buildCopy({ presets: [A] }, { version: '1' });
 assert.ok(readCopy(file.slice(0, -9)).error.includes('cut short'));
-assert.ok(readCopy('hello').error.includes('not an Ambi4 copy'));
-assert.ok(readCopy('{"a":1}').error.includes('not an Ambi4 copy'));
+assert.ok(readCopy('hello').error.includes('not saved by Ambi4'));
+assert.ok(readCopy('{"a":1}').error.includes('not saved by Ambi4'));
 assert.ok(readCopy('null').error);
 assert.equal(readCopy(`\uFEFF${file}`).parts.presets.length, 1);
 assert.equal(readCopy(JSON.stringify(P('One', 1), null, 2)).parts.presets[0].name, 'One', "Copy JSON's text opens too");

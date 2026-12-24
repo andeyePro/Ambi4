@@ -864,7 +864,7 @@ try {
       if (doc.getElementById('record-toggle').hidden) failures.push('Record is hidden, but it is visible and free for everyone');
       if (status.textContent !== '') failures.push(`the WAV status line speaks before anyone pressed it: ${JSON.stringify(status.textContent)}`);
       wav.click();
-      const said = await waitUntil(() => /cannot hand raw audio to the page \(it has neither AudioWorklet nor ScriptProcessor\), so Save as WAV is unavailable here/.test(status.textContent));
+      const said = await waitUntil(() => /cannot capture the page’s sound, so Save as WAV is unavailable here/.test(status.textContent));
       if (!said) failures.push(`with nothing to tap, Save as WAV said ${JSON.stringify(status.textContent)}`);
       if (wav.getAttribute('aria-pressed') !== 'false') failures.push('Save as WAV was left pressed with nothing recording');
     }
@@ -7027,8 +7027,8 @@ try {
         if (!door(name)) failures.push(`New…: the chooser has no ${name} door`);
       }
       const sample = door('sample');
-      if (sample && (!sample.disabled || !/audio input/i.test(sample.textContent))) {
-        failures.push(`New…: Sample should be disabled and say it comes with audio input ("${sample.textContent}")`);
+      if (sample && (!sample.disabled || !/cannot play your own recordings here yet/i.test(sample.textContent))) {
+        failures.push(`New…: Sample should be disabled and say recordings cannot be played yet ("${sample.textContent}")`);
       }
       if (door('noise') && !door('noise').disabled) failures.push('New…: Noise is offered on the melody, which has no noise voice');
       door('synth')?.click();

@@ -4074,8 +4074,8 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   voice id). Instrument picks a stock voice exactly as the picker does; Synth
   and Noise pick the host, park any edit of it under Edited, set the patch at
   the engine and open the editor, and the picker reads "New subtractive ·
-  edited" while that start is what plays. Sample is shown disabled: "Coming
-  with audio input".
+  edited" while that start is what plays. Sample is shown disabled, and says
+  you cannot play your own recordings yet.
 - Next: the ADDITIVE process (Glass), the TODO's candidate b — built in
   v0.0.223, below.
 
