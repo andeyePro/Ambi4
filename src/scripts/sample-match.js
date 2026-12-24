@@ -893,5 +893,5 @@ export function describeMatch(target, result, nameOf = (f) => f) {
     .slice(0, 3)
     .map((m) => (m.direction === 'set' ? `${nameOf(m.field)} ${m.to}` : `${nameOf(m.field)} ${m.direction === 'up' ? '↑' : '↓'}`));
   const runnerUp = result.ranked[1];
-  return `${heard}. Closest: ${b.label}, ${b.similarity}% alike${moved.length ? ` after ${moved.join(', ')}` : ' as it ships'}${runnerUp ? ` (next: ${runnerUp.label}, ${runnerUp.similarity}%)` : ''}.`;
+  return `${heard}. Closest: ${b.label}, ${b.similarity}% alike${moved.length ? ` after ${moved.join(', ')}` : ' with its dials untouched'}${runnerUp ? ` (next: ${runnerUp.label}, ${runnerUp.similarity}%)` : ''}.`;
 }

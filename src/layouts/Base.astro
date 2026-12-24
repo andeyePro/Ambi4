@@ -7,7 +7,7 @@ interface Props {
   /** Keep this page out of search results (a parked page). */
   noindex?: boolean;
 }
-const { title, description = 'Customisable endless music generated just for you, to help you work.', titleHeading = false, noindex = false } = Astro.props;
+const { title, description = 'Customisable endless music, made for you as you listen, to help you work.', titleHeading = false, noindex = false } = Astro.props;
 const TitleTag = titleHeading ? 'h1' : 'div';
 import '../styles/global.css';
 import pkg from '../../package.json';

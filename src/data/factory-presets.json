@@ -3,7 +3,7 @@
     "slug": "deep-focus",
     "name": "Deep Focus",
     "oneLiner": "A slow heartbeat under a dark hum. Nothing asks for your attention.",
-    "rationale": "Set at 72 beats a minute — a shade above a working pulse, quick enough to keep you awake but far too steady to chase. The drums are a two-part heartbeat rather than a pattern, and the bass sits on the same pulse, so there is a floor to lean on and no new event to notice. No melody at all: a tune is the one thing that reliably steals attention from what you are reading.",
+    "rationale": "Set at 72 beats a minute, a shade above a resting pulse: quick enough to keep you awake, far too steady to chase. The drums are a two-part heartbeat rather than a pattern, and the bass sits on the same pulse, so there is a floor to lean on and nothing new to notice. No melody at all: a tune is what most easily steals attention from what you are reading.",
     "params": {
       "bpm": 72,
       "root": "D",
@@ -591,7 +591,7 @@
     "slug": "open-plan",
     "name": "Open Plan",
     "oneLiner": "A wide, even hiss sitting exactly where speech lives.",
-    "rationale": "Rebuilt on the noise-sculpting voice rather than a filtered wash: 'colour' lets the band that does the masking be dialled directly instead of hoping a bandpass wash lands in the right place. tilt sits close to neutral and bandCentre is parked in the consonant-clarity zone (roughly 1-2kHz) that carries intelligibility, with a wide bandWidth so coverage stays even rather than resonant. burst is zeroed outright — droplets or crackle would be an event, and an event is the one thing a masking bed cannot afford — and gust/sweep are both kept slow and shallow, present only so the ear reads it as air rather than a fixed tone. A slowed driftRate and a shorter reverbTail keep the whole bed close and undramatic: no lingering tail to smear the band definition, no long-period swings to notice. Everything that could make you look up stays switched off, same as before.",
+    "rationale": "For covering up talk nearby. The hiss is strongest where the consonants of speech sit, roughly 1 to 2 kHz, and wide enough to stay even rather than whistle. There are no drops or crackles, because anything that stands out is one more thing to notice; it only moves slowly and slightly, so it reads as air rather than a fixed tone. The room is kept small, so the sound stays close and undramatic.",
     "params": {
       "bpm": 63,
       "root": "F",
@@ -732,7 +732,7 @@
     "slug": "glass-office",
     "name": "Glass Office",
     "oneLiner": "Cold daylight on hard surfaces, with a crystal figure turning over.",
-    "rationale": "Lydian is the brightest of the everyday modes — the raised fourth is what film music reaches for when it wants sky — and against glass and crystal timbres it reads as daylight rather than evening. Held at 74 beats, just over a resting pulse, so it lifts without pushing; the little arpeggio repeats far more than it varies, which is what lets it become furniture inside a minute.",
+    "rationale": "Lydian is the brightest of the common scales, the one film music reaches for when it wants sky, and with glass and crystal sounds it reads as daylight rather than evening. At 74 beats, just over a resting pulse, it lifts without pushing. The little arpeggio repeats far more than it varies, so it becomes furniture inside a minute.",
     "params": {
       "bpm": 74,
       "root": "C",
@@ -955,7 +955,7 @@
     "slug": "long-read",
     "name": "Long Read",
     "oneLiner": "A warm waltz with no tune in it — for reading, not for working to a beat.",
-    "rationale": "Reading words and following a melody compete for the same machinery, so this one has no melodic line at all: a warm chord turning over in three-four, a grain of texture above it, and a marimba note every bar or so to mark time. At 66 beats it sits at a calm working pulse, and the repetition is set high enough that nothing new arrives to make you lose your place.",
+    "rationale": "Reading words and following a tune compete for the same attention, so this one has no melody: a warm chord turning over in three-four, a grain of texture above it, and a marimba keeping time. At 66 beats it is calm, and it repeats enough that nothing new arrives to make you lose your place.",
     "params": {
       "bpm": 66,
       "root": "G",
@@ -1130,7 +1130,7 @@
     "slug": "first-light",
     "name": "First Light",
     "oneLiner": "Marimba, hand drums and a light shuffle. The first hour of the day.",
-    "rationale": "A morning ramp. 84 beats with a swing is well above resting but nowhere near exercise tempo, which is the band that lifts mood without dragging your heart rate up to meet it. The shuffle lives where a shuffle is felt — percussion and the pulsed tracks riding the sixteenth grid — while the pad stays flatly on the beat: a sustained chord has no grid to swing in the first place, so 'straight pad against a swung kit' is the engine's default physics here, not a setting. The arrangement builds rather than starting at full pelt, so the first couple of minutes are sparse and the room fills as you settle — much easier to begin work to than something already busy.",
+    "rationale": "For easing into the morning. 84 beats with a light shuffle is above a resting pulse and well below exercise. The hand drums carry the shuffle while the held chords stay calm underneath. It builds rather than starting full, so the first couple of minutes are sparse and the room fills as you settle, which is easier to begin work to than something already busy.",
     "params": {
       "bpm": 84,
       "root": "E",
@@ -1614,7 +1614,7 @@
     "slug": "push",
     "name": "Push",
     "oneLiner": "Ticking sixteenths and a bass locked to the kick. Head down, timer running.",
-    "rationale": "The energising band — 112 beats, about the pace of a brisk walk — with almost everything repeated rather than varied, because propulsion helps a deadline and novelty does not. Dorian keeps it purposeful instead of cheerful, and the bass is pinned to the same slots as the kick so the rhythm section reads as one moving object you can ride instead of several things happening. A light wavefold on the bass source adds a driving edge under the low end without changing its pitch discipline, and a short reverbTail keeps the whole thing close and immediate rather than roomy — push wants to feel like it's next to you, not down a hallway.",
+    "rationale": "For a deadline: 112 beats, about the pace of a brisk walk, with almost everything repeated rather than varied, because drive helps here and surprises do not. The scale is purposeful rather than cheerful, and the bass lands with the kick drum so the two feel like one moving thing. The bass has a slight edge and the room is small, so it feels next to you rather than down a hallway.",
     "params": {
       "bpm": 112,
       "root": "A",
@@ -2219,7 +2219,7 @@
     "slug": "sketchbook",
     "name": "Sketchbook",
     "oneLiner": "Five beats to the bar, lydian, and a line that keeps changing its mind.",
-    "rationale": "The opposite of the focus presets, on purpose: creative work benefits from a little unpredictability, so this one evolves rather than repeating, the flute line is allowed to lean outside the chord, and the five-beat bar never quite lets you settle. The tempo stays moderate at 88 — stimulating without hurrying you, which is where loose, associative thinking tends to live.",
+    "rationale": "The opposite of the focus presets, on purpose: for loose, creative work, where a little unpredictability is welcome. It changes more than it repeats, the flute may lean outside the chord, and the five-beat bar never quite lets you settle. The tempo stays moderate at 88, lively without hurrying you.",
     "params": {
       "bpm": 88,
       "root": "F",
@@ -2395,7 +2395,7 @@
     "slug": "night-shift",
     "name": "Night Shift",
     "oneLiner": "Warm, low and awake — for working while everyone else sleeps.",
-    "rationale": "Late work needs to stay alert without turning harsh, so this holds 64 beats — just above rest, enough to keep you upright — and takes the brightness out of everything: a warm pad low in its register, a sub bass under it, and a tick you feel more than hear. Aeolian supplies the minor-key weight the hour asks for without tipping into anything mournful enough to notice. Pad and texture both get their driftRate slowed, so the slow level/voice wander that keeps a long session from going static takes noticeably longer to complete a lap — appropriate for an hour where nothing should visibly change.",
+    "rationale": "For staying alert late without anything harsh. It holds 64 beats, a steady calm pulse, and takes the brightness out of everything: a warm, low pad, a deep bass under it, and a tick you feel more than hear. The minor scale suits the hour without turning mournful. The sounds drift slowly, so a long session never goes quite still and never obviously changes.",
     "params": {
       "bpm": 64,
       "root": "A",
@@ -2891,7 +2891,7 @@
     "slug": "wind-down",
     "name": "Wind Down",
     "oneLiner": "Under a resting pulse, rocking in six-eight, everything falling away.",
-    "rationale": "Music slower than a resting heartbeat tends to pull arousal down with it, which is why this one sits at 52 in a rocking six-eight. There is no percussion to march to and no melody to track — a choir pad and a wash that swell and recede, and little else — so it works as a full stop at the end of the day rather than as something to keep working to. Both the pad and the texture have their driftRate pulled well back, so the swell/recede motion keeps its shape but the slower background wander (voice, level) settles rather than continuing to roam once you've stopped paying attention to it.",
+    "rationale": "For the end of the day, not for working to. It rocks in six-eight at 52, slower than most resting heartbeats. There are no drums to march to and no melody to follow, only a choir and a wash that swell and recede, and little else. Everything drifts slowly, and nothing asks you to keep listening.",
     "params": {
       "bpm": 52,
       "root": "D",
@@ -3054,7 +3054,7 @@
     "slug": "breathe",
     "name": "Breathe",
     "oneLiner": "One chord, swelling and releasing at about six breaths a minute.",
-    "rationale": "Slow paced breathing is the quickest reliable way to bring arousal down, and this gives you something to follow: at 40 beats in six-eight each bar lasts around four and a half seconds, so a breath in and a breath out fills two bars, and the pad rises and falls on exactly that shape. Apart from an occasional grain of texture there is no pulse and no melodic line, because anything that arrives is one more thing to notice. The texture's driftRate is slowed to match — its own background wander now takes minutes rather than moments to shift, which is the only setting consistent with a piece built around a four-and-a-half-second breath.",
+    "rationale": "Something to breathe along with. At 40 beats in six-eight each bar lasts four and a half seconds, so a breath in and a breath out fill two bars, and the pad rises and falls to match. Apart from an occasional grain of texture there is no pulse and no melody, because anything that arrives is one more thing to notice.",
     "params": {
       "bpm": 40,
       "root": "C",
@@ -3186,7 +3186,7 @@
     "slug": "far-rain",
     "name": "Far Rain",
     "oneLiner": "Steady rain heard from indoors, far off and continuous, over one low held chord.",
-    "rationale": "Built on the noise-sculpting voice rather than a sample, so the weather can be dialled rather than looped. Distance is what the preset is about, and distance does three measurable things to rain: it takes the top off (air absorbs high frequencies over distance), it blurs the drops into a bed (no single drop is near enough to be heard as an event), and it evens the level out (a shower a street away does not come and go). So the band sits low and dark under a low lowpass, the droplets are few and soft, the gusts and swell are shallow, the bed's attack and release are long enough that one wash runs into the next, the texture is denser than any other preset's, joins at every Energy and is set Continuous (it never leaves a gap; low Energy makes the rain quieter, not patchier), and nearly all of it goes to a long reverb: that is what turns noise in the room into weather outside it. Broadband, gently varying noise is well evidenced as a calming, sleep-friendly stimulus, the same family as the rain recordings people already choose for that reason. A single quiet pad drone underneath gives it something to sit on; the bass, if Energy brings it in, is held to the dark sub and never wanders onto a brighter voice, and neither does the melody.",
+    "rationale": "Rain a street away rather than at the window. Distance takes the top off the sound, blurs the drops together and evens out the showers, so the rain is low, dark and soft, with a long echo that puts the weather outside the room. It never leaves a gap: low Energy makes the rain quieter, not patchier. One quiet held chord underneath gives it something to sit on.",
     "params": {
       "bpm": 58,
       "root": "D",
@@ -3373,7 +3373,7 @@
     "slug": "dawn-song",
     "name": "Dawn Song",
     "oneLiner": "A single high, sparse call, wide awake before the rest of the room is.",
-    "rationale": "Sparse, irregular calls are how the auditory system already tells 'benign environment' from 'alarm' — it's the same reasoning behind using dawn birdsong rather than a tone as a gentler wake cue: the signal is real and above the noise floor, but its cadence has no urgent, metronomic regularity for the brain to flag. cadence is set near the sparse end of its range and irregular is raised so calls land unevenly rather than on a predictable clock; the glide runs upward and the formants sit high and bright, closer to a small bird's whistle than to speech or machinery, which keeps it perceptually distinct from anything that means 'pay attention now'. wholeTone underneath is deliberately ambiguous rather than settled into a firm major or minor key — the hazy, ungrounded quality suits the threshold between asleep and awake better than a confident tonic would. A single soft pad gives the calls a sky to sit in; nothing else plays, so the calls stay the only event in the room.",
+    "rationale": "For a gentle start. The calls are sparse and unevenly spaced, like a small bird at first light, so nothing about them sounds like an alarm. They slide upward and sit high and bright, well away from speech or machinery. The scale never settles into major or minor, which suits the edge of waking. A single soft pad gives the calls a sky to sit in, and nothing else plays.",
     "params": {
       "bpm": 62,
       "root": "B",

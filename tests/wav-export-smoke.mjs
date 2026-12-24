@@ -179,14 +179,14 @@ const bufferOf = (...channels) => ({ numberOfChannels: channels.length, getChann
 
 test('with nothing to tap, the page gets words, not a throw', async () => {
   const none = {};
-  assert.match(wavCaptureProblem(null, none), /neither AudioWorklet nor ScriptProcessor/);
+  assert.match(wavCaptureProblem(null, none), /cannot capture the page’s sound/);
   assert.match(wavCaptureProblem(null, { ScriptProcessorNode: function () {} }), /Press Play first/);
   const { node } = fakeContext({ scriptProcessor: false });
-  assert.match(wavCaptureProblem(node, none), /neither AudioWorklet nor ScriptProcessor/);
+  assert.match(wavCaptureProblem(node, none), /cannot capture the page’s sound/);
   const paused = fakeContext({ state: 'suspended' });
   assert.match(wavCaptureProblem(paused.node, none), /Press Play first/);
   assert.equal(wavCaptureProblem(fakeContext().node, none), null);
-  await assert.rejects(startWavCapture(null, { g: none }), /neither AudioWorklet/);
+  await assert.rejects(startWavCapture(null, { g: none }), /cannot capture the page’s sound/);
 });
 
 test('the ScriptProcessor tap: mono in makes stereo out, the cap fires once, stop unhooks', async () => {

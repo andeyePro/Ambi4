@@ -474,7 +474,7 @@ export function createTrackEditor(page) {
             commitGrooveRule();
           },
         });
-        describe(chanceKnob.el, 'Chance: how likely the bass is to move to another groove from its pool, at each bar, section or piece (the When beside it). Hold keeps the groove you hear for good; at the left detent, Auto, the app redraws it whenever a section or the energy moves, as it always has. It holds one value rather than a range: it is already a chance, rolled afresh each time.');
+        describe(chanceKnob.el, 'Chance: how likely the bass is to move to another groove from its pool, at each bar, section or piece (the When beside it). Hold keeps the groove you hear for good; at the left detent, Auto, the app redraws it whenever a section or the energy moves. It holds one value rather than a range: it is already a chance, rolled afresh each time.');
       } catch {
         cell.remove();
       }
@@ -689,7 +689,7 @@ export function createTrackEditor(page) {
     own.type = 'button';
     own.className = 'secondary-button motif-pool-auto';
     own.textContent = "Engine's own mix";
-    describe(own, 'Hand the developments back to the engine: Reprise and Complexity decide the mix, as they did before you touched this.');
+    describe(own, 'Hand the choice back to the app: Reprise and Complexity decide the mix.');
     own.addEventListener('click', () => {
       const r = ensureMotifRule();
       r.pool = null;
@@ -765,7 +765,7 @@ export function createTrackEditor(page) {
       },
     });
     handle.setMark(Boolean(rule) || isPlainObject(t.motif));
-    const hint = "Chance: how likely the melody is to draw a NEW cell at each phrase, section or piece (the When beside it). 0 reads Hold and keeps the cell for good; at the left detent (Auto) the engine's own law decides - a new section brings a new or a remembered cell. It holds one value rather than a range: it is already a chance, rolled afresh each time.";
+    const hint = "Chance: how likely the melody is to draw a NEW cell at each phrase, section or piece (the When beside it). 0 reads Hold and keeps the cell for good; at the left detent (Auto) the app decides: a new section brings a new cell, or one it has played before. It holds one value rather than a range: it is already a chance, rolled afresh each time.";
     const onChance = (raw) => {
       const value = varyValueFromRaw(raw);
       ensureMotifRule().chance = value === null ? null : clamp(Number(isPlainObject(value) ? rangeMid(value) : value) || 0, 0, 1);
@@ -1296,7 +1296,7 @@ export function createTrackEditor(page) {
     ['step', 'Step (hold)'],
   ];
   const DRIFT_SHAPE_HINT =
-    'What this track’s min–max dials do between their two ends. Drift wanders between them at random, which is what they have always done. Rise climbs from the bottom to the top and starts again — a crescendo. Fall is the same going down. Swell goes up and comes back. Cycle is an LFO: a smooth sine between the two ends, over and over, at the Drift rate beside this and the Spread length under more — vibrato, tremolo, a filter breathing. Step holds one random value per pass and jumps to the next, which is a sample-and-hold.';
+    'What this track’s min–max dials do between their two ends. Drift wanders between them at random. Rise climbs from the bottom to the top and starts again — a crescendo. Fall is the same going down. Swell goes up and comes back. Cycle is an LFO: a smooth sine between the two ends, over and over, at the Drift rate beside this and the Spread length under more — vibrato, tremolo, a filter breathing. Step holds one random value per pass and jumps to the next, which is a sample-and-hold.';
 
   function buildDriftShapeControl(container, track) {
     if (!engineCaps.driftShape || !engineCaps.driftShape[track]) return;
@@ -1947,7 +1947,7 @@ export function createTrackEditor(page) {
     'step to the next one · G paints the step into the selected probability group ' +
     '(Esc drops the selection). ' +
     'Hover a lit step (or read its label) and it says what the app plays there and why. ' +
-    'There is no Auto or Manual: an outlined step is one the app chose, and the first ' +
+    'An outlined step is one the app chose, and the first ' +
     'edit makes the line yours starting from the bar it just played (filled steps are ' +
     'yours; Undo gives it back). ' +
     'Pointer: drag a cell vertically for the velocity band, grab the fat handle at ' +
@@ -1979,7 +1979,7 @@ export function createTrackEditor(page) {
   const SEQ_LEGEND_RESOLUTION =
     ' Resolution: the \u00d72 / \u00f72 pair under the grid chooses the note value a '
     + 'step covers \u2014 crotchets down to hemi-demi-semiquavers. A finer grid draws '
-    + 'more cells for the same bar and the engine plays exactly those. Triplets puts '
+    + 'more cells for the same bar and the app plays exactly those. Triplets puts '
     + 'three steps in the time of two at whatever note value you are on, and \u00d72 / '
     + '\u00f72 then walk the triplet note values; press it again for straight time.';
 
@@ -3537,7 +3537,7 @@ export function createTrackEditor(page) {
       const HINTS = {
         variantRule: {
           now: 'The tab playing now. Press to open it in the grid below.',
-          chance: 'Chance: how likely the kit is to move to another tab from its pool, at each bar, each new section, or once when it comes in (the When beside it). 0 reads Hold and keeps the tab playing for good; at the left detent, Auto, the tabs\u2019 own By weight or In turn decide, as they always have. It holds one value rather than a range: it is already a chance, rolled afresh each time.',
+          chance: 'Chance: how likely the kit is to move to another tab from its pool, at each bar, each new section, or once when it comes in (the When beside it). 0 reads Hold and keeps the tab playing for good; at the left detent, Auto, the tabs\u2019 own By weight or In turn decide. It holds one value rather than a range: it is already a chance, rolled afresh each time.',
           when: 'When the tab may be redrawn: at every bar, at the first bar of every new section, or once, when the kit comes in.',
           pool: 'The tabs a redraw may land on, in order and weighted: by weight draws among them (the playing tab included), in turn steps to the next. Empty holds. A tab the fill rule owns is stepped over.',
         },
@@ -3756,7 +3756,7 @@ export function createTrackEditor(page) {
           commit(key);
           drawPool(key);
         });
-        describe(reset, 'Drop this rule: the tabs\u2019 own By weight or In turn decide again, exactly as before it was set.');
+        describe(reset, 'Drop this rule: the tabs\u2019 own By weight or In turn decide again.');
         actions.append(orderSelect, reset);
         panel.append(actions);
       }

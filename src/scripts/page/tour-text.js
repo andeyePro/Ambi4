@@ -29,28 +29,28 @@ export const TUTORIAL_STEPS = [
   {
     tab: 'simple',
     target: '#panel-simple .sliders-module',
-    text: 'These dials are the whole instrument for most people. Drag up and down for the value, LEFT AND RIGHT for a range to drift between (not Tempo), or click the number to type one. Double-click restores the default; a thicker pointer is still following your drag. High Energy fills the kit, locks bass to kick, doubles arp and pad, opens filters; near 0, darker. Change at Never holds. Spread, a dial shows \'now\'. Right-click (hold on touch, or P) pins a dial here.',
+    text: 'These dials are the whole instrument for most people. Drag up and down for the value, LEFT AND RIGHT for a range to drift between (not Tempo), or click the number to type one. Double-click restores the default. High Energy fills out the drums, livens the bass and brightens every track; near 0, darker. Change at Never keeps the music where it is. Right-click (hold on touch, or P) pins a dial here.',
   },
   {
     tab: 'simple',
     target: '#factory-presets',
-    text: 'Factory presets sit under the Simple dials: starting points, not presets in the locked sense — load one and change anything. Hover one to read why it is built the way it is. Each has its own web address, so you can link straight to it. Change anything and the card says · edited ↺: press it, or ↺ Back to factory by the genre picker, to go back. Save or share, beside Create, keeps or sends your own.',
+    text: 'Factory presets sit under the Simple dials: starting points, so load one and change anything. Hover one to read what it is for. Each has its own web address, so you can link straight to it. Change anything and the card says · edited ↺: press it, or ↺ Back to factory by the genre picker, to go back. Save or share, beside Create, keeps or sends your own.',
   },
   {
     tab: 'simple',
     target: '#processor-dial',
-    text: 'Processor decides how hard this runs. Left alone it spans Eco to Full and picks inside that span itself, backing off when the machine gets warm; drag sideways to narrow the span, or set one tier to pin it. Eco is the coolest setting. If a patch uses more modulation connections than the tier in force is budgeted for, a line under the genre picker says so.',
+    text: 'Processor decides how hard this runs. Left alone it spans Eco to Full and picks inside that span itself, backing off when your device is struggling; drag sideways to narrow the span, or set one level to stay on it. Eco is the coolest setting. If you link more dials together than the level can run smoothly, a line under the genre picker says so.',
   },
   {
     // The ICON, not the popover it opens: #play-along is hidden until the
     // icon is pressed, and a hidden target resolves (tutorial-smoke and
     // page-boot both passed on it) but rings nothing on the page.
     target: '#play-along-open',
-    text: 'The orange piano icon — Create — is the app\'s second main door, with two doors of its own. Start: Blank slate, Help me start, Strip a layer. Write: Melody, Chords, Beat, Words, Tap a rhythm or MIDI file; Write a tune over these chords sets a melody on yours. Musical typing gives a track your keyboard, touch keys or MIDI; Capture records it; Follow my chords lets held notes pick chords; Jam makes the band follow you. The ⓘs say more.',
+    text: 'The orange piano icon, Create, is where you make music of your own. Start: Blank slate, Help me start, Strip a layer. Write: Melody, Chords, Beat, Words, Tap a rhythm or MIDI file; Write a tune over these chords sets a melody on yours. Musical typing gives a track your keyboard, touch keys or MIDI; Capture records it; Follow my chords lets held notes pick chords; Jam makes the band follow you. The ⓘs say more.',
   },
   {
     target: '#front-scope-module',
-    text: 'The oscilloscope and the piano roll sit above the tabs, so they stay put while you work. In the legend, a click hides one instrument\'s trace and Alt-click or a press-and-hold solos it; Spread gives each track a line of its own and Total adds the finished mix. The button beside them fills the screen with either display, where a second control brings the other one in below it, and the twisty folds the whole thing away.',
+    text: 'The oscilloscope and the piano roll sit above the tabs, so they stay put while you work. In the legend, a click hides one instrument\'s trace and Alt-click or a press-and-hold solos it; Spread gives each track a line of its own and Total adds the finished mix. The button beside them fills the screen with either display, where a second control brings the other one in below it, and the small triangle folds the whole thing away.',
   },
   {
     tab: 'advanced',
@@ -60,7 +60,7 @@ export const TUTORIAL_STEPS = [
   {
     tab: 'advanced',
     target: '.track-rows',
-    text: 'Six tracks, one line each. The lamp cycles off, auto and on; the box picks the track\'s voice, and the dials are its level and randomness. Voice chance in its editor: 0 holds your pick, Pool… says what it may move to. Edits list under Edited, ↺ Factory goes back; under more, Save voice keeps one under User, Hide this voice drops one; leaving an edit asks first. New…, last in the box, starts afresh: an instrument, a plain synth or a noise colour.',
+    text: 'Six tracks, one line each. The lamp cycles off, auto and on; the box picks the track\'s voice, and the dials are its level and randomness. In its editor, Voice chance at 0 keeps your pick, and Pool… lists what it may change to. ↺ Factory undoes your changes to a voice; under more, Save voice keeps your version under User, and Hide this voice takes it off the list. New…, last in the box, starts afresh: an instrument, a plain synth or a noise colour.',
   },
   {
     tab: 'advanced',
@@ -80,11 +80,11 @@ export const TUTORIAL_STEPS = [
   {
     tab: 'advanced',
     target: '#preset-share',
-    text: 'Advanced comes in three sections — Sound, Music, Presets — with more beside each heading for the rest. Sound\'s ends on Polish: Glue, Drive and Tone for the whole mix, off until you turn them. Presets\' holds Share, a link of your changes under a three-word name: nothing is uploaded. Save keeps a setup on this device; a link you open is stored only once you Save it. Save or share, by the transport, has all you saved as one file, under its own more.',
+    text: 'Advanced comes in three sections — Sound, Music, Presets — with more beside each heading for the rest. Sound\'s ends on Polish: Glue, Drive and Tone for the whole mix, off until you turn them. Presets\' holds Share, a link of your changes under a three-word name: nothing is uploaded. Save keeps a setup on this device; a link you open is stored only once you Save it. Save or share, by Play, can put everything you saved in one file, under its own more.',
   },
   {
     target: null,
-    text: 'Nothing here is AI and nothing is a recording. Every note is worked out as you listen by ordinary code running in this tab — the same rules you can see and change on the Advanced tab. What you make stays on this device unless you hand someone a link.',
+    text: 'No AI writes this music, and none of it is a recording. Every note is worked out as you listen, from rules you can see and change on the Advanced tab. What you make stays on this device unless you hand someone a link.',
   },
 ];
 

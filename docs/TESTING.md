@@ -625,7 +625,7 @@ Presets gallery (Simple tab)
       not on Advanced. Hovering (or Tab-focusing) a card shows a tooltip
       explaining WHY that preset is shaped the way it is.
 - [ ] Advanced, where the gallery used to be: a line above "Presets"
-      reading "Factory presets moved to the Simple tab — show them". Click it:
+      reading "Factory presets are on the Simple tab — show them". Click it:
       it switches to Simple and puts the focus on the first preset card.
 - [ ] Load a card — everything changes and stays fully editable, exactly as
       before. Your own presets are unchanged.
@@ -811,7 +811,7 @@ The leave-guard (TODO "Factory, edited and your own", step 2)
 - [ ] Booting, opening a share link and loading a factory preset never ask.
 New… (Factory, edited and your own, step 3)
 - [ ] Every track's voice picker ends with New…. Choosing it leaves the picker on what plays and opens a small dialog titled "New — <track>" with four doors: Instrument, Synth, Noise, Sample.
-- [ ] Sample is greyed and says it is coming with audio input. On the melody, Noise is greyed ("Noise plays on the Texture track"); on the kit, Synth is greyed.
+- [ ] Sample is greyed and says you cannot play your own recordings here yet, naming Match a sample. On the melody, Noise is greyed ("Noise plays on the Texture track"); on the kit, Synth is greyed.
 - [ ] Instrument lists the track's voices under headings by kind (Keys, Wind, Plucked, Mallets and bells…); picking one plays it exactly as picking it in the picker does.
 - [ ] Synth on the melody: Subtractive, FM, Additive, Modal — Modal greyed and naming the tracks it plays on. Subtractive plays a plain bright sawtooth; the picker reads "New subtractive · edited" under Edited, the editor opens on its dials, and ↺ Factory brings Pluck back.
 - [ ] Noise on the texture: White, Pink, Brown, then Grains, Wash and Grain cloud. Brown is a low rumble, White a flat hiss, Pink between.
