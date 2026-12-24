@@ -10685,14 +10685,16 @@ test('2026-11-06: a key on a STOPPED piece wakes the idle-suspended context, and
   bank.keySpy = spy.voice;
   try {
     const engine = createEngine({
-      bpm: 120, structure: 'drone',
+      bpm: 120, structure: 'drone', reverbTail: 0.5,
       tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
     });
     await engine.start();
     const ctx = liveContexts.at(-1);
     engine.stop();
-    // stop() arms the idle suspend for FADE_OUT + 0.2 s; let it land.
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    // stop() arms the idle suspend: the fade, then the wet tail; let it land.
+    for (let i = 0; i < 80 && ctx.state !== 'suspended'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     assert.equal(ctx.state, 'suspended', 'precondition: a stopped engine sleeps after its fade');
     assert.equal(engine.noteOn('melody', 64, 0.6), true);
     assert.equal(ctx.state, 'running',
@@ -10742,7 +10744,7 @@ test('review-312: the sleep after the last key on a stopped piece fades the outp
   bank.keySpy = spy.voice;
   try {
     const engine = createEngine({
-      bpm: 120, structure: 'drone', volume: 0.8,
+      bpm: 120, structure: 'drone', reverbTail: 0.5, volume: 0.8,
       tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
     });
     await engine.start();
@@ -10751,7 +10753,7 @@ test('review-312: the sleep after the last key on a stopped piece fades the outp
     const output = ctx.nodes.filter((node) => node.kind === 'gain').find((node) => node.connections.includes(limiter));
     assert.ok(output, 'precondition: the output fader was found');
     engine.stop();
-    // stop() arms the idle suspend for FADE_OUT + 0.2 s; polled, not a fixed
+    // stop() arms the idle suspend (the fade, then the wet tail); polled, not a fixed
     // wait, so a loaded machine's late timer is not read as a failure.
     for (let i = 0; i < 40 && ctx.state !== 'suspended'; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -10763,7 +10765,7 @@ test('review-312: the sleep after the last key on a stopped piece fades the outp
     const suspend = ctx.suspend.bind(ctx);
     ctx.suspend = () => { levelAtSuspend = output.gain.value; return suspend(); };
     engine.noteOff('melody', 64);
-    for (let i = 0; i < 70 && ctx.state !== 'suspended'; i += 1) {
+    for (let i = 0; i < 100 && ctx.state !== 'suspended'; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.equal(ctx.state, 'suspended', 'the stopped engine never went back to sleep after the keys');
@@ -10789,13 +10791,13 @@ test('review-312: a stop() under a key that woke a stopped piece still lets the 
   bank.keySpy = spy.voice;
   try {
     const engine = createEngine({
-      bpm: 120, structure: 'drone',
+      bpm: 120, structure: 'drone', reverbTail: 0.5,
       tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
     });
     await engine.start();
     const ctx = liveContexts.at(-1);
     engine.stop();
-    // stop() arms the idle suspend for FADE_OUT + 0.2 s; polled, not a fixed
+    // stop() arms the idle suspend (the fade, then the wet tail); polled, not a fixed
     // wait, so a loaded machine's late timer is not read as a failure.
     for (let i = 0; i < 40 && ctx.state !== 'suspended'; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -10805,7 +10807,7 @@ test('review-312: a stop() under a key that woke a stopped piece still lets the 
     assert.equal(ctx.state, 'running');
     engine.stop();
     assert.equal(engine.noteOff('melody', 64), false, 'precondition: stop() let go of the key');
-    for (let i = 0; i < 70 && ctx.state !== 'suspended'; i += 1) {
+    for (let i = 0; i < 100 && ctx.state !== 'suspended'; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.equal(ctx.state, 'suspended', 'the context a key woke was left running after stop() dropped the key');
@@ -10941,7 +10943,7 @@ test('review-312: a key after Pause-then-Stop lets the context sleep again', asy
   bank.keySpy = spy.voice;
   try {
     const engine = createEngine({
-      bpm: 120, structure: 'drone',
+      bpm: 120, structure: 'drone', reverbTail: 0.5,
       tracks: { melody: { state: 'on', voice: 'keySpy', vary: { voice: 0 } } },
     });
     await engine.start();
@@ -10956,7 +10958,7 @@ test('review-312: a key after Pause-then-Stop lets the context sleep again', asy
     assert.equal(engine.noteOn('melody', 64, 0.6), true);
     assert.equal(ctx.state, 'running', 'precondition: the key woke the context');
     engine.noteOff('melody', 64);
-    for (let i = 0; i < 70 && ctx.state !== 'suspended'; i += 1) {
+    for (let i = 0; i < 100 && ctx.state !== 'suspended'; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.equal(ctx.state, 'suspended', 'the context a key woke after Pause-then-Stop never went back to sleep');

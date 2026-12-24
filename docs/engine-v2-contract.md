@@ -298,7 +298,7 @@ Patch = {
   destination wins; the newest patch REPLACES the internal randomiser — nothing
   sums), capped at 64 edges (`ambient-engine.js`, `source.slice(0, 64)`) — a
   route past the cap is silently dropped, the same shape as the LFO bars cap
-  just below. Sources: `lfo.1` (a global sine over `params.lfo1.bars` bars, 1–64,
+  just below. Sources: `lfo.1` (a global sine over `params.lfo1.bars` bars, 1–64, from the bottom at every `start()`,
   advanced once a bar) and `macro.1` (`params.macro1`, 0–1), and any dial (below). A destination is a
   dial's address, `<owner>.<dial>` (`src/scripts/dial-address.js`) — the owner
   includes the `@global` pseudo-track the spread global dials walk on, and may name a track the piece no longer has, because a stored link
@@ -2783,8 +2783,11 @@ engine.getCapture()                     // → { armed, track, notes, held, undo
   transport, so the keys work over silence. A live note never starts the
   transport itself.
 - **A key wakes a sleeping context; Pause refuses it** (2026-11-06). After
-  `stop()` the engine suspends its context once the fade is done, to save
-  power. A key press is a user gesture, so `noteOn` on a stopped engine
+  `stop()` (or an ending) the engine suspends its context, to save power, once
+  the fade is done AND the reverb tail and echoes have rung out behind the shut
+  output: a suspended context is a frozen one, and asleep any sooner it played
+  the last piece's tail into the next Play (tests/stop-tail-smoke.mjs). Stop on
+  a paused piece wakes it, output shut, for the same reason. A key press is a user gesture, so `noteOn` on a stopped engine
   cancels that pending suspend and resumes a context it already suspended;
   once the last key is up, the suspend is re-armed (4 s for the release to
   ring, then the output — which the key opened — fades over the 0.5 s a
@@ -3665,7 +3668,9 @@ kit 5). It binds On and Auto alike; an Auto track also waits for its rung, and
 steps written by hand on a track that is On still start at once. The genre's
 word is `perTrack.*.entersAt`, the Line-up's "Enters" dial, on the Recipe sheet
 and in the recipe. Lofi Beats, Downtempo, Deep House, Soul Groove and Acid Jazz
-set it on the kit, which used to come in last. `tests/feel-smoke.mjs`.
+set it on the kit, which used to come in last. A share link carrying one is
+stamped schema 6: an older build drops it in silence. `tests/feel-smoke.mjs`,
+`tests/share-roundtrip.mjs`.
 
 ## The bass groove as a rule (v0.0.203)
 

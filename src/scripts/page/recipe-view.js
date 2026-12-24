@@ -196,7 +196,8 @@ export function createRecipeView(page) {
     el.classList.remove('voice-picker-flash');
     void el.offsetWidth;
     el.classList.add('voice-picker-flash');
-    el.addEventListener('blur', () => el.classList.remove('voice-picker-flash'), { once: true });
+    // focusout, which bubbles: a dial's focus is on the slider inside it.
+    el.addEventListener('focusout', () => el.classList.remove('voice-picker-flash'), { once: true });
     return true;
   }
 

@@ -6683,6 +6683,10 @@ export function createEngine(initialParams, options = {}) {
   let pauseTimer = null;       // 2026-10-30: the suspend waiting out pause()'s fade
   let output = null;           // { mode: 'element', streamDest, el } | { mode: 'direct' }
   const liveNotes = new Set(); // { handle, end } cancel handles for sounding notes
+  // Notes off the books that are still to be heard out: a mono note released at
+  // the next onset, a note the power budget took. In a hidden tab that onset is
+  // up to 2.5 s ahead, so a Stop must reach these too (cancelLiveNotes).
+  const leavingNotes = new Set();
 
   // v21 reverbTail. `reverbBudget` is the governor's cap (Infinity = uncapped);
   // `reverbTarget` is the tail the live or in-flight IR is for; `reverbFades`
@@ -8727,8 +8731,8 @@ export function createEngine(initialParams, options = {}) {
 
   function pruneLiveNotes() {
     const now = ctx ? ctx.currentTime : Infinity;
-    for (const entry of liveNotes) {
-      if (entry.end <= now) liveNotes.delete(entry);
+    for (const notes of [liveNotes, leavingNotes]) {
+      for (const entry of notes) if (entry.end <= now) notes.delete(entry);
     }
     retireChains();
   }
@@ -8918,7 +8922,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function cancelLiveNotes(fade) {
     liveOutputOpen = false; // the hands are off: a stopped output is shut again
-    for (const entry of liveNotes) {
+    for (const entry of [...liveNotes, ...leavingNotes]) {
       if (!entry.handle) continue;
       try {
         entry.handle.cancel(undefined, fade);
@@ -8927,6 +8931,7 @@ export function createEngine(initialParams, options = {}) {
       }
     }
     liveNotes.clear();
+    leavingNotes.clear();
     monoNotes.clear();
     // v28: the hands' notes are on that same ledger, so the keys they were
     // holding are down against handles that have just been cancelled.
@@ -9004,8 +9009,11 @@ export function createEngine(initialParams, options = {}) {
         // Sounding now: released at `at` over STEAL_FADE, not cut. Not yet
         // begun: silenced now, so it never starts (a fade would let a queued
         // note begin inside it, and sound where it was taken back).
-        if (ctx && victim.when <= ctx.currentTime) victim.handle.cancel(at, STEAL_FADE);
-        else victim.handle.cancel();
+        if (ctx && victim.when <= ctx.currentTime) {
+          victim.handle.cancel(at, STEAL_FADE);
+          victim.end = at + STEAL_FADE;
+          leavingNotes.add(victim);
+        } else victim.handle.cancel();
       } catch {
         // Unstealable, but it is off the books either way.
       }
@@ -9102,7 +9110,10 @@ export function createEngine(initialParams, options = {}) {
     if (previous.handle) {
       try {
         // A crossfade, not the 50 ms cut (MONO_HANDOVER_FADE).
-        previous.handle.cancel(at, monoHandoverFade(voiceSetFor(track)));
+        const fade = monoHandoverFade(voiceSetFor(track));
+        previous.handle.cancel(at, fade);
+        previous.entry.end = at + fade;
+        leavingNotes.add(previous.entry);
       } catch {
         // A note that will not cancel is still just one note.
       }
@@ -13857,33 +13868,53 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
+  /**
+   * How long the reverb and the echoes ring once nothing feeds them: the tail's
+   * whole length (its impulse is finite), or four echoes, each at least 9 dB
+   * under the last.
+   */
+  const wetTailSeconds = () => Math.max(graph ? graph.reverbSeconds : 0, 4 * delayTarget) + 0.1;
+
+  /**
+   * Put a stopped engine's context to sleep, in two steps. `afterSeconds` is
+   * when the output has faded shut: any note still pending ends there, unheard.
+   * Then the context runs on for its wet tail, because a suspended context is a
+   * frozen one: asleep at once, it kept the last piece's reverb and echoes and
+   * played them into the next Play (tests/stop-tail-smoke.mjs).
+   */
   function scheduleSuspend(afterSeconds) {
     clearSuspend();
     suspendTimer = setTimeout(() => {
       suspendTimer = null;
       keysSleepPending = false;
-      // A start() during the fade cancels this timer, so reaching here means we
-      // are still stopped.
       if (!isRunning && ctx && ctx.state === 'running') {
-        // Any tails still pending (an outro's closing pad) are inaudible now —
-        // the master is at silence — and a suspended context would only freeze
-        // them for the next start() to resurrect.
         cancelLiveNotes();
-        idleSuspended = true;
-        const suspended = ctx.suspend();
-        if (suspended && typeof suspended.catch === 'function') suspended.catch(() => {});
-        if (output && output.mode === 'element') {
-          try { output.el.pause(); } catch { /* an unplayable sink can't pause */ }
-        }
-      } else if (!isRunning && ctx && ctx.state === 'suspended') {
-        // Stopped, and already asleep: Stop on a PAUSED piece, whose context
-        // the pause suspended. It is the engine's own sleep all the same —
-        // without the mark, a key that woke it (wakeForKeys) did not count
-        // the wake as its own and the context never slept again (review of
-        // v0.0.312).
-        idleSuspended = true;
+        suspendTimer = setTimeout(sleepContext, wetTailSeconds() * 1000);
+      } else {
+        sleepContext();
       }
     }, afterSeconds * 1000);
+  }
+
+  function sleepContext() {
+    suspendTimer = null;
+    // A start() before this cancels the timer, so reaching here means we are
+    // still stopped.
+    if (!isRunning && ctx && ctx.state === 'running') {
+      idleSuspended = true;
+      const suspended = ctx.suspend();
+      if (suspended && typeof suspended.catch === 'function') suspended.catch(() => {});
+      if (output && output.mode === 'element') {
+        try { output.el.pause(); } catch { /* an unplayable sink can't pause */ }
+      }
+    } else if (!isRunning && ctx && ctx.state === 'suspended') {
+      // Stopped, and already asleep: Stop on a PAUSED piece, whose context
+      // the pause suspended. It is the engine's own sleep all the same —
+      // without the mark, a key that woke it (wakeForKeys) did not count
+      // the wake as its own and the context never slept again (review of
+      // v0.0.312).
+      idleSuspended = true;
+    }
   }
 
   /** Resolve the pending finish() promise and forget the outro. Emits nothing. */
@@ -13943,9 +13974,12 @@ export function createEngine(initialParams, options = {}) {
     isRunning = false;
     paused = false;
     stopScheduler();
+    // The fade is done, but the closing chord is held to its end and has its
+    // release still to come: Play pressed now would bring it back under the new
+    // piece. It ends here, behind the shut output, which closes with it.
+    cancelLiveNotes(FADE_OUT);
     emit('state', { running: false, finished: true, paused: false });
     settleFinish();
-    liveOutputOpen = false; // the piece has ended: its output closes with it
     applyLevels(0.2);
     scheduleSuspend(FADE_OUT + 0.2);
   }
@@ -14117,6 +14151,7 @@ export function createEngine(initialParams, options = {}) {
       }
     }
     liveNotes.clear(); // handles into the dead context; close() ends their audio
+    leavingNotes.clear();
     heldKeys.clear();  // and the keys the hands were holding through them
     resetJam();        // and everything Jam heard, timed on the old clock
     // Chains still ringing out belong to the context about to close, which ends
@@ -14401,6 +14436,9 @@ export function createEngine(initialParams, options = {}) {
       driftPhases.clear();
       stepHolds.clear();
       stepDirections.clear();
+      // ...and LFO 1's wave, with whatever it and the other sources last delivered.
+      lfo1Phase = 0;
+      routedPositions.clear();
       resolvedPatches.clear();
       frozenPlans.clear();
       held.clear();
@@ -14474,6 +14512,7 @@ export function createEngine(initialParams, options = {}) {
   function stop() {
     stopScheduler();
     // A stop ends the piece a pause was holding: the next start() is a new one.
+    const frozen = paused && ctx && ctx.state === 'suspended';
     paused = false;
     cancelPauseSuspend();
     // A stop during an ending cuts the outro short but still keeps its promise.
@@ -14498,6 +14537,16 @@ export function createEngine(initialParams, options = {}) {
     emit('state', { running: false, paused: false });
     if (!ctx || !graph) return;
     applyLevels(FADE_OUT);
+    if (frozen) {
+      // What the pause froze (notes, reverb, echoes) would thaw under the next
+      // piece. The context runs again to let it ring out, with the output shut
+      // first: nothing is rendering, so there is nothing for that to cut.
+      const now = ctx.currentTime;
+      graph.output.gain.cancelScheduledValues(now);
+      graph.output.gain.setValueAtTime(SILENCE, now);
+      outputRamp = null;
+      resumeWithTimeout();
+    }
     scheduleSuspend(FADE_OUT + 0.2);
   }
 
