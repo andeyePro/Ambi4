@@ -224,8 +224,8 @@ async function boot(url, label, bundle = bundlePath) {
   await import(`${pathToFileURL(bundle).href}?share-roundtrip-${bootCount}-${label}`);
   const booted = await waitUntil(() => {
     const el = win.document.getElementById('generator-app');
-    return Boolean(el) && !el.hidden && Boolean(win.__ambi4Engine);
-  }, 10000);
+    return Boolean(el) && el.dataset.parts === 'ready' && Boolean(win.__ambi4Engine);
+  }, 30000);
   if (!booted) throw new Error(`${label}: the page did not boot on ${url.slice(0, 80)}`);
   return win;
 }
@@ -489,6 +489,9 @@ const variants = [
   { want: 6, label: 'a chord-sampled walk alone', edit: (p) => { p.sampling = { 'pad:level': 'chord' }; } },
   { want: 6, label: 'a connection alone', edit: (p) => { p.routing = [{ source: 'param.@global.complexity', destination: 'pad.level' }]; } },
   { want: 5, label: 'one track\'s Octave wander in the diff', edit: (p) => { p.tracks.melody.octaveWander = 0.45; } },
+  // Enters: a build before it drops the bar and brings the track in on its
+  // staged turn, in silence.
+  { want: 6, label: 'one track\'s Enters alone', edit: (p) => { p.tracks.percussion.entersAt = 9; } },
   { want: 6, label: 'Polish (Glue and Tone) on', edit: (p) => { p.polish = { glue: 0.4, tone: -0.3 }; } },
   // 2026-10-30 (bug hunt): a user track arrives WHOLE in a diff; at its
   // default dials an older build plays it the same, so it is not stamp 5.

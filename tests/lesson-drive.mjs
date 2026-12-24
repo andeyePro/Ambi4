@@ -27,12 +27,14 @@ export default async function drive(page) {
   await page.click('#tab-advanced');
 
   const chapters = await page.evaluate(() => {
-    // The chapters are a page literal; read them back from the shipped
-    // bundle's source. The minifier renames LESSON_CHAPTERS and turns its
+    // The chapters are a literal in the tour's own chunk; read them back from
+    // the shipped source. The minifier renames LESSON_CHAPTERS and turns its
     // quotes into backticks, so anchor on the first chapter's own opening.
     return fetch('/').then((r) => r.text()).then(async (html) => {
       const entry = html.match(/\/_astro\/index\.astro[^"']+\.js/);
-      const js = entry ? await (await fetch(entry[0])).text() : '';
+      const page = entry ? await (await fetch(entry[0])).text() : '';
+      const tour = page.match(/tour-text\.[\w-]+\.js/);
+      const js = tour ? await (await fetch(`/_astro/${tour[0]}`)).text() : '';
       const m = /=(\[\{engine:[`"']subtractive[`"'][\s\S]*?\}\]\}\])[,;]/.exec(js);
       return m ? new Function(`return ${m[1]}`)() : null;
     });

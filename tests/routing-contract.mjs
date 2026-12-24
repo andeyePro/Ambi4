@@ -716,6 +716,35 @@ test('deleting a source: a removed track takes the edges its dials drive, and th
   assert.deepEqual(engine.getParams().routing, [{ source: 'lfo.1', destination: 'bass.level' }]);
 });
 
+test('LFO 1 starts from the bottom at every Play, as a Rise and a Cycle do, however it is sampled', async () => {
+  // Stop then Play picked the wave up where the last run had left it, and a
+  // spread sampled per section held that leftover for the whole piece.
+  for (const sampling of [{}, { 'pad.level': 'section' }]) {
+    const engine = createEngine({
+      bpm: 240, speed: 2, structure: 'drone',
+      tracks: { ...tracksAll('off'), pad: { state: 'on', level: { min: 0.2, max: 0.8 } } },
+      routing: [{ source: 'lfo.1', destination: 'pad.level' }], lfo1: { bars: 5 }, sampling,
+    }, { rng: seededRng(907) });
+    let bars = 0;
+    let first = null;
+    engine.on('bar', () => { bars += 1; });
+    // Read on a note: the bar event goes out before the bar's values settle.
+    engine.on('note', () => { first ??= engine.getResolved().tracks.pad.level.toFixed(6); });
+    const opened = [];
+    for (let run = 0; run < 2; run += 1) {
+      bars = 0;
+      first = null;
+      await engine.start();
+      // Seven bars into a five-bar wave: nowhere near where it began.
+      for (let i = 0; i < 100 && bars < 7; i += 1) await advance(0.12);
+      engine.stop();
+      assert.equal(bars, 7, 'precondition: seven bars played');
+      opened.push(first);
+    }
+    assert.equal(opened[1], opened[0], `sampled ${JSON.stringify(sampling)}: the first bar of the second Play`);
+  }
+});
+
 // --------------------------------------------------------------------------
 // Runner
 // --------------------------------------------------------------------------

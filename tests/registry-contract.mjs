@@ -17,7 +17,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { wholePageSource } from './lib/page-source.mjs';
 import {
   sanitiseParams,
   TRACK_ORDER,
@@ -271,13 +271,13 @@ test('a routing source outside the reserved namespaces is refused', () => {
 // Source-scanned rather than executed, the way tutorial-smoke reads the page.
 
 test('every sculpt and call dial has the registry row its domain now comes from', () => {
-  const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
+  const page = wholePageSource();
   for (const table of ['SCULPT_GROUPS', 'CALL_GROUPS']) {
     const start = page.indexOf(`const ${table} = [`);
     assert.ok(start > 0, `${table} is not in the page any more — this gate is watching the wrong name`);
-    // The table ends at the first line that closes it at column zero-plus-six,
-    // the indentation every top-level const in this file's script block has.
-    const end = page.indexOf('\n      ];', start);
+    // The table ends at the first line that closes it at column two, the
+    // indentation every top-level const in track-editor.js has.
+    const end = page.indexOf('\n  ];', start);
     assert.ok(end > start, `${table} does not close where this scan expects`);
     const body = page.slice(start, end);
     const fields = [...body.matchAll(/field:\s*'([A-Za-z0-9_.]+)'/g)].map((m) => m[1]);
@@ -292,7 +292,7 @@ test('every sculpt and call dial has the registry row its domain now comes from'
 });
 
 test('the page offers exactly the oscillator and filter types the engine accepts', () => {
-  const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
+  const page = wholePageSource();
   const labelBlock = (name) => {
     const start = page.indexOf(`const ${name} = {`);
     assert.ok(start > 0, `${name} is not in the page — this gate is watching the wrong name`);
@@ -338,7 +338,7 @@ test('every registry row carries a hint that reads as one plain sentence', () =>
 });
 
 test('the page reads every dial\'s hint from the registry, not from a literal of its own', () => {
-  const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
+  const page = wholePageSource();
   // The v19 sculpt and call tables were the one place a dial's words lived on
   // the page; the words moved into the rows. A `hint:` literal back in either
   // table is a second source that can drift from the first.
@@ -373,7 +373,7 @@ test('the page reads every dial\'s hint from the registry, not from a literal of
 // second source that can drift from the first, which is what 2c removed.
 //
 // What this scans, precisely: the page source from `function
-// buildSliderEditor(` up to `async function renderVoiceEditor(` — the
+// buildSliderEditor(` up to `async function renderVoiceEditorBuild(` — the
 // slider fallback editor and the whole knob editor — with the body of
 // `addLogKnob` cut out, because its `min: 0, max: 1` and `clamp(t, 0, 1)` are
 // the log map's normalised axis, not a parameter's domain. It does NOT scan
@@ -384,19 +384,19 @@ test('the page reads every dial\'s hint from the registry, not from a literal of
 
 function voiceEditorSource(page) {
   const start = page.indexOf('function buildSliderEditor(');
-  const end = page.indexOf('async function renderVoiceEditor(');
+  const end = page.indexOf('async function renderVoiceEditorBuild(');
   assert.ok(start > 0 && end > start, 'the two voice editors are not where this gate expects them');
   let body = page.slice(start, end);
   const logStart = body.indexOf('function addLogKnob(');
   assert.ok(logStart > 0, 'addLogKnob is not inside buildKnobEditor any more — this gate is cutting the wrong body');
-  const logEnd = body.indexOf('\n        }\n', logStart);
+  const logEnd = body.indexOf('\n    }\n', logStart);
   assert.ok(logEnd > logStart, 'addLogKnob does not close where this gate expects');
   body = body.slice(0, logStart) + body.slice(logEnd);
   return body;
 }
 
 test('phase 2c: neither voice editor hand-writes a domain, curve, tick list or allowRange for a registry field', () => {
-  const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
+  const page = wholePageSource();
   const body = voiceEditorSource(page);
   const forbidden = [
     [/\b(?:min|max):\s*-?\d/, 'a numeric min/max literal — the bound is the registry row\'s (registryDial)'],
@@ -433,14 +433,14 @@ test('phase 2c: neither voice editor hand-writes a domain, curve, tick list or a
 });
 
 test('phase 2c: no dial departs from its row (open questions 10 and 11)', () => {
-  const page = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
+  const page = wholePageSource();
   // The octave dial's ±1 and Resonance drawn linear were the two named
   // departures. registryDial() now hands on the row's own ends and curve, and
   // a new exception is a ruling to record, not a table to grow back.
   assert.ok(!page.includes('DIAL_DEPARTURES'), 'the page has a table of departures from the registry again');
   const start = page.indexOf('function registryDial(path) {');
   assert.ok(start > 0, 'registryDial is not where this gate expects it');
-  const body = page.slice(start, page.indexOf('\n      }\n', start));
+  const body = page.slice(start, page.indexOf('\n  }\n', start));
   for (const want of ['min: row.domain[0]', 'max: row.domain[1]', "log: row.curve === 'log'"]) {
     assert.ok(body.includes(want), `registryDial no longer reads \`${want}\` straight off the row`);
   }

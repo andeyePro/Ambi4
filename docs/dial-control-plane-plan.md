@@ -121,7 +121,7 @@ v0.0.316 made Organ stab opt-in), Pool (Edit…, take Call out, Done), Chance
 (drag Voice chance to Hold). Pool comes before Chance
 because the Pool editor's Done lifts a Chance of Hold back up when two or more
 voices remain, so Hold must be the last thing set. The chapter lives in
-`RULE_CHAPTERS` in `src/pages/index.astro`; `tests/tutorial-smoke.mjs` holds
+`RULE_CHAPTERS` in `src/scripts/page/tour-text.js`; `tests/tutorial-smoke.mjs` holds
 its copy, and `tests/page-boot.mjs` walks it on a booted page and does what it
 says. A second, **Rebuild Synthdrive by hand**, goes from the Recipe sheet to a
 Blank slate and names where each kind of line is set.

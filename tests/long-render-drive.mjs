@@ -341,7 +341,7 @@ export default async function drive(page) {
   await page.evaluate((cfg) => { localStorage.clear(); window.name = JSON.stringify(cfg); },
     { longRender: 1, seconds: SECONDS + 0.5, seed: 11, sr: 44100 });
   await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
-  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
+  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(800);
   const r = await page.evaluate(RUN, [{
     setup: SETUP, timeline: TIMELINE, seconds: SECONDS, canaryAt: CANARY_AT, canaryStep: CANARY_STEP,
