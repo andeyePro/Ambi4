@@ -8,6 +8,7 @@
   - **Links** (`beta6/saving`): links made on 0.0.318 open with the values they were made with (`src/data/link-bases-0318.json`). A checksum catches a damaged link, the page says so and leaves your own setup alone. A link pasted into an open tab loads. Copy link warns above 2,000 characters.
   - **Stop** (`beta6/faults`): the old piece's reverb could return at the next Play, on Ambient as loud as the new piece a second in. The audio now runs on silently until the tail has ended. Stop in a hidden tab also cancels notes already handed over, and LFO 1 starts afresh at each Play.
   - **Small faults** (`beta6/faults`): Undo, Escape and the shortcuts work from a tiny dial; a Recipe highlight goes when focus leaves; a link carrying Enters tells older builds it is newer.
+  - **Words** (`beta7/words`): the preset explanations, tour, help and messages say what each thing is for, in plain words. The tour's "nothing here is AI" now speaks only of the music.
   - No sound changes on a first Play: `audio-reference` and `vary-migration` are unchanged.
 
 ## 2026-12-23
