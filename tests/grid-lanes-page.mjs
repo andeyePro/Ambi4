@@ -20,11 +20,12 @@
  * Every assertion reads the engine (window.__ambi4Engine) or the page's own
  * stored settings; the DOM is the way in.
  */
+// all.mjs: clock (the audio clock is the wall clock)
 
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { JSDOM } from 'jsdom';
+import { JSDOM } from './lib/jsdom.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');

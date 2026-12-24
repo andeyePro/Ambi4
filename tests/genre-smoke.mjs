@@ -20,6 +20,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — enough surface for the engine's graph and for
@@ -136,6 +137,7 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
+const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const {
   sanitiseParams,
@@ -1033,13 +1035,13 @@ function square(slug) {
   return hash || 7;
 }
 
-const FAST = { step: 0.5, sleep: 6 };
+const FAST = { step: 0.5 };
 
-async function advance(seconds, { step = 0.08, sleep = 15 } = {}) {
+async function advance(seconds, { step = 0.08 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await new Promise((resolve) => setTimeout(resolve, sleep));
+    await handTicker.tick();
   }
 }
 

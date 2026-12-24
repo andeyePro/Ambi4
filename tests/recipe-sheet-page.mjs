@@ -273,13 +273,29 @@ let tried = 0;
 const base = engine.getParams();
 delete base.arp.steps;
 const inert = [];
+/**
+ * The sheet of `base` itself, which most changes start from: read once, and
+ * read again every fiftieth time, because it stands for nothing if anything
+ * but the change under test can move it.
+ */
+let baseWords = null;
+let baseReads = 0;
+const wordsOf = (isBase) => {
+  if (!isBase) return sheet();
+  baseReads += 1;
+  if (baseWords !== null && baseReads % 50) return baseWords;
+  const now = sheet();
+  if (baseWords !== null && now !== baseWords) failures.push('the sheet of one piece changed between two readings of it');
+  baseWords = now;
+  return now;
+};
 function change(path, values, setup = null) {
   if (omitted(path) || (!setup && unheard(path))) return;
   const from = clone(base);
   if (setup) setup(from);
   engine.setParams(from);
   const was = JSON.stringify(get(engine.getParams(), path));
-  const words = sheet();
+  const words = wordsOf(!setup);
   for (const value of values) {
     const next = clone(from);
     put(next, path, value);

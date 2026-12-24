@@ -27,7 +27,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { JSDOM } from 'jsdom';
+import { JSDOM, retire } from './lib/jsdom.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -322,7 +322,7 @@ if (maker.failed) {
 }
 const madeList = saveAs(maker.win, 'good');
 const GOOD = Array.isArray(madeList) ? madeList.find((p) => p && p.name === 'good') : null;
-maker.win.close();
+retire(maker.win);
 boots += 1;
 if (!GOOD || !isPlain(GOOD.params)) {
   realError('hostile-prefs FAILED — Save on a clean device stored no preset');
@@ -338,7 +338,7 @@ async function judgePresets(label, stored, { expected, load = null, saveName = '
   forgetDevice();
   const { win, failed } = await boot('https://ambi4.work/', `presets-${boots}`, seedWith({ presets: stored }));
   boots += 1;
-  if (failed) { failures.push(`presets ${label}: ${failed}`); win.close(); return; }
+  if (failed) { failures.push(`presets ${label}: ${failed}`); retire(win); return; }
   const wrong = [];
   const listed = listedPresets(win);
   if (!same(listed, expected)) {
@@ -379,7 +379,7 @@ async function judgePresets(label, stored, { expected, load = null, saveName = '
   const problems = storedProblems(list);
   if (problems.length) wrong.push(`stored after Save: ${problems.slice(0, 4).join('; ')}${problems.length > 4 ? ` (+${problems.length - 4})` : ''}`);
   if (!listedPresets(win).includes(saveName)) wrong.push(`Save "${saveName}" is not in the list`);
-  win.close();
+  retire(win);
   if (wrong.length) failures.push(`presets ${label}: ${wrong.length} problem(s)\n      ${wrong.join('\n      ')}`);
 }
 
@@ -426,7 +426,7 @@ await judgePresets('[good, {name:"good",params:{}}]', [good, { name: 'good', par
       failures.push(`presets long name save: saving over a 500-character name stored ${Array.isArray(list) ? list.map((p) => String(p.name).length).join('+') + ' chars' : typeof list} instead of overwriting it`);
     }
   }
-  win.close();
+  retire(win);
 }
 // More presets than Save now allows a new one past are all kept, and survive
 // a Save over one of them — no preset anyone has is dropped by the cap.
@@ -459,7 +459,7 @@ await judgePresets('"x"', 'x', { expected: [] });
     }
     if (!said) failures.push('presets at the cap: the refusal said nothing');
   }
-  win.close();
+  retire(win);
 }
 
 // ==========================================================================
@@ -482,7 +482,7 @@ for (const [key, value] of OTHER) {
   forgetDevice();
   const { win, failed } = await boot('https://ambi4.work/', `other-${boots}`, seedWith({ [key]: value }));
   boots += 1;
-  if (failed) { failures.push(`${label}: ${failed}`); win.close(); continue; }
+  if (failed) { failures.push(`${label}: ${failed}`); retire(win); continue; }
   const list = saveAs(win, 'fresh');
   const wrong = [];
   const saved = Array.isArray(list) ? list.find((p) => isPlain(p) && p.name === 'fresh') : null;
@@ -491,7 +491,7 @@ for (const [key, value] of OTHER) {
     const off = disagreements(saved.params, win.__ambi4Engine.getParams());
     if (off.length) wrong.push(`${off.length} field(s) page vs engine: ${off.slice(0, 4).join('; ')}`);
   }
-  win.close();
+  retire(win);
   if (wrong.length) failures.push(`${label}: ${wrong.join('; ')}`);
 }
 forgetDevice();

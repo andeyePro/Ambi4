@@ -315,7 +315,7 @@ async function main() {
     process.exit(1);
   }
 
-  const { JSDOM } = await import('jsdom');
+  const { JSDOM } = await import('./lib/jsdom.mjs');
   const source = readFileSync(pageSourcePath, 'utf8');
   const dom = new JSDOM(readFileSync(indexHtml, 'utf8'));
   const doc = dom.window.document;

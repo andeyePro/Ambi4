@@ -115,7 +115,55 @@ npm run build && node tests/all.mjs   # EVERY suite below, non-zero if any is re
 `tests/all.mjs` discovers the suites, so a new one is run the day it lands. It
 replaced a list in this file that was run by memory — which is how `voices-smoke`
 sat red for ~30 versions and `power-smoke` since the Node 22 move, both unnoticed
-(audit, 2026-07-31). Individual suites still run by name:
+(audit, 2026-07-31).
+
+### How the full run goes
+
+`tests/all.mjs` copies the project to the machine's own disk and runs the suites
+there, several at once, the longest first: as many as there are processors, by
+the container's cap and not the core count, and as fit in the container's memory
+limit less what is in use, never the host's free memory. It reads both again
+before each suite it starts, so a cap that moves mid-run is followed. `page-boot`,
+`hostile-structure`, `blank-slate-sounds` and `recipe-sheet-page` run beside each
+other only if their recorded peaks fit in 8 GB together. One run at a time on a
+machine: a second refuses to start.
+The copy also means an edit or a rebuild while it runs changes nothing in it.
+
+- **A suite on a real clock** (`page-boot`, `blank-slate-sounds`,
+  `grid-lanes-page`, `voice-rule-page`) says so in a line beginning
+  `// all.mjs: clock`. Those go first, one at a time, and never on less than a
+  whole processor each. A new suite whose audio clock is the wall clock, or that
+  asserts how long something took, needs the line.
+- **A suite that fails beside others runs again alone** at the end. Alone is how
+  every suite ran before, and that reading decides: red twice is red, green the
+  second time is green and listed with what it said the first time.
+- **A hang** is killed after 40 minutes (`AMBI4_SUITE_LIMIT_MIN`) with every
+  process under it, reported as HUNG, and red. It is not tried again.
+- **A suite holding more than 4 GB** (`AMBI4_SUITE_LIMIT_MB`) is killed the same
+  way, reported as TOO BIG, and red. This holds under the runner only: give a
+  planted fault run by hand a limit of its own, because a fault can make a loop
+  allocate without end (one took 40 GB, 2026-12-24).
+- **A suite of parts** (`hostile-structure`, through `tests/lib/shards.mjs`) has
+  its parts run as jobs like any other. One part alone:
+  `AMBI4_SHARD=3/12 node tests/hostile-structure.mjs`.
+
+```
+node tests/all.mjs --build          # build first, or bring back dist/ if this exact source was built here before
+node tests/all.mjs --changed        # PARTIAL: only what the difference from origin/dev could reach (--changed=<ref> for another)
+node tests/all.mjs page-boot genre-smoke   # PARTIAL: these by name
+node tests/all.mjs --jobs=1         # one after another
+```
+
+A partial run says PARTIAL RUN on its first line and its last. It is for the
+minutes between edits: **a push to dev still needs the full run.**
+`tests/runner-smoke.mjs` holds the runner itself to all of the above.
+
+Page suites import jsdom from `tests/lib/jsdom.mjs`, which answers plain
+selectors (tags, ids, classes, attributes) itself, because jsdom's own engine
+visits the whole document for each. After a jsdom update, run the page suites
+once with `AMBI4_SELECT_CHECK=1`: it asks both and stops at any difference.
+
+Suites also run by name:
 
 ```
 node tests/engine-smoke.mjs        # engine core against a mock AudioContext
@@ -170,9 +218,10 @@ TIMER_CHAOS_SEED=1 node --import ./tests/fixtures/timer-chaos.mjs tests/<suite>.
 ```
 
 Still on real timers, deliberately: engine-smoke (it tests the ticker, hidden
-tabs and finish timers themselves), energy-measure (D2 measures latency, and the
-tick cadence is part of what it measures), cinematic-identity-smoke (captures
-setInterval itself), and the suites that stay green under chaos.
+tabs and finish timers themselves), cinematic-identity-smoke (captures
+setInterval itself), the real-clock page suites, and those that stay green under
+chaos. energy-measure used to be on this list for its D2, which measures latency:
+ticked once per 80 ms of music it prints the same figures to the digit.
 
 ### The browser drives
 

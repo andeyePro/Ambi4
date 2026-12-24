@@ -18,6 +18,7 @@
  * module smoke test ever looks at (v16: factory presets below the Simple
  * dials; v18: the oscilloscope above the tabs, with no title of its own).
  */
+// all.mjs: clock (its boots and pauses are timed, and it asserts on them)
 
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
@@ -97,7 +98,7 @@ function dropSelectorCaches() {
 // Between blocks is not often enough (one block rebuilds editors hundreds of
 // times), and a query is synchronous, so this timer can never land inside one.
 setInterval(dropSelectorCaches, 1000).unref();
-const { JSDOM } = await import('jsdom');
+const { JSDOM } = await import('./lib/jsdom.mjs');
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -6161,11 +6162,18 @@ try {
                     failures.push('Jam wind: a second MIDI port was never listened to');
                   } else {
                     const two = (...b) => second.onmidimessage({ data: new Uint8Array(b) });
-                    msg(0x90, 67, 100);
-                    two(0x90, 67, 100);
+                    // The page takes a copy within 15 ms as the same note. The clock is
+                    // held for each pair: a starved machine spends longer than that
+                    // inside the first call (2026-12-24, the only red of a full run).
+                    const together = (fn) => {
+                      const real = Date.now;
+                      const at = real();
+                      Date.now = () => at;
+                      try { fn(); } finally { Date.now = real; }
+                    };
+                    together(() => { msg(0x90, 67, 100); two(0x90, 67, 100); });
                     if (ons.filter((n) => n === 67).length !== 1) failures.push(`Jam wind: one note on two ports (IN1, IN2) sounded ${ons.filter((n) => n === 67).length} times, not once`);
-                    msg(0x80, 67, 0);
-                    two(0x80, 67, 0);
+                    together(() => { msg(0x80, 67, 0); two(0x80, 67, 0); });
                     if (offs.filter((n) => n === 67).length !== 1) failures.push(`Jam wind: its note-off on two ports let go ${offs.filter((n) => n === 67).length} times, not once`);
                     // Harmony notes: several at once, each its own.
                     const mark = offs.length;
