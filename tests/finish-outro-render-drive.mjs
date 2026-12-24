@@ -285,7 +285,7 @@ export default async function drive(page) {
     runs.url = url;
     await page.goto('about:blank');
     await page.goto(url, { waitUntil: 'networkidle' });
-    await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+    await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
     await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
     await page.waitForTimeout(300);
     const installed = await page.evaluate(([fn, u]) => new Function(`return (${fn})`)()(u), [INSTALL.toString(), moduleUrl]);

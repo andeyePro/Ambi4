@@ -50,7 +50,7 @@ export default async function drive(page) {
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       const p = await browser.newPage({ viewport: { width, height } });
       await p.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      await p.waitForSelector('#generator-app:not([hidden])', { timeout: 30000 });
+      await p.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 30000 });
       await p.waitForSelector('#speed-dial .knob', { timeout: 30000 });
       const size = (sel) => p.evaluate((s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize), sel);
       check(`${width}: a dial's name is twice its 11 px`, await size('#speed-dial .knob-label'), 22);

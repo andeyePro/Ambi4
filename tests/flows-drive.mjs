@@ -48,7 +48,7 @@ export default async function drive(page) {
   const url = page.url();
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await page.waitForTimeout(300);
 
