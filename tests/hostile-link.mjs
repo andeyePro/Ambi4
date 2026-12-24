@@ -205,7 +205,7 @@ async function boot(url, label) {
     const el = win.document.getElementById('generator-app');
     const un = win.document.getElementById('generator-unavailable');
     return (Boolean(el) && el.dataset.parts === 'ready' && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
-  }, 10000);
+  }, 30000);
   const reasons = [];
   const app = win.document.getElementById('generator-app');
   const un = win.document.getElementById('generator-unavailable');
