@@ -79,7 +79,7 @@ async function measureOne(page, { slug, seed, url }) {
 
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
+  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
   // (Playwright's options are the THIRD argument; passed second they are the
   // page function's `arg` and the default 30 s applies silently.)
   await page.waitForFunction(() => !!window.__ambi4Engine?.getParams, undefined, { timeout: 60000 });

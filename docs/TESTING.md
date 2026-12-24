@@ -12,7 +12,8 @@ npm run build && node tests/page-boot.mjs
 ```
 
 Green = the page boots against today's modules. Red = do not deploy; the failure
-line quotes whatever init threw. Run it after ANY change to `src/pages/index.astro`
+line quotes whatever init threw. Run it after ANY change to `src/pages/index.astro`,
+to `src/scripts/page/`
 or to a module the page imports.
 
 It also asserts the placement rules, which are markup `astro build` cannot see:
@@ -121,6 +122,8 @@ node tests/engine-smoke.mjs        # engine core against a mock AudioContext
 node tests/voices-smoke.mjs        # the voice library
 node tests/genre-smoke.mjs         # genre compiler + every genre played
 node tests/listening-fixes-smoke.mjs  # hidden genres stay on their own instruments; one-chord presets hold one chord
+node tests/stop-tail-smoke.mjs       # Stop, Finish and Pause then Stop: nothing of the old piece is left to sound in the next
+node tests/tiny-dial-page.mjs        # on the built page: Undo from a tiny dial, a Recipe line's highlight let go
 node tests/feel-smoke.mjs          # swung takes, triplets, slowdowns under a slur, the arp grid under Auto, Enters
 node tests/knobscope-smoke.mjs     # knob.js + scope.js
 node tests/visualiser-smoke.mjs    # piano roll
@@ -262,7 +265,13 @@ Ambient texture to no stroke (the noise never comes round again at a saw's
 0.3-3 s rate; it did, every 1.87-2.17 s, off a two-second loop), no sweep, and
 the whistle still standing above the noise.
 
-`tutorial-smoke` reads `TUTORIAL_STEPS` out of `src/pages/index.astro` and checks
+`page-parts-page` holds what the page fetches only once it is usable (the track
+editor, the Rules panel, the Create doors, the Recipe sheet, the tour): the first
+visit's scripts stay under a compressed size, no part is preloaded with them, a
+closed Rules panel builds nothing, and with every fetch failing each door says so
+and opens on Try again.
+
+`tutorial-smoke` reads `TUTORIAL_STEPS` out of `src/scripts/page/tour-text.js` and checks
 it against the BUILT page: every target resolves to exactly one element (an
 ambiguous selector rings whichever came first, so two matches fail as loudly as
 none), every `tab` is a tab the page renders, no two steps ring the same control,

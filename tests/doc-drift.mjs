@@ -31,6 +31,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { PART_FILES, partSource } from './lib/page-source.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -135,7 +136,9 @@ read('README.md').split('\n').forEach((line, i) => scan(`README.md:${i + 1}`, li
     if (/application\/json/.test(m[1]) || !m[2].trim()) continue;
     scripts.push({ start: m.index + m[0].indexOf('>') + 1, code: m[2] });
   }
-  if (scripts.length < 2) hits.push(`index.astro: found ${scripts.length} script bodies — the scan lost the page script`);
+  // The parts the page fetches after it is usable speak in the app too.
+  for (const file of PART_FILES) scripts.push({ file, code: partSource(file) });
+  if (scripts.length < 2 + PART_FILES.length || !PART_FILES.length) hits.push(`index.astro: found ${scripts.length} script bodies — the scan lost the page script`);
 
   // A string's words, located: a literal, a template (its fixed parts, the
   // holes as "…"), or a + chain of them, which is one sentence split for width.
@@ -155,7 +158,7 @@ read('README.md').split('\n').forEach((line, i) => scan(`README.md:${i + 1}`, li
   const TABLES = new Set(['TUTORIAL_STEPS', 'RULE_CHAPTERS', 'LESSON_CHAPTERS']);
   let strings = 0;
   const tableSeen = new Set();
-  const walk = (node, start, table) => {
+  const walk = (node, start, table, file) => {
     if (!node || typeof node.type !== 'string') return;
     if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && TABLES.has(node.id.name)) {
       table = node.id.name;
@@ -164,19 +167,19 @@ read('README.md').split('\n').forEach((line, i) => scan(`README.md:${i + 1}`, li
     const text = words(node);
     if (text !== null && (node.type !== 'BinaryExpression' || /[A-Za-z]{3}/.test(text))) {
       strings += 1;
-      scan(`index.astro:${lineOf(start + node.start)}${table ? ` (${table})` : ''}`, text);
+      scan(`${file ?? 'index.astro'}:${file ? node.loc.start.line : lineOf(start + node.start)}${table ? ` (${table})` : ''}`, text);
       if (node.type !== 'TemplateLiteral') return; // a chain's parts are in its words
     }
     for (const key of Object.keys(node)) {
       if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments' || key === 'innerComments') continue;
       const v = node[key];
-      if (Array.isArray(v)) v.forEach((child) => walk(child, start, table));
-      else if (v && typeof v === 'object' && typeof v.type === 'string') walk(v, start, table);
+      if (Array.isArray(v)) v.forEach((child) => walk(child, start, table, file));
+      else if (v && typeof v === 'object' && typeof v.type === 'string') walk(v, start, table, file);
     }
   };
-  for (const { start, code } of scripts) {
+  for (const { start, code, file } of scripts) {
     const ast = parse(code, { sourceType: 'module', plugins: ['typescript'], errorRecovery: true });
-    walk(ast.program, start, null);
+    walk(ast.program, start, null, file);
   }
   if (strings < 1000) hits.push(`index.astro: only ${strings} strings read — the scan lost the page script`);
   for (const t of TABLES) if (!tableSeen.has(t)) hits.push(`index.astro: ${t} not found — the tour scan lost it`);

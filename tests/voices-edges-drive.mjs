@@ -36,7 +36,7 @@ export default async function drive(page) {
   const near = (v, want) => Math.abs(Number(v) - want) < 0.05;
 
   const boot = async () => {
-    await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
+    await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
     await settle(1200);
     await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
     await settle(200);

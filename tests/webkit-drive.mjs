@@ -291,7 +291,7 @@ export default async function drive(harnessPage) {
       // ---- boot ------------------------------------------------------------
       await page.goto('about:blank');
       await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      const booted = await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).then(() => true).catch(() => false);
+      const booted = await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).then(() => true).catch(() => false);
       await page.waitForTimeout(600);
       check(`${P} the page boots`, booted, true);
       if (!booted) { check(`${P} boot errors`, errors, []); await ctx.close(); continue; }
@@ -578,7 +578,7 @@ export default async function drive(harnessPage) {
       check(`${P} a change lands in localStorage`, stored, 'G');
       await page.goto('about:blank');
       await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+      await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
       await page.waitForTimeout(800);
       check(`${P} …and the ENGINE has it after a reload`, await page.evaluate(() => window.__ambi4Engine.getParams().root), 'G');
       check(`${P} …and the consent choice is remembered (no consent button)`, await page.evaluate(() => !document.querySelector('#consent-slot button')), true);
@@ -679,7 +679,7 @@ export default async function drive(harnessPage) {
       const pressSel = async (sel) => { const b = await boxOf(page, sel); if (!b) return false; await page.waitForTimeout(80); await press(b); return true; };
       await page.goto('about:blank');
       await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+      await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
       await page.waitForTimeout(600);
       await pressSel('#consent-slot button');
       await page.waitForTimeout(300);
