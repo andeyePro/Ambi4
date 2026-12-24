@@ -68,5 +68,5 @@ and forgetting; dismissal in GitHub (owner-only — the PAT cannot) is optional
 cosmetics in the meantime, with "vulnerable code is not used" as the reason on
 1–6 and 8–10, and alert 7 left open as the reminder that carries the caveat.
 
-Asked of the owner (open question 93): his go on planning the migration now versus nearer
+Asked in fromClaude 93: his go on planning the migration now versus nearer
 v0.1.0, and whether he wants the cosmetic dismissals meanwhile.

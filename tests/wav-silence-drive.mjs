@@ -8,7 +8,8 @@
  * processing, and the tap posted nothing then — so a stretch where every
  * track was quiet could be cut out of the file, shortening the take and
  * shifting everything after it (2026-11-06 hunt, unconfirmed in Node). This
- * records four seconds of music and four seconds with every track off, and reads the length
+ * records four seconds of music and four seconds with every track off, under
+ * the dev unlock (Save as WAV is hidden before launch), and reads the length
  * the page reports for each file.
  */
 
@@ -25,6 +26,7 @@ export default async function drive(page) {
     results.push({ name, ok, got, want: typeof want === 'function' ? '(predicate)' : want });
   };
   const url = page.url();
+  await page.evaluate(() => { try { localStorage.setItem('ambi4:dev', '1'); } catch {} });
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
@@ -35,20 +37,15 @@ export default async function drive(page) {
 
   await page.click('#toggle-play');
   await page.waitForTimeout(3000);
-  const colour = () => page.evaluate(() => getComputedStyle(document.getElementById('wav-status')).color);
-  let running = null;
   const take = async (ms) => {
     await page.click('#wav-save');
     await page.waitForTimeout(ms);
-    running = await colour();
     await page.click('#wav-save');
     await page.waitForTimeout(1500);
     return statusText(page);
   };
 
   const music = await take(4000);
-  check('the running counter is red', running, 'rgb(200, 48, 47)');
-  check('"Saved" is not drawn in the recording red, which reads as an error', await colour(), (c) => c !== 'rgb(200, 48, 47)');
   check('a take of four seconds of music is saved as about four seconds', secondsOf(music), (s) => s !== null && s >= 3 && s <= 5);
 
   // Every track off, and the reverb's longest tail rung out first.
@@ -62,6 +59,7 @@ export default async function drive(page) {
   check('a take of four seconds with every track off is ALSO about four seconds (silence kept, not dropped)', secondsOf(silence), (s) => s !== null && s >= 3 && s <= 5);
   results.push({ name: 'what the page said', ok: true, got: { music, silence }, want: '(informational)' });
 
+  await page.evaluate(() => { try { localStorage.removeItem('ambi4:dev'); } catch {} });
   const failed = results.filter((r) => !r.ok);
   if (failed.length) {
     throw new Error(

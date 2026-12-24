@@ -18,7 +18,7 @@
         "pad": {
           "state": "on",
           "voice": "strings",
-          "level": 0.92,
+          "level": 0.72,
           "randomness": 0.12,
           "dissonance": 0,
           "pan": {
@@ -37,21 +37,21 @@
         "arp": {
           "state": "off",
           "voice": "softPluck",
-          "level": 0.64,
+          "level": 0.5,
           "randomness": 0.2,
           "dissonance": 0
         },
         "melody": {
           "state": "off",
           "voice": "keys",
-          "level": 0.64,
+          "level": 0.5,
           "randomness": 0.3,
           "dissonance": 0
         },
         "bass": {
           "state": "on",
           "voice": "sub",
-          "level": 0.76,
+          "level": 0.6,
           "randomness": 0.1,
           "dissonance": 0,
           "glide": 0.12,
@@ -173,8 +173,8 @@
           "state": "on",
           "voice": "grains",
           "level": {
-            "min": 0.38,
-            "max": 0.61
+            "min": 0.3,
+            "max": 0.48
           },
           "randomness": 0.25,
           "dissonance": 0,
@@ -192,7 +192,7 @@
         "percussion": {
           "state": "on",
           "voice": "soft",
-          "level": 0.53,
+          "level": 0.42,
           "randomness": 0.15,
           "pan": {
             "min": -0.05,
@@ -606,7 +606,7 @@
         "pad": {
           "state": "on",
           "voice": "glass",
-          "level": 0.86,
+          "level": 0.6,
           "randomness": 0.1,
           "dissonance": 0,
           "pan": {
@@ -625,21 +625,21 @@
         "arp": {
           "state": "off",
           "voice": "crystal",
-          "level": 0.71,
+          "level": 0.5,
           "randomness": 0.2,
           "dissonance": 0
         },
         "melody": {
           "state": "off",
           "voice": "flute",
-          "level": 0.71,
+          "level": 0.5,
           "randomness": 0.3,
           "dissonance": 0
         },
         "bass": {
           "state": "off",
           "voice": "sub",
-          "level": 0.86,
+          "level": 0.6,
           "randomness": 0.2,
           "dissonance": 0
         },
@@ -647,8 +647,8 @@
           "state": "on",
           "voice": "colour",
           "level": {
-            "min": 0.8,
-            "max": 1
+            "min": 0.56,
+            "max": 0.7
           },
           "randomness": 0.15,
           "dissonance": 0,
@@ -667,7 +667,7 @@
         "percussion": {
           "state": "off",
           "voice": "soft",
-          "level": 0.57,
+          "level": 0.4,
           "randomness": 0.2
         }
       },
@@ -754,7 +754,7 @@
         "pad": {
           "state": "on",
           "voice": "glass",
-          "level": 1,
+          "level": 0.62,
           "randomness": 0.15,
           "dissonance": 0,
           "pan": {
@@ -771,7 +771,7 @@
         "arp": {
           "state": "on",
           "voice": "crystal",
-          "level": 0.81,
+          "level": 0.5,
           "randomness": 0.25,
           "dissonance": 0,
           "pan": {
@@ -846,14 +846,14 @@
         "melody": {
           "state": "off",
           "voice": "bell",
-          "level": 0.81,
+          "level": 0.5,
           "randomness": 0.35,
           "dissonance": 0
         },
         "bass": {
           "state": "off",
           "voice": "sub",
-          "level": 0.97,
+          "level": 0.6,
           "randomness": 0.2,
           "dissonance": 0
         },
@@ -861,8 +861,8 @@
           "state": "auto",
           "voice": "chimes",
           "level": {
-            "min": 0.45,
-            "max": 0.71
+            "min": 0.28,
+            "max": 0.44
           },
           "randomness": 0.3,
           "dissonance": 0,
@@ -880,7 +880,7 @@
         "percussion": {
           "state": "off",
           "voice": "tick",
-          "level": 0.56,
+          "level": 0.35,
           "randomness": 0.2
         }
       },
@@ -977,7 +977,7 @@
         "pad": {
           "state": "on",
           "voice": "warm",
-          "level": 1,
+          "level": 0.75,
           "randomness": 0.15,
           "dissonance": 0,
           "pan": {
@@ -996,7 +996,7 @@
         "arp": {
           "state": "on",
           "voice": "marimba",
-          "level": 0.45,
+          "level": 0.34,
           "randomness": 0.2,
           "dissonance": 0,
           "pan": {
@@ -1041,14 +1041,14 @@
         "melody": {
           "state": "off",
           "voice": "keys",
-          "level": 0.67,
+          "level": 0.5,
           "randomness": 0.3,
           "dissonance": 0
         },
         "bass": {
           "state": "off",
           "voice": "round",
-          "level": 0.73,
+          "level": 0.55,
           "randomness": 0.2,
           "dissonance": 0
         },
@@ -1056,8 +1056,8 @@
           "state": "on",
           "voice": "grains",
           "level": {
-            "min": 0.37,
-            "max": 0.59
+            "min": 0.28,
+            "max": 0.44
           },
           "randomness": 0.25,
           "dissonance": 0,
@@ -1075,7 +1075,7 @@
         "percussion": {
           "state": "off",
           "voice": "soft",
-          "level": 0.47,
+          "level": 0.35,
           "randomness": 0.2
         }
       },
@@ -1145,7 +1145,7 @@
         "pad": {
           "state": "auto",
           "voice": "warm",
-          "level": 0.16,
+          "level": 0.55,
           "randomness": 0.3,
           "dissonance": 0,
           "pan": {
@@ -1162,7 +1162,7 @@
         "arp": {
           "state": "on",
           "voice": "marimba",
-          "level": 0.18,
+          "level": 0.6,
           "randomness": 0.4,
           "dissonance": 0,
           "pan": {
@@ -1181,7 +1181,7 @@
         "melody": {
           "state": "auto",
           "voice": "keys",
-          "level": 0.15,
+          "level": 0.5,
           "randomness": 0.45,
           "dissonance": 0.08,
           "glide": 0.25,
@@ -1202,7 +1202,7 @@
         "bass": {
           "state": "on",
           "voice": "round",
-          "level": 0.18,
+          "level": 0.6,
           "randomness": 0.3,
           "dissonance": 0,
           "glide": 0.15,
@@ -1221,8 +1221,8 @@
           "state": "auto",
           "voice": "sparkle",
           "level": {
-            "min": 0.08,
-            "max": 0.12
+            "min": 0.28,
+            "max": 0.42
           },
           "randomness": 0.35,
           "dissonance": 0,
@@ -1240,7 +1240,7 @@
         "percussion": {
           "state": "on",
           "voice": "hand",
-          "level": 0.15,
+          "level": 0.5,
           "randomness": 0.35,
           "pan": {
             "min": -0.175,
@@ -1651,7 +1651,7 @@
         "pad": {
           "state": "auto",
           "voice": "warm",
-          "level": 0.67,
+          "level": 0.45,
           "randomness": 0.15,
           "dissonance": 0,
           "pan": {
@@ -1668,7 +1668,7 @@
         "arp": {
           "state": "auto",
           "voice": "softPluck",
-          "level": 0.59,
+          "level": 0.4,
           "randomness": 0.25,
           "dissonance": 0,
           "pan": {
@@ -1687,14 +1687,14 @@
         "melody": {
           "state": "off",
           "voice": "pluck",
-          "level": 0.74,
+          "level": 0.5,
           "randomness": 0.3,
           "dissonance": 0
         },
         "bass": {
           "state": "on",
           "voice": "round",
-          "level": 0.92,
+          "level": 0.62,
           "randomness": 0.15,
           "dissonance": 0,
           "glide": 0.08,
@@ -1815,7 +1815,7 @@
         "texture": {
           "state": "auto",
           "voice": "sparkle",
-          "level": 0.44,
+          "level": 0.3,
           "randomness": 0.25,
           "dissonance": 0,
           "pan": {
@@ -1832,7 +1832,7 @@
         "percussion": {
           "state": "on",
           "voice": "tick",
-          "level": 0.67,
+          "level": 0.45,
           "randomness": 0.2,
           "pan": {
             "min": -0.15,
@@ -2234,7 +2234,7 @@
         "pad": {
           "state": "auto",
           "voice": "choir",
-          "level": 0.18,
+          "level": 0.5,
           "randomness": 0.4,
           "dissonance": 0.1,
           "pan": {
@@ -2251,7 +2251,7 @@
         "arp": {
           "state": "auto",
           "voice": "softPluck",
-          "level": 0.17,
+          "level": 0.45,
           "randomness": 0.55,
           "dissonance": 0.08,
           "pan": {
@@ -2268,7 +2268,7 @@
         "melody": {
           "state": "on",
           "voice": "flute",
-          "level": 0.18,
+          "level": 0.5,
           "randomness": 0.6,
           "dissonance": {
             "min": 0.1,
@@ -2292,7 +2292,7 @@
         "bass": {
           "state": "auto",
           "voice": "sub",
-          "level": 0.18,
+          "level": 0.5,
           "randomness": 0.3,
           "dissonance": 0,
           "glide": 0.2,
@@ -2308,8 +2308,8 @@
           "state": "auto",
           "voice": "chimes",
           "level": {
-            "min": 0.09,
-            "max": 0.16
+            "min": 0.24,
+            "max": 0.44
           },
           "randomness": 0.5,
           "dissonance": 0.15,
@@ -2327,7 +2327,7 @@
         "percussion": {
           "state": "auto",
           "voice": "soft",
-          "level": 0.13,
+          "level": 0.35,
           "randomness": 0.45,
           "pan": {
             "min": -0.2,
@@ -2410,7 +2410,7 @@
         "pad": {
           "state": "on",
           "voice": "warm",
-          "level": 0.21,
+          "level": 0.75,
           "randomness": 0.18,
           "dissonance": 0,
           "pan": {
@@ -2430,21 +2430,21 @@
         "arp": {
           "state": "off",
           "voice": "softPluck",
-          "level": 0.13,
+          "level": 0.45,
           "randomness": 0.25,
           "dissonance": 0
         },
         "melody": {
           "state": "off",
           "voice": "keys",
-          "level": 0.14,
+          "level": 0.5,
           "randomness": 0.3,
           "dissonance": 0
         },
         "bass": {
           "state": "on",
           "voice": "sub",
-          "level": 0.16,
+          "level": 0.55,
           "randomness": 0.15,
           "dissonance": 0,
           "glide": 0.15,
@@ -2462,8 +2462,8 @@
           "state": "auto",
           "voice": "wash",
           "level": {
-            "min": 0.09,
-            "max": 0.14
+            "min": 0.3,
+            "max": 0.48
           },
           "randomness": 0.25,
           "dissonance": 0,
@@ -2603,10 +2603,22 @@
               ],
               "mid": [
                 {
-                  "on": true,
+                  "on": false,
                   "prob": 1,
-                  "vmin": 0.8,
-                  "vmax": 0.92
+                  "vmin": 0.5,
+                  "vmax": 0.9
+                },
+                {
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
+                },
+                {
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
                 },
                 {
                   "on": false,
@@ -2627,10 +2639,22 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": true,
-                  "prob": 0.4,
-                  "vmin": 0.55,
-                  "vmax": 0.7
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
+                },
+                {
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
+                },
+                {
+                  "on": false,
+                  "prob": 1,
+                  "vmin": 0.5,
+                  "vmax": 0.9
                 },
                 {
                   "on": false,
@@ -2651,34 +2675,10 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": true,
-                  "prob": 1,
-                  "vmin": 0.8,
-                  "vmax": 0.92
-                },
-                {
                   "on": false,
                   "prob": 1,
                   "vmin": 0.5,
                   "vmax": 0.9
-                },
-                {
-                  "on": false,
-                  "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
-                },
-                {
-                  "on": false,
-                  "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
-                },
-                {
-                  "on": true,
-                  "prob": 0.4,
-                  "vmin": 0.55,
-                  "vmax": 0.7
                 },
                 {
                   "on": false,
@@ -2701,10 +2701,10 @@
               ],
               "high": [
                 {
-                  "on": false,
+                  "on": true,
                   "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
+                  "vmin": 0.14,
+                  "vmax": 0.2
                 },
                 {
                   "on": false,
@@ -2725,10 +2725,10 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": false,
-                  "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
+                  "on": true,
+                  "prob": 0.4,
+                  "vmin": 0.09,
+                  "vmax": 0.13
                 },
                 {
                   "on": false,
@@ -2749,10 +2749,10 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": false,
+                  "on": true,
                   "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
+                  "vmin": 0.14,
+                  "vmax": 0.2
                 },
                 {
                   "on": false,
@@ -2773,10 +2773,10 @@
                   "vmax": 0.9
                 },
                 {
-                  "on": false,
-                  "prob": 1,
-                  "vmin": 0.5,
-                  "vmax": 0.9
+                  "on": true,
+                  "prob": 0.4,
+                  "vmin": 0.09,
+                  "vmax": 0.13
                 },
                 {
                   "on": false,
@@ -2906,7 +2906,7 @@
         "pad": {
           "state": "on",
           "voice": "choir",
-          "level": 0.23,
+          "level": 0.78,
           "randomness": 0.15,
           "dissonance": 0,
           "pan": {
@@ -2926,21 +2926,21 @@
         "arp": {
           "state": "off",
           "voice": "softPluck",
-          "level": 0.12,
+          "level": 0.4,
           "randomness": 0.2,
           "dissonance": 0
         },
         "melody": {
           "state": "off",
           "voice": "bell",
-          "level": 0.13,
+          "level": 0.45,
           "randomness": 0.3,
           "dissonance": 0
         },
         "bass": {
           "state": "auto",
           "voice": "round",
-          "level": 0.15,
+          "level": 0.5,
           "randomness": 0.15,
           "dissonance": 0,
           "glide": 0.25,
@@ -2958,8 +2958,8 @@
           "state": "on",
           "voice": "wash",
           "level": {
-            "min": 0.12,
-            "max": 0.18
+            "min": 0.4,
+            "max": 0.6
           },
           "randomness": 0.25,
           "dissonance": 0,
@@ -2978,7 +2978,7 @@
         "percussion": {
           "state": "off",
           "voice": "soft",
-          "level": 0.09,
+          "level": 0.3,
           "randomness": 0.2
         }
       },
@@ -3064,14 +3064,13 @@
       "complexity": 0.3,
       "repetition": 0.95,
       "structure": "drone",
-      "harmony": { "rhythm": 2, "seed": [{ "degree": 0, "extension": 0 }] },
       "volume": 0.7,
       "tracks": {
         "pad": {
           "state": "on",
           "voice": "warm",
-          "level": 1,
-          "randomness": 0,
+          "level": 0.8,
+          "randomness": 0.08,
           "dissonance": 0,
           "pan": {
             "min": -0.125,
@@ -3089,21 +3088,21 @@
         "arp": {
           "state": "off",
           "voice": "softPluck",
-          "level": 0.5,
+          "level": 0.4,
           "randomness": 0.2,
           "dissonance": 0
         },
         "melody": {
           "state": "off",
           "voice": "flute",
-          "level": 0.56,
+          "level": 0.45,
           "randomness": 0.2,
           "dissonance": 0
         },
         "bass": {
           "state": "off",
           "voice": "sub",
-          "level": 0.62,
+          "level": 0.5,
           "randomness": 0.15,
           "dissonance": 0
         },
@@ -3111,8 +3110,8 @@
           "state": "on",
           "voice": "grains",
           "level": {
-            "min": 0.28,
-            "max": 0.45
+            "min": 0.22,
+            "max": 0.36
           },
           "randomness": 0.2,
           "dissonance": 0,
@@ -3131,7 +3130,7 @@
         "percussion": {
           "state": "off",
           "voice": "soft",
-          "level": 0.38,
+          "level": 0.3,
           "randomness": 0.2
         }
       },
@@ -3196,7 +3195,6 @@
       "complexity": 0.3,
       "repetition": 0.85,
       "structure": "drone",
-      "harmony": { "rhythm": "auto", "seed": [{ "degree": 0, "extension": 0 }] },
       "volume": 0.75,
       "reverbTail": 5.5,
       "tracks": {
@@ -3389,7 +3387,7 @@
         "pad": {
           "state": "on",
           "voice": "choir",
-          "level": 0.64,
+          "level": 0.32,
           "randomness": 0.15,
           "dissonance": 0,
           "driftRate": 0.6,
@@ -3409,21 +3407,21 @@
         "arp": {
           "state": "off",
           "voice": "crystal",
-          "level": 0.8,
+          "level": 0.4,
           "randomness": 0.2,
           "dissonance": 0
         },
         "melody": {
           "state": "off",
           "voice": "flute",
-          "level": 0.8,
+          "level": 0.4,
           "randomness": 0.2,
           "dissonance": 0
         },
         "bass": {
           "state": "off",
           "voice": "sub",
-          "level": 1,
+          "level": 0.5,
           "randomness": 0.15,
           "dissonance": 0
         },
@@ -3431,8 +3429,8 @@
           "state": "on",
           "voice": "call",
           "level": {
-            "min": 0.44,
-            "max": 0.72
+            "min": 0.22,
+            "max": 0.36
           },
           "randomness": 0.4,
           "dissonance": 0,
@@ -3451,7 +3449,7 @@
         "percussion": {
           "state": "off",
           "voice": "soft",
-          "level": 0.5,
+          "level": 0.25,
           "randomness": 0.2
         }
       },

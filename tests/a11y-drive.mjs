@@ -725,13 +725,13 @@ export default async function drive(page) {
     // The scope and the visualiser only draw while the piece plays; a
     // headless Chromium has a silent output and plays happily into it.
     await page.click('#toggle-play');
-    await page.waitForFunction(() => document.getElementById('toggle-play')?.getAttribute('data-on') === 'true', { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById('toggle-play')?.getAttribute('aria-pressed') === 'true', { timeout: 8000 }).catch(() => {});
     await page.evaluate(() => document.getElementById('front-scope')?.scrollIntoView({ block: 'center' }));
     await page.waitForTimeout(1500);
     await page.evaluate(() => window.__a11yPaintsReset());
     await page.waitForTimeout(2000);
     const p = await page.evaluate(() => window.__a11yPaints());
-    const playing = await page.evaluate(() => document.getElementById('toggle-play')?.getAttribute('data-on'));
+    const playing = await page.evaluate(() => document.getElementById('toggle-play')?.getAttribute('aria-pressed'));
     const anim = await a('animations');
     await page.click('#toggle-play').catch(() => {});
     await page.waitForTimeout(300);

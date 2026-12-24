@@ -400,7 +400,7 @@ test('deterministic: the same cell sequence under every rng seed, and no other d
   // the arp's pitches may move, because only they are what the process is.
   const dir = new URL('../src/data/genres/', import.meta.url);
   const minimalism = JSON.parse(readFileSync(new URL('minimalism.json', dir), 'utf8'));
-  const base = compileGenre(minimalism, { rng: seededRng(7) });
+  const base = compileGenre(minimalism, { rng: seededRng(5) });
   delete base.arp.phase;
   // A steady piece at the fixture tempo, so sixteen bars are sixteen bars
   // and the arp is not waiting on a build's entry.

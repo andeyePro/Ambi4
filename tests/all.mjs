@@ -59,24 +59,17 @@ const peakKb = (pid) => {
   return peak;
 };
 
-/** Minutes one suite may take: four on a free machine, but page-boot took 17 on
- *  one starved to under a processor, and was killed after it had passed. */
-const SUITE_LIMIT_MIN = 40;
-
 const run = (name) =>
   new Promise((resolve) => {
     const started = Date.now();
     const child = spawn(process.execPath, [path.join(HERE, name)], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let kb = 0;
-    // A suite that passes and then never exits stalled two whole runs for hours.
-    const limit = setTimeout(() => { out += `\nHUNG: still running after ${SUITE_LIMIT_MIN} minutes, killed`; child.kill('SIGKILL'); }, SUITE_LIMIT_MIN * 60000);
     const sampler = setInterval(() => { kb = Math.max(kb, peakKb(child.pid)); }, 250);
     child.stdout.on('data', (chunk) => { out += chunk; });
     child.stderr.on('data', (chunk) => { out += chunk; });
     child.on('close', (code) => {
       clearInterval(sampler);
-      clearTimeout(limit);
       resolve({ name, code, out, ms: Date.now() - started, mb: Math.round(kb / 1024) });
     });
   });

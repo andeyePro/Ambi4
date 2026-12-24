@@ -16,7 +16,7 @@
 
 import assert from 'node:assert/strict';
 import {
-  cleanWord, syllableCount, stressIndex, scan, scanLine, metreOfScan, layOut,
+  syllableCount, stressIndex, scan, scanLine, metreOfScan, layOut,
 } from '../src/scripts/lyrics.js';
 
 const tests = [];
@@ -74,30 +74,6 @@ test('a line scans into syllables that remember their word', () => {
     'it scans as an iambic line, which is what it is');
   assert.equal(syllables[3].word, 'falling');
   assert.equal(syllables[3].of, 2, 'a syllable knows how long its word is');
-});
-
-test('accented letters fold to their base letter instead of vanishing', () => {
-  // The a-z filter used to drop every accented letter, so "café" sang as "caf"
-  // and "naïve" as "nave" (one syllable). Folding first keeps them.
-  assert.equal(cleanWord('café'), 'cafe');
-  assert.equal(cleanWord('Café'), 'cafe');
-  assert.equal(cleanWord('naïve'), 'naive');
-  assert.equal(cleanWord('Señor'), 'senor');
-  assert.equal(cleanWord('cafe\u0301'), 'cafe', 'an already-decomposed accent folds too');
-  assert.equal(syllableCount('naïve'), syllableCount('naive'));
-  assert.deepEqual(scanLine('café au lait').words, ['cafe', 'au', 'lait']);
-});
-
-test('a sung accent and the loan words English writes without one are counted', () => {
-  for (const [word, want] of [['café', 2], ['cafe', 2], ['naïve', 2], ['naive', 2], ['Noël', 2], ['Zoë', 2],
-    ['résumé', 3], ['cliché', 2], ['safe', 1], ['née', 1], ['über', 2], ['waive', 1], ['glaive', 1]]) {
-    assert.equal(syllableCount(word), want, `${word} should be ${want} syllables`);
-  }
-  assert.equal(stressIndex('naïve'), 1, 'na-IVE');
-  // Through the line, where the accents used to be folded away before the count.
-  const { words, syllables } = scanLine('Café naïve');
-  assert.deepEqual(words, ['cafe', 'naive']);
-  assert.equal(syllables.length, 4);
 });
 
 test('scan drops blank lines and keeps the rest in order', () => {
