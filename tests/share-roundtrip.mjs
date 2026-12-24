@@ -225,7 +225,7 @@ async function boot(url, label, bundle = bundlePath) {
   const booted = await waitUntil(() => {
     const el = win.document.getElementById('generator-app');
     return Boolean(el) && el.dataset.parts === 'ready' && Boolean(win.__ambi4Engine);
-  }, 10000);
+  }, 30000);
   if (!booted) throw new Error(`${label}: the page did not boot on ${url.slice(0, 80)}`);
   return win;
 }

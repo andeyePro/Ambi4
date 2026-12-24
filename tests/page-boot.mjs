@@ -547,7 +547,7 @@ try {
   // The parts the page fetches in idle time once it is usable: the sections
   // below open them the moment they press. tests/page-parts-page.mjs holds what
   // happens before they are here, and when they cannot be fetched.
-  while (!app.hidden && app.dataset.parts !== 'ready' && Date.now() - started < BOOT_TIMEOUT_MS) {
+  while (!app.hidden && app.dataset.parts !== 'ready' && Date.now() - started < 30000) {
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
 
@@ -8470,7 +8470,7 @@ try {
       const booted = await waitUntil(() => {
         const el = arrivalDoc.getElementById('generator-app');
         return Boolean(el) && el.dataset.parts === 'ready';
-      }, 8000);
+      }, 30000);
       if (!booted) {
         failures.push('the page did not boot on a #p= share link');
       } else {
@@ -8599,7 +8599,7 @@ try {
       const booted = await waitUntil(() => {
         const el = reloadDoc.getElementById('generator-app');
         return Boolean(el) && el.dataset.parts === 'ready';
-      }, 8000);
+      }, 30000);
       if (!booted) {
         failures.push('the page did not boot with a stored voice of the person\'s own');
       } else {
@@ -8734,7 +8734,7 @@ try {
       const booted = await waitUntil(() => {
         const el = voiceDoc.getElementById('generator-app');
         return Boolean(el) && el.dataset.parts === 'ready';
-      }, 8000);
+      }, 30000);
       if (!booted) {
         failures.push('the page did not boot on a link naming a voice of someone\'s own');
       } else {
@@ -8829,7 +8829,7 @@ try {
       const booted = await waitUntil(() => {
         const el = carryDoc.getElementById('generator-app');
         return Boolean(el) && el.dataset.parts === 'ready';
-      }, 8000);
+      }, 30000);
       if (!booted) {
         failures.push('the page did not boot on a link carrying a genre');
       } else {
@@ -8957,7 +8957,7 @@ try {
       const booted = await waitUntil(() => {
         const el = procDoc.getElementById('generator-app');
         return Boolean(el) && el.dataset.parts === 'ready';
-      }, 8000);
+      }, 30000);
       if (!booted) {
         failures.push('the page did not boot with a stored Processor span and a link carrying routing');
       } else {

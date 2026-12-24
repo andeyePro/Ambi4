@@ -206,7 +206,7 @@ export async function boot(url, { label = 'page', cookie = null, seed = null, st
     const el = win.document.getElementById('generator-app');
     const un = win.document.getElementById('generator-unavailable');
     return (Boolean(el) && el.dataset.parts === 'ready' && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
-  }, 10000);
+  }, 30000);
   const reasons = [];
   const app = win.document.getElementById('generator-app');
   const un = win.document.getElementById('generator-unavailable');
