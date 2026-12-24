@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-24
+
+- [x] **27.0 beta 6: opens faster, never loses your work, and leaves nothing behind when it stops**
+  - **Faster** (`beta6/load`): a first visit downloads 269 kB instead of 358, and boots in under half the processor time (jsdom, about 950 ms to 425). A closed Rules panel was redrawn at every boot and genre change. The track editor, Rules, Create, Recipe and the tour are modules in `src/scripts/page/` that arrive just after the page is usable, and say so with Try again if they cannot.
+  - **Saved work** (`beta6/saving`): two tabs merge their presets, voices, genres and favourites instead of the later one winning; cleared storage and a phone closing the page no longer lose a list; deleting and overwriting offer Undo. Save or share, more, saves everything you made to one file and opens it again, only ever adding.
+  - **Links** (`beta6/saving`): links made on 0.0.318 open with the values they were made with (`src/data/link-bases-0318.json`). A checksum catches a damaged link, the page says so and leaves your own setup alone. A link pasted into an open tab loads. Copy link warns above 2,000 characters.
+  - **Stop** (`beta6/faults`): the old piece's reverb could return at the next Play, on Ambient as loud as the new piece a second in. The audio now runs on silently until the tail has ended. Stop in a hidden tab also cancels notes already handed over, and LFO 1 starts afresh at each Play.
+  - **Small faults** (`beta6/faults`): Undo, Escape and the shortcuts work from a tiny dial; a Recipe highlight goes when focus leaves; a link carrying Enters tells older builds it is newer.
+  - No sound changes on a first Play: `audio-reference` and `vary-migration` are unchanged.
+
 ## 2026-12-23
 
 - [x] **27.0 beta 5: dials a screen reader can use, and text that follows your browser's size**
