@@ -30,7 +30,9 @@ export default async function drive(page) {
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await page.waitForTimeout(400);
 
-  const other = await page.context().newPage();
+  // The bridge opens its page with browser.newPage(), whose context refuses a
+  // second one: window.open is the same thing a person does.
+  const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => { window.open('about:blank'); })]);
   await other.goto(page.url(), { waitUntil: 'load' });
   await other.waitForFunction(() => window.__ambi4Engine && !document.getElementById('generator-app').hidden);
   await save(other, 'Second tab');

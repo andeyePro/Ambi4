@@ -370,7 +370,11 @@ export default async function drive(page) {
     // struck before the press; the new piece's are a new performance.
     const judged = config.kind === 'finish-play'
       ? m.notes.filter((n) => n.when !== null && n.when < stopAt) : m.notes;
-    const offenders = judged.filter((n) => n.drop > MAX_DROP_DB && !handover(n));
+    // A drum hit is over in milliseconds by itself (the worn kit's tick in 22):
+    // it counts only once something has cancelled it. Lofi's kit comes in from
+    // the second bar since 27.0 beta 4, so its hits are metered here now.
+    const ownEnd = (n) => n.track === 'percussion' && n.at !== null && !(n.cancels || []).some((c) => c.at <= n.at);
+    const offenders = judged.filter((n) => n.drop > MAX_DROP_DB && !handover(n) && !ownEnd(n));
     runs.push({ config: config.name, pinned, midChord, ...m, notes: undefined, noteCount: m.notes.length, offenders, worstNotes: [...m.notes].sort((a, b) => b.drop - a.drop).slice(0, 6) });
     check(`${config.name}: notes were metered`, m.notes.length > 0, m.notes.length);
     check(`${config.name}: no sounding note falls more than ${MAX_DROP_DB} dB in 100 ms before the piece has ended`, offenders.length === 0,
