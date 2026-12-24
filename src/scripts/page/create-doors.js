@@ -59,8 +59,8 @@ export function createCreateDoors(page) {
     presetName.value = '';
     if (guidedTip) {
       guidedTip.textContent =
-        'Silence, genuinely: instruments off, grids cleared, FX zeroed, one chord, and every '
-        + 'tuned instrument on a plain single-oscillator sound with the filter open. Build up from here.';
+        'Silence: every instrument off, the grids cleared, no effects, one chord, and each '
+        + 'tuned instrument on its plainest sound. Build up from here.';
     }
   });
 
@@ -104,7 +104,7 @@ export function createCreateDoors(page) {
         if (DEFAULTS.tracks[id]?.voice) t.voice = DEFAULTS.tracks[id].voice;
         if (p.patches && p.patches[id]) delete p.patches[id];
       }
-    }, 'Voices back to stock, patches cleared. Everything else kept.')();
+    }, 'Every voice back to its factory sound. Everything else kept.')();
   });
   document.getElementById('zero-chords')?.addEventListener('click', zeroWith((p) => {
     // An array, not a string: the engine's seed sanitiser rejects a
@@ -122,7 +122,7 @@ export function createCreateDoors(page) {
         clearSequencerSteps(seq);
       });
     }
-  }, 'Melodic grids cleared and set to Manual. Rhythms and chords kept.'));
+  }, 'Melodic grids cleared. Rhythms and chords kept.'));
   document.getElementById('zero-rhythms')?.addEventListener('click', zeroWith((p) => {
     p.swing = 0;
     // Every kit, the user's own as well as the built-in one.
@@ -147,7 +147,7 @@ export function createCreateDoors(page) {
         },
       };
     }
-  }, 'Dry: room to its smallest, every send to zero. Notes untouched.'));
+  }, 'Effects off: no echo, and the smallest room. Notes untouched.'));
 
   // The instructions live in the ⓘ, not the panel (his rule).
   {
@@ -156,7 +156,7 @@ export function createCreateDoors(page) {
       infoButton(
         createInfo,
         'Create',
-        'Two doors. START: Blank slate silences and empties everything \u2014 instruments off, grids cleared, no genre, FX zeroed \u2014 so what follows is entirely yours (a step you tap on a silent instrument switches it on, and a line, a beat or words you type start the piece if nothing is playing). Help me start asks what you want to make and names what that genre\u2019s composers usually start with. Voices from\u2026 borrows a genre\u2019s instruments without playing a note. Strip a layer takes ONE layer away \u2014 voices back to stock, chords to one, melodic notes, the drum pattern, or the FX \u2014 and keeps the rest, so any preset or genre can be your starting material. WRITE: choose what to write and only that row opens. Melody writes note names straight onto any tuned instrument\u2019s grid \u2014 each plays exactly the note you name (C4 E4 G4, dash holds, dot rests). The texture has no grid until you write one: a line written onto it gives it one, and it plays your notes instead of drifting. Chords takes roman numerals typed straight in (I vi IV V) \u2014 Write it makes them the chord loop and switches the pad on \u2014 and Chord editor opens the editor; once an instrument carries a tune \u2014 typed, sung, imported or drawn \u2014 Fit chords to the tune appears beside it and writes the chord loop that fits, notes on the beat deciding each bar\u2019s chord and notes between passing. The other way round, Write a tune over these chords writes a melody over whatever chord loop is set \u2014 typed, edited or a genre\u2019s \u2014 onto the instrument you pick, in its own register: chord tones on the beats, a step at a time between them, rising and falling over each four-bar phrase, ending on the home note when the last chord holds it, as busy as Complexity says. Press it again for another tune over the same chords; every note is an ordinary step you can drag. Beat writes drums onto the kit grid, one token per step (K kick, S snare, H hat, two letters together for both at once, . a rest, | a bar break; CAPITALS hit hard and lower case is a ghost note). Words \u2014 lyrics, a line at a time, like a poem \u2014 and the app reads the METRE out of them and writes a melody on whichever instrument you point it at: one note per syllable, the stressed syllables on the beat, the pitches from your chords. English stress is guessed at, not looked up, so it is sometimes wrong \u2014 every note it writes is an ordinary step you can drag. Tap a rhythm turns Space into a drum and writes your taps into the grid of the kit you pick \u2014 the built-in one or one of your own; the raw timing is kept, so once there is a take Re-fit the last take appears and lands the same performance on a new time signature or tempo. MIDI file brings in a phrase composed elsewhere. The panel remembers your last Write choice.'
+        'Two ways to begin. START: Blank slate empties everything, so what follows is entirely yours; tap a step on a silent instrument and it switches on. Help me start asks what you want to make and names what that style usually starts with. Voices from… borrows a genre’s instruments without playing a note. Strip a layer takes ONE layer away (voices, chords, notes, rhythms or effects) and keeps the rest, so any preset or genre can be your starting material. WRITE: choose what to write and only that row opens. Melody takes note names (C4 E4 G4, dash holds, dot rests) for any tuned instrument, or the texture. Chords takes roman numerals (I vi IV V), and Write it makes them the chord loop; Chord editor lets you hear and change each one; Fit chords to the tune appears once an instrument carries a tune; Write a tune over these chords goes the other way round, and pressing it again gives another tune. Beat takes one letter per step (K kick, S snare, H hat, . a rest, | a bar break; CAPITALS hit hard, lower case is soft). Words turns lyrics, a line at a time, into a melody with one note per syllable; it guesses where the stresses fall, so it is sometimes wrong. Tap a rhythm turns Space into a drum, and Re-fit the last take lands what you tapped on a new time signature or tempo. MIDI file brings in a phrase composed elsewhere. Everything written is an ordinary step you can drag.'
       );
     }
     const followInfo = document.getElementById('follow-chords-info');
@@ -172,7 +172,7 @@ export function createCreateDoors(page) {
       infoButton(
         jamInfo,
         'Jam',
-        'Jam makes the band play along with you, the way bandmates would. While it is on, it listens to what you play \u2014 on the computer keys, the on-screen keys or a MIDI keyboard \u2014 chords or single notes: the notes you hold and the ones you played in the last bar name a chord of the piece\u2019s key, and pad, bass, arpeggio and melody play that chord from the next bar line. Change chord in the middle of a bar and the bass goes with you on the next beat, as a bassist would; the pad and the rest wait for the bar line. A chord played a moment before the bar line still counts for that bar: if the band had already planned it, the chord changes on the next beat, the old one fading out rather than stopping (listening for a melody, a bar already playing keeps its chord, and the change waits for the next bar line). Notes outside the key count against a chord rather than forcing one. How hard and how much you play moves the band too: loud, busy playing builds it up, soft and sparse playing thins it out, a little each bar and never far; the Energy dial\u2019s live mark shows where it has gone. Stop for two bars and the band goes back to its own chords. The line beside the button says what it heard, such as Following you: Dm7. Once Jam is on, Listens for chooses what it hears: Auto tells chords from a single line by itself; Chords waits for chords; A melody suits a wind or solo instrument, where the band harmonises your line, changes chord only when the line asks, and the line reads Harmonising you: Dm7. A wind controller such as an Aerophone also sends breath (as breath, expression or aftertouch: whichever it sends; a keyboard\u2019s expression pedal counts too): the band follows your breath, swelling as you blow harder, and a bent note is heard as well. Two more switches appear under it, both off until you turn them on: Follow my tempo moves the band toward your pace, a little each bar, and the Tempo dial shows where it has got to; it also leans the band\u2019s beat toward where you play it, if you sit a touch behind or ahead, by at most a fiftieth of a second a bar; Follow my key changes key at the next section when your line sits clearly in another key for several bars, and the line says so once, such as Jam: moved to G major. Turning the Tempo dial or the key yourself still works, and the band follows you from there; Undo takes back a change Jam made. It only works while Keys is on; Follow my chords, if it is also on, wins while you hold notes.'
+        'Jam makes the band play along with you, on the computer keys, the on-screen keys or a MIDI keyboard. Play chords or single notes: the band moves to your chord at the next bar line, and the bass on the next beat. Loud, busy playing builds the band up; soft, sparse playing thins it out, a little each bar. Stop for two bars and it goes back to its own chords. The line beside the button says what it heard, such as Following you: Dm7. Once Jam is on, Listens for chooses what it hears: Auto tells chords from a single line by itself; Chords waits for chords; A melody suits a wind or solo instrument, where the band harmonises your line and changes chord only when the line asks. A wind controller such as an Aerophone also sends breath: the band swells as you blow harder, and a bent note is heard as well. Two more switches appear under it, both off until you turn them on: Follow my tempo moves the band toward your pace, a little each bar, and its beat toward where you play it; Follow my key changes key at the next section when your line sits clearly in another key for several bars. Turning the Tempo dial or the key yourself still works, and Undo takes back a change Jam made. It only works while Keys is on; Follow my chords, if it is also on, wins while you hold notes.'
       );
     }
     const typingInfo = document.getElementById('musical-typing-info');
@@ -180,7 +180,7 @@ export function createCreateDoors(page) {
       infoButton(
         typingInfo,
         'Musical typing',
-        'Your computer keyboard plays the selected track: z x c v b n m are one octave and q w e r t y u the next, black keys on the rows above, - and = shift octave. While Keys is on, a MIDI keyboard plays the same track the moment it is connected \u2014 nothing else to set up (Chrome and Edge; iOS Safari has no MIDI). On a touch screen the keys under the row play the same track \u2014 one note per finger, louder the lower you strike (or by pressure, where the screen or pen reports one); on the kit they are one pad per sound. Capture records the rhythm, velocity and note length you play into that track\u2019s step grid \u2014 pitches follow the piece\u2019s own harmony \u2014 and Undo puts the old grid back. Follow my chords turns it round: the notes you hold choose the piece\u2019s chords (its own \u24d8 says how). Jam goes further: the band follows what you play, chord and energy, as a live band would, and a wind controller\u2019s breath and bend reach it too (an Aerophone over USB or Bluetooth MIDI works as it comes).'
+        'Your computer keyboard plays the selected track: z x c v b n m are one octave and q w e r t y u the next, black keys on the rows above, - and = shift octave. While Keys is on, a MIDI keyboard plays the same track the moment it is connected (Chrome and Edge; iOS Safari has no MIDI). On a touch screen, use the keys under the row: louder the lower you strike, and one pad per sound on the kit. Capture writes the rhythm, loudness and note length you play into that track’s step grid, with pitches from the piece’s own harmony, and Undo puts the old grid back. Follow my chords lets the notes you hold choose the chords, and Jam makes the band follow what you play; each has its own ⓘ.'
       );
     }
   }
@@ -736,7 +736,7 @@ export function createCreateDoors(page) {
     if (!raw) return;
     const lyrics = await getLyrics();
     if (!lyrics) {
-      if (guidedTip) guidedTip.textContent = 'The words module did not load — reload and try again.';
+      if (guidedTip) guidedTip.textContent = 'Words could not load — reload the page and try again.';
       return;
     }
     // v0.0.152: any tuned track can sing them, not only the melody.
@@ -929,7 +929,7 @@ export function createCreateDoors(page) {
     }
     const harmonise = await getHarmonise();
     if (!harmonise) {
-      say('The chord-fitting module did not load — reload the page and try again.');
+      say('Fit chords could not load — reload the page and try again.');
       return;
     }
     const scale = (page.engineModule && page.engineModule.SCALES && page.engineModule.SCALES[page.settings.mode])
@@ -993,7 +993,7 @@ export function createCreateDoors(page) {
     const say = (text) => { if (guidedTip) guidedTip.textContent = text; };
     const mod = await getTuneModule();
     if (!mod) {
-      say('The tune-writing module did not load — reload the page and try again.');
+      say('Write a tune could not load — reload the page and try again.');
       return;
     }
     const target = composeTarget(tuneTrackSelect);

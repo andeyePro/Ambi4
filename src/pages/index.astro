@@ -164,7 +164,7 @@ const VOICES: Record<string, [string, string][]> = {
   ],
 };
 ---
-<Base title="Ambi4: Ambience for Work" description="An endless ambient music generator that runs entirely in your browser." titleHeading>
+<Base title="Ambi4: Ambience for Work" description="Customisable endless music, made for you as you listen, to help you work." titleHeading>
 
   <!-- Past the transport, genre row, traces and lanes (some thirty Tab stops)
        to Simple | Advanced and the dials below it. Drawn only while focused;
@@ -1272,7 +1272,7 @@ const VOICES: Record<string, [string, string][]> = {
         </div>
         <div class="adv-more-box" id="adv-more-box-presets" hidden>
         <p class="hint factory-presets-link">
-          Factory presets moved to the Simple tab &mdash;{' '}
+          Factory presets are on the Simple tab &mdash;{' '}
           <button type="button" id="factory-presets-jump" class="link-button">show them</button>.
         </p>
 
@@ -7466,7 +7466,7 @@ const VOICES: Record<string, [string, string][]> = {
         { token: 'cycle', label: 'Cycle', icon: '<path d="M7 12.5l3-5v5l3-5"/>' },
       ];
       const SAMPLING_HINT =
-        'When this spread moves to a new value. Every bar is what every spread has always done, and what it inherits; every chord waits for the chord to change; every section holds one value for the whole section; Never holds it where it is now, and each Play starts it somewhere new. ' +
+        'When this spread moves to a new value. Every bar is the usual setting; every chord waits for the chord to change; every section holds one value for the whole section; Never holds it where it is now, and each Play starts it somewhere new. ' +
         'Drag the tiny dial up or down to turn it; tap it to hand it back to inherit, drawn dim.';
       // A piece-wide dial has no track to hold it still.
       const GLOBAL_SAMPLING_HINT = SAMPLING_HINT.replace('; Never holds it where it is now, and each Play starts it somewhere new', '');
@@ -8206,9 +8206,8 @@ const VOICES: Record<string, [string, string][]> = {
           allowRange: false,
           onRangeRefused: () =>
             sayUnderDials(
-              'Drag the Tempo dial up or down to set the speed. Tempo holds one steady value here — ' +
-                'a randomly varying tempo is rarely a good thing. If you do want it to vary, ' +
-                'drag the Tempo dial sideways in the Advanced tab.',
+              'Drag the Tempo dial up or down to set the speed. Tempo holds one steady value here. ' +
+                'If you want it to vary, drag the Tempo dial sideways on the Advanced tab.',
               undefined,
               { hold: true }
             ),
@@ -8217,7 +8216,7 @@ const VOICES: Record<string, [string, string][]> = {
       );
       describeDial(
         simpleSpeedDial,
-        dialHint('Fast', 'Slow', null, 'Steady by design — vary tempo from the Advanced tab if you must. An arrow key or a wheel notch moves it one bpm.\nDouble-click or Backspace: back to the genre\u2019s or preset\u2019s tempo.', null)
+        dialHint('Fast', 'Slow', null, 'It holds one steady value here; the Advanced tab can vary it. An arrow key or a wheel notch moves it one bpm.\nDouble-click or Backspace: back to the genre\u2019s or preset\u2019s tempo.', null)
       );
 
       /**
@@ -8565,7 +8564,7 @@ const VOICES: Record<string, [string, string][]> = {
           'Lively',
           'Calm',
           null,
-          'One dial for how much is going on: it moves Complexity (watch it follow on Advanced). Low, the kit arrives gently and the bass thins to long, quiet notes. Towards the top the kit doubles its floor and fills, the bass follows the kick, tunes double at the octave and every track\'s tone filter opens, fully at the top; at the default the filters are untouched. Tempo is its own dial. It decides how much plays among the tracks on Auto: a track switched Off stays off and one switched On stays on, and a structure you chose stays yours.',
+          'One dial for how much is going on. Low, the drums arrive gently and the bass thins to long, quiet notes. Towards the top the drums fill out, the bass follows the kick drum, tunes double at the octave and every track brightens. Tempo is its own dial. Energy moves Complexity on the Advanced tab, and decides how much plays among the tracks on Auto: a track switched Off stays off and one switched On stays on, and a structure you chose stays yours.',
           'Vary the energy'
         )
       );
@@ -9094,9 +9093,9 @@ const VOICES: Record<string, [string, string][]> = {
        * this control does not paper over it — the hint says so.
        */
       const PROGRESSION_INFO = [
-        'The chord loop the piece keeps coming back to. Leave it empty and the app writes one for you, which is what it does today.',
+        'The chord loop the piece keeps coming back to. Leave it empty and the app writes one for you.',
         '',
-        'Every chord in the loop has a card of its own. Press one to hear it, and the notes it plays are printed on it — you never have to be able to imagine a chord from its name.',
+        'Every chord in the loop has a card of its own. Press one to hear it, and the notes it plays are printed on it, so you need not know a chord by its name.',
         '',
         'The arrows move a chord through the scale, and the button beside them sets it a step narrower or wider than Complexity plays it (narrower, as played, wider, then round again): how wide a chord gets is Complexity\u2019s call, and the button nudges it either side. Hear the loop plays them all in order.',
         '',
@@ -9110,7 +9109,7 @@ const VOICES: Record<string, [string, string][]> = {
         '',
         'A loop written in a scale with more notes than the one you pick (a VII, say, in a five-note scale) is parked rather than lost: the cards are put away and the app writes its own loop until you pick a scale that has those chords, when yours comes back.',
         '',
-        'Voicing, under the cards, is how the loop is played. Now is each chord\u2019s lowest note (root position or turned over once or twice) and how wide it is. Chance is how likely the loop is to change each time round, each section or once a piece: Hold keeps it exactly, Auto lets Reprise decide as it always has. Pool is the voicings a change may pick from; empty, the loop changes its own way.',
+        'Voicing, under the cards, is how the loop is played. Now is each chord\u2019s lowest note (root position or turned over once or twice) and how wide it is. Chance is how likely the loop is to change each time round, each section or once a piece: Hold keeps it exactly, Auto lets Reprise decide. Pool is the voicings a change may pick from; empty, the loop changes its own way.',
       ].join('\n');
 
       const PROGRESSION_MAX = 8;
@@ -9984,7 +9983,7 @@ const VOICES: Record<string, [string, string][]> = {
         hookRuleHandle = handle;
         mountedRules.add(handle, handle.el);
         // Chance: Auto (follows Repetition) at the left detent, then Hold, then up to always.
-        const chanceHint = 'Chance: how likely the chord loop is to move at each When. Hold keeps the voicing for good \u2014 no chord changes, nothing comes back. At the left detent (Auto) it follows Reprise, as it always has. It holds one value rather than a range: it is already a chance, rolled afresh each time.';
+        const chanceHint = 'Chance: how likely the chord loop is to move at each When. Hold keeps the voicing for good \u2014 no chord changes, nothing comes back. At the left detent (Auto) it follows Reprise. It holds one value rather than a range: it is already a chance, rolled afresh each time.';
         if (knobApi) {
           const cell = document.createElement('div');
           cell.className = 'vary-knob';
@@ -11308,7 +11307,7 @@ const VOICES: Record<string, [string, string][]> = {
         'duplicate-id': 'You already have a track with that name.',
         'bad-family': 'Pick melodic or percussive.',
         'bad-voice-set': 'That kind and that voice set do not go together.',
-        'bad-colour-token': 'That colour is not one the theme defines.',
+        'bad-colour-token': 'That colour is not available.',
         cap: `Six of your own is the limit — remove one to add another.`,
       };
 
@@ -11639,7 +11638,7 @@ const VOICES: Record<string, [string, string][]> = {
           processorWarning.hidden = !over;
           const warningText = over
             ? `${budget.connections} modulation connections — more than ${tierLabel(budget.tier)} is budgeted for (${budget.maxConnections}). ` +
-              'Everything here runs in your browser, so fewer connections play smoother.'
+              'Fewer connections play smoother.'
             : '';
           // Same words again is not news: rewriting them re-announces them.
           if (processorWarning.textContent !== warningText) processorWarning.textContent = warningText;
@@ -11762,7 +11761,7 @@ const VOICES: Record<string, [string, string][]> = {
         );
         describe(
           processorDial.el,
-          'How hard the generator may work. Left as Eco–Full it watches CPU pressure and frame times and picks a tier inside that span for you; drag sideways to narrow the span, or set one tier to pin it. Eco is the coolest, Full the busiest.'
+          'How hard the generator may work. Left as Eco–Full it watches how busy your device is and picks a level inside that span for you; drag sideways to narrow the span, or set one level to stay on it. Eco is the coolest, Full the busiest.'
         );
         setProcessorTier(settings.ui.processor, { persist: !sharedParams });
         reportConnections();
@@ -13787,7 +13786,7 @@ const VOICES: Record<string, [string, string][]> = {
             instrument.addEventListener('click', showInstrument);
             const synthAny = entriesOf('synth').some(([, entry]) => hostFor(entry));
             const synth = newChooserButton('Synth',
-              synthAny ? 'Start from the plainest sound each engine makes, then shape it.' : `No synth engine plays on ${trackName}: pick an instrument instead.`,
+              synthAny ? 'Start from a plain sound of each kind, then shape it.' : `No plain synth plays on ${trackName}: pick an instrument instead.`,
               { disabled: !synthAny, data: { door: 'synth' } });
             synth.addEventListener('click', showSynth);
             const noiseAny = noiseVoices.length > 0 || entriesOf('noise').some(([, entry]) => hostFor(entry));
@@ -13796,7 +13795,7 @@ const VOICES: Record<string, [string, string][]> = {
               { disabled: !noiseAny, data: { door: 'noise' } });
             noise.addEventListener('click', showNoise);
             // CLAUDE.md: a control that cannot do what it says says so.
-            const sample = newChooserButton('Sample', 'Coming with audio input: your own recordings and samples are not built yet.',
+            const sample = newChooserButton('Sample', 'You cannot play your own recordings here yet. Match a sample, in the track’s editor, sets a voice to sound like one.',
               { disabled: true, data: { door: 'sample' } });
             body.append(instrument, synth, noise, sample);
           });
@@ -14032,7 +14031,7 @@ const VOICES: Record<string, [string, string][]> = {
       // v0.0.241: the ⓘ on the sections that still had none.
       {
         const slot = document.getElementById('processor-info');
-        if (slot) infoButton(slot, 'the Processor', 'How hard the generator may work. Eco, Low, Med and Full each cap how many notes can sound at once and how often the visuals redraw \u2014 the readout under the dial shows both, and Full has no note cap. Left across the whole dial (the readout says Auto), or dragged sideways to a narrower span, it watches CPU pressure and frame times and picks a tier inside that span, naming the one it chose in brackets; set one tier to pin it. A lower tier only trims what the engine is sent (the busiest tracks sit a little lower, the longest reverb tails are shortened); your own Level and Reverb tail settings are never overwritten, so raising the tier brings them back.');
+        if (slot) infoButton(slot, 'the Processor', 'How hard the generator may work. Eco, Low, Med and Full each cap how many notes can sound at once and how often the visuals redraw \u2014 the readout under the dial shows both, and Full has no note cap. Left across the whole dial (the readout says Auto), or dragged sideways to a narrower span, it watches how busy your device is and picks a level inside that span, naming the one it chose in brackets; set one level to stay on it. A lower level turns the busiest tracks down a little and shortens the longest reverb tails; your own Level and Reverb tail settings are never overwritten, so raising it brings them back.');
       }
       {
         const slot = document.getElementById('sleep-timer-info');
@@ -14048,11 +14047,11 @@ const VOICES: Record<string, [string, string][]> = {
       }
       {
         const slot = document.getElementById('preset-submit-info');
-        if (slot) infoButton(slot, 'submitting a preset', 'Submitting opens our contact form prefilled with the preset (one too long for a web address goes on your clipboard instead, to paste in); if that doesn\u2019t load, copy the JSON and send it however suits.');
+        if (slot) infoButton(slot, 'submitting a preset', 'Submitting opens our contact form prefilled with the preset (one too long for a web address goes on your clipboard instead, to paste in); if that doesn\u2019t load, press Copy JSON and send the text however suits.');
       }
       {
         const slot = document.getElementById('genre-rules-info');
-        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove a section\u2019s every rule and it stops ruling. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, Apply makes it a New genre of your own, and Save genre keeps it.');
+        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove every rule in a section and the app decides that part itself. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, Apply makes it a New genre of your own, and Save genre keeps it.');
       }
       {
         const slot = document.getElementById('genre-rules-save-info');
@@ -16114,11 +16113,11 @@ const VOICES: Record<string, [string, string][]> = {
           recordButton,
           canRecord
             ? 'Records the mix to an audio file on this device: .webm in Chrome and Edge, .ogg in Firefox, .m4a in Safari, which has no WebM. Greyed until the music is playing: press Play first.'
-            : 'This browser has no MediaRecorder, so recording is unavailable here.'
+            : 'This browser cannot record, so recording is unavailable here.'
         );
         recordButton.addEventListener('click', () => {
           if (recorder) { stopRecording(); return; }
-          const wait = canRecord ? captureWait('Record') : 'This browser has no MediaRecorder, so recording is unavailable here.';
+          const wait = canRecord ? captureWait('Record') : 'This browser cannot record, so recording is unavailable here.';
           if (wait) { sayCaptureWait(recordStatus, wait); return; }
           startRecording();
         });
@@ -16183,7 +16182,7 @@ const VOICES: Record<string, [string, string][]> = {
         wavPressed(false);
         refreshCaptureAvailability();
         if (!result || !result.frames) {
-          wavSay('Nothing reached the tap, so there was nothing to save.');
+          wavSay('No sound was captured, so there was nothing to save.');
           return;
         }
         const name = wavModules.wavFileName();
@@ -16254,10 +16253,10 @@ const VOICES: Record<string, [string, string][]> = {
           wavButton,
           `Saves what you hear as a WAV file on this device: 16-bit stereo, uncompressed, nothing uploaded. ` +
             `Press to start, press again to stop and save; it stops and saves by itself at ${WAV_MAX_MINUTES} minutes (about 110 MB). ` +
-            'It is the music only (the engine’s own mix, anything you play along included, no other sound on the device), ' +
-            'taken after the Volume dial and the limiter, so it is at your listening level. A pause is left out. ' +
+            'It is the music only (anything you play along included, no other sound on the device), ' +
+            'at the level the Volume dial is set to. A pause is left out. ' +
             'It records from the moment you press it; it cannot reach back. ' +
-            (canTapWav ? 'Greyed until the music is playing: press Play first.' : 'This browser cannot hand raw audio to the page, so it is unavailable here.')
+            (canTapWav ? 'Greyed until the music is playing: press Play first.' : 'This browser cannot capture the page’s sound, so it is unavailable here.')
         );
         refreshCaptureAvailability();
       }
@@ -18384,9 +18383,8 @@ const VOICES: Record<string, [string, string][]> = {
       if (blankSlate) {
         describe(
           blankSlate,
-          'Silence everything: all tracks off, all sequencers cleared and set to Manual, no genre, ' +
-            'one chord instead of a progression, and every tuned instrument reset to a plain ' +
-            'single-oscillator sound — filter open, resonance off, envelope a plain gate. ' +
+          'Silence everything: all tracks off, all step grids cleared, no genre, ' +
+            'one chord instead of a progression, and every tuned instrument on its plainest sound. ' +
             'Whatever plays after this is entirely yours.'
         );
         blankSlate.addEventListener('click', () => {
@@ -19321,7 +19319,7 @@ const VOICES: Record<string, [string, string][]> = {
       function provenanceSentence() {
         const p = provenanceSummary();
         if (!p.rebuildable) {
-          return 'This setup carries no record of what it grew from, so a submission can only send the whole thing. That is still fine — it just cannot show its working.';
+          return 'This setup does not say what it grew from, so a submission sends the whole of it.';
         }
         if (p.kind === 'blank') {
           return p.changed === 0
@@ -19335,7 +19333,7 @@ const VOICES: Record<string, [string, string][]> = {
         }
         if (p.kind === 'genre' && p.from) {
           return p.changed === 0
-            ? `This is our ${p.from} style exactly as the app compiled it — nothing of yours in it yet.`
+            ? `This is our ${p.from} style exactly as the app drew it — nothing of yours in it yet.`
             : `Built on our ${p.from} style, with ${p.changed} setting${p.changed === 1 ? '' : 's'} changed by you. A submission sends that style's id and your changes, not a copy of the style.`;
         }
         return 'A submission sends what this grew from plus your own changes.';
@@ -19910,7 +19908,7 @@ const VOICES: Record<string, [string, string][]> = {
       doneLoading();
       if (un) {
         un.hidden = false;
-        un.textContent = 'Something went wrong starting the generator (' + (err && err.message ? err.message : err) + '). Please hard-refresh; if it persists, this build is faulty.';
+        un.textContent = 'Something went wrong starting the generator (' + (err && err.message ? err.message : err) + '). Please reload the page. If it keeps happening, try another browser.';
       }
     });
   </script>

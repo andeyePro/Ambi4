@@ -90,11 +90,11 @@ export function wavCaptureProblem(node, g = globalThis) {
   const ctx = node && node.context;
   if (!ctx) {
     const any = typeof g.AudioWorkletNode === 'function' || typeof g.ScriptProcessorNode === 'function';
-    if (!any) return 'This browser cannot hand raw audio to the page (it has neither AudioWorklet nor ScriptProcessor), so Save as WAV is unavailable here.';
+    if (!any) return 'This browser cannot capture the page’s sound, so Save as WAV is unavailable here.';
     return 'Press Play first: Save as WAV captures the music as it plays.';
   }
   if (!hasWorklet(ctx, g) && !hasScriptProcessor(ctx)) {
-    return 'This browser cannot hand raw audio to the page (it has neither AudioWorklet nor ScriptProcessor), so Save as WAV is unavailable here.';
+    return 'This browser cannot capture the page’s sound, so Save as WAV is unavailable here.';
   }
   if (ctx.state !== 'running') return 'Press Play first: Save as WAV captures the music as it plays.';
   return null;
@@ -151,7 +151,7 @@ export async function startWavCapture(node, { maxSeconds = 600, onProgress, onFu
   if (!tap) {
     if (!hasScriptProcessor(ctx)) {
       try { mute.disconnect(); } catch { /* never connected further */ }
-      throw new Error('This browser refused the audio tap, so Save as WAV is unavailable here.');
+      throw new Error('This browser would not let the page capture its sound, so Save as WAV is unavailable here.');
     }
     tap = ctx.createScriptProcessor(CHUNK_FRAMES, WAV_CHANNELS, 1);
     try { tap.channelCountMode = 'explicit'; tap.channelInterpretation = 'speakers'; } catch { /* fixed on some engines */ }
