@@ -46,7 +46,7 @@ const engineParams = (page) =>
   page.evaluate(() => JSON.parse(JSON.stringify(window.__ambi4Engine.getParams())));
 
 const encode = (page, payload) =>
-  page.evaluate((p) => {
+  page.evaluate(({ h, ...p }) => { // a rewritten payload no longer matches its checksum, and a link without one still opens
     const bytes = new TextEncoder().encode(JSON.stringify(p));
     let binary = '';
     for (const b of bytes) binary += String.fromCharCode(b);

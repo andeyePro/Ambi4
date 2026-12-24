@@ -27,8 +27,10 @@ export default async function drive(page) {
     .filter((r) => /_astro\/.*\.js/.test(r.name)).map((r) => ({ name: r.name.split('/').pop(), start: r.startTime, end: r.responseEnd })));
   const names = fetches.map((f) => f.name);
   check('no module is fetched twice', names.length - new Set(names).size, 0);
-  const entry = fetches.find((f) => f.name.startsWith('index.'));
-  check('the engine starts downloading before the page script has arrived', fetches.find((f) => f.name.startsWith('ambient-engine.'))?.start <= entry?.end, true); // both land in one millisecond on localhost
+  // Asked of the markup, not the clock: on localhost both land within a
+  // millisecond, in either order.
+  check('the engine starts downloading before the page script has arrived',
+    await page.evaluate(() => [...document.querySelectorAll('link[rel="modulepreload"]')].some((l) => /ambient-engine\./.test(l.href))), true);
 
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
