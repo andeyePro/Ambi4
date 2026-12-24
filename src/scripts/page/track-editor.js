@@ -7802,8 +7802,8 @@ export function createTrackEditor(page) {
     const moved = page.settings.arp.rate !== rateWas && typeof page.engineModule?.regridArpSequencers === 'function';
     if (moved) {
       t.sequencers = page.engineModule.regridArpSequencers(t.sequencers, rateWas, page.settings.arp.rate, page.settings.timeSignature);
-      const n = Math.min(16, arpStepsPerBar());
-      page.settings.arp.steps = Array.from({ length: 16 }, (unused, i) => i < n && Boolean(t.sequencers[0].steps[i].on));
+      // The legacy mask, written as a load writes it, so Redo lands on it.
+      page.settings.arp.steps = t.sequencers[0].steps.slice(0, 16).map((step) => Boolean(step.on));
     }
     engine.setParams({
       ...(moved ? { tracks: { arp: { sequencers: structuredClone(t.sequencers) } } } : {}),

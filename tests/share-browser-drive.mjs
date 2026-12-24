@@ -107,6 +107,10 @@ export default async function drive(page) {
     await page.goto('about:blank');
     await page.goto(url);
     await page.waitForTimeout(2500);
+    // Auto's tier follows the machine's load and scales these very numbers: a
+    // busy Mac moved it between two loads and four checks read it as lost edits.
+    await page.evaluate(() => { try { window.__ambi4Governor?.setTier?.('full'); } catch {} });
+    await page.waitForTimeout(200);
   };
   const consent = async () => {
     await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
