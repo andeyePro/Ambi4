@@ -3151,7 +3151,7 @@ beats it was drawn as.
 ## Every dial says what you will hear; the editor names its engine (v0.0.172)
 
 Module ownership: **the registry** (`hint` column, `param-registry.js`), read by
-both editors in `index.astro`; gated by `tests/registry-contract.mjs` (every row
+both editors in `src/scripts/page/track-editor.js`; gated by `tests/registry-contract.mjs` (every row
 carries one; the page holds no hint literal of its own) and `tests/page-boot.mjs`
 (every dial in every built-in editor carries its row's hint as its accessible
 description; the header chip's class is the one the voice table declares).
@@ -3179,7 +3179,7 @@ already follow.
 ## What makes this sound (v0.0.173)
 
 Module ownership: **`src/scripts/patch-words.js`** (pure; `describePatch`,
-`printableNumbers`, `fmt`), wired by `index.astro`'s voice editor as the
+`printableNumbers`, `fmt`), wired by `src/scripts/page/track-editor.js` as the
 `.ve-words` line under `.patch-controls`, rewritten from the live patch on
 every store; gated by `tests/patch-words-smoke.mjs` and `tests/page-boot.mjs`.
 
@@ -3480,7 +3480,8 @@ dial has moved.
 
 ## The engine lessons (v0.0.184)
 
-Module ownership: **the page** (`LESSON_CHAPTERS`, `lessonFor`, `openLesson`,
+Module ownership: **the page** (`LESSON_CHAPTERS` in
+`src/scripts/page/tour-text.js`, `lessonFor` and `openLesson` in `track-editor.js`,
 the tour panel in lesson mode, the editor chip as a button); gated by
 `tests/tutorial-smoke.mjs` (`readLessonChapters`, `validateLessons`: five
 chapters, one per engine, each on a voice of that engine, three or four moves
@@ -3500,7 +3501,7 @@ a highlight of nothing. The tour's own fourteen steps are untouched.
 ## The sound-in-mind finder (v0.0.185)
 
 Module ownership: **`src/scripts/sound-finder.js`** (pure; `SOUND_WORDS`,
-`wordPairs`, `findSound`, `moveValue`), wired by `index.astro` as the
+`wordPairs`, `findSound`, `moveValue`), wired by `src/scripts/page/track-editor.js` as the
 `.ve-finder` row under every editor's save row; gated by
 `tests/sound-finder-smoke.mjs` (the table's referential integrity: every
 voice named exists and exposes every dial named, every word has its opposite,

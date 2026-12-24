@@ -203,7 +203,7 @@ export default async function drive(bridgePage) {
       await page.goto('about:blank');
       const t0 = Date.now();
       await page.goto(url, { waitUntil: 'commit', timeout: 45000 });
-      await page.waitForSelector('#generator-app:not([hidden])', { timeout: 30000 });
+      await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 30000 });
       const tApp = Date.now() - t0;
       await page.waitForFunction(() => !!window.__ambi4Engine, null, { timeout: 30000 });
       const tEngine = Date.now() - t0;

@@ -108,7 +108,10 @@ export default async function drive(page) {
       bytes: r.transferSize,
       start: Math.round(r.startTime),
       end: Math.round(r.responseEnd),
-    })).sort((a, b) => a.start - b.start);
+    }))
+      // Fetched one by one in idle time, after the app is on screen: not the boot.
+      .filter((r) => !/\/(track-editor|genre-rules|create-doors|recipe-view|tour-text)\./.test(r.name))
+      .sort((a, b) => a.start - b.start);
     // How many of the fetches could only START once an earlier one had
     // finished: a dynamic import awaited in sequence costs one network round
     // trip each, and on a 400 ms link the round trips, not the bytes, are

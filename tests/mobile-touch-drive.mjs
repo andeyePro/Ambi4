@@ -134,7 +134,7 @@ export default async function drive(harnessPage) {
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
     await page.goto('about:blank');
     await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-    await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+    await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
     await page.waitForTimeout(600);
     const cdp = await ctx.newCDPSession(page);
 

@@ -132,7 +132,7 @@ export default async function drive(page) {
     contexts.push(context);
     const p = await context.newPage();
     await p.goto(origin, { waitUntil: 'networkidle', timeout: 45000 });
-    await p.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+    await p.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
     await p.click('#consent-slot button:has-text("Save on this device")', { timeout: 3000 }).catch(() => {});
     await p.waitForTimeout(300);
     return { context, p };

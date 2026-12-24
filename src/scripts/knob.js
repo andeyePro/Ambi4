@@ -966,6 +966,7 @@ export function createKnob(container, options) {
 
   let ghostValue = null; // number | {min,max} | null
   let liveValue = null; // where inside a span the value is right now, or null
+  let liveDrawn = false; // the mark and its "now X" line are showing
   let liveStale = false; // updateView() has rewritten the text "now X" was in
 
   function updateGhostView() {
@@ -1140,15 +1141,20 @@ export function createKnob(container, options) {
     // Only meaningful inside a span: in single mode the main pointer already
     // IS the live value, and a second mark on top of it would be noise.
     if (liveValue == null || mode !== 'range') {
-      livePointer.style.display = 'none';
-      liveEl.style.display = 'none';
-      liveEl.textContent = '';
+      // Most dials have no live mark, and every redraw of every dial passes here.
+      if (liveDrawn) {
+        liveDrawn = false;
+        livePointer.style.display = 'none';
+        liveEl.style.display = 'none';
+        liveEl.textContent = '';
+      }
       if (mode === 'range' && !readsCollapsed()) {
         slider.setAttribute('aria-valuetext', spreadText('drifting'));
       }
       return;
     }
     const v = Math.min(Math.max(liveValue, value), valueMax);
+    liveDrawn = true;
     livePointer.style.display = '';
     livePointer.setAttribute('transform', `rotate(${+degFor(v).toFixed(2)} ${CX} ${CY})`);
     liveEl.textContent = `now ${fmt(v)}`;

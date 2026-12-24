@@ -39,7 +39,7 @@ export default async function drive(page) {
   // The reload: a real navigation away and back.
   await page.goto('about:blank');
   await page.goto(origin);
-  await page.waitForSelector('#generator-app:not([hidden])');
+  await page.waitForSelector('#generator-app[data-parts="ready"]');
   await page.waitForTimeout(500);
   const listed = await page.evaluate(() => {
     const group = Array.from(document.querySelectorAll('#genre-select optgroup')).find((g) => g.label === 'User');
@@ -56,7 +56,7 @@ export default async function drive(page) {
   await page.waitForFunction(() => !Array.from(document.querySelectorAll('#genre-select optgroup')).some((g) => g.label === 'User'));
   await page.goto('about:blank');
   await page.goto(origin);
-  await page.waitForSelector('#generator-app:not([hidden])');
+  await page.waitForSelector('#generator-app[data-parts="ready"]');
   await page.waitForTimeout(500);
   check('a forgotten genre stays forgotten after a reload', await page.evaluate(() => Array.from(document.querySelectorAll('#genre-select optgroup')).some((g) => g.label === 'User')), false);
 

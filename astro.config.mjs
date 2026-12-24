@@ -45,7 +45,7 @@ const stripComments = {
 // this list to init()'s.
 export const BOOT_MODULES = [
   'ambient-engine', 'prefs', 'genre-compiler', 'engine-voices', 'knob', 'visualiser',
-  'rule-control', 'scope', 'patch-words', 'sound-finder', 'sample-match', 'power',
+  'rule-control', 'scope', 'power',
 ];
 
 const preloadBootModules = {

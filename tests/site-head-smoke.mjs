@@ -119,7 +119,7 @@ check(!existsSync(join(DIST, 'logo', 'preview.html')), 'the logo design-review p
   const source = readFileSync(join(ROOT, 'src/pages/index.astro'), 'utf8');
   const warm = /for \(const warm of \[([\s\S]*?)\]\)/.exec(source)?.[1] ?? '';
   const names = [...warm.matchAll(/scripts\/([\w-]+)\.js/g)].map((m) => m[1]);
-  check(names.length >= 10, `init() fetches its modules together (${names.length})`);
+  check(names.length >= 8, `init() fetches its modules together (${names.length})`);
   for (const name of names) check(preloaded.some((f) => f.startsWith(`${name}.`)), `the head preloads ${name}`);
   const entry = home.querySelector('script[type="module"][src]').getAttribute('src').replace('/_astro/', '');
   for (const chunk of new Set([entry, ...preloaded])) {
