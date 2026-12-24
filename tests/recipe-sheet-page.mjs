@@ -118,8 +118,8 @@ if (JSON.stringify(engine.getParams()) !== before) failures.push('following the 
     const line = win.__ambi4Recipe().flatMap((s) => s.lines).find((l) => l.label === label && l.go?.track === 'pad');
     if (!line) return null;
     doc.querySelector(`.recipe-line[data-recipe="${line.id}"]`).click();
-    await waitUntil(() => doc.activeElement?.classList.contains('voice-picker-flash') && !doc.activeElement.closest('#recipe-sheet'), 3000);
-    const el = doc.activeElement;
+    await waitUntil(() => control()?.classList.contains('voice-picker-flash') && !control().closest('#recipe-sheet'), 3000);
+    const el = control();
     return { value: line.value, el, hidden: Boolean(el.closest('[hidden]')) };
   };
   const box = doc.getElementById('voice-editor-pad');
