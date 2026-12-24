@@ -18,8 +18,10 @@ drawn notes under swing, Save or share in the transport.
 
 Still to build:
 
-- [ ] Check that no tail of an old piece sounds at the next Play after a sleep
-  timer or Finish: notes can still be fading when the audio context suspends.
+- [ ] Two tabs share one current setup, and the last write wins (saved lists merge).
+- [ ] Links do not pin track levels, so a later relevelling moves them.
+- [ ] Safari may forget the consent answer after about a week: owner to say if a
+  visit should renew it.
 - [ ] Machine Tools' beat still waits about 10 s: owner to say if it should
   come in sooner. Pad chords still end a held note early on a slowdown.
 - [ ] 7/16 and 11/16 play unswung: owner may want sixteenth swing there.
