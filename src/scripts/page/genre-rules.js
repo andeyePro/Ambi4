@@ -625,7 +625,7 @@ export function createGenreRules(page) {
       });
       rulesSpanDial(colour, 'essence.dissonanceRange', m.dissonanceRange, (pair) => { m.dissonanceRange = pair; }, {
         label: 'Dissonance', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
-        hint: 'How far the tuned tracks may wander from consonance, drawn from inside the span: none stays sweet, more lets rubs in.',
+        hint: 'How far the tuned tracks may clash with the chord, drawn from inside the span: none stays sweet, more lets rubs in.',
       });
       rulesSpanDial(colour, 'essence.densityBias', spanOf(m.densityBias), (pair) => { m.densityBias = pair[0]; }, {
         label: 'Density', min: 0, max: 2, step: 0.01, span: false, format: (v) => `${Math.round(v * 100) / 100}×`,
@@ -1277,7 +1277,7 @@ export function createGenreRules(page) {
     if (form.bpm && gate) {
       for (const end of form.bpm) {
         if (!Number.isFinite(end) || gate({ bpm: end }).bpm !== end) {
-          return `Tempo ${end} is outside what the engine plays.`;
+          return `Tempo ${end} is outside what the app can play.`;
         }
       }
     }
@@ -1292,7 +1292,7 @@ export function createGenreRules(page) {
       const choices = essenceChoices(key);
       for (const row of form[key] || []) {
         if (choices.length && !choices.includes(String(row.value))) {
-          return `"${row.value}" is not a ${what} the engine knows.`;
+          return `"${row.value}" is not a ${what} the app knows.`;
         }
         if (!Number.isFinite(row.weight) || row.weight < 0) return `A ${what} needs a weight of 0 or more.`;
       }
@@ -1328,7 +1328,7 @@ export function createGenreRules(page) {
       standInSeen.add(key);
     }
     for (const name of form.articulation || []) {
-      if (!articulationChoices().includes(name)) return `"${name}" is not a bass articulation the engine knows.`;
+      if (!articulationChoices().includes(name)) return `"${name}" is not a bass articulation the app knows.`;
     }
     if (form.pocketMs && !form.pocketMs.every((v) => Number.isFinite(v) && v >= 0 && v <= 40)) {
       return 'The pocket is 0 to 40 ms.';
@@ -1496,7 +1496,7 @@ export function createGenreRules(page) {
     const seed = Number.isFinite(page.settings.origin?.seed) ? page.settings.origin.seed : randomSeed();
     const compiled = compileGenreParams(edited, seed);
     if (!compiled) {
-      say('These rules did not compile — nothing was changed.');
+      say('These rules could not make a piece, so nothing was changed.');
       return;
     }
     const next = settingsFromGenre(compiled, genre.slug);

@@ -174,7 +174,7 @@ export const PARAM_REGISTRY = Object.freeze({
   // index law (`f * (1.5 + 2.5 * v)` and the like), so 1 is the voice as
   // shipped and no flat field could have reproduced it.
   'patch.fm.ratio': number(0.25, 16, { curve: 'log', hint: 'How fast the modulator wobbles the carrier, as a multiple of the note: whole numbers sound harmonic and organ-like, in-between numbers ring like bells and metal.' }),
-  'patch.fm.depth': number(0, 4, { hint: 'How hard the wobble drives the tone: none is a plain sine, 1 is the voice as shipped, more adds brightness and grit.' }),
+  'patch.fm.depth': number(0, 4, { hint: 'How hard the wobble drives the tone: none is a plain sine, 1 is this voice’s own sound, more adds brightness and grit.' }),
   'patch.fm.bite': number(0.02, 4, { curve: 'log', unit: 's', hint: 'How long the brightness lasts after the note starts: short is a snap that mellows at once, long stays bright into the tail.' }),
   // v0.0.176 — the Additive engine section (docs/synthesis-programme.md § 2,
   // unit 5): drawbars. Read only by a voice whose defaults publish
@@ -196,7 +196,7 @@ export const PARAM_REGISTRY = Object.freeze({
   'patch.additive.p6': number(0, 2, { hint: 'The sixth partial this voice is built from (three octaves up on the organ stab): pure top, air and edge.' }),
   'patch.additive.p7': number(0, 2, { hint: 'The seventh partial this voice is built from, higher still: more edge.' }),
   'patch.additive.p8': number(0, 2, { hint: 'The eighth partial this voice is built from, the highest: pure top and air.' }),
-  'patch.additive.stretch': number(-0.1, 0.1, { hint: 'Pulls the upper partials further from where this voice puts them: zero is the voice as made, right goes sharp and bell-like, left flat and dull.' }),
+  'patch.additive.stretch': number(-0.1, 0.1, { hint: 'Pulls the upper partials further from where this voice puts them: zero is this voice’s own sound, right goes sharp and bell-like, left flat and dull.' }),
   // v0.0.177 — the Modal engine section (docs/synthesis-programme.md § 2,
   // unit 6): a struck object. Read only by a voice whose defaults publish
   // `modal` (chimes, marimba). Material picks the overtone table — the
