@@ -9,6 +9,9 @@ import * as wordsApi from '../patch-words.js';
 import * as finderApi from '../sound-finder.js';
 import * as sampleMatchApi from '../sample-match.js';
 
+/** The two modules as shipped inside this file, for the browser proofs of them. */
+export { finderApi as soundFinder, sampleMatchApi as sampleMatch };
+
 export function createTrackEditor(page) {
   // Never reassigned on the page, so taken once. What the page can reassign is
   // read as page.<name> each time.
