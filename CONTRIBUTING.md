@@ -35,11 +35,6 @@ chord: numerals are mode-relative, so a loop written for one mode can land on
 another mode's diminished degree. Drop the mode, rewrite the loop, or name a
 stand-in for that mode in `chordLanguage.modeNumerals` (`{ "lydian": { "IV":
 "II" } }`). Ears check the rest. A genre must be
-levelled with the rest: its per-track Levels (the Rules panel's Level dials)
-also set how loud it plays, and `tests/genre-measure-drive.mjs` fails a genre
-whose median sits more than 4 dB from the two public genres', so switching
-genre is not a jump in volume (open question 47). Scale every Level by the same
-factor to move it without changing its balance. A genre must be
 rebuildable by hand (the owner's rule, 2026-12-15: open a blank Ambi4, enter
 the rules in the Rules panel, get probabilistically the same music), so a new
 genre field lands with its Rules row and a page-boot check in the same commit.
@@ -58,8 +53,9 @@ Quarter-tone maqamat, gamelan slendro and pelog, imported temperaments and a
 user scale builder all need the pitch pipeline rebuilt around cents or ratios
 rather than semitone integers. It is real work and it is on the roadmap, but the
 project does not build individual tuning systems to order. Two routes are open:
-contribute the change yourself following this guide, or request the feature by
-opening an issue.
+contribute the change yourself following this guide, or take a Premium licence,
+in which case andeye undertakes to build it to your satisfaction within three
+months.
 
 ### Artwork — public domain or CC0 only, with provenance in the commit
 
@@ -140,7 +136,7 @@ maintainer runs them.
 ## Licensing — what you are agreeing to
 
 Ambi4 is licensed under **AGPL-3.0**, with one additional permission under
-section 7 recorded in `LICENSE-AUDIO.md`: **the audio you make with Ambi4 is
+section 7 recorded at the top of `LICENSE`: **the audio you make with Ambi4 is
 yours.** Output is not a covered work, so nothing about the AGPL reaches the
 music a user generates, records or sells.
 

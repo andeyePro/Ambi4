@@ -53,8 +53,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -103,8 +103,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -201,8 +201,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -301,8 +301,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -426,8 +426,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -476,8 +476,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -601,8 +601,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -651,8 +651,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -785,8 +785,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -835,8 +835,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -971,8 +971,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -1021,8 +1021,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -1110,8 +1110,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -1183,8 +1183,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -1263,8 +1263,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -1336,8 +1336,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -1461,8 +1461,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -1511,8 +1511,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -1647,8 +1647,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -1697,8 +1697,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -1795,8 +1795,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -1868,8 +1868,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -1948,8 +1948,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -1989,8 +1989,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -2069,8 +2069,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -2142,8 +2142,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -2231,8 +2231,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -2341,8 +2341,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -2421,8 +2421,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -2494,8 +2494,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -2619,8 +2619,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -2669,8 +2669,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -2803,8 +2803,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -2853,8 +2853,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -2933,8 +2933,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -3042,8 +3042,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -3169,8 +3169,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -3219,8 +3219,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -3344,8 +3344,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -3394,8 +3394,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -3492,8 +3492,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -3542,8 +3542,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -3667,8 +3667,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -3717,8 +3717,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -3851,8 +3851,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -3901,8 +3901,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -3999,8 +3999,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -4049,8 +4049,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -4183,8 +4183,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      },
@@ -4233,8 +4233,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -4324,8 +4324,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -4397,8 +4397,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -4477,8 +4477,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -4518,8 +4518,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -4607,8 +4607,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -4680,8 +4680,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -4769,8 +4769,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -4810,8 +4810,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      },
@@ -4899,8 +4899,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -5045,8 +5045,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -5125,8 +5125,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -5271,8 +5271,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -5360,8 +5360,8 @@
       "field": "source.octave",
       "label": "Octave",
       "hidden": false,
-      "min": "-2",
-      "max": "2",
+      "min": "-1",
+      "max": "1",
       "spread": "yes",
       "unit": ""
      }
@@ -5470,8 +5470,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -5611,8 +5611,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -5750,8 +5750,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -5889,8 +5889,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }
@@ -6028,8 +6028,8 @@
       "field": "filter.q",
       "label": "Resonance",
       "hidden": false,
-      "min": "0",
-      "max": "1",
+      "min": "0.1",
+      "max": "20",
       "spread": "yes",
       "unit": ""
      }

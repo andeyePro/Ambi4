@@ -26,7 +26,7 @@ const state = (page) =>
     // The engine is not on `window`, so the honest external witness for
     // "is sound being made" is the transport's own pressed state plus the
     // Pause key's availability, both written from `engine.running`.
-    pressed: document.getElementById('toggle-play').getAttribute('data-on'),
+    pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'),
     pauseDisabled: document.getElementById('pause-toggle').disabled,
   }));
 

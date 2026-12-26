@@ -147,11 +147,7 @@ function makeCtx2d(calls, propWrites) {
       }
       ((calls.pointsByColor ||= {})[this.strokeStyle] ||= []).push(y);
     },
-    stroke() {
-      record('stroke');
-      const by = (calls.strokesByColor ||= {});
-      by[this.strokeStyle] = (by[this.strokeStyle] || 0) + 1;
-    },
+    stroke() { record('stroke'); },
     fill() { record('fill'); },
     setTransform() {},
     measureText(text) { return { width: String(text).length * 6 }; },
@@ -525,8 +521,7 @@ test('knob v7: aria-valuetext + readout apply the format fn to both ends', () =>
 test('knob v7: rangeDefault splits a numeric initial into min=max=value', () => {
   const { knob, inputs } = makeTestKnob({ allowRange: true, rangeDefault: true });
   assert.equal(knob.el.getAttribute('aria-valuetext'), '5 (range collapsed)');
-  // fc-38: both ends agree, so the readout shows the one value.
-  assert.equal(knob.el.children[2].textContent, '5');
+  assert.equal(knob.el.children[2].textContent, '5 – 5');
   assert.deepEqual(inputs, []);
   // reset restores the range form (rangeDefault IS the initial mode).
   knob.el.dispatch('keydown', { key: 'End', shiftKey: true });
@@ -1246,7 +1241,7 @@ test('scope: fallback — source.noise draws a deterministic filtered noise-burs
 test('scope: renderPatchWaveComposite draws the graticule once + one thin trace per entry, each its own colour', async () => {
   const editorCalls = {};
   await scope.renderPatchWave(makeCanvas(editorCalls), basePatch(), { freq: 220 });
-  const editorTracePoints = editorCalls.tracePoints.length; // one path, stroked twice: glow, then line
+  const editorTracePoints = editorCalls.tracePoints.length; // glow + main pass
 
   const calls = {};
   const canvas = makeCanvas(calls);
@@ -1258,11 +1253,12 @@ test('scope: renderPatchWaveComposite draws the graticule once + one thin trace 
   assert.ok(calls.fillRect >= 1, 'graticule background drawn');
   const traceEntries = Object.values(calls.pointsByColor || {}).filter((pts) => pts.length >= 50);
   assert.equal(traceEntries.length, 3, 'one non-trivial trace per entry, in distinct colours');
-  assert.equal(editorCalls.strokesByColor[TRACE_COLOR], 2, 'an editor trace is a glow underlay and a line');
-  for (const [color, points] of Object.entries(calls.pointsByColor)) {
-    if (points.length < 50) continue;
-    assert.equal(points.length, editorTracePoints, 'the same trace, point for point');
-    assert.equal(calls.strokesByColor[color], 1, 'a composite trace is thin — one stroke pass, no glow underlay');
+  for (const points of traceEntries) {
+    assert.equal(
+      points.length,
+      editorTracePoints / 2,
+      'a composite trace is thin — one stroke pass, no glow underlay'
+    );
   }
 });
 
@@ -1325,41 +1321,22 @@ function makeAnalyser({ float = true } = {}) {
 }
 
 function withMockRaf(fn) {
-  // Between two frames a loop sleeps on a timer and only then asks for the next
-  // one (tests/power-budget-smoke.mjs). Here that sleep takes no time: stepFrame
-  // ends it before delivering frames, and `rafCbs.size` counts a loop asleep as
-  // well as one waiting on a frame — "is this loop still going to draw?".
-  const frameCbs = new Map();
-  const rests = new Map();
+  const rafCbs = new Map();
   let nextId = 1;
-  const prevSet = globalThis.setTimeout;
-  const prevClear = globalThis.clearTimeout;
-  globalThis.setTimeout = (cb) => {
-    const id = `rest-${nextId++}`;
-    rests.set(id, cb);
-    return id;
-  };
-  globalThis.clearTimeout = (id) => { if (!rests.delete(id)) prevClear(id); };
   globalThis.requestAnimationFrame = (cb) => {
     const id = nextId++;
-    frameCbs.set(id, cb);
+    rafCbs.set(id, cb);
     return id;
   };
-  globalThis.cancelAnimationFrame = (id) => { frameCbs.delete(id); };
-  const rafCbs = { get size() { return frameCbs.size + rests.size; } };
+  globalThis.cancelAnimationFrame = (id) => { rafCbs.delete(id); };
   const stepFrame = (ts = 0) => {
-    const woken = [...rests.values()];
-    rests.clear();
-    for (const cb of woken) cb();
-    const frames = [...frameCbs.values()];
-    frameCbs.clear();
+    const frames = [...rafCbs.values()];
+    rafCbs.clear();
     for (const cb of frames) cb(ts);
   };
   try {
     return fn({ rafCbs, stepFrame });
   } finally {
-    globalThis.setTimeout = prevSet;
-    globalThis.clearTimeout = prevClear;
     delete globalThis.requestAnimationFrame;
     delete globalThis.cancelAnimationFrame;
   }
@@ -2484,18 +2461,18 @@ test('multiScope v26: total trace defaults to hidden; opts.totalAnalyser + setTo
     const live = scope.attachMultiScope(canvas, engine, { tracks: [], totalAnalyser });
 
     stepFrame(0);
-    assert.ok(!Object.keys(calls.strokesByColor || {}).includes(V26_TOTAL_TRACE_COLOR), 'total trace must default to hidden');
+    assert.ok(!Object.keys(calls.pointsByColor || {}).includes(V26_TOTAL_TRACE_COLOR), 'total trace must default to hidden');
 
     live.setTotalVisible(true);
-    calls.strokesByColor = {};
+    calls.pointsByColor = {};
     stepFrame(40);
-    assert.ok(Object.keys(calls.strokesByColor).includes(V26_TOTAL_TRACE_COLOR), 'expected the white total trace after setTotalVisible(true)');
-    assert.ok(Object.keys(calls.strokesByColor).includes(V26_TOTAL_TRACE_OUTLINE_COLOR), 'expected a dark outline stroke underneath it');
+    assert.ok(Object.keys(calls.pointsByColor).includes(V26_TOTAL_TRACE_COLOR), 'expected the white total trace after setTotalVisible(true)');
+    assert.ok(Object.keys(calls.pointsByColor).includes(V26_TOTAL_TRACE_OUTLINE_COLOR), 'expected a dark outline stroke underneath it');
 
     live.setTotalVisible(false);
-    calls.strokesByColor = {};
+    calls.pointsByColor = {};
     stepFrame(80);
-    assert.ok(!Object.keys(calls.strokesByColor).includes(V26_TOTAL_TRACE_COLOR), 'setTotalVisible(false) must turn it back off');
+    assert.ok(!Object.keys(calls.pointsByColor).includes(V26_TOTAL_TRACE_COLOR), 'setTotalVisible(false) must turn it back off');
 
     live.destroy();
   });

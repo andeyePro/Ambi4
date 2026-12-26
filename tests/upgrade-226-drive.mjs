@@ -130,7 +130,7 @@ export default async function drive(page) {
     await settle(1500);
   };
   const params = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__ambi4Engine.getParams())));
-  const version = () => page.evaluate(() => (document.body.innerText.match(/v0\.0\.\d+|Ambi4 \d+\.\d+(\.\d+)?( beta \d+)?/i) || [''])[0]);
+  const version = () => page.evaluate(() => (document.body.innerText.match(/v0\.0\.\d+/) || [''])[0]);
   const nudge = async (scope, label, key, times) => {
     const knob = page.locator(`${scope} .knob[aria-label="${label}"]`).first();
     await knob.scrollIntoViewIfNeeded();

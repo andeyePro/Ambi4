@@ -314,8 +314,8 @@ export default async function drive(page) {
               advisory[k] = { count: Math.max(prev.count, v.count), minW: Math.min(prev.minW, v.minW), minH: Math.min(prev.minH, v.minH) };
             }
           }
-          if (!/^Ambi4 \d+\.\d+(\.\d+)?( beta \d+)?$/.test(r.topVersion)) note(where, 'version', { top: r.topVersion });
-          if (!/^Build \d{4}-\d\d-\d\d/.test(r.footVersion)) note(where, 'version', { footer: r.footVersion });
+          if (!/^v\d+\.\d+\.\d+$/.test(r.topVersion)) note(where, 'version', { top: r.topVersion });
+          if (!/^v\d+\.\d+\.\d+ /.test(r.footVersion)) note(where, 'version', { footer: r.footVersion });
         }
 
         // Leave. Headless Chromium keeps the WINDOW full-screen after the

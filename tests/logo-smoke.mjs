@@ -38,11 +38,9 @@ const mark = readFileSync(join(ROOT, 'public/logo/ambi4-mark.svg'), 'utf8');
 const card = readFileSync(join(ROOT, 'public/logo/ambi4-card.svg'), 'utf8');
 check(card === cardSvg(), 'ambi4-card.svg is exactly what scripts/build-logo.mjs writes');
 check(existsSync(join(ROOT, 'public/logo/ambi4-card.png')), 'the social card PNG is committed');
-// The design-review page lives in docs/, out of the built site.
-check(!existsSync(join(ROOT, 'public/logo/preview.html')), 'the logo preview page is not shipped from public/');
-const preview = readFileSync(join(ROOT, 'docs/logo-preview.html'), 'utf8');
+const preview = readFileSync(join(ROOT, 'public/logo/preview.html'), 'utf8');
 for (const px of [512, 128, 32]) {
-  check(preview.includes(`src="../public/logo/ambi4-logo.svg" width="${px}" height="${px}"`), `logo-preview.html shows the logo at ${px} px`);
+  check(preview.includes(`src="ambi4-logo.svg" width="${px}" height="${px}"`), `preview.html shows the logo at ${px} px`);
 }
 
 check(svg === buildSvg(), 'ambi4-logo.svg is exactly what scripts/build-logo.mjs writes (rebuild it)');

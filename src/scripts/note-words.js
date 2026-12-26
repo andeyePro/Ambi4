@@ -13,7 +13,6 @@ export const SOURCE_WORDS = Object.freeze({
   voicing: 'the chord struck as it begins',
   breath: 'the chord re-struck halfway through the bar',
   closing: 'the closing chord of the final bar',
-  restrike: 'the chord struck again as a repeat comes round mid-chord',
   // the safety floor, on every track that has one
   cover: 'a note added so the track is never silent',
   // bass
@@ -31,7 +30,7 @@ export const SOURCE_WORDS = Object.freeze({
   figure: 'a step of the arpeggio figure',
   phase: 'the phased copy of the figure',
   cell: 'a slot of the additive cell',
-  double: 'an octave double at high Energy, beside a note it copies',
+  double: 'an octave double beside a lead note',
   // texture
   drift: 'a drifting texture note',
   // hand-sequenced / hand-played
