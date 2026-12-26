@@ -51,7 +51,7 @@
  * — the owner's v0.0.59 review put double-click reset back after v0.0.56 took
  * it out. The plan's D1/D2 (2026-07-27: no double-click anywhere, for people
  * with motor-control difficulty; centre tap = default) is the open question in
- * fromClaude 10; until he rules, this is the contract and the tour says the
+ * open question 10; until he rules, this is the contract and the tour says the
  * same. A tap outside the hub does nothing at all — it used to toggle range
  * mode, which is now what a horizontal drag expresses.
  *
@@ -61,7 +61,10 @@
  * keyboard equivalent of the horizontal drag, without which a keyboard user
  * could not create a span at all) and Backspace/Delete to reset, which is the
  * keyboard's double-click. `step` is optional — without it the knob is
- * continuous and keys move by (max-min)/200. The value readout below the knob
+ * continuous and keys move by (max-min)/200. fc-42: a press or notch that
+ * would leave the readout unchanged keeps going until it shows, and
+ * `unitStep` (with `parse`) sizes a press in displayed units instead, so one
+ * press on Tempo is one bpm and Page Up/Down ten. The value readout below the knob
  * is a second, independent focusable control — click or Enter/Space to type an
  * exact value (see "v14 click-to-type" below).
  *
@@ -80,6 +83,12 @@
  * `defaultValue` collapses a scalar `value` on reset (and vice versa) exactly
  * like the initial-value case already did.
  *
+ * `resetTarget` (function, optional; open question 39): asked at the moment of
+ * every reset, it may return a number | {min,max} that wins over
+ * `defaultValue` for that reset, or null to keep `defaultValue`. It is how a
+ * dial whose right "back to" moves with the setup (Tempo back to the genre's
+ * draw, not the app's 60 bpm) finds it without being rebuilt.
+ *
  * Range mode: `value` accepts number | {min,max}. With `allowRange` (the
  * default — pass `allowRange: false` for an enumeration, or for the one
  * dial ruled to stay single (Tempo on Simple); pair it with `onRangeRefused`
@@ -95,9 +104,11 @@
  * Only the knob's own [min,max] bounds ever stop an end. The knob stays ONE
  * tab stop: PgUp/PgDn/Home/End act on the last-edited end (default min) and
  * aria-valuetext reads "min X, max Y, drifting" — except when the ends have
- * collapsed onto each other (value === valueMax), which reads "X (range
+ * collapsed onto each other (value === valueMax, or ends that format to the
+ * same text), which reads "X (range
  * collapsed)" instead, since "min X, max X, drifting" describes a spread that
- * no longer exists. With a live value (setLive) an unfocused spread reads
+ * no longer exists. The visible readout follows suit (fc-38): ends whose
+ * formatted text agrees show the one value, not "X – X". With a live value (setLive) an unfocused spread reads
  * "min X, max Y, now Z"; while the dial has FOCUS the "now Z" is left out,
  * because the page polls it several times a second and a focused control's
  * valuetext is re-read on every change. onInput emits a number in single mode and {min,max} in
@@ -118,8 +129,10 @@
  * quantise/clamp path as drag/wheel/keys and fires onInput; Escape cancels
  * without committing. Parse grammar: "a-b" or "a to b" sets both thumbs
  * (range mode only, order-independent); a lone number sets the ACTIVE thumb
- * only in range mode (the last-edited one — same target as
- * PgUp/PgDn/Home/End) or the whole value in single mode — through the same
+ * only in an open span (the last-edited one — same target as
+ * PgUp/PgDn/Home/End), BOTH ends of a span whose ends agree (fc-40: a
+ * collapsed span reads as one value, so a typed number is that value), or
+ * the whole value in single mode — through the same
  * push-through commit/commitMax path as drag/wheel/keys, so a typed min
  * greater than the current max PUSHES max along (never swaps the two).
  * Unparsable text is discarded silently, leaving the value unchanged. The
@@ -175,6 +188,26 @@
  * the triangle/saw coefficient sets — see scope.js's shapeCoefficients() for
  * the implementation these constants are shared with.
  *
+ * D4 BAYS (v0.0.319, docs/dial-control-plane-plan.md § D4): `opts.bays`
+ * (optional) puts a TINY DIAL in a bottom corner of the face — `left` (the
+ * sampling control: WHEN a spread's walk moves) and `right` (the fourth bay:
+ * the step rule, WHAT value a stepped source takes). Each is
+ *   { name, positions: [{ token, label, icon }], inherit, get(), set(token),
+ *     shown?(), refused?: { [token]: words }, onRefused?(words), describe?(el) }
+ * plus `bays.attach?({ refresh, el })`, which hands the page a redraw for when
+ * the state changes elsewhere. A bay is drawn ONLY while the dial is spread
+ * (D3: a single value has nothing to sample) and only while `shown()` says
+ * so; its setting is the caller's and so outlives a collapse. It is the same
+ * control as the big dial, small: drag up or down to turn it a position at a
+ * time, the keyboard's arrows likewise, and a TAP on it (or Backspace/Delete)
+ * returns it to inherit. `get()` null is inherited: the dial draws the
+ * inherited position DIM; any explicit token draws bright. A token in
+ * `refused` is drawn hollow and turning onto it stays put and says why
+ * (`onRefused`), the D9 teach-don't-hide rule. Every gesture on a bay stops
+ * at the bay — a bay double-tap must never reset the big dial.
+ * The bay layer is the root's LAST child, and the typing box is inserted
+ * before it, so children[2] (readout) and children[3] (typing box) hold.
+ *
  * No imports; import-safe in bare Node — every DOM access happens inside
  * createKnob(), nothing at module scope touches document/window.
  */
@@ -193,6 +226,10 @@ const LOCK_PX = 6; // travel from the press origin before an axis locks …
 const REARM_PX = 4; //  … and the radius the pointer must return inside to re-arm
 const TAP_SLOP_PX = 6; // a press that never travels further than this is a tap
 const HUB_FRACTION = 0.45; // centre hub radius, as a fraction of the face radius
+// D4 bays: a corner square this fraction of the face wide. 20% keeps the tiny
+// dial's ring (r 7.5 of 20) clear of the end ticks' round caps at 135 deg.
+const BAY_FRACTION = 0.2;
+const BAY_STEP_PX = 14; // vertical travel per position on a bay
 
 // viewBox geometry (100×100 face area; label/value live in HTML below it)
 const CX = 50;
@@ -258,6 +295,14 @@ export function createKnob(container, options) {
   const step = Number.isFinite(opts.step) && opts.step > 0 ? opts.step : null;
   const keyStep = step || range / 200;
   const wheelStep = step || range / 100;
+  // fc-42 (open question 42, option a): `unitStep` is a per-press size in the
+  // units the READOUT prints (1 on Tempo, i.e. one bpm), for a log-mapped dial
+  // whose internal step is a sliver of its scale. 0.001 of Tempo's log scale
+  // is about 0.2 bpm, which rounds away: four or five presses went by before
+  // the readout or the engine moved at all. It needs `parse` (format's
+  // inverse) to map the shown number back. See nudge() below for the guard
+  // every other formatted dial gets.
+  const unitStep = Number.isFinite(opts.unitStep) && opts.unitStep > 0 ? opts.unitStep : null;
   const onInput = typeof opts.onInput === 'function' ? opts.onInput : null;
   // v0.0.275: told on EVERY reset (double-click, Backspace/Delete), after the
   // onInput a reset that moved the value emits — and even when it moved
@@ -655,6 +700,234 @@ export function createKnob(container, options) {
   // contract the knob suites and the page's own code read by index.
   labelEl.appendChild(liveEl);
 
+  // -- D4 bays (see the module header) -------------------------------------
+  const baySpecs = opts.bays && typeof opts.bays === 'object' ? opts.bays : null;
+  const bays = [];
+  let bayLayer = null;
+  function bayIndex(bay) {
+    let token = null;
+    try {
+      token = bay.spec.get();
+    } catch {
+      token = null;
+    }
+    const inherited = token == null;
+    const at = bay.tokens.indexOf(inherited ? bay.spec.inherit : token);
+    return { index: at < 0 ? Math.max(0, bay.tokens.indexOf(bay.spec.inherit)) : at, inherited };
+  }
+  function drawBay(bay) {
+    const { index, inherited } = bayIndex(bay);
+    const pos = bay.spec.positions[index];
+    bay.el.setAttribute('aria-valuenow', String(index));
+    bay.el.setAttribute('aria-valuetext', `${pos.label}${inherited ? ' (inherited)' : ''}`);
+    bay.el.setAttribute('data-token', pos.token);
+    bay.el.setAttribute('data-inherited', inherited ? 'true' : 'false');
+    bay.icon.innerHTML = pos.icon || '';
+    bay.face.style.opacity = inherited ? '0.45' : '1';
+    bay.dots.forEach((dot, i) => {
+      const refused = bay.refused[bay.tokens[i]];
+      dot.style.fill = i === index && !refused ? POINTER_STROKE : 'none';
+      dot.style.stroke = refused ? ZERO_POINTER_STROKE : POINTER_STROKE;
+    });
+  }
+  function refreshBays() {
+    if (!bays.length) return;
+    const spread = mode === 'range' && valueMax > value;
+    for (const bay of bays) {
+      let shown = spread;
+      if (shown && typeof bay.spec.shown === 'function') {
+        try {
+          shown = bay.spec.shown() !== false;
+        } catch {
+          shown = false;
+        }
+      }
+      bay.el.style.display = shown ? '' : 'none';
+      root.setAttribute(`data-bay-${bay.side}`, shown ? 'shown' : 'hidden');
+      if (shown) drawBay(bay);
+    }
+  }
+  function makeBay(side, spec) {
+    const positions = Array.isArray(spec.positions) ? spec.positions.filter((p) => p && p.token) : [];
+    if (positions.length < 2 || typeof spec.get !== 'function' || typeof spec.set !== 'function') return null;
+    const el = document.createElement('span');
+    el.className = `knob-bay knob-bay-${side}`;
+    el.setAttribute('data-bay', side);
+    el.setAttribute('role', 'slider');
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('aria-label', `${label ? `${label} ` : ''}${spec.name || side}`.trim());
+    el.setAttribute('aria-valuemin', '0');
+    el.setAttribute('aria-valuemax', String(positions.length - 1));
+    el.style.position = 'absolute';
+    el.style.bottom = '0';
+    el.style[side === 'left' ? 'left' : 'right'] = '0';
+    el.style.width = `${BAY_FRACTION * 100}%`;
+    el.style.height = `${BAY_FRACTION * 100}%`;
+    el.style.pointerEvents = 'auto';
+    el.style.cursor = 'ns-resize';
+    el.style.touchAction = 'none';
+    el.style.display = 'none';
+    const bsvg = document.createElementNS(SVG_NS, 'svg');
+    bsvg.setAttribute('viewBox', '0 0 20 20');
+    bsvg.setAttribute('aria-hidden', 'true');
+    bsvg.style.display = 'block';
+    bsvg.style.width = '100%';
+    bsvg.style.height = '100%';
+    const faceG = document.createElementNS(SVG_NS, 'g');
+    const disc = document.createElementNS(SVG_NS, 'circle');
+    disc.setAttribute('cx', '10');
+    disc.setAttribute('cy', '10');
+    disc.setAttribute('r', '7.5');
+    disc.setAttribute('stroke-width', '1');
+    disc.style.fill = FACE_FILL;
+    disc.style.stroke = RING_STROKE;
+    faceG.appendChild(disc);
+    // One dot per position round the rim, over the same 270 deg sweep the
+    // big dial uses; the lit one is where the tiny dial points.
+    const dots = positions.map((_, i) => {
+      const deg = START_DEG + (SWEEP_DEG * i) / (positions.length - 1);
+      const rad = (deg * Math.PI) / 180;
+      const dot = document.createElementNS(SVG_NS, 'circle');
+      dot.setAttribute('cx', String(+(10 + 5.6 * Math.sin(rad)).toFixed(2)));
+      dot.setAttribute('cy', String(+(10 - 5.6 * Math.cos(rad)).toFixed(2)));
+      dot.setAttribute('r', '0.95');
+      dot.setAttribute('stroke-width', '0.5');
+      faceG.appendChild(dot);
+      return dot;
+    });
+    const icon = document.createElementNS(SVG_NS, 'g');
+    icon.setAttribute('data-role', 'bay-icon');
+    icon.style.color = POINTER_STROKE;
+    icon.style.stroke = 'currentColor';
+    icon.style.fill = 'none';
+    icon.setAttribute('stroke-width', '1');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+    faceG.appendChild(icon);
+    bsvg.appendChild(faceG);
+    el.appendChild(bsvg);
+    const bay = {
+      side, spec, el, face: faceG, icon, dots,
+      tokens: positions.map((p) => p.token),
+      refused: spec.refused && typeof spec.refused === 'object' ? spec.refused : {},
+    };
+    bay.spec = { ...spec, positions };
+    let refusalSaidAt = 0;
+    const turnTo = (i) => {
+      const at = Math.max(0, Math.min(positions.length - 1, i));
+      const token = bay.tokens[at];
+      const words = bay.refused[token];
+      if (words) {
+        const now = Date.now();
+        if (now - refusalSaidAt > 700 && typeof spec.onRefused === 'function') {
+          refusalSaidAt = now;
+          try {
+            spec.onRefused(words);
+          } catch {}
+        }
+        return false;
+      }
+      const { index, inherited } = bayIndex(bay);
+      if (at === index && !inherited) return false;
+      try {
+        spec.set(token);
+      } catch {}
+      refreshBays();
+      return true;
+    };
+    const toInherit = () => {
+      try {
+        spec.set(null);
+      } catch {}
+      refreshBays();
+    };
+    const stop = (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    };
+    let press = null;
+    el.addEventListener('pointerdown', (e) => {
+      stop(e);
+      if (e && e.button != null && e.button !== 0) return;
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      press = { y: e.clientY, x: e.clientX, from: bayIndex(bay).index, travelled: 0 };
+      try {
+        if (e.pointerId != null && typeof el.setPointerCapture === 'function') el.setPointerCapture(e.pointerId);
+      } catch {}
+    });
+    el.addEventListener('pointermove', (e) => {
+      stop(e);
+      if (!press || !e || typeof e.clientY !== 'number') return;
+      const dx = e.clientX - press.x;
+      const dy = press.y - e.clientY;
+      press.travelled = Math.max(press.travelled, Math.sqrt(dx * dx + dy * dy));
+      if (press.travelled <= TAP_SLOP_PX) return;
+      const steps = Math.trunc(dy / BAY_STEP_PX);
+      const want = Math.max(0, Math.min(positions.length - 1, press.from + steps));
+      if (want !== bayIndex(bay).index) turnTo(want);
+    });
+    const release = (e, cancelled) => {
+      stop(e);
+      const was = press;
+      press = null;
+      if (!was || cancelled) return;
+      // A press that never travelled is the tap on the tiny dial's centre:
+      // back to inherit (D4).
+      if (was.travelled <= TAP_SLOP_PX) toInherit();
+    };
+    el.addEventListener('pointerup', (e) => release(e, false));
+    el.addEventListener('pointercancel', (e) => release(e, true));
+    el.addEventListener('click', stop);
+    el.addEventListener('dblclick', (e) => {
+      stop(e);
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    });
+    el.addEventListener('wheel', (e) => {
+      stop(e);
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const d = e && typeof e.deltaY === 'number' ? e.deltaY : 0;
+      if (d) turnTo(bayIndex(bay).index + (d < 0 ? 1 : -1));
+    }, { passive: false });
+    el.addEventListener('keydown', (e) => {
+      const key = e && e.key;
+      if (key === 'Tab') return;
+      stop(e);
+      const at = bayIndex(bay).index;
+      let handled = true;
+      if (key === 'ArrowUp' || key === 'ArrowRight') turnTo(at + 1);
+      else if (key === 'ArrowDown' || key === 'ArrowLeft') turnTo(at - 1);
+      else if (key === 'Home') turnTo(0);
+      else if (key === 'End') turnTo(positions.length - 1);
+      else if (key === 'Backspace' || key === 'Delete') toInherit();
+      else handled = false;
+      if (handled && e && typeof e.preventDefault === 'function') e.preventDefault();
+    });
+    if (typeof spec.describe === 'function') {
+      try {
+        spec.describe(el);
+      } catch {}
+    }
+    return bay;
+  }
+  if (baySpecs && (baySpecs.left || baySpecs.right)) {
+    bayLayer = document.createElement('div');
+    bayLayer.className = 'knob-bays';
+    bayLayer.style.position = 'absolute';
+    bayLayer.style.left = '0';
+    bayLayer.style.top = '0';
+    bayLayer.style.width = '100%';
+    bayLayer.style.height = 'var(--knob-size, 72px)';
+    bayLayer.style.pointerEvents = 'none';
+    for (const side of ['left', 'right']) {
+      if (!baySpecs[side]) continue;
+      const bay = makeBay(side, baySpecs[side]);
+      if (!bay) continue;
+      bays.push(bay);
+      bayLayer.appendChild(bay.el);
+    }
+    if (bays.length) root.appendChild(bayLayer);
+    else bayLayer = null;
+  }
+
   function degFor(v) {
     return START_DEG + (SWEEP_DEG * (v - min)) / range;
   }
@@ -668,6 +941,7 @@ export function createKnob(container, options) {
 
   let ghostValue = null; // number | {min,max} | null
   let liveValue = null; // where inside a span the value is right now, or null
+  let liveStale = false; // updateView() has rewritten the text "now X" was in
 
   function updateGhostView() {
     if (ghostValue == null) {
@@ -836,13 +1110,14 @@ export function createKnob(container, options) {
     }
   }
   function applyLive() {
+    liveStale = false;
     // Only meaningful inside a span: in single mode the main pointer already
     // IS the live value, and a second mark on top of it would be noise.
     if (liveValue == null || mode !== 'range') {
       livePointer.style.display = 'none';
       liveEl.style.display = 'none';
       liveEl.textContent = '';
-      if (mode === 'range' && value !== valueMax) {
+      if (mode === 'range' && !readsCollapsed()) {
         root.setAttribute('aria-valuetext', `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`);
       }
       return;
@@ -852,19 +1127,29 @@ export function createKnob(container, options) {
     livePointer.setAttribute('transform', `rotate(${+degFor(v).toFixed(2)} ${CX} ${CY})`);
     liveEl.textContent = `now ${fmt(v)}`;
     liveEl.style.display = '';
-    if (value !== valueMax) {
+    if (!readsCollapsed()) {
       root.setAttribute('aria-valuetext', dialHasFocus()
         ? `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`
         : `min ${fmt(value)}, max ${fmt(valueMax)}, now ${fmt(v)}`);
     }
   }
 
+  // fc-38: a span whose two ends READ the same is collapsed as far as anyone
+  // looking or listening can tell, so the readout and aria-valuetext both
+  // treat it as one value. Exact equality alone missed ends a hair apart
+  // (900.2 and 900.4 Hz both print "900 Hz").
+  function readsCollapsed() {
+    return value === valueMax || fmt(value) === fmt(valueMax);
+  }
+
   function updateView() {
     const deg = degFor(value);
     pointerGroup.setAttribute('transform', `rotate(${+deg.toFixed(2)} ${CX} ${CY})`);
+    refreshBays();
     applyGripLook();
     applyZeroedLook();
     applyLive();
+    liveStale = true;
     if (mode === 'range') {
       const maxDeg = degFor(valueMax);
       maxPointerGroup.setAttribute('transform', `rotate(${+maxDeg.toFixed(2)} ${CX} ${CY})`);
@@ -880,11 +1165,16 @@ export function createKnob(container, options) {
       // a range that doesn't exist, so it collapses to a single-value form.
       root.setAttribute(
         'aria-valuetext',
-        value === valueMax
+        readsCollapsed()
           ? `${fmt(value)} (range collapsed)`
           : `min ${fmt(value)}, max ${fmt(valueMax)}, drifting`
       );
-      setValueText(`${fmt(value)} – ${fmt(valueMax)}`);
+      // fc-38 (open question 38, option a): ends that READ the same show the
+      // one value, as the row above them does. "900 Hz – 900 Hz" on a fresh
+      // editor told nobody anything the dial's own pointer did not, while the
+      // engine held one value. The span is still there (the arc, the max
+      // pointer, aria's "(range collapsed)"), and a sideways drag opens it.
+      setValueText(readsCollapsed() ? fmt(value) : `${fmt(value)} – ${fmt(valueMax)}`);
     } else {
       maxPointerGroup.style.display = 'none';
       rangeArc.style.display = 'none';
@@ -945,6 +1235,12 @@ export function createKnob(container, options) {
   let editInput = null;
   let editCleanup = null;
 
+  // fc-40: the two ends of a span agree when they are equal or print the
+  // same text (900.2 and 900.4 Hz both read "900 Hz").
+  function endsAgree() {
+    return mode === 'range' && (value === valueMax || fmt(value) === fmt(valueMax));
+  }
+
   /** Parse committed editor text and apply it through the normal clamp path. */
   function applyTypedValue(raw) {
     const text = String(raw == null ? '' : raw).trim();
@@ -992,11 +1288,27 @@ export function createKnob(container, options) {
         if (changed) emit();
         return;
       }
-      // A lone number in range mode sets the ACTIVE thumb only — the same
+      const single = loneValue(activeThumb === 'max' && !endsAgree() ? 1 : 0);
+      if (!Number.isFinite(single)) return;
+      // fc-40 (open question 40, option a): a span whose ends agree is one value
+      // as far as anyone can see, so a typed number is that one value — both
+      // ends move. Typing 220 into a collapsed 440 Hz Cutoff used to move the
+      // active end alone and leave a 220-440 sweep nobody asked for.
+      if (endsAgree()) {
+        const both = quantise(single);
+        if (!Number.isFinite(both)) return;
+        const changed = both !== value || both !== valueMax;
+        value = both;
+        valueMax = both;
+        activeThumb = 'min';
+        dragRaw = value;
+        updateView();
+        if (changed) emit();
+        return;
+      }
+      // A lone number in an OPEN span sets the ACTIVE thumb only — the same
       // target PgUp/PgDn/Home/End would hit — via the existing per-thumb
       // commit/commitMax clamp path.
-      const single = loneValue(activeThumb === 'max' ? 1 : 0);
-      if (!Number.isFinite(single)) return;
       if (activeThumb === 'max') commitMax(single, true);
       else commit(single, true);
       return;
@@ -1062,7 +1374,9 @@ export function createKnob(container, options) {
       const numeric = /-?[\d.]+/.exec(text);
       return numeric ? numeric[0] : String(v);
     };
-    input.value = mode === 'range' ? `${display(value, 0)}-${display(valueMax, 1)}` : display(value, 0);
+    // fc-40: a collapsed span opens its box on the one value, which is what a
+    // typed number will set.
+    input.value = mode === 'range' && !endsAgree() ? `${display(value, 0)}-${display(valueMax, 1)}` : display(value, 0);
 
     function commitEdit() {
       const raw = input.value;
@@ -1109,7 +1423,8 @@ export function createKnob(container, options) {
       input.removeEventListener('pointerdown', onEditGuard);
     };
     editInput = input;
-    root.appendChild(input);
+    if (bayLayer && bayLayer.parentNode === root && typeof root.insertBefore === 'function') root.insertBefore(input, bayLayer);
+    else root.appendChild(input);
     if (typeof input.focus === 'function') input.focus();
     if (typeof input.select === 'function') input.select();
   }
@@ -1545,6 +1860,39 @@ export function createKnob(container, options) {
     endPointer(e);
   }
 
+  /**
+   * fc-42: where one arrow press or wheel notch (`count` of them, signed by
+   * `dir`) takes `cur`. A dial with `unitStep` and `parse` moves by that many
+   * DISPLAYED units. Every formatted dial is then guarded: a step that would
+   * leave the readout printing the same text keeps going, one grid step at a
+   * time, until the readout moves or a bound is reached, so no press ever
+   * "does nothing" while the value creeps underneath. Without a `format`, the
+   * readout is the number itself and the guard has nothing to round away.
+   */
+  function shownNumber(v) {
+    const m = /-?\d+(?:\.\d+)?/.exec(String(fmt(v)));
+    return m ? Number(m[0]) : NaN;
+  }
+  function nudge(cur, dir, count, baseStep) {
+    let next = cur + dir * count * baseStep;
+    if (unitStep && parse) {
+      const shown = shownNumber(cur);
+      const t = Number.isFinite(shown) ? parsed(shown + dir * count * unitStep) : NaN;
+      if (Number.isFinite(t)) next = t;
+    }
+    if (!format) return next;
+    const before = fmt(cur);
+    const grain = step || keyStep;
+    const limit = Math.ceil(range / grain) + 1;
+    for (let i = 0; i < limit; i++) {
+      const q = quantise(next);
+      if (fmt(q) !== before) break;
+      if ((dir > 0 && q >= max) || (dir < 0 && q <= min)) break;
+      next = q + dir * grain;
+    }
+    return next;
+  }
+
   function onWheel(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     const dy = e && typeof e.deltaY === 'number' ? e.deltaY : 0;
@@ -1553,12 +1901,12 @@ export function createKnob(container, options) {
     if (mode === 'range') {
       const target = e && e.shiftKey ? 'max' : 'min';
       activeThumb = target;
-      if (target === 'max') commitMax(valueMax + dir * wheelStep, true);
-      else commit(value + dir * wheelStep, true);
+      if (target === 'max') commitMax(nudge(valueMax, dir, 1, wheelStep), true);
+      else commit(nudge(value, dir, 1, wheelStep), true);
       return;
     }
     const fine = e && e.shiftKey ? 0.1 : 1;
-    commit(value + dir * wheelStep * fine, true);
+    commit(nudge(value, dir, fine, wheelStep), true);
   }
 
   function onKeyDown(e) {
@@ -1636,17 +1984,17 @@ export function createKnob(container, options) {
     switch (key) {
       case 'ArrowUp':
       case 'ArrowRight':
-        next = cur + keyStep;
+        next = nudge(cur, 1, 1, keyStep);
         break;
       case 'ArrowDown':
       case 'ArrowLeft':
-        next = cur - keyStep;
+        next = nudge(cur, -1, 1, keyStep);
         break;
       case 'PageUp':
-        next = cur + keyStep * 10;
+        next = nudge(cur, 1, 10, keyStep);
         break;
       case 'PageDown':
-        next = cur - keyStep * 10;
+        next = nudge(cur, -1, 10, keyStep);
         break;
       case 'Home':
         next = min;
@@ -1689,13 +2037,35 @@ export function createKnob(container, options) {
 
   function resetToDefault() {
     closeEditor();
+    let toMode = resetMode;
+    let toValue = resetValue;
+    let toValueMax = resetValueMax;
+    if (typeof opts.resetTarget === 'function') {
+      let t = null;
+      try {
+        t = opts.resetTarget();
+      } catch {
+        t = null; // a listener error must never break the knob
+      }
+      if (t && typeof t === 'object' && Number.isFinite(t.min) && Number.isFinite(t.max)) {
+        const a = quantise(t.min);
+        const b = quantise(t.max);
+        toMode = 'range';
+        toValue = Math.min(a, b);
+        toValueMax = Math.max(a, b);
+      } else if (Number.isFinite(t)) {
+        toMode = 'single';
+        toValue = quantise(t);
+        toValueMax = toValue;
+      }
+    }
     const changed =
-      mode !== resetMode ||
-      value !== resetValue ||
-      (resetMode === 'range' && valueMax !== resetValueMax);
-    mode = resetMode;
-    value = resetValue;
-    valueMax = resetValueMax;
+      mode !== toMode ||
+      value !== toValue ||
+      (toMode === 'range' && valueMax !== toValueMax);
+    mode = toMode;
+    value = toValue;
+    valueMax = toValueMax;
     activeThumb = 'min';
     dragRaw = value;
     if (changed) {
@@ -1726,6 +2096,11 @@ export function createKnob(container, options) {
   applyGhost(opts.ghostValue != null ? opts.ghostValue : null);
   listen('focus', applyLive);
   listen('blur', applyLive);
+  if (bays.length && typeof baySpecs.attach === 'function') {
+    try {
+      baySpecs.attach({ refresh: refreshBays, el: root });
+    } catch {}
+  }
   let nameObserver = null;
   // The root's own window's observer: a MutationObserver from another realm
   // (an iframe, a test harness's second page) refuses to observe this node.
@@ -1787,11 +2162,19 @@ export function createKnob(container, options) {
      * only: it never commits, never fires onInput, and is ignored outside
      * range mode where the main pointer already shows it.
      */
+    /** D4: redraw the bays from their spec's get()/shown() (state changed elsewhere). */
+    refreshBays() {
+      refreshBays();
+    },
     setLive(v) {
       // `Number(null)` is 0, not NaN — checking finiteness alone would turn
       // "hide the mark" into "the mark is at zero".
       const n = v == null ? NaN : Number(v);
-      liveValue = Number.isFinite(n) ? n : null;
+      const next = Number.isFinite(n) ? n : null;
+      // Polled four times a second while playing: an unmoved mark is no news.
+      // Anything else that changes how it reads redraws it through updateView().
+      if (next === liveValue && !liveStale) return;
+      liveValue = next;
       applyLive();
     },
     destroy() {

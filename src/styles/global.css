@@ -304,22 +304,6 @@ main a:hover {
   display: block;
 }
 
-.playlist-page iframe {
-  margin: 20px 0;
-}
-
-.playlist-page .post-content {
-  margin-bottom: 20px;
-}
-
-.playlist-page img {
-  border-radius: var(--radius);
-}
-
-.additional-text p {
-  margin-top: 8px;
-}
-
 .site-footer {
   padding-top: 16px;
   padding-bottom: 24px;
@@ -333,6 +317,22 @@ main a:hover {
 }
 
 .site-footer a:hover {
+  color: var(--link);
+}
+
+/* fc-44: a footer action that is a button (it acts on the page, it goes
+   nowhere) drawn as the footer's links are. */
+.site-footer .footer-link-button {
+  font: inherit;
+  color: var(--secondary);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.site-footer .footer-link-button:hover {
   color: var(--link);
 }
 
@@ -481,9 +481,9 @@ main a:hover {
 }
 
 /* ---- buttons: faceplate treatment ---------------------------------------
- * The generator/playlists pages style these in Astro attribute-scoped CSS
+ * The generator page styles these in Astro attribute-scoped CSS
  * (specificity 0,2,0 per compound). The doubled class + `main` prefix here
- * out-specifies those rules without !important, so the pages need no edits.
+ * out-specifies those rules without !important, so the page needs no edits.
  */
 
 /* primary transport — amber key, dark lettering (cream-on-amber fails AA) */
@@ -529,26 +529,6 @@ main .secondary-button.secondary-button[aria-expanded='true'] {
   background: var(--link);
   border-color: var(--link);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
-}
-
-/* service pills on /playlists/ — same key treatment, amber when selected */
-main .service-pill.service-pill {
-  color: var(--text);
-  background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.03)),
-    var(--panel);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 1px 0 var(--panel-inset);
-}
-
-main .service-pill.service-pill:hover {
-  border-color: var(--accent-warm);
-}
-
-main .service-pill.service-pill[aria-checked='true'] {
-  color: var(--on-amber);
-  background: linear-gradient(var(--amber-hi), var(--amber));
-  border-color: var(--amber-edge);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 /* ---- range inputs: brushed slide-pots -----------------------------------

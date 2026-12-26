@@ -2,14 +2,18 @@
 interface Props {
   title: string;
   description?: string;
+  /** The site title is this page's h1 (the generator, which has no other). */
+  titleHeading?: boolean;
+  /** Keep this page out of search results (a parked page). */
+  noindex?: boolean;
 }
-const { title, description = 'Customisable endless music generated just for you, to help you work.' } = Astro.props;
+const { title, description = 'Customisable endless music generated just for you, to help you work.', titleHeading = false, noindex = false } = Astro.props;
+const TitleTag = titleHeading ? 'h1' : 'div';
 import '../styles/global.css';
 import pkg from '../../package.json';
+import { displayVersion } from '../scripts/version.js';
 
 const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
-// Playlists parked 2026-07-25 (imagery + artist range being rebuilt) — page stays
-// reachable at /playlists/, just not in the nav.
 const navLinks = [
   { href: '/', label: 'Generator' },
 ];
@@ -39,8 +43,13 @@ try {
   deployEnv = '';
 }
 const isProduction = deployEnv === '' || deployEnv === 'production';
+// Link previews (Open Graph / Twitter) and the favicon, from public/logo/
+// (built by scripts/build-logo.mjs). Preview URLs must be absolute.
+const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
+const previewImage = new URL('/logo/ambi4-card.png', Astro.site);
+const version = displayVersion(pkg.version);
 const buildStamp =
-  `v${pkg.version} · ${buildDate}${buildSha ? ' ' + buildSha : ''}` +
+  `Build ${buildDate}${buildSha ? ' ' + buildSha : ''}` +
   (isProduction ? '' : ` · ${deployEnv}`);
 ---
 <html lang="en-gb">
@@ -48,13 +57,30 @@ const buildStamp =
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content={description} />
-    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
-    {!isProduction && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="canonical" href={canonicalUrl} />
+    {(!isProduction || noindex) && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="icon" href="/logo/ambi4-mark.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ambi4" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={previewImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Ambi4: a dial with an oscilloscope face" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={previewImage} />
     <title>{title}</title>
   </head>
   <body>
+    <!-- First in the Tab order: a page with a long run of controls puts its
+         way past them here. -->
+    <slot name="skip" />
     <header class="site-header">
-      <a class="site-title" href="/">Ambi4: Ambience for Work</a>
+      <TitleTag class="site-heading"><a class="site-title" href="/">Ambi4: Ambience for Work</a></TitleTag>
       <!-- v0.0.41: the nav row carries page-level actions on its right. The
            guided-tour `?` lives here rather than in the transport panel, where
            it sat beside the Processor label and read as documentation for the
@@ -68,7 +94,7 @@ const buildStamp =
         <!-- v0.0.54: the running build, glanceable after a refresh — the owner
              was scrolling to the footer to find it. The footer stamp stays as
              the durable full record (date + sha + env); this is version only. -->
-        <div class="site-actions"><span class="top-version">v{pkg.version}</span><slot name="header-actions" /></div>
+        <div class="site-actions"><span class="top-version">Ambi4 {version.number}{version.beta && <>{' '}<span class="beta-tag">{version.beta}</span></>}</span><slot name="header-actions" /></div>
       </div>
     </header>
     <main>
@@ -80,12 +106,21 @@ const buildStamp =
       <span> · <a href="https://andeye.com/terms">Terms</a></span>
       <span> · <a href="https://andeye.com/privacy">Privacy</a></span>
       <span> · <a href="https://github.com/andeyePro/Ambi4">AGPL-3.0 source</a></span>
+      <slot name="footer-actions" />
+      <span> · <span class="build-version">Ambi4 {version.text}</span></span>
       <span class="build-stamp">{buildStamp}</span>
     </footer>
   </body>
 </html>
 
 <style>
+  /* The heading is for assistive technology; the look is .site-title's. */
+  .site-heading {
+    margin: 0;
+    font: inherit;
+    line-height: inherit;
+  }
+
   .site-nav-row {
     display: flex;
     align-items: flex-end;
@@ -108,6 +143,15 @@ const buildStamp =
     font-size: 12px;
     color: var(--secondary);
     white-space: nowrap;
+  }
+
+  /* The Beta label: there exactly while package.json says -beta.N. */
+  .beta-tag {
+    display: inline-block;
+    padding: 0 5px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    text-transform: capitalize;
   }
 
   .site-nav {
@@ -137,8 +181,9 @@ const buildStamp =
     border-bottom-color: var(--accent-warm);
   }
 
-    .build-stamp {
-    display: inline-block;
+  /* A line of its own: inline, it ran into the version where the footer wrapped. */
+  .build-stamp {
+    display: block;
     color: var(--secondary);
     font-size: 11px;
     opacity: 0.75;

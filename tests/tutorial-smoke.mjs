@@ -517,6 +517,7 @@ async function main() {
     assert.ok(chapters.some((c) => c.id === 'hold-voice'), 'the "Hold the melody\'s voice" chapter is missing');
     const own = chapters.find((c) => c.id === 'own-sound');
     assert.ok(own, 'the "Make a sound of your own" chapter is missing');
+    assert.ok(chapters.some((c) => c.id === 'rebuild' && c.steps[0].target === '#recipe-toggle'), 'the "Rebuild Synthdrive by hand" chapter is missing');
     assert.ok(own.steps.length >= 4 && own.steps.length <= 6, `"Make a sound of your own" has ${own.steps.length} steps, expected four to six`);
     for (const word of ['A sound in mind', 'Match a sample', 'Record a note', 'Vowel', 'Drive']) {
       assert.ok(own.steps.some((st) => st.text.includes(word)), `"Make a sound of your own" never names ${word}`);

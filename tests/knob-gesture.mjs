@@ -323,6 +323,25 @@ test('a double-click resets the spread too', () => {
   assert.equal(last(seen), 60, 'the reset must collapse a span, not just move it');
 });
 
+test('open question 39: a resetTarget asked at reset time wins over the default', () => {
+  let target = 45;
+  const { el, seen } = makeKnob({ value: 20, defaultValue: 60, resetTarget: () => target });
+  el.dispatch('dblclick', {});
+  assert.equal(last(seen), 45, 'the reset must go to the target, not the declared default');
+  target = { min: 30, max: 50 };
+  el.dispatch('dblclick', {});
+  assert.deepEqual(last(seen), { min: 30, max: 50 }, 'a range target restores a span');
+  target = null;
+  el.dispatch('dblclick', {});
+  assert.equal(last(seen), 60, 'a null target falls back to the declared default');
+});
+
+test('open question 39: a resetTarget that throws still resets to the default', () => {
+  const { el, seen } = makeKnob({ value: 20, defaultValue: 60, resetTarget: () => { throw new Error('x'); } });
+  el.dispatch('dblclick', {});
+  assert.equal(last(seen), 60);
+});
+
 test('a tap outside the hub does nothing', () => {
   const { el, seen } = makeKnob({ value: 20, defaultValue: 60 });
   tap(el, { x: 90, y: 50 });
@@ -420,8 +439,131 @@ test('plain arrows still move the value', () => {
 });
 
 // --------------------------------------------------------------------------
+// fc-40: a typed number into a span whose ends agree sets both ends
+// --------------------------------------------------------------------------
+
+/** Click the readout, type into its box, press Enter. */
+function typeInto(el, text) {
+  const value = el.children.find((c) => c.className === 'knob-value');
+  value.dispatch('click');
+  const box = el.children.find((c) => c.className === 'knob-value-edit');
+  assert.ok(box, 'the readout opened no typing box');
+  const prefill = box.value;
+  box.value = text;
+  box.dispatch('keydown', { key: 'Enter' });
+  return prefill;
+}
+
+test('a typed number into a collapsed span sets both ends', () => {
+  const { el, seen } = makeKnob({ value: 44, rangeDefault: true });
+  typeInto(el, '22');
+  assert.deepEqual(last(seen), { min: 22, max: 22 });
+});
+
+test('a typed number above a collapsed span sets both ends too', () => {
+  const { el, seen } = makeKnob({ value: 44, rangeDefault: true });
+  el.dispatch('keydown', { key: 'ArrowUp', shiftKey: true }); // the max end is now the active one…
+  el.dispatch('keydown', { key: 'ArrowDown', shiftKey: true }); // …and back onto the min: collapsed again
+  typeInto(el, '70');
+  assert.deepEqual(last(seen), { min: 70, max: 70 });
+});
+
+test('a collapsed span opens its typing box on the one value', () => {
+  const { el } = makeKnob({ value: 44, rangeDefault: true, format: (v) => `${v} Hz`, parse: (n) => n });
+  assert.equal(typeInto(el, ''), '44');
+});
+
+test('an open span still moves only the end being worked', () => {
+  const { el, seen } = makeKnob({ value: { min: 20, max: 80 } });
+  typeInto(el, '30');
+  assert.deepEqual(last(seen), { min: 30, max: 80 });
+});
+
+// --------------------------------------------------------------------------
+// fc-42: one press or notch is one shown unit
+// --------------------------------------------------------------------------
+
+// Tempo's own mapping: a 0-1 log scale over 20-220 bpm, step 0.001 (about
+// 0.2 bpm at 80, which the whole-bpm readout rounds away).
+const bpmOf = (t) => 20 * Math.pow(11, t);
+const tOf = (b) => Math.log(Math.min(220, Math.max(20, b)) / 20) / Math.log(11);
+const tempoKnob = (extra = {}) => makeKnob({
+  min: 0, max: 1, step: 0.001, value: tOf(80),
+  format: (t) => `${Math.round(bpmOf(t))} bpm`,
+  parse: (n) => tOf(n),
+  ...extra,
+});
+const bpmSeen = (seen) => Math.round(bpmOf(last(seen)));
+
+test('one ArrowUp on a log-mapped Tempo is one bpm at the value it emits', () => {
+  const { el, seen } = tempoKnob({ unitStep: 1 });
+  el.dispatch('keydown', { key: 'ArrowUp' });
+  assert.equal(bpmSeen(seen), 81);
+  el.dispatch('keydown', { key: 'ArrowDown' });
+  el.dispatch('keydown', { key: 'ArrowDown' });
+  assert.equal(bpmSeen(seen), 79);
+});
+
+test('one wheel notch on Tempo is one bpm', () => {
+  const { el, seen } = tempoKnob({ unitStep: 1 });
+  el.dispatch('wheel', { deltaY: -100 });
+  assert.equal(bpmSeen(seen), 81);
+  el.dispatch('wheel', { deltaY: 100 });
+  assert.equal(bpmSeen(seen), 80);
+});
+
+test('Page Up on Tempo is ten bpm', () => {
+  const { el, seen } = tempoKnob({ unitStep: 1 });
+  el.dispatch('keydown', { key: 'PageUp' });
+  assert.equal(bpmSeen(seen), 90);
+});
+
+test('every press moves the readout, even on a dial with no unitStep', () => {
+  // A percentage dial on a 0.001 grid: one raw step is 0.1%, which a
+  // whole-percent readout rounds away.
+  const { el, seen } = makeKnob({ min: 0, max: 1, step: 0.001, value: 0.5, format: (v) => `${Math.round(v * 100)}%` });
+  for (let i = 1; i <= 3; i++) {
+    el.dispatch('keydown', { key: 'ArrowUp' });
+    assert.equal(Math.round(last(seen) * 100), 50 + i, `press ${i}`);
+  }
+  const { el: el2, seen: seen2 } = tempoKnob();
+  el2.dispatch('keydown', { key: 'ArrowUp' });
+  assert.equal(bpmSeen(seen2), 81, 'a guarded Tempo without unitStep still moves one shown bpm');
+});
+
+test('a press at the top of the scale stays put rather than looping', () => {
+  const { el, seen } = tempoKnob({ unitStep: 1, value: 1 });
+  el.dispatch('keydown', { key: 'ArrowUp' });
+  assert.equal(seen.length, 0);
+});
+
+// --------------------------------------------------------------------------
 // Display states
 // --------------------------------------------------------------------------
+
+// fc-38: a span whose ends agree reads as the one value, as the row above an
+// editor does ("900 Hz", never "900 Hz – 900 Hz"); open it and both show.
+const readout = (el) => el.children.find((c) => c.className === 'knob-value')?.textContent;
+
+test('a collapsed span shows the one value, not the same number twice', () => {
+  const { el } = makeKnob({ value: 40, rangeDefault: true, format: (v) => `${v} Hz` });
+  assert.equal(el.getAttribute('aria-valuetext'), '40 Hz (range collapsed)');
+  assert.equal(readout(el), '40 Hz');
+});
+
+test('ends that only differ below the readout\'s rounding still read as one', () => {
+  const { el } = makeKnob({ value: { min: 40.2, max: 40.4 }, format: (v) => `${Math.round(v)} Hz` });
+  assert.equal(readout(el), '40 Hz');
+  assert.equal(el.getAttribute('aria-valuetext'), '40 Hz (range collapsed)');
+});
+
+test('opening the span brings both ends back to the readout', () => {
+  const { el } = makeKnob({ value: 40, step: 1, rangeDefault: true, format: (v) => `${v} Hz` });
+  el.dispatch('keydown', { key: 'ArrowRight', shiftKey: true });
+  assert.match(readout(el), /^\d+ Hz – \d+ Hz$/);
+  el.dispatch('keydown', { key: 'ArrowLeft', shiftKey: true });
+  assert.equal(readout(el), '40 Hz');
+});
 
 test('a dial at its minimum with no spread reads as zeroed', () => {
   const { el } = makeKnob({ value: 0 });

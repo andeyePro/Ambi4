@@ -102,10 +102,10 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   await focusEl('#pause-toggle');
   await page.keyboard.press(' ');
   await page.waitForTimeout(400);
-  check('Space on Pause pauses', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('aria-pressed'), paused: !!window.__ambi4Engine.paused, focus: document.activeElement?.id })), { pressed: 'true', paused: true, focus: 'pause-toggle' });
+  check('Space on Pause pauses', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('data-on'), paused: !!window.__ambi4Engine.paused, focus: document.activeElement?.id })), { pressed: 'true', paused: true, focus: 'pause-toggle' });
   await page.keyboard.press(' ');
   await page.waitForTimeout(400);
-  check('Space again resumes', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('aria-pressed'), running: window.__ambi4Engine.running })), { pressed: 'false', running: true });
+  check('Space again resumes', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('data-on'), running: window.__ambi4Engine.running })), { pressed: 'false', running: true });
   await page.evaluate(() => window.__ambi4Engine.stop());
   await page.waitForTimeout(600);
 
@@ -124,7 +124,10 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   check('Home is the bottom', await bpm(), 20);
   await page.keyboard.press('Backspace');
   await page.waitForTimeout(250);
-  check('Backspace is the default, focus still on the dial', { bpm: await bpm(), focus: await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) }, { bpm: 60, focus: 'Tempo' });
+  // v0.0.319 (open question 39, a): a reset goes back to the setup's origin,
+  // here the genre's own drawn tempo (what the dial showed before PageUp),
+  // not the app's 60 bpm.
+  check('Backspace goes back to the genre\'s tempo, focus still on the dial', { bpm: await bpm(), focus: await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) }, { bpm: bpm0, focus: 'Tempo' });
   await page.keyboard.press(TAB);
   check('Tab from the dial lands on its readout button', await page.evaluate(() => document.activeElement?.classList.contains('knob-value')), true);
   await page.keyboard.press('Enter');
@@ -234,7 +237,10 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   const hops = await tabTo(() => document.activeElement?.classList.contains('seq-cell') && !!document.activeElement.closest('#voice-editor-bass'), 80);
   check('Tab reaches the bass grid from its Edit', hops > 0, (v) => v === true);
   const idx = await page.evaluate(() => [...document.querySelectorAll('#voice-editor-bass .seq-cell')].indexOf(document.activeElement));
-  const on0 = await page.evaluate((i) => window.__ambi4Engine.getParams().tracks.bass.sequencer.steps[i]?.on, idx);
+  // His item 79: no Auto/Manual. What the grid SHOWS is what Enter flips — a
+  // filled cell when the line is yours, nothing lit while the app writes it
+  // (its stored steps are inert, and the first edit seeds from what it played).
+  const on0 = await page.evaluate((i) => document.querySelectorAll('#voice-editor-bass .seq-cell')[i]?.classList.contains('seq-cell-on') === true, idx);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
   check('Enter toggles the step at the ENGINE, focus kept on the cell', await page.evaluate((i) => ({ on: window.__ambi4Engine.getParams().tracks.bass.sequencer.steps[i]?.on, onCell: document.activeElement?.classList.contains('seq-cell') }), idx), { on: !on0, onCell: true });

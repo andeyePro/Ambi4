@@ -18,10 +18,11 @@ assist on a fine pointer only (v0.0.65/66), grip-look rules, zero-on-hub-tap
 and double-click-to-default, click-to-type, spread SHAPES (Drift/Rise/Fall/
 Swell, v0.0.72), and the refusal-with-a-reason for the one dial ruled to stay
 single (v0.0.102). NOT built: sources (envelopes, LFOs, macros) driving
-arbitrary destinations, one slot per destination, patch sockets on the dials —
+arbitrary destinations, one slot per destination, patch sockets on the dials
+(since shipped but for envelopes and sockets: § 7, phase 5) —
 the "rest of the patching system" TODO item, which also owns Energy's
-filter-openness axis. The UX brief this serves is in brain2,
-`Ambi4-UX-philosophy`.
+filter-openness axis. The UX brief this serves is kept in the
+project's private notes.
 
 Goal, in the owner's words: simple and unintimidating to start, every last
 nuance reachable later, and *all dials working exactly the same way*.
@@ -53,7 +54,7 @@ Disclosure is a global level plus in-place expand: Simple shows Now,
 Advanced adds Chance, Expert adds Pool, and any control opens a layer in
 place the way a spread opens on a dial. Chance 0 means yours: Next keeps a
 held rule and redraws the rest. Blank slate is every rule at Now zeroed,
-Chance 0, Pool empty (his item 96).
+Chance 0, Pool empty (owner item 96).
 
 **Shipped first (v0.0.195): the voice rule.** `tracks[t].voiceRule` — the
 picker is Now, the Randomise row's Voice knob is Chance (with When and Pool…
@@ -122,8 +123,31 @@ because the Pool editor's Done lifts a Chance of Hold back up when two or more
 voices remain, so Hold must be the last thing set. The chapter lives in
 `RULE_CHAPTERS` in `src/pages/index.astro`; `tests/tutorial-smoke.mjs` holds
 its copy, and `tests/page-boot.mjs` walks it on a booted page and does what it
-says. A second chapter (Rebuild Synthwave from the Recipe sheet in a Blank
-slate) waits on the Recipe sheet.
+says. A second, **Rebuild Synthdrive by hand**, goes from the Recipe sheet to a
+Blank slate and names where each kind of line is set.
+
+### 1.5 The Recipe sheet
+
+**Recipe**, beside the genre picker and its Rules, answers "what is this
+playing?". It is a read-only view of the piece in play: the piece, its chords,
+then each track, in the order a person would set them. Each section shows its
+Now and one "more" holds the rest (chances, pools, feel, steps, sound), the same
+fold as everywhere else, open at "+ pool". Every line is a link: it opens the
+tab, editor, fold, rule layer or sequencer tab the control is in, and focuses it.
+**Copy as text** copies the whole sheet, folded or not. There is no capture
+button and nothing on the sheet changes the music.
+
+The words are `src/scripts/recipe-sheet.js` (pure), except a voice's dials,
+which are read off the voice editor's own builder so the two cannot disagree.
+The sheet exists for the rebuild rule, so it must leave nothing out:
+`tests/recipe-sheet-page.mjs` changes every parameter the engine holds, one at a
+time, and fails when the sheet does not change with it. A new parameter needs a
+line on the sheet, or an entry with its reason in `RECIPE_SHEET_OMITS`. Every
+line has its control: the last without one, the dials a track in a link names
+for itself, lead to the same dials in its voice editor (27.0 beta 5). A
+connection is a line like any other, and opens its row in "What moves each
+spread".
+`tests/recipe-sheet-drive.mjs` follows lines in a real browser.
 
 ---
 
@@ -186,6 +210,20 @@ release without moving, no timing requirement of any kind.
 Users arriving from other synths will still double-click to reset; the muted
 grey default state is what teaches them they no longer need to.
 
+**Reset target follows the setup's origin (open question 39, built on
+proto/fc-39).** "The default" a reset restores is not always the app's. On a
+setup with an origin (a genre, with its seed, or a factory preset), Tempo
+(both views), Swing and Reverb tail go back to THAT origin's value, read at the
+moment of the reset from the same rebuild a share link's diff is taken against
+(`originResetValue` in index.astro; edited genre Rules count as the genre's
+draw), and a line under the dials says where it went: "Tempo back to the
+genre's 89 bpm". With no origin (Blank, or one that cannot be rebuilt) it is
+the app default, as before. The knob asks through an optional `resetTarget`
+function (knob.js), so nothing is rebuilt when a Next or a preset load moves
+the origin. A reset while playing commits through the same path as a drag, so
+it lands on the beat or bar and ramps like any other move. Held by the
+"open question 39" block in `tests/page-boot.mjs`.
+
 ### D9 — Range possible almost everywhere
 
 *Status: decided. `rangeable` is a column of the parameter registry
@@ -227,6 +265,24 @@ it.
   in the unit it showed; "a-b" spreads a single dial as well as a spread one;
   and a span typed with equal ends is stored as a number, which the engine
   does not walk.
+- **A collapsed span reads as one value (fc-38).** A span whose two ends
+  print the same text (Cutoff, Reverb, Delay and Randomness open that way in an
+  editor) shows the one value, "900 Hz", as the row above it does, not
+  "900 Hz – 900 Hz"; aria-valuetext says "900 Hz (range collapsed)". The span
+  is still there: a sideways drag or Shift+Right opens it and both ends show.
+- **A typed number into a span whose ends agree sets both (fc-40).** Cutoff,
+  Reverb and Delay open in an editor as a span with both ends on one value; a
+  lone typed number there is that one value, so typing 220 into 440-440 gives
+  220 at both ends, not a 220-440 sweep. The box opens on the one number. In
+  an open span a lone number still moves the end last worked, and "a-b" still
+  sets both ends.
+- **One press, one shown unit (fc-42).** An arrow key or a wheel notch never
+  "does nothing": a press that would leave the readout printing the same text
+  keeps going until it moves (`nudge` in `knob.js`). A log-mapped dial
+  declares `unitStep` in its displayed units instead, so one press on Tempo
+  is one bpm and Page Up/Down ten, where 0.001 of its log scale was about
+  0.2 bpm and four or five presses passed before the readout or the engine
+  moved.
 
 ### 2.2 Walks show their live Now
 
@@ -313,10 +369,30 @@ a strong validation of the design.
 ### D4 — One modulation slot per dial; tiny dial and patch are mutually exclusive
 
 *Status: the sampling half (the When of a number: bar, chord, section) is
-shipped at the engine (v0.0.167, `params.sampling`); `note` is refused until
-per-note resolution exists; the tiny-dial UI and the patch half are not built.
+shipped at the engine (v0.0.167, `params.sampling`); `note` is not offered: a
+spread moves once a bar at most. **The tiny dial shipped v0.0.319** (`knob.js`
+`bays`, the page's `walkBays()`), on the existing gesture model rather than
+waiting for the phase-3 rebuild: it is the bottom-left bay of every spread
+dial the page can name an address for (the globals that walk under
+`@global`, and each track's Level, Randomness, Swing, Density, Dissonance,
+Glide, Dynamics, Octave wander, voice wander, Passing notes and its voice
+editor's spreadable sound dials). The patch half is not built.
 For a choice, the When is the rule primitive's own select (bar, section,
 piece), shipped v0.0.196.*
+
+*As built (v0.0.319):* drag it up or down to turn it a position at a time
+(14 px each), arrows on the keyboard; a tap — or Backspace/Delete — returns it
+to inherit. Inherited is drawn dim at the inherited position. Two departures
+from the text below, both forced by the engine: **Every bar is what every dial
+inherits today and is never stored**, so turning to bar IS inheriting and draws
+dim; and **Every note is not a position** (it was drawn hollow and refused until
+27.0 beta 4), since the engine cannot resolve a walk per note. The fourth
+position is **Never**: the spread stands where it is (`tracks[t].walkHold`). A bay never passes a gesture to the big dial: a
+double-tap on it does not reset the dial. Not on Pan and Timing (they scatter
+per note and walk nothing). Since 27.0 beta 4 also on Change and Variation,
+which write every track's Randomness and so set all of them, and on a kit
+sound's own tab, whose envelope overrides share one walk (`kindAdsr`). Held by
+`tests/knob-bays-smoke.mjs` and `tests/sampling-bay-drive.mjs`.
 
 There is exactly **one modulation slot per dial**. Its default occupant is the
 internal randomiser, whose rate the tiny dial sets; patching a source in
@@ -325,7 +401,8 @@ you ever want both?" is no by construction.
 
 Tiny dial specifics:
 
-- Four visible positions with icons: **note, bar, chord, section**.
+- Four visible positions with icons: **note, bar, chord, section** (as built:
+  bar, chord, section, never).
 - **Dim = inherited**, still showing the inherited icon. Turning it makes the
   setting explicit; tapping its centre returns it to inherit.
 - The setting persists across collapse and reopen.
@@ -380,7 +457,9 @@ scales, which is why they sit in one layer.
 ### D3 — Modulation depth does not exist. Spread is depth
 
 *Status: decided 2026-07-27. Spreads are shipped on every rangeable dial
-(v0.0.56/74); sockets and the tiny dial on a spread dial are not.*
+(v0.0.56/74); the tiny dial (bottom-left) and the step rule (bottom-right)
+shipped v0.0.319, shown only while the dial is spread and remembered across a
+collapse; sockets are not built.*
 
 The draft proposed a depth control in the spare bay. **Dropped — the owner is
 right.** Modulation spans exactly the min-max range, so a narrow span *is*
@@ -392,7 +471,15 @@ Two consequences follow directly:
 - A single-value dial has nothing for a patch to modulate, so **sockets and the
   tiny dial do not exist on a single-value dial**. They appear when spread goes
   above zero and their settings are remembered when it returns to zero.
-- The bottom-right bay stays **reserved with no assigned function**.
+- The bottom-right bay stays **reserved with no assigned function** — as a
+  depth control. It later took the step rule (the fourth-bay item, v0.0.319):
+  WHAT value a Step (hold) source takes when it fires — Anywhere in the span
+  (inherited, never stored), Random walk, Walk up, Walk down, Ping-pong,
+  Cycle — a tiny dial like the sampling one, shown only on a dial that is
+  spread AND whose track's spread shape is Step, since a continuous shape has
+  nothing to step (`params.stepRule`, engine v0.0.231; the step is the track's
+  Drift rate × 15% of the span). A global dial has no track and so no shape:
+  no fourth bay.
 
 ### 4.1 The voice Pool, as shipped
 
@@ -437,9 +524,10 @@ overhead. Instead:
 
 ### D6 — Envelopes per voice; LFOs and macros global
 
-*Status: decided 2026-07-27. Engine slice only: `lfo.1` and `macro.1` as
-routing sources (v0.0.168); envelopes as sources, the panels and the sockets
-are not built.*
+*Status: decided 2026-07-27. `lfo.1` and `macro.1` as routing sources
+(v0.0.168), reachable from the page, with any dial as a source, in the 27.0
+beta (§ 7, phase 5); envelopes as sources, the panels and the sockets are not
+built.*
 
 **Settled.** ENV 1 always exists and controls amplitude; users add more through
 the same mechanism. The universal-then-localised model (ENV 1 becoming ENV L1
@@ -484,10 +572,21 @@ the same commit.
 | Namespace | Reserved tokens | Source of the list |
 |---|---|---|
 | Path levels | `dial` `voice` `instrument` `track` `bus` `master` | D7, this section |
-| Modulation sources | `env` `lfo` `macro` | D4/D8 — per-voice envelopes, global LFOs, macros |
+| Modulation sources | `env` `lfo` `macro` `param` | D4/D8 — per-voice envelopes, global LFOs, macros; `param` is another dial read as a source |
 | Utility modules | `sh` `mix` `mul` `slew` | The maths-module item: Sample & hold, Mix (signed sum), Multiply, Slew |
-| Sampling (when a stepped source fires) | `note` `bar` `chord` `section` | The sampling-control dial's four icon positions |
+| Sampling (when a stepped source fires) | `note` `bar` `chord` `section` | The sampling-control dial (`note` is reserved, not offered) |
 | Step rule (what value it takes) | `absolute` `walk` `up` `down` `pingpong` `cycle` | The fourth-bay step-rule item |
+
+**The address (27.0 beta, open questions 1a and 2a).** One separator, the dot,
+in `src/scripts/dial-address.js`, which every writer goes through. A dial is
+`<owner>.<dial>`: `pad.level`, `melody.patch.keys.filter.cutoff`, and
+`@global.complexity` for a piece-wide dial. A source is `lfo.1`, `macro.1`, or
+`param.` plus a dial's address (`param.@global.complexity`). `params.routing`,
+`params.sampling`, `params.stepRule` and a recipe's `walks` all use it. The old
+colon spelling (`pad:level`) is read for ever and never written. The six level
+words stay reserved for the levels that are not addressable yet; an owner today
+is a track id or `@global`, and a track may really be called "bus", so a level
+will need a spelling no track id can take (as `@global` has).
 
 Two spellings ruled out on sight, so nobody books them by accident: `inst`
 (ambiguous against a future `instance`) and `random` (says less than
@@ -504,9 +603,8 @@ boot, after any snapshot load and once a bar, and hands the count to
 `governor.setConnections`; the emitted budget carries `connectionsOver`, and
 while it is true a plain sentence under the genre picker
 (`#processor-warning`) names the count, the tier and its budget. The governor
-never refuses an edge or moves the tier because of one. Reachable today only
-by a share link or preset carrying `routing` — there is no socket UI yet —
-and held by `tests/power-smoke.mjs` (budget and threshold per tier, the
+never refuses an edge or moves the tier because of one. Reached by a share
+link, a preset, or the "What moves each spread" lists, and held by `tests/power-smoke.mjs` (budget and threshold per tier, the
 verdict flipping when the governor steps down) and `tests/page-boot.mjs` (a
 20-edge link over a Low–Med span).*
 
@@ -540,11 +638,9 @@ Nothing above appears on the Simple tab. Corner affordances appear only when
 **Advanced** is open. The Simple tab keeps its **four** dials.
 
 **DECIDED (owner, 2026-08-13, his 137: a).** The modulation graph is FREE at
-launch; only the v0.2.x user-authored instrument work carries a paid gate.
+launch; the user-authored instrument work follows in v0.2.x.
 The routing half is therefore buildable now, in the phase order below —
-phase 1 (the parameter registry) is the entry point. The earlier draft's
-"Studio tier" said a tier that does not exist; the ladder is Free, Plus, Pro,
-Premium, and no paid feature is visible before its tier can be bought.
+phase 1 (the parameter registry) is the entry point.
 
 ---
 
@@ -593,8 +689,8 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    bounds writing NaN into the patch. **v0.0.171** made that a refusal instead
    — `overlayRegistryDomains` drops the dial and says so in the console, and
    `tests/registry-contract.mjs` scans both spec tables against the registry
-   so a rowless dial cannot reach a build at all. The octave DIAL is
-   a second, separate gap, already present before 2a: it still ships ±1 while
+   so a rowless dial cannot reach a build at all. The octave DIAL was
+   a second, separate gap (closed 2026-12-23), already present before 2a: it shipped ±1 while
    the registry, the sanitiser and every voice's own OCTAVES table
    (`engine-voices.js`, "v12: two octaves either way" — `[-2, -1, 0, 1, 2]`)
    all accept the full ±2. Whatever justified the ±1 cap when it was written
@@ -611,13 +707,12 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    `patchDetuneBipolar`/`DETUNE_MAX` copies are gone, as are `patchDomain()`'s
    and `registryEnum()`'s pre-registry fallback literals, shape1/shape2's
    `0, 3` among them). Enumerations (filter type, material) are index dials
-   over the row's value list, so `FILTER_ORDER` went too. Where the shipped
-   dial disagrees with its row the disagreement is NAMED, in
-   `DIAL_DEPARTURES`, rather than restated as a literal: the octave dial's
-   ±1 (row ±2) and Resonance drawn linear (row log) — both open rulings.
+   over the row's value list, so `FILTER_ORDER` went too. No
+   dial disagrees with its row: the octave dial's ±1 (row ±2) and Resonance
+   drawn linear (row log) were the last two, closed 2026-12-23 (open questions
+   11 and 10), and the `DIAL_DEPARTURES` table that named them is gone.
    `tests/registry-contract.mjs` scans both editors for any literal bound,
-   clamp, curve, tick list, option list or allowRange and pins the
-   departures set; `tests/fixtures/editor-dials.json` and
+   clamp, curve, tick list, option list or allowRange; `tests/fixtures/editor-dials.json` and
    `editor-controls-fallback.json` held unchanged across the refactor. What
    stays per dial is a page fact: label, format, step, tick marks in the
    sculpt/call tables, the value a patch without the field shows.
@@ -637,8 +732,12 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    drift's phase counter; `'@global'` spans gate through the same map.
    `note` is refused at the sanitiser until per-note resolution exists (the
    bar-cadenced caches make it structurally later), so no stored token can
-   lie. The tiny-dial UI waits on the phase-3 gesture ruling (fromClaude 10)
-   because its bottom-left bay belongs to the new face layout.
+   lie. **UI SHIPPED v0.0.319** on the existing gesture model (the chair's
+   call: the open phase-3 ruling, open question 3, is about the BIG dial's reset,
+   and the tiny dial's own tap-to-inherit is D4's either way). When phase 3
+   raises the mobile `--knob-size`, the bays grow with it (they are 20% of the
+   face). A load (preset, link, Back, undo) now states both maps to the
+   engine, `{}` when it has none — before, the engine kept the last piece's.
 5. **Modulation graph (D3-D6, D10).** A serialisable list of
    `{source, destination}` edges — no depth field, since spread is depth.
    Sources are envelopes (per voice), LFOs and macros (global), and any
@@ -650,9 +749,17 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    (`params.macro1`) as sources; one-slot-per-destination enforced at the
    sanitiser (last wins); a routed walk key's position IS the source value,
    gated by hold/freeze and composed with v0.0.167 sampling. Still to come
-   in this phase: envelopes as sources (per-voice), LFO 2+/macro 2+,
-   params-as-sources and the socket UI (after the phase-3 ruling). The D10
-   power-governor accounting shipped v0.0.249.
+   in this phase: envelopes as sources (per-voice), LFO 2+/macro 2+ and the
+   drawn sockets of D5. The D10 power-governor accounting shipped v0.0.249.
+   **SECOND SLICE SHIPPED (27.0 beta)**: the dotted address (D7), any dial as a
+   source (`param.<address>`), loops refused, and the first UI. That UI is a
+   list rather than sockets: "What moves each spread", one row per spread dial
+   with one select (its own drift, LFO 1, Macro 1, or a dial), behind the voice
+   editor's existing "more" and, for piece-wide dials, Advanced Sound's. It adds
+   nothing to the surface and no gesture. A choice that would close a loop is
+   greyed in words; LFO 1's length and Macro 1's value are dials in the list,
+   shown only while a row there uses them. Held by `tests/routing-contract.mjs`,
+   `tests/routing-link-page.mjs` and `tests/patching-drive.mjs`.
 6. **Dissolve the Randomise row (D8).** Volume, Timing and Pan become spreads
    on their own dials; Pitch splits into Passing notes and Octave wander; Voice
    becomes a probability dial. `vary.*` migrates: `null` becomes a MACRO patch,
@@ -664,7 +771,7 @@ Six phases. Phases 1-2 are the foundation and ship no visible change.
    build reading a dual-written link would still lose Pan's and Timing's
    centres and Passing notes — the schema-5 stamp tells it so instead.
 
-The Studio-tier "build your own instrument and assign dials to anything" work
+The "build your own instrument and assign dials to anything" work
 extends the same registry with user-authored bindings — it is the phase after
 this programme, not a parallel one.
 
@@ -702,7 +809,9 @@ this programme, not a parallel one.
   deleting double-click would remove the only reset. Shipped since: Shift+Left
   and Shift+Right narrow and widen the spread and open one from a single value,
   and Backspace/Delete resets to the default (`knob.js` `onKeyDown`, held by
-  `tests/knob-gesture.mjs`). Still open, and filed in TODO as a decision: a
+  `tests/knob-gesture.mjs`); on Tempo, Swing and Reverb tail that default is
+  the setup's origin's value when it has one, and the reset says so (D2,
+  open question 39). Still open, and filed in TODO as a decision: a
   dual-thumb aria contract — `role="slider"` with one `aria-valuenow` is wrong
   for two thumbs, and the fix (two focusable elements) changes every panel's
   tab order.

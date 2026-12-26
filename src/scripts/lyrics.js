@@ -44,9 +44,40 @@ const PENULT_ENDINGS = ['tion', 'sion', 'cion', 'ic', 'ical', 'ity', 'ify', 'iou
 
 const VOWELS = 'aeiouy';
 
-/** Strip a word down to the letters a syllable count can look at. */
+/**
+ * Strip a word down to the letters a syllable count can look at. Accents are
+ * folded first (NFD, then the combining marks dropped), so "café" sings as
+ * "cafe" rather than losing its last letter to the a-z filter as "caf".
+ */
 export function cleanWord(word) {
-  return String(word ?? '').toLowerCase().replace(/[^a-z']/g, '');
+  return String(word ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z']/g, '');
+}
+
+/**
+ * Loan words English writes without their accents, whose letters alone read a
+ * syllable short: nothing in "cafe" says its e is sung and the one in "safe" is
+ * not. Counted by hand, a short list on purpose.
+ */
+const LOAN_WORDS = new Map([
+  ['cafe', 2], ['cafes', 2], ['naive', 2], ['naively', 3], ['naivety', 3], ['naivete', 3],
+  ['cliche', 2], ['cliches', 2], ['fiance', 3], ['fiancee', 3], ['touche', 2], ['saute', 2],
+  ['karaoke', 4], ['noel', 2], ['zoe', 2], ['chloe', 2],
+]);
+
+/** One stress the count cannot give: na-IVE. */
+const LOAN_STRESS = new Map([['naive', 1], ['naively', 1], ['naivety', 1], ['naivete', 2], ['noel', 1], ['fiance', 1], ['fiancee', 1], ['karaoke', 2]]);
+
+/**
+ * What the accents add to the count, read before cleanWord folds them away: a
+ * diaeresis on the second of two vowels says they are sung apart (na-ïve,
+ * No-ël), and an accented final e is sung, not silent (ca-fé, ré-su-mé).
+ */
+function accentSyllables(word) {
+  const w = String(word ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}]/gu, '');
+  const apart = (w.match(/[aeiouy][ëïöü]/g) || []).length;
+  const sung = /[^aeiouy][éèêë]$/.test(w) && w.length > 3 ? 1 : 0;
+  return apart + sung;
 }
 
 /**
@@ -57,7 +88,8 @@ export function cleanWord(word) {
 export function syllableCount(word) {
   const w = cleanWord(word).replace(/'/g, '');
   if (!w) return 0;
-  let count = 0;
+  if (LOAN_WORDS.has(w)) return LOAN_WORDS.get(w);
+  let count = accentSyllables(word);
   let previousWasVowel = false;
   for (let i = 0; i < w.length; i++) {
     const isVowel = VOWELS.includes(w[i]);
@@ -96,7 +128,8 @@ export function syllableCount(word) {
 export function stressIndex(word) {
   const w = cleanWord(word);
   if (!w) return -1;
-  const count = syllableCount(w);
+  const count = syllableCount(word);
+  if (LOAN_STRESS.has(w)) return LOAN_STRESS.get(w);
   if (count === 1) return FUNCTION_WORDS.has(w) ? -1 : 0;
   for (const ending of PENULT_ENDINGS) {
     if (w.endsWith(ending)) return Math.max(0, count - 2);
@@ -120,11 +153,13 @@ export function stressIndex(word) {
  * which word it came from and whether it is stressed.
  */
 export function scanLine(line) {
-  const words = String(line ?? '').split(/[\s—–-]+/).map(cleanWord).filter(Boolean);
+  // Counted as TYPED (the accents say how a word is sung), kept as cleaned.
+  const typed = String(line ?? '').split(/[\s—–-]+/).filter((word) => cleanWord(word));
+  const words = typed.map(cleanWord);
   const syllables = [];
-  for (const word of words) {
-    const count = syllableCount(word);
-    const stress = stressIndex(word);
+  for (const [at, word] of words.entries()) {
+    const count = syllableCount(typed[at]);
+    const stress = stressIndex(typed[at]);
     for (let i = 0; i < count; i++) {
       syllables.push({ word, index: i, of: count, stressed: i === stress });
     }

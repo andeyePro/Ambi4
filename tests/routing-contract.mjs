@@ -198,7 +198,7 @@ test('D4: several edges naming the same destination collapse to exactly one, and
     ],
   });
   const byDest = Object.fromEntries(mixed.routing.map((e) => [e.destination, e.source]));
-  assert.deepEqual(byDest, { 'pad:level': 'lfo.1', 'bass:level': 'macro.1' },
+  assert.deepEqual(byDest, { 'pad.level': 'lfo.1', 'bass.level': 'macro.1' },
     `D4: each destination must independently keep its OWN last writer — got ${JSON.stringify(byDest)}`);
 });
 
@@ -250,11 +250,11 @@ test('the 64-edge cap truncates the raw list silently — the survivors are exac
   assert.equal(out.routing.length, 64,
     `the routing cap must store exactly 64 edges out of 100 offered, got ${out.routing.length}`);
   const survivorDests = out.routing.map((e) => e.destination).sort((a, b) => {
-    const ai = Number(a.match(/^t(\d+):/)[1]);
-    const bi = Number(b.match(/^t(\d+):/)[1]);
+    const ai = Number(a.match(/^t(\d+)\./)[1]);
+    const bi = Number(b.match(/^t(\d+)\./)[1]);
     return ai - bi;
   });
-  const wantDests = Array.from({ length: 64 }, (_, i) => `t${i}:level`);
+  const wantDests = Array.from({ length: 64 }, (_, i) => `t${i}.level`);
   assert.deepEqual(survivorDests, wantDests,
     `the surviving edges must be the FIRST 64 offered (t0..t63) — got ${JSON.stringify(survivorDests)}`);
 });
@@ -280,7 +280,7 @@ test('routing refusals: unknown source namespace, malformed/non-string/missing d
   });
   assert.equal(out.routing.length, 1,
     `every malformed edge must be dropped, leaving only the good one; got ${JSON.stringify(out.routing)}`);
-  assert.deepEqual(out.routing[0], { source: 'macro.1', destination: 'pad:level' },
+  assert.deepEqual(out.routing[0], { source: 'macro.1', destination: 'pad.level' },
     'the one good edge must survive unchanged despite nine malformed neighbours in the same array');
 });
 
@@ -299,11 +299,11 @@ test('a non-array `routing` value refuses the whole set, clearing what was store
 
 test('sampling: chord and section are stored, bar is the default and is never itself stored, an ungrammatical key is dropped', () => {
   const stored = sanitiseParams({ sampling: { 'pad:level': 'chord', 'pad:pan': 'section' } });
-  assert.deepEqual(stored.sampling, { 'pad:level': 'chord', 'pad:pan': 'section' },
-    'chord and section must be stored verbatim, keyed exactly like the walks');
+  assert.deepEqual(stored.sampling, { 'pad.level': 'chord', 'pad.pan': 'section' },
+    'chord and section must be stored verbatim, keyed by the dial\'s address');
 
   const explicitBar = sanitiseParams({ sampling: { 'pad:level': 'bar' } });
-  assert.equal(explicitBar.sampling['pad:level'], undefined,
+  assert.equal(explicitBar.sampling['pad.level'], undefined,
     'an explicit "bar" must never be STORED as a token — bar is the unstored default, not a literal on the wire');
 
   const ungrammatical = sanitiseParams({ sampling: { 'bad key': 'chord' } });
@@ -313,7 +313,7 @@ test('sampling: chord and section are stored, bar is the default and is never it
 
 test('sampling: "note" is REFUSED at the sanitiser rather than accepted-and-played-as-bar — the honesty ruling', () => {
   const out = sanitiseParams({ sampling: { 'pad:level': 'note' } });
-  assert.equal(out.sampling['pad:level'], undefined,
+  assert.equal(out.sampling['pad.level'], undefined,
     '"note" must not be stored at all: the per-note resolution path does not exist yet, so no stored token may claim it does');
 });
 
@@ -502,12 +502,12 @@ test('dangling: removing a track drops the edges and sampling overrides naming i
   assert.equal(engine.getParams().routing.length, 3, 'setup: all three edges stored while the track exists');
   engine.removeTrack(id);
   const after = engine.getParams();
-  assert.deepEqual(after.routing.map((e) => e.destination).sort(), ['@global:complexity', 'pad:level'],
+  assert.deepEqual(after.routing.map((e) => e.destination).sort(), ['@global.complexity', 'pad.level'],
     `only the removed track's edge may go; got ${JSON.stringify(after.routing)}`);
-  assert.equal(after.sampling[`${id}:level`], undefined, 'its sampling override must go with it');
-  assert.equal(after.sampling['pad:level'], 'section', 'a neighbour sampling override must stay');
+  assert.equal(after.sampling[`${id}.level`], undefined, 'its sampling override must go with it');
+  assert.equal(after.sampling['pad.level'], 'section', 'a neighbour sampling override must stay');
   const again = engine.addTrack({ label: 'Drone', family: 'melodic', voiceSet: 'pad' }).id;
-  assert.ok(!engine.getParams().routing.some((e) => e.destination.startsWith(`${again}:`)),
+  assert.ok(!engine.getParams().routing.some((e) => e.destination.startsWith(`${again}.`)),
     `a track re-added (${again}) must not silently inherit the dead patch`);
 });
 
@@ -521,7 +521,7 @@ test('unknown sources: refused cleanly and REPORTED with index and reason; good 
     { source: 'lfo.9', destination: 'pad:volume' },
     { source: 'macro.1', destination: 'no colon' },
   ] });
-  assert.deepEqual(engine.getParams().routing, [{ source: 'macro.1', destination: 'pad:pan' }]);
+  assert.deepEqual(engine.getParams().routing, [{ source: 'macro.1', destination: 'pad.pan' }]);
   assert.equal(reports.length, 1, 'one report per offending setParams');
   assert.deepEqual(reports[0].refused.map((r) => [r.index, r.reason]),
     [[0, 'unknown-source'], [2, 'unknown-source'], [3, 'bad-destination']]);
@@ -536,16 +536,184 @@ test('cycles: no destination can name a source, so a patch through a source is r
   const engine = createEngine({}, { rng: seededRng(7003) });
   engine.setParams({ routing: [
     { source: 'macro.1', destination: 'macro.1:value' },
+    { source: 'macro.1', destination: 'macro.1.value' },
+    { source: 'macro.1', destination: 'lfo.1.bars' },
     { source: 'lfo.1', destination: 'lfo.1:bars' },
     { source: 'macro.1', destination: 'lfo.1:bars' },
     { source: 'macro.1', destination: '@global:macro1' },
   ] });
   const kept = engine.getParams().routing.map((e) => e.destination);
-  assert.ok(!kept.some((d) => d.split(':')[0].includes('.')),
+  assert.deepEqual(kept, ['@global.macro1'],
     `a source-addressed destination must never be stored; got ${JSON.stringify(kept)}`);
   // macro1 and lfo1 are not walked dials: an edge onto them cannot feed back.
   const spans = engine.getParams().spans || {};
   assert.equal(spans.macro1, undefined);
+});
+
+// --------------------------------------------------------------------------
+// 8. One address grammar (open question 1a): read the colon for ever, write
+//    the dot
+// --------------------------------------------------------------------------
+
+/** The pad's level (and what else `read` asks for) on every bar of a run. */
+async function playedBars(params, seed, read = (r) => r.tracks.pad.level, onBar = null) {
+  const { tracks, ...rest } = params;
+  const engine = createEngine({
+    bpm: 240, speed: 2, complexity: 0.5, structure: 'abab', timeSignature: '4/4', harmony: { rhythm: 4 },
+    ...rest,
+    tracks: { ...tracksAll('off'), ...tracks },
+  }, { rng: seededRng(seed) });
+  const bars = [];
+  engine.on('bar', () => {
+    bars.push(read(engine.getResolved()));
+    if (onBar) onBar(engine, bars.length);
+  });
+  await engine.start();
+  await advance(14);
+  engine.stop();
+  assert.ok(bars.length >= 10, `only ${bars.length} bars played`);
+  return bars;
+}
+const PAD = { state: 'on', level: { min: 0.2, max: 0.8 }, randomness: 0.5 };
+
+test('grammar: both spellings of a dial address read as one, and a second pass changes nothing', () => {
+  const old = sanitiseParams({
+    routing: [{ source: 'lfo.1', destination: 'melody:patch.keys.filter.cutoff' }, { source: 'macro.1', destination: '@global:bpm' }],
+    sampling: { 'pad:level': 'chord', 'bass:vary.volume': 'section' },
+    stepRule: { 'pad:level': 'pingpong' },
+  });
+  assert.deepEqual(old.routing, [
+    { source: 'lfo.1', destination: 'melody.patch.keys.filter.cutoff' }, { source: 'macro.1', destination: '@global.bpm' }]);
+  assert.deepEqual(old.sampling, { 'pad.level': 'chord', 'bass.vary.volume': 'section' });
+  assert.deepEqual(old.stepRule, { 'pad.level': 'pingpong' });
+  const again = sanitiseParams(JSON.parse(JSON.stringify({ routing: old.routing, sampling: old.sampling, stepRule: old.stepRule })));
+  assert.deepEqual([again.routing, again.sampling, again.stepRule], [old.routing, old.sampling, old.stepRule]);
+  // One slot per dial, whichever way each edge spelled it.
+  assert.deepEqual(sanitiseParams({ routing: [
+    { source: 'lfo.1', destination: 'pad:level' }, { source: 'macro.1', destination: 'pad.level' }] }).routing,
+  [{ source: 'macro.1', destination: 'pad.level' }]);
+});
+
+test('grammar: a piece stored in the old spelling plays value for value as the same piece in the new one', async () => {
+  const piece = (a) => ({
+    tracks: {
+      pad: { ...PAD, driftShape: 'step', driftBars: 2 },
+      bass: { ...PAD, walkSeed: 77 },
+    },
+    routing: [{ source: 'lfo.1', destination: a('pad', 'randomness') }],
+    sampling: { [a('bass', 'level')]: 'chord' },
+    stepRule: { [a('pad', 'level')]: 'pingpong' },
+  });
+  const read = (r) => [r.tracks.pad.level, r.tracks.bass.level, r.tracks.pad.randomness];
+  const old = await playedBars(piece((t, d) => `${t}:${d}`), 811, read);
+  const now = await playedBars(piece((t, d) => `${t}.${d}`), 811, read);
+  const n = Math.min(old.length, now.length);
+  assert.deepEqual(now.slice(0, n), old.slice(0, n));
+  assert.ok(new Set(old.map((b) => b[0])).size > 1, 'the pad must actually step');
+});
+
+// --------------------------------------------------------------------------
+// 9. A dial as a source (open question 2a): `param.` plus its own address
+// --------------------------------------------------------------------------
+
+test('param sources: every readable dial round-trips; one this build has not got, or an old spelling, is refused', () => {
+  const good = ['param.@global.complexity', 'param.@global.bpm', 'param.bass.level', 'param.bass.vary.volume',
+    'param.arp.density', 'param.ghost.level', 'param.pad.patch.warm.filter.cutoff'];
+  const kept = sanitiseParams({ routing: good.map((source, i) => ({ source, destination: `melody.d${i}` })) }).routing;
+  assert.deepEqual(kept.map((e) => e.source), good);
+  const bad = ['param', 'param.', 'param.pad', 'param.pad.banana', 'param.@global.banana', 'param.@global:complexity',
+    'param.pad.patch.warm.filter.type', 'param.lfo.1', 'param.pad.constructor', 'param.@global.toString'];
+  const refused = engineModule.routingRefusals(bad.map((source) => ({ source, destination: 'pad.level' })));
+  assert.deepEqual(refused.map((r) => [r.source, r.reason]), bad.map((source) => [source, 'unknown-source']));
+});
+
+test('param sources: Energy drives the pad Level, exactly, and follows a hand on the dial', async () => {
+  const bars = await playedBars({
+    tracks: { pad: PAD }, complexity: 0.25,
+    routing: [{ source: 'param.@global.complexity', destination: 'pad.level' }],
+  }, 901, undefined, (engine, n) => { if (n === 5) engine.setParams({ complexity: 1 }); });
+  for (const v of bars.slice(1, 5)) assert.ok(Math.abs(v - (0.2 + 0.6 * 0.25)) < 1e-9, `level ${v} at Energy 0.25`);
+  assert.ok(Math.abs(bars.at(-1) - 0.8) < 1e-9, `level ${bars.at(-1)} at Energy 1`);
+});
+
+test('param sources: a spread dial is read where it stands this bar, across its own travel, and so is a whole chain', async () => {
+  const bars = await playedBars({
+    tracks: { pad: PAD, bass: { ...PAD, level: { min: 0, max: 1 } }, melody: { ...PAD, density: { min: 0.5, max: 1.5 } } },
+    lfo1: { bars: 4 },
+    // Listed backwards on purpose: the order edges were made in is not the
+    // order they must be delivered in.
+    routing: [
+      { source: 'param.melody.density', destination: 'pad.level' },
+      { source: 'param.bass.level', destination: 'melody.density' },
+      { source: 'lfo.1', destination: 'bass.level' },
+    ],
+  }, 902, (r) => [r.tracks.bass.level, r.tracks.melody.density, r.tracks.pad.level]);
+  for (const [bass, density, pad] of bars.slice(1)) {
+    assert.ok(Math.abs(density - (0.5 + bass)) < 1e-9, `density ${density} with the bass at ${bass}`);
+    // Density's travel is 0 to 2: its middle is 1, not the middle of its spread.
+    assert.ok(Math.abs(pad - (0.2 + 0.6 * (density / 2))) < 1e-9, `pad ${pad} with density at ${density}`);
+  }
+  assert.ok(new Set(bars.map((b) => b[2].toFixed(6))).size > 2, 'the chain must move');
+});
+
+test('param sources: a log dial is read by its travel, and an untouched voice dial by the voice\'s own setting', async () => {
+  const cutoff = Math.sqrt(40 * 12000); // half way round the Cutoff dial
+  const bars = await playedBars({
+    tracks: { pad: { ...PAD, voice: 'warm' } }, patches: { pad: { warm: { filter: { cutoff } } } },
+    routing: [{ source: 'param.pad.patch.warm.filter.cutoff', destination: 'pad.level' }],
+  }, 903);
+  for (const v of bars.slice(1)) assert.ok(Math.abs(v - 0.5) < 1e-6, `half way round Cutoff read ${v}, wanted 0.5`);
+  const { VOICES } = await import('../src/scripts/engine-voices.js');
+  const own = VOICES.pad.warm.defaults.filter.cutoff;
+  const want = 0.2 + 0.6 * (Math.log(own / 40) / Math.log(12000 / 40));
+  const untouched = await playedBars({
+    tracks: { pad: { ...PAD, voice: 'warm' } }, routing: [{ source: 'param.pad.patch.warm.filter.cutoff', destination: 'pad.level' }],
+  }, 903);
+  assert.ok(Math.abs(untouched.at(-1) - want) < 1e-6, `Warm's own cutoff read ${untouched.at(-1)}, wanted ${want}`);
+});
+
+test('param sources: a dial on a track the piece lacks is inert; the destination drifts on its own', async () => {
+  const bars = await playedBars({ tracks: { pad: PAD }, routing: [{ source: 'param.ghost.level', destination: 'pad.level' }] }, 904);
+  const plain = await playedBars({ tracks: { pad: PAD } }, 904);
+  const n = Math.min(bars.length, plain.length);
+  assert.deepEqual(bars.slice(0, n), plain.slice(0, n));
+});
+
+// --------------------------------------------------------------------------
+// 10. Error states a dial as a source makes possible
+// --------------------------------------------------------------------------
+
+test('circular: the edge that closes a loop is refused as circular; the edges already there stay', () => {
+  const list = [
+    { source: 'param.pad.level', destination: 'bass.level' },
+    { source: 'param.bass.level', destination: 'arp:level' },
+    { source: 'param.arp.level', destination: 'pad.level' },
+    { source: 'param.melody.level', destination: 'melody:level' },
+    { source: 'macro.1', destination: 'melody.randomness' },
+  ];
+  assert.deepEqual(sanitiseParams({ routing: list }).routing.map((e) => e.destination), ['bass.level', 'arp.level', 'melody.randomness']);
+  assert.deepEqual(engineModule.routingRefusals(list).map((r) => [r.index, r.reason]), [[2, 'circular'], [3, 'circular']]);
+  // Re-patching one link of a would-be loop is not a loop.
+  assert.equal(engineModule.routingRefusals([list[0], list[1], { source: 'macro.1', destination: 'bass.level' }, list[2]]).length, 0);
+});
+
+test('circular: a dial on Auto closes a loop no edge spells; the piece plays on and stays inside its spans', async () => {
+  // Dynamics on Auto follows Randomness, and Randomness is patched to it.
+  const bars = await playedBars({
+    tracks: { pad: { ...PAD, randomness: { min: 0.3, max: 0.6 }, macroPatch: ['dynamics'] } },
+    routing: [{ source: 'param.pad.vary.volume', destination: 'pad.randomness' }],
+  }, 905, (r) => r.tracks.pad.randomness);
+  for (const v of bars) assert.ok(v >= 0.3 - 1e-9 && v <= 0.6 + 1e-9, `randomness ${v} left its span`);
+});
+
+test('deleting a source: a removed track takes the edges its dials drive, and the driven dial walks on', () => {
+  const engine = createEngine({}, { rng: seededRng(906) });
+  const id = engine.addTrack({ label: 'Drone', family: 'melodic', voiceSet: 'pad' }).id;
+  engine.setParams({ routing: [
+    { source: `param.${id}.level`, destination: 'pad.level' }, { source: 'lfo.1', destination: 'bass.level' }] });
+  assert.equal(engine.getParams().routing.length, 2);
+  engine.removeTrack(id);
+  assert.deepEqual(engine.getParams().routing, [{ source: 'lfo.1', destination: 'bass.level' }]);
 });
 
 // --------------------------------------------------------------------------

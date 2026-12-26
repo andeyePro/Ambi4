@@ -18,8 +18,10 @@
  * The drive FAILS on structural faults — a console error, a genre that would
  * not pin, a track switched ON that never plays a note in 48 bars, an
  * off-scale note on a track whose Dissonance cannot reach above zero, a
- * chord loop the engine kept (harmony.seed survived) yet never visits — and
- * returns everything else as numbers, so the taste questions (too sparse, too
+ * chord loop the engine kept (harmony.seed survived) yet never visits, a
+ * genre whose median level sits more than LOUDNESS_SPREAD_DB from the two
+ * public genres' (open question 47: switching genre must not jump the volume) —
+ * and returns everything else as numbers, so the taste questions (too sparse, too
  * loud, too quiet for too long) are reported with evidence for the owner to
  * rule on, never decided here. (`findings` in the result carries both kinds,
  * each tagged `fault` or `ruling`.)
@@ -32,6 +34,11 @@ const BARS = 48;
 const CONCURRENCY = 5;
 const STAGGER_MS = 5000;
 const SEEDS = [1001, 20260];
+// The loudness reference: the two public genres. Every other genre's median
+// must sit within LOUDNESS_SPREAD_DB of theirs (the owner's target is about
+// 3 dB; the extra decibel is the two seeds' own draw-to-draw spread).
+const LOUDNESS_REFERENCE = ['synthwave', 'techno-tools'];
+const LOUDNESS_SPREAD_DB = 4;
 const GENRES = [
   'acid-jazz', 'ambient', 'bossa', 'cinematic', 'deep-house', 'downtempo',
   'lofi-beats', 'minimalism', 'new-age', 'soul-groove', 'synthwave', 'techno-tools',
@@ -350,6 +357,26 @@ export default async function drive(page) {
 
   const faults = [];
   for (const r of results) for (const f of r.findings || []) if (f.kind === 'fault') faults.push(`${r.genre}/${r.seed}: ${f.what}${f.sample ? ' ' + JSON.stringify(f.sample) : ''}`);
+
+  // Loudness ACROSS genres (open question 47). The genres used to sit in two
+  // groups about ten decibels apart, so switching genre was also a jump in
+  // volume. Each genre's median bar level (the mean of its two seeds) must now
+  // sit within LOUDNESS_SPREAD_DB of the two public genres' (Synthdrive and
+  // Machine Tools, the reference, whose sound is the owner's and does not
+  // move). A genre's level is its own per-track Level dials in the Rules
+  // panel, so the fix for a failure here is in its data file, never in code.
+  const genreDb = {};
+  for (const r of results) if (r.loudness && r.loudness.medianDb > -120) (genreDb[r.genre] ||= []).push(r.loudness.medianDb);
+  const refs = LOUDNESS_REFERENCE.filter((g) => genreDb[g]).map((g) => mean(genreDb[g]));
+  const loudness = { referenceDb: refs.length ? +mean(refs).toFixed(1) : null, spreadDb: LOUDNESS_SPREAD_DB, perGenre: {} };
+  for (const [genre, xs] of Object.entries(genreDb)) {
+    const at = +mean(xs).toFixed(1);
+    const off = loudness.referenceDb === null ? null : +(at - loudness.referenceDb).toFixed(1);
+    loudness.perGenre[genre] = { medianDb: at, offDb: off };
+    if (off !== null && Math.abs(off) > LOUDNESS_SPREAD_DB) {
+      faults.push(`${genre}: median ${at} dBFS is ${off > 0 ? '+' : ''}${off} dB from the public genres' ${loudness.referenceDb} dBFS (allowed ±${LOUDNESS_SPREAD_DB})`);
+    }
+  }
   const table = results.map((r) => ({
     genre: r.genre, seed: r.seed, bpm: r.bpm, ts: r.timeSignature, key: `${r.root} ${r.mode}`, structure: r.structure,
     perBar: Object.fromEntries(Object.entries(r.tracks || {}).map(([id, t]) => [id, `${t.state}:${t.notesPerBar.mean}(${t.notesPerBar.min}-${t.notesPerBar.max})`])),
@@ -360,8 +387,8 @@ export default async function drive(page) {
   if (faults.length) {
     // The runner prints only a RETURNED result; a thrown one keeps its message.
     // The full record is the evidence, so it goes to stdout before the throw.
-    console.log('GENRE-MEASURE DETAIL ' + JSON.stringify({ runs: results.length, bars: BARS, table, detail: results }));
+    console.log('GENRE-MEASURE DETAIL ' + JSON.stringify({ runs: results.length, bars: BARS, loudness, table, detail: results }));
     throw new Error(`genre-measure-drive: ${faults.length} fault(s)\n` + faults.map((f) => '  ✗ ' + f).join('\n') + '\n\nTABLE\n' + JSON.stringify(table, null, 1));
   }
-  return { runs: results.length, bars: BARS, table, detail: results };
+  return { runs: results.length, bars: BARS, loudness, table, detail: results };
 }

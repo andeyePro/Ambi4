@@ -12,9 +12,9 @@
  * must be drawn [0, 1], a linear row's over its own ends — so the page draws
  * as log exactly the rows the registry declares log — and every dial's
  * Home/End must store the row's ends in the ENGINE, which is the only witness
- * that a log dial's normalised axis maps onto its row's domain. The two dials
- * that depart from their row (Octave's ±1, Resonance drawn linear) are held
- * to exactly their recorded departure in DEPARTURES, pending the owner.
+ * that a log dial's normalised axis maps onto its row's domain. No dial
+ * departs from its row: Octave's ±1 and Resonance drawn linear, the last two,
+ * were ruled on (open questions 11 and 10).
  */
 
 /**
@@ -41,27 +41,6 @@
  * hides it rather than removing it, so every query is scoped to the panel
  * being read.
  */
-
-/**
- * The dials that deliberately depart from their registry row, each with the
- * owner's open ruling it waits on. The page keeps the same set in
- * index.astro's DIAL_DEPARTURES (tests/registry-contract.mjs pins it there);
- * this drive holds each one to EXACTLY its recorded departure, so the entry
- * cannot widen quietly, and a ruling either way turns it red until this list
- * follows. A new entry has to carry its ruling too — a dial quietly differing
- * from what the engine accepts is a dial that cannot reach values a share
- * link can carry.
- */
-const DEPARTURES = {
-  'source.octave': {
-    ruling: 'the dial ships ±1 while the row takes ±2 — held pending the owner (fromClaude 11)',
-    dial: [-1, 1],
-  },
-  'filter.q': {
-    ruling: 'the row says log and Resonance is drawn linear — held pending the owner (fromClaude 10/28)',
-    curve: 'linear',
-  },
-};
 
 const near = (a, b) => typeof a === 'number' && Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
 
@@ -181,21 +160,19 @@ export default async function drive(page) {
       check(`${d.field} has a numeric registry row`, d.kind, (k) => k !== null && k !== undefined);
       continue;
     }
-    const dep = DEPARTURES[d.field] || {};
-    const reach = dep.dial || d.row;
-    const curve = dep.curve || d.curve;
-    const tag = dep.ruling ? ` (recorded departure: ${dep.ruling})` : '';
+    const reach = d.row;
+    const curve = d.curve;
     // The drawing: a LOG dial reports 0..1 in ARIA by construction —
     // addLogKnob maps the row's domain onto a normalised axis — so a log row
     // must be drawn [0, 1] and a linear row over its own ends. A log row
     // drawn over its ends is a dial drawn linear against its row.
-    check(`${d.field} is drawn ${curve} over ${curve === 'log' ? '[0,1]' : JSON.stringify(reach)}${tag}`,
+    check(`${d.field} is drawn ${curve} over ${curve === 'log' ? '[0,1]' : JSON.stringify(reach)}`,
       [d.min, d.max], curve === 'log' ? [0, 1] : reach);
     // The reach: Home and End land on the ends the engine stores. For a log
     // dial this is the only witness that its normalised axis maps onto the
     // row's domain rather than some other one.
     const ends = await reachEnds(d.field);
-    check(`${d.field}'s Home/End store ${JSON.stringify(reach)} in the engine${tag}`,
+    check(`${d.field}'s Home/End store ${JSON.stringify(reach)} in the engine`,
       ends, (v) => near(v[0], reach[0]) && near(v[1], reach[1]));
   }
 

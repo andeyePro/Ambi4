@@ -31,7 +31,8 @@
  *                (every patch field is 'voice'; v0.0.249 added the first
  *                'master' and 'track' rows, `master.drive` and `track.drive`,
  *                keyed by their own prefix rather than `patch.` — bus rows
- *                join the table as their phases land)
+ *                join the table as their phases land; `polish.glue` and
+ *                `polish.tone` are 'master' rows living at params.polish)
  * - `sampling` — when a stepped modulation source fires for this parameter
  *                ('bar' is the walk every build has had; the four legal
  *                values are reserved below)
@@ -79,7 +80,7 @@ const SYNC_SLAVES = Object.freeze(['saw', 'pulse']);
  */
 export const RESERVED_TOKENS = Object.freeze({
   pathLevels: Object.freeze(['dial', 'voice', 'instrument', 'track', 'bus', 'master']),
-  modulationSources: Object.freeze(['env', 'lfo', 'macro']),
+  modulationSources: Object.freeze(['env', 'lfo', 'macro', 'param']),
   utilityModules: Object.freeze(['sh', 'mix', 'mul', 'slew']),
   sampling: Object.freeze(['note', 'bar', 'chord', 'section']),
   stepRules: Object.freeze(['absolute', 'walk', 'up', 'down', 'pingpong', 'cycle']),
@@ -220,8 +221,8 @@ export const PARAM_REGISTRY = Object.freeze({
   // hard sync" row): a band-limited oscillator on an AudioWorklet
   // (src/scripts/pulse-kernel.js). Read only by a voice whose defaults
   // publish `pulse`, and only the fields it publishes: Pulse bass has Width,
-  // Sync lead has Ratio, Slave and Width (which shapes it only on a pulse
-  // slave, as its hint says). Ratio is the slave's frequency over the note,
+  // Sync lead has Ratio, Synced wave (`slave` on the wire) and Width (which
+  // shapes it only on a synced pulse, as its hint says). Ratio is the slave's frequency over the note,
   // three octaves on a log dial.
   'patch.pulse.width': number(0.05, 0.95, { hint: 'How wide the pulse is: thin and nasal near either end, hollow and square in the middle. On a synced saw it does nothing.' }),
   'patch.pulse.ratio': number(1, 8, { curve: 'log', hint: 'The synced pitch over the note: 1 is a plain tone, higher drags a bright, vocal peak up through the harmonics.' }),
@@ -251,6 +252,15 @@ export const PARAM_REGISTRY = Object.freeze({
   'track.octaveWander': number(...DIAL_DOMAIN.octaveWander, { scope: 'track', hint: 'How often a note jumps an octave up or down. At Auto it follows the track\'s Randomness.' }),
   'track.voiceWander': number(...DIAL_DOMAIN.voiceWander, { scope: 'track', hint: 'How likely the track is to wander to another of its voices at each bar, when no voice rule says otherwise. At Auto it follows the track\'s Randomness.' }),
   'track.passingNotes': number(...DIAL_DOMAIN.passingNotes, { scope: 'track', hint: 'How often a note steps to its neighbour in the scale on the way: a passing tone, always in key. Dissonance decides first; this adds in-key steps to the notes it leaves alone.' }),
+  // Polish (TODO.md "Default-sound improvements that are actually cheap"):
+  // the master's glue compressor and tilt EQ, `params.polish.glue` and
+  // `params.polish.tone`. Sparse like Drive — absent at 0, and 0 builds no
+  // node — and the third Polish dial, warmth, IS master.drive: one saturator
+  // on the master, not two. Not rangeable, for Drive's reason: a compressor
+  // or a tilt that wandered bar to bar would pump the mix, and a refused span
+  // says so rather than playing its midpoint.
+  'polish.glue': number(0, 1, { scope: 'master', rangeable: false, hint: 'Gently squeezes the whole mix so it sits together: off at the left, the loud moments pulled down further to the right. Quiet passages keep their level.' }),
+  'polish.tone': number(-1, 1, { scope: 'master', rangeable: false, hint: 'Tilts the whole mix: darker and fuller to the left, brighter and lighter to the right, untouched in the middle.' }),
 });
 
 /** The rows of one patch section, as [field, row] pairs in table order. */

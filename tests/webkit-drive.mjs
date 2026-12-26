@@ -240,7 +240,7 @@ const audio = (page) => page.evaluate(() => ({
   ctx: window.__wkCtxs.map((c) => c.state),
   out: window.__ambi4Engine.getOutputInfo(),
   hold: { ...window.__wkHold },
-  pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'),
+  pressed: document.getElementById('toggle-play').getAttribute('data-on'),
 }));
 const fits = (page) => page.evaluate(() => ({ vw: innerWidth, sw: document.documentElement.scrollWidth, scale: visualViewport.scale }));
 const openFoldFor = async (page, selector) => {
@@ -671,7 +671,6 @@ export default async function drive(harnessPage) {
       const P = `[${C.name} record]`;
       const ctx = await browser.newContext(C.options);
       await ctx.addInitScript(INIT);
-      await ctx.addInitScript(() => { try { localStorage.setItem('ambi4:dev', '1'); } catch {} });
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push('pageerror: ' + (e && e.message ? e.message : String(e))));
@@ -687,7 +686,7 @@ export default async function drive(harnessPage) {
       await pressSel('#toggle-play');
       await untilEngine(page, (a) => a.running && a.ctx.at(-1) === 'running');
       await page.waitForTimeout(600);
-      const rec = await page.evaluate(() => { const b = document.getElementById('record-toggle'); return b ? { hidden: b.hidden || !b.getClientRects().length, disabled: b.disabled } : null; });
+      const rec = await page.evaluate(() => { const b = document.getElementById('record-toggle'); return b ? { hidden: b.hidden || !b.getClientRects().length, disabled: b.getAttribute('aria-disabled') === 'true' } : null; });
       notes.push({ P, recordButton: rec });
       check(`${P} the record button is reachable under the dev unlock`, rec && !rec.hidden && !rec.disabled, (v) => v === true);
       if (rec && !rec.hidden && !rec.disabled) {
@@ -709,7 +708,7 @@ export default async function drive(harnessPage) {
       }
       // The WAV tap (OfflineAudioContext-free: a capture off the output
       // analyser) is the other download; WebKit must hand over a .wav too.
-      const wav = await page.evaluate(() => { const b = document.getElementById('wav-save'); return b ? { hidden: b.hidden || !b.getClientRects().length, disabled: b.disabled } : null; });
+      const wav = await page.evaluate(() => { const b = document.getElementById('wav-save'); return b ? { hidden: b.hidden || !b.getClientRects().length, disabled: b.getAttribute('aria-disabled') === 'true' } : null; });
       check(`${P} the Save-as-WAV button is reachable under the dev unlock`, wav && !wav.hidden && !wav.disabled, (v) => v === true);
       if (wav && !wav.hidden && !wav.disabled) {
         await pressSel('#wav-save');

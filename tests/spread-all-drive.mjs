@@ -34,6 +34,7 @@ const ENUM_DIALS = new Set(['Type', 'Processor']);
  *   Drive       — docs/engine-v2-contract.md § Drive: registry rows
  *                 master.drive / track.drive are rangeable:false; a drive that
  *                 wandered bar to bar would pump the tone.
+ *   Glue, Tone  — § Polish: polish.glue / polish.tone, Drive's reason.
  *   Loop chance — docs/engine-v2-contract.md § The chord loop as voiced:
  *                 harmony.hookRule.chance is already a probability rolled at
  *                 every When, and its left end is two named positions.
@@ -54,6 +55,8 @@ const ENUM_DIALS = new Set(['Type', 'Processor']);
  */
 const SINGLE_VALUED = new Map([
   ['Drive', /pump the tone/],
+  ['Glue', /pump the tone/],
+  ['Tone', /pump the tone/],
   ['Loop chance', /already a chance/],
   ['Drift rate', /pace every other/],
   ['Chance', /already a chance/],

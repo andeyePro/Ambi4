@@ -302,6 +302,13 @@ function sketchbookMigrated() {
  * Checked by switching the stream off (bassStream returning the piece's
  * rng): every digest here reproduces the one before it.
  *
+ * Re-taken for 27.0 beta 4, on purpose: the ten hidden genres (each track keeps
+ * the instrument it names; six rebalanced), breathe and far-rain (one chord),
+ * night-shift (its tick), and first-light (its pad no longer rests on the
+ * opening chord). Synthdrive, Machine Tools and the other eight presets: as were.
+ * Re-taken for 27.0 beta 5, on purpose: first-light, sketchbook, bossa,
+ * acid-jazz and soul-groove (triplet arps are no longer swung); lofi-beats,
+ * downtempo, deep-house, soul-groove and acid-jazz (their kit enters earlier).
  * Re-taken 2026-12-18 (engine leftovers), preset:far-rain alone, on purpose:
  * its texture is marked continuous (tracks.texture.continuous), so the rain
  * plays every pulse that would otherwise open a gap. With the flag removed
@@ -313,38 +320,93 @@ function sketchbookMigrated() {
  * mode, so its groove-fifth now plays the octave instead of an off-mode D
  * (ambient-engine.js scheduleBass, fifthAbove). With fifthAbove returning
  * root + 7 both reproduce the digests before it.
+ *
+ * Re-taken 2026-12-18 (sweep/cancels), preset:deep-focus and preset:push, on
+ * purpose: both play a MANUAL bass grid, whose draws (each step's Chance, the
+ * fifth, the velocity, the pocket) now come from the bass's own stream
+ * (planBassManual, bassStream) so editing the grid moves only the bass. With
+ * planBassManual drawing from the piece's rng again both reproduce the
+ * digests before it.
+ *
+ * Re-taken 2026-12-18 (swing, open question 55), eleven shipped configs and the
+ * sketchbook piece, on purpose: preset:first-light, preset:sketchbook and
+ * genre:acid-jazz, bossa, cinematic, deep-house, downtempo, lofi-beats,
+ * new-age, soul-groove and synthwave play a mono melody under swing, and a
+ * trimmed note is now held to its SWUNG gap (ambient-engine.js, heldBeats)
+ * instead of the straight one. Checked by switching that one line back to
+ * the straight gap: every digest here reproduces the one before it. The
+ * pulse-paired swing of open question 53 (same commit) moves none of them: no
+ * config here plays a compound metre with swing inside the window.
+ */
+/**
+ * Re-taken for open question 54 (the bass folds into BASS_RANGE), with this
+ * suite's own --print: the pieces whose bass passed G3 in the rendered bars
+ * moved — First light, Push, Sketchbook, Night shift and the hand link — and
+ * nothing else. The previous digests were reproduced exactly by the
+ * pre-fix engine (AMBI4_SRC at origin/dev's src) before re-freezing.
+ */
+/**
+ * Re-taken 2026-12-18 (genre loudness, open question 47), the ten hidden
+ * genres, on purpose and by their own data alone: each genre's per-track
+ * Levels were scaled by one factor so its median level sits within a few
+ * decibels of the public genres' (the graph digest records track gains; no
+ * note moves, audio-reference is unchanged). Synthwave, Techno Tools and
+ * every preset do not move.
+ */
+/**
+ * Re-taken for open question 56 (the bass sent with its own beat), seventeen
+ * shipped configs and both pieces, on purpose: the bass is still planned
+ * whole at the barline, but each note is sent by its own pulse, so its events
+ * interleave with the other tracks' and the voices' seeded Math.random
+ * colours are drawn in that order. NO note moved: over these 26 pieces all
+ * 3,935 notes are the same set before and after, with pitch, velocity, length
+ * and pan identical and onsets equal to within 1e-14 s (float rounding of the
+ * pulse clock); audio-reference is unchanged, 24/24.
+ */
+/**
+ * Re-taken for the preset loudness levelling, the twelve presets, on purpose
+ * and by their own data alone: every track Level of a preset is scaled by one
+ * factor (tests/preset-loudness-drive.mjs measures them). The graph digest
+ * records track gains; no note moves (audio-reference is unchanged).
+ *
+ * Re-taken for 27.0 beta 4, on purpose: note lengths are counted on the swung
+ * grid. preset:first-light, preset:sketchbook (and the sketchbook link),
+ * genre:acid-jazz, bossa, deep-house, new-age, soul-groove, synthwave and
+ * techno-tools: arp lengths only (1 % in the last two), plus the onset of
+ * sketchbook's 5/4 pad breath, 0.03 beats later.
  */
 const FROZEN_SHIPPED = Object.freeze({
-  'preset:deep-focus': 'b749a807083936cbfe4886e762848e3445c2cc325b423512cab88554e71ebe7c',
-  'preset:open-plan': '277ecdf33e9e6f85a5a8d6d99e34723923f65d12b0504511bbe41cbf6688c698',
-  'preset:glass-office': 'b32284e253a13bc7f258a494e1d0ce40774d6817e8d3b86fa26fc6eb5dcb6753',
-  'preset:long-read': 'e944770f69c9dca67e69af8494d556316bd716af8956d9075975ed9b92ced67b',
-  'preset:first-light': '3929ff22dd216639e0e9149f33a36a737da9e41c36c06af4f995f98ddfafa9ee',
-  'preset:push': 'a586969143b7054ef92bc82965c71ab218fd55ec595cbb77832c0cb228ac0d2e',
-  'preset:sketchbook': '8458a82f936ee4a8fcc06d467f09d3267300b5696505f8c258f81d3a2950f20b',
-  'preset:night-shift': '7bf47b7dee7a849a068604b7d58c8b70b73d65f02436d85a855c71519630bcfe',
-  'preset:wind-down': 'aafc9ad50733f54d4109cbb3ef45706d9ea8673b19ff4753f3fbb74da3a2122e',
-  'preset:breathe': '45f02b9253095834a481cb990ec389ef21d968a81d231cedcc54413116c6d866',
-  'preset:far-rain': 'ad70ddeb732ee00873157b8c8ec9666997eeab1c1c83fff85e4febc991099dab',
-  'preset:dawn-song': '97470ec851945941648aab1bf16808a05d2e9a74c073e38c78837d2867d2825f',
-  'genre:acid-jazz': '72aec88836827686150d946b5ce31c9c807150afb98b62dcaec1f9b89a6ff38e',
-  'genre:ambient': 'b370b3e81a6182d5424dba0821474b3460d87bb7a98e8932661306327ad82674',
-  'genre:bossa': '8405fa6ef70b0e8f9fa7521f5d312256a01aec4933dcc99f7ee20d3c030b02c0',
-  'genre:cinematic': 'd90af8ad7025077b3f79bcf4494cd19286f9c6bbca7157f89457915e21ca0b05',
-  'genre:deep-house': '06ec3d1f6cec6fa2b3186671bd2983023022416478558e5a95801f81aee9ca7e',
-  'genre:downtempo': '1878bf400233b0263cc6bd87da2397d38d66ce92f48ce6d6f0ee64db5b7a9526',
-  'genre:lofi-beats': '9821ecc4db21480e13d1965d05a206397734903c8bb9dac69ff747d7420556e3',
-  'genre:minimalism': '76fbf0a7974870e1aef54a8a768de76f5d17dc23e2e8322518cabd2f63d6e132',
-  'genre:new-age': 'b61b5a20693678d2f19c44089546afa01f96fc7e276903578e55c0e88436fbfe',
-  'genre:soul-groove': '30c49430e365b47ba94a2355025ef68b886b04a67c795a80edddd7ca1af06520',
-  'genre:synthwave': '0d078221707960292cde0dd16c8a505cb02f8b674e50a7eb149bbc125a641543',
-  'genre:techno-tools': 'c9f723cabd9218597e3f1ca6cd90ea72c6838b4f9fd72a4446f1a9f08c9c6323',
+  'preset:deep-focus': 'c2e218a3628fc59316bbcf2c79a98c285cf4f9b8988527aa49df2a596ac3aa37',
+  'preset:open-plan': 'd61414eb0dd126116ce90a618111094fed3415cf60ab7936a02ac4f9c19e8297',
+  'preset:glass-office': 'c90988ee722469002ce9d3ea433577f574cc42ae623c8a84152dfb0c71d23fa1',
+  'preset:long-read': '5cfdc6a1be3e6a9cca410c59d18b31c53ca5442966f3a9ca58359e2039759d43',
+  'preset:first-light': '255ef054f83952c3c49128d65c33b1d34df4da81c4fd2d5807cf2ea175715ad4',
+  'preset:push': '15fe0929ff311293f928143e0e71039b661a4fdc3fcdf86a5b2bd6af8e16e2dd',
+  'preset:sketchbook': '8507085a03b4dcfb7b9f8ecc2d041c8bd96118b95c30b0992252260874a2934b',
+  'preset:night-shift': '655eb01ebb2ce4d1d6b651d77f876183d16b010bd04c8bdd0123aee77202c0d9',
+  'preset:wind-down': '23bd26387f14f8459b3a1f49843908362d67566c979fc8aee0016d8ed4bec422',
+  'preset:breathe': 'c43c315e78ef788030fb34ce2b55acf4b1acbccb9a8c4b76e9ef37fe774bd703',
+  'preset:far-rain': 'ac340a539d98385a64d7c600ed6b5144720d91067e1843d592b428216c3da7fb',
+  'preset:dawn-song': 'd8b3cc6f965ab2e2e4a74c88cd40085bc530e07223d1e827b4e47354ef535b08',
+  'genre:acid-jazz': '35ae80770f3b8a1cfdd89ed61f83abab40f3c5e551551bde5fc6fb973bfefc1d',
+  'genre:ambient': 'd389543d40f8b2c4e8e3d00cd8fc83b299163935b73e06cbd47a4d66f799a6d8',
+  'genre:bossa': '6a2f5f73ddf330423fc8464fafbbc16ae637b729174a2b069d7bf15796ed01fc',
+  'genre:cinematic': 'ebca96fc042dfa6a2aa72981675b61e8ca0aab223ca91854ce021513f918a614',
+  'genre:deep-house': '10ce824a9326b6a2e6a6a4c00fa2c0871c17e245779fec14081a793279340d53',
+  'genre:downtempo': 'ef1bf1f47859c9cd4476653160fa547b732801c295bdc7a86d3d130a36b0bc0f',
+  'genre:lofi-beats': 'cf7e84fd179b589773b260561da672d0b7d06ede3529a8ad52b5e89713d07275',
+  'genre:minimalism': 'b825797ea1365a9ca545de3dc6166561f3fdf4d65ea34eef00ec2d9d0aea021d',
+  'genre:new-age': '49524e58e6128e2f3af4a50b183ca1c4de5d47ab55a27b3f62dc0d8fd85015ff',
+  'genre:soul-groove': '2115edb6752c774a35dc858581abc1194a5078d0be14c7d51fe160fb25b1f264',
+  'genre:synthwave': 'e500f9803e692544cd226c67f1c06ecee524bdf9ebe664d5b355cc440a552021',
+  'genre:techno-tools': '3d13670af56a9d9023d3ba477407e5188a1e3a0a4ea846605959375d88e03a0e',
 });
 
 const FROZEN = {
-  sketchbook: '8458a82f936ee4a8fcc06d467f09d3267300b5696505f8c258f81d3a2950f20b',
+  // open question 55: re-taken; a trimmed mono melody note now spans its swung gap.
+  sketchbook: '7360b0f72733114c492cdb1df6a154815ff828f2953eb8226f31698fe366175e',
   // v0.0.317: re-taken; its walk met a diminished chord (see FROZEN_SHIPPED).
-  hand: '1fde7e31f0acafa068450499c6327736b9a46a63c711c5e7148e2326efa964ca',
+  hand: 'c8d0a0fd277f773fb97bec676166b9dfaef8d8e16c8ab33948e29e61e0089c37',
 };
 
 // ---------------------------------------------------------------------------

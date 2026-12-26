@@ -21,16 +21,27 @@
  * Cases: an untouched setup and an edited one as compact links; a whole-tree
  * link (the permanent legacy branch — the page mints one itself when its
  * origin cannot be rebuilt); a link carrying a genre of the person's own (g);
- * and one link for each schema stamp 1-5, checked against what shareSchemaFor
+ * and one link for each schema stamp 1-6, checked against what shareSchemaFor
  * should pick, the compact spread stamp included (it reads the DIFF, not the
  * settings: an untouched genre whose base has a spread is still a 1).
+ *
+ * And the pins (v0.0.319, the owner's rule: the same inputs must give the
+ * same music). A compact link is rebuilt by the RECEIVER's compiler, so a
+ * later build whose genre files moved on drew different chords from the same
+ * seed. The compact links are opened again on a DELIBERATELY ALTERED build —
+ * the bundle with Synthwave's progression weights, metre, mode and tempo
+ * range rewritten — and must still arrive whole; a pin-less copy of the same
+ * link must not (the control that proves the alteration bites). The pin
+ * list itself is measured: every compiled path that moves with the seed in
+ * any stock genre over 300 seeds must be pinned, or (the kit) be a function
+ * of a pinned one.
  *
  * The boot machinery is page-boot's second boot: stubbed AudioContext, canvas
  * and clipboard, a cache-busting import query per boot, a fresh JSDOM per
  * page, and the bundle's globals adopted after each one (CLAUDE.md "Traps").
  */
 
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { JSDOM } from 'jsdom';
@@ -38,6 +49,8 @@ import {
   PARAM_REGISTRY,
   sanitiseParams,
 } from '../src/scripts/ambient-engine.js';
+import { compileGenre } from '../src/scripts/genre-compiler.js';
+import { mulberry } from './fixtures/genre-equivalence.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -191,7 +204,7 @@ let bootCount = 0;
  * code to run against ITS document), globals adopted. Resolves to the window
  * once #generator-app unhides.
  */
-async function boot(url, label) {
+async function boot(url, label, bundle = bundlePath) {
   const dom = new JSDOM(html, { url, pretendToBeVisual: true, runScripts: 'outside-only' });
   const win = dom.window;
   answerLeaveGuardWithMoveOn(win);
@@ -208,7 +221,7 @@ async function boot(url, label) {
   installClipboard(win);
   adoptGlobals(win);
   bootCount += 1;
-  await import(`${pathToFileURL(bundlePath).href}?share-roundtrip-${bootCount}-${label}`);
+  await import(`${pathToFileURL(bundle).href}?share-roundtrip-${bootCount}-${label}`);
   const booted = await waitUntil(() => {
     const el = win.document.getElementById('generator-app');
     return Boolean(el) && !el.hidden && Boolean(win.__ambi4Engine);
@@ -332,10 +345,10 @@ function load(name, params) {
 }
 
 /** Open `link` on a fresh device; resolve to its engine's params. */
-async function receive(link, label) {
+async function receive(link, label, bundle = bundlePath) {
   forgetDevice();
   const at = link.indexOf('#p=');
-  const win = await boot(`https://ambi4.work/${link.slice(at)}`, label);
+  const win = await boot(`https://ambi4.work/${link.slice(at)}`, label, bundle);
   const params = structuredClone(win.__ambi4Engine.getParams());
   const note = win.document.getElementById('share-note');
   const said = note && !note.hidden ? note.textContent.trim() : '';
@@ -390,6 +403,8 @@ function valueFor(path, row, now, salt) {
 function partialAt(path, track, voice, value) {
   const [scope, a, b] = path.split('.');
   if (scope === 'master') return { at: [a], partial: { [a]: value } };
+  // Polish (Glue, Tone): the master's, at params.polish.<field>.
+  if (scope === 'polish') return { at: ['polish', a], partial: { polish: { [a]: value } } };
   if (scope === 'track') return { at: ['tracks', track, a], partial: { tracks: { [track]: { [a]: value } } } };
   return { at: ['patches', track, voice, a, b], partial: { patches: { [track]: { [voice]: { [a]: { [b]: value } } } } } };
 }
@@ -407,7 +422,7 @@ function editedFrom(snapshot) {
   let salt = 0;
   for (const [path, row] of Object.entries(PARAM_REGISTRY)) {
     const [scope] = path.split('.');
-    const targets = scope === 'master' ? [null] : TRACK_IDS;
+    const targets = scope === 'master' || scope === 'polish' ? [null] : TRACK_IDS;
     for (const track of targets) {
       const voice = track ? out.tracks[track]?.voice : null;
       if (scope === 'patch' && typeof voice !== 'string') { refused.push(`${path}@${track} (no voice id)`); continue; }
@@ -445,7 +460,7 @@ if (!untouchedPayload || !untouchedPayload.o || !('d' in untouchedPayload)) {
 }
 
 // ==========================================================================
-// The stamps, 1-5 — each the untouched setup plus the one thing that should
+// The stamps, 1-6 — each the untouched setup plus the one thing that should
 // raise it to that number, minted through the page.
 // ==========================================================================
 const stampCases = [];
@@ -465,10 +480,14 @@ const variants = [
   { want: 2, label: 'macro 1 moved', edit: (p) => { p.macro1 = p.macro1 === 0.8 ? 0.2 : 0.8; } },
   { want: 3, label: 'master Drive on', edit: (p) => { p.drive = 0.4; } },
   { want: 4, label: 'bass on the Pulse voice', edit: (p) => { p.tracks.bass.voice = 'pulse'; } },
-  // v0.0.314: a step rule alone — today's stamp was 1, so EVERY older build
-  // read it as its own; one before v0.0.231 plays the rule as a fresh draw.
-  { want: 3, label: 'a step rule alone', edit: (p) => { p.stepRule = { 'pad:level': 'up' }; } },
+  // Anything that names a dial carries its dotted address, which every build
+  // before schema 6 drops in silence. The presets here still hold the old
+  // colon spelling: what the page mints from one is stamped for the new.
+  { want: 6, label: 'a step rule alone', edit: (p) => { p.stepRule = { 'pad:level': 'up' }; } },
+  { want: 6, label: 'a chord-sampled walk alone', edit: (p) => { p.sampling = { 'pad:level': 'chord' }; } },
+  { want: 6, label: 'a connection alone', edit: (p) => { p.routing = [{ source: 'param.@global.complexity', destination: 'pad.level' }]; } },
   { want: 5, label: 'one track\'s Octave wander in the diff', edit: (p) => { p.tracks.melody.octaveWander = 0.45; } },
+  { want: 6, label: 'Polish (Glue and Tone) on', edit: (p) => { p.polish = { glue: 0.4, tone: -0.3 }; } },
   // 2026-10-30 (bug hunt): a user track arrives WHOLE in a diff; at its
   // default dials an older build plays it the same, so it is not stamp 5.
   { want: 1, label: 'a user line added, every dial at its default', edit: (p) => {
@@ -487,14 +506,20 @@ for (const variant of variants) {
 // a pingpong as a fresh draw in silence. Schema 3 is the first number those
 // builds do not know. The link is also opened below, so the rule (and a
 // chord-sampled walk with it) is proved to ARRIVE, not just to be stamped.
-const STEP_RULE_EDIT = { 'pad:level': 'pingpong', 'bass:level': 'walk' };
-const SAMPLING_EDIT = { 'pad:level': 'chord' };
+const STEP_RULE_EDIT = { 'pad.level': 'pingpong', 'bass.level': 'walk' };
+const SAMPLING_EDIT = { 'pad.level': 'chord' };
+const ROUTING_EDIT = [{ source: 'macro.1', destination: 'arp.level' }];
+/** The same three as every build before the dotted address wrote them. */
+const oldKey = (address) => address.replace('.', ':');
+const oldKeys = (map) => Object.fromEntries(Object.entries(map).map(([key, value]) => [oldKey(key), value]));
+const oldEdges = (edges) => edges.map((edge) => ({ ...edge, destination: oldKey(edge.destination) }));
 let stepRuleLink = null;
 let stepRuleSent = null;
 {
   const params = structuredClone(untouched);
-  params.stepRule = { ...STEP_RULE_EDIT };
-  params.sampling = { ...SAMPLING_EDIT };
+  params.stepRule = oldKeys(STEP_RULE_EDIT); // a preset stored by an older build
+  params.sampling = oldKeys(SAMPLING_EDIT);
+  params.routing = oldEdges(ROUTING_EDIT);
   load('roundtrip step rule', params);
   const live = sengine.getParams();
   if (JSON.stringify(live.stepRule) !== JSON.stringify(STEP_RULE_EDIT)) {
@@ -502,7 +527,23 @@ let stepRuleSent = null;
   }
   stepRuleLink = await share();
   stepRuleSent = structuredClone(sengine.getParams());
-  stampCases.push({ want: 3, label: 'a step rule and a chord-sampled walk', payload: decodeLink(stepRuleLink) });
+  stampCases.push({ want: 6, label: 'a step rule, a chord-sampled walk and a connection', payload: decodeLink(stepRuleLink) });
+}
+
+// The link the live site minted for that same setup before the dotted address:
+// colon keys, stamped 3. It never expires, and must open the same piece.
+let oldSpellingLink = null;
+{
+  const payload = decodeLink(stepRuleLink);
+  const diff = payload?.d;
+  if (!diff?.stepRule || !diff.sampling || !diff.routing) {
+    failures.push(`the step rule link's diff does not carry all three maps: ${Object.keys(diff ?? {}).join(', ')}`);
+  } else {
+    if (/"(pad|bass|arp):/.test(JSON.stringify(diff))) failures.push('a minted link still spells an address with a colon');
+    Object.assign(diff, { stepRule: oldKeys(diff.stepRule), sampling: oldKeys(diff.sampling), routing: oldEdges(diff.routing) });
+    payload.v = 3;
+    oldSpellingLink = `https://ambi4.work/#p=${Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')}`;
+  }
 }
 
 // ==========================================================================
@@ -524,7 +565,7 @@ const editedLink = await share();
 const editedPayload = decodeLink(editedLink);
 const editedSent = structuredClone(sengine.getParams());
 if (!editedPayload || !editedPayload.o) failures.push('the edited setup minted a whole-tree link, not a compact one');
-stampCases.push({ want: 5, label: 'every registry field edited (compact)', payload: editedPayload });
+stampCases.push({ want: 6, label: 'every registry field edited (compact)', payload: editedPayload });
 
 // ==========================================================================
 // Case 3 — a whole-tree link, minted by the page: an origin it cannot
@@ -536,7 +577,13 @@ const wholeLink = await share();
 const wholePayload = decodeLink(wholeLink);
 const wholeSent = structuredClone(sengine.getParams());
 if (!wholePayload || 'o' in wholePayload || 'd' in wholePayload) failures.push('an origin the page cannot rebuild did not mint a whole-tree link');
-stampCases.push({ want: 5, label: 'whole tree with spreads', payload: wholePayload });
+stampCases.push({ want: 6, label: 'whole tree with spreads and Polish', payload: wholePayload });
+{
+  // The same tree without Polish: the spreads alone still stamp 5.
+  const { polish, ...unpolished } = edited.params;
+  load('roundtrip whole, unpolished', { ...unpolished, origin: { kind: 'genre', id: 'no-such-genre-roundtrip', seed: 7 } });
+  stampCases.push({ want: 5, label: 'whole tree with spreads', payload: decodeLink(await share()) });
+}
 
 // ==========================================================================
 // Case 4 — a genre of the person's own rides along as g
@@ -567,6 +614,7 @@ for (const [label, link, sent] of [
   ['whole tree', wholeLink, wholeSent],
   ['own genre (g)', ownLink, ownSent],
   ['step rule', stepRuleLink, stepRuleSent],
+  ['step rule, old spelling', oldSpellingLink, stepRuleSent],
 ]) {
   const { params, said } = await receive(link, label.replace(/\W+/g, '-'));
   if (verbose) {
@@ -574,11 +622,119 @@ for (const [label, link, sent] of [
     console.log(`  ${label}: ${link.length} chars, ${payload.o ? `compact, diff keys ${Object.keys(payload.d).join(',')}` : 'whole tree'}, ${diffPaths(sent, params).length} difference(s)`);
   }
   excluded += compare(label, sent, params);
-  if (label === 'step rule') {
+  if (label === 'step rule' || label === 'step rule, old spelling') {
+    if (JSON.stringify(params.routing) !== JSON.stringify(ROUTING_EDIT)) failures.push(`${label}: the connection arrived as ${JSON.stringify(params.routing)}, not ${JSON.stringify(ROUTING_EDIT)}`);
     if (JSON.stringify(params.stepRule) !== JSON.stringify(STEP_RULE_EDIT)) failures.push(`the step rule arrived as ${JSON.stringify(params.stepRule)}, not ${JSON.stringify(STEP_RULE_EDIT)}`);
     if (JSON.stringify(params.sampling) !== JSON.stringify(SAMPLING_EDIT)) failures.push(`the sampling map arrived as ${JSON.stringify(params.sampling)}, not ${JSON.stringify(SAMPLING_EDIT)}`);
   }
   if (/newer|missing|could not/i.test(said)) failures.push(`${label}: the receiver warned "${said}"`);
+}
+
+// ==========================================================================
+// Case 5 — the pins (v0.0.319): the same links on a later, different build
+// ==========================================================================
+const encodeLink = (payload) => `https://ambi4.work/#p=${Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+const pageSource = readFileSync(join(repoRoot, 'src/pages/index.astro'), 'utf8');
+const PIN_PATHS = JSON.parse((/const SHARE_PIN_PATHS = Object\.freeze\((\[[^\]]*\])\)/.exec(pageSource)?.[1] ?? '[]').replace(/'/g, '"').replace(/,\s*\]/, ']'));
+if (!PIN_PATHS.length) failures.push('pins: SHARE_PIN_PATHS not found in index.astro');
+
+// --- 5a: the pin list, measured. Every compiled path that moves with the
+// seed is pinned, or is the kit, which must then be a function of the metre.
+{
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const moved = (a, b, path, into) => {
+    if (JSON.stringify(a) === JSON.stringify(b)) return;
+    if (isObj(a) && isObj(b)) { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) moved(a[k], b[k], path ? `${path}.${k}` : k, into); return; }
+    into.add(path);
+  };
+  const KIT = /^tracks\.percussion\.(sequencers?|density)(\.|$)/;
+  const unpinned = new Set();
+  const kitNotMetre = new Set();
+  const dir = join(repoRoot, 'src/data/genres');
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+    const genre = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+    const first = compileGenre(genre, { rng: mulberry(1) });
+    const kitByMetre = new Map();
+    for (let seed = 1; seed <= 300; seed++) {
+      const compiled = compileGenre(genre, { rng: mulberry(seed) });
+      const paths = new Set();
+      moved(first, compiled, '', paths);
+      for (const path of paths) {
+        if (KIT.test(path)) continue;
+        if (!PIN_PATHS.some((pin) => path === pin || path.startsWith(`${pin}.`))) unpinned.add(`${path} (${genre.slug})`);
+      }
+      // The kit is what is NOT pinned under tracks.percussion (its rung is).
+      const perc = compiled.tracks?.percussion ? { ...compiled.tracks.percussion } : null;
+      if (perc) for (const pin of PIN_PATHS) if (pin.startsWith('tracks.percussion.')) delete perc[pin.slice('tracks.percussion.'.length)];
+      const kit = JSON.stringify(perc);
+      const metre = compiled.timeSignature ?? '4/4';
+      if (kitByMetre.has(metre) && kitByMetre.get(metre) !== kit) kitNotMetre.add(genre.slug);
+      kitByMetre.set(metre, kit);
+    }
+  }
+  if (unpinned.size) failures.push(`pins: compiled paths that move with the seed but are not pinned: ${[...unpinned].slice(0, 12).join(', ')}`);
+  if (kitNotMetre.size) failures.push(`pins: the kit moves with the seed at a fixed metre (so a pinned metre cannot rebuild it): ${[...kitNotMetre].join(', ')}`);
+}
+
+// --- 5b: a deliberately altered build. Synthwave's progression weights,
+// metre, mode and tempo range rewritten in a copy of the bundle — what a
+// later build whose genre file moved on would draw from the same seed.
+const bundleText = readFileSync(bundlePath, 'utf8');
+const swAt = bundleText.indexOf('slug:`synthwave`');
+const swEnd = swAt < 0 ? -1 : bundleText.indexOf('substitutionRules:', swAt);
+let alteredPath = null;
+if (swAt < 0 || swEnd < 0) failures.push('pins: Synthwave\'s genre literal was not found in the bundle — the alteration needs a new anchor');
+else {
+  let region = bundleText.slice(swAt, swEnd);
+  const edits = [
+    [/bpm:\[[^\]]*\]/, 'bpm:[150,170]'],
+    [/timeSignatures:\[[^\]]*\]/, 'timeSignatures:[{value:`3/4`,weight:1}]'],
+    [/modes:\[[^\]]*\]/, 'modes:[{value:`dorian`,weight:1}]'],
+    [/progressionGrammar:\[[^\]]*\]/, 'progressionGrammar:[{value:`i VI III VII`,weight:.01},{value:`i VII VI VII`,weight:.01},{value:`ii V I IV`,weight:9}]'],
+  ];
+  for (const [find, put] of edits) {
+    if (!find.test(region)) failures.push(`pins: the alteration found no ${find} in Synthwave's literal`);
+    region = region.replace(find, put);
+  }
+  alteredPath = join(dirname(bundlePath), `share-pin-altered-${process.pid}.js`);
+  writeFileSync(alteredPath, bundleText.slice(0, swAt) + region + bundleText.slice(swEnd));
+}
+
+if (alteredPath) {
+  try {
+    const DRAWN = ['timeSignature', 'mode', 'bpm', 'harmony.seed'];
+    const at = (p, path) => JSON.stringify(path.split('.').reduce((o, k) => o?.[k], p));
+    // The control: the same link stripped of its pins (what every link minted
+    // before v0.0.319 is) arrives DIFFERENT on the altered build — or the
+    // alteration proves nothing.
+    const bare = structuredClone(untouchedPayload);
+    delete bare.k;
+    delete bare.c;
+    const control = await receive(encodeLink(bare), 'pin-control', alteredPath);
+    const bit = DRAWN.filter((path) => at(control.params, path) !== at(untouchedSent, path));
+    if (bit.length < DRAWN.length) {
+      failures.push(`pins: the altered build drew the same ${DRAWN.filter((p) => !bit.includes(p)).join(', ')} as the sender for this seed — the control proves nothing there`);
+    }
+    // …and unaltered, the pin-less link still arrives whole (old links keep working).
+    const old = await receive(encodeLink(bare), 'pin-old-link');
+    compare('pin-less link on this build', untouchedSent, old.params);
+    if (verbose) console.log(`  pin control on the altered build: ${bit.join(', ')} drew differently`);
+    if (!untouchedPayload?.k) failures.push('pins: an untouched compact link carries no k');
+    if (typeof untouchedPayload?.c !== 'string') failures.push(`pins: an untouched compact link carries no compiler stamp c (got ${JSON.stringify(untouchedPayload?.c)})`);
+    // The pinned links, opened on the altered build, arrive as they were sent.
+    for (const [label, link, sent] of [
+      ['untouched compact, altered build', untouchedLink, untouchedSent],
+      ['edited compact, altered build', editedLink, editedSent],
+      ['step rule, altered build', stepRuleLink, stepRuleSent],
+    ]) {
+      const { params } = await receive(link, label.replace(/\W+/g, '-'), alteredPath);
+      if (verbose) console.log(`  ${label}: ${diffPaths(sent, params).length} difference(s)`);
+      excluded += compare(label, sent, params);
+    }
+  } finally {
+    try { unlinkSync(alteredPath); } catch {}
+  }
 }
 
 const setPaths = new Set(edited.set.map(({ path }) => path));
@@ -596,5 +752,5 @@ if (failures.length) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log(`share-roundtrip ok — 5 links opened end to end (untouched, edited, whole tree, own genre, step rule), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
+console.log(`share-roundtrip ok — 6 links opened end to end (untouched, edited, whole tree, own genre, step rule, the same in the old address spelling), 3 of them again on an altered build (pins), ${stampCases.length} stamps checked, ${excluded} excluded difference(s)`);
 process.exit(0);

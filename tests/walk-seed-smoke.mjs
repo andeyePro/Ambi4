@@ -201,7 +201,7 @@ function recordWalks(engine) {
   return bars;
 }
 
-const SEEDED_KEY = /^(pad|bass|melody):/;
+const SEEDED_KEY = /^(pad|bass|melody)\./;
 
 test('walkSeed and walkHold are sparse, sanitised params', () => {
   const plain = createEngine({});
@@ -278,7 +278,7 @@ test('a rebuild from the recipe at another rng seed walks on along the same path
   const written = recipeFromText(recipeToText(recipe));
   assert.deepEqual(written, recipe, 'the recipe (walk seeds and positions included) round-trips through text');
   assert.match(recipeToText(recipe), /^Pad walk seed: 101$/m);
-  assert.match(recipeToText(recipe), /^Walk positions: \{"pad:level":/m);
+  assert.match(recipeToText(recipe), /^Walk positions: \{"pad\.level":/m);
   // A Blank-slate engine (no params of the piece at all) at a different rng
   // seed, rebuilt from the written recipe alone.
   const b = createEngine({}, { rng: seededRng(4242) });
@@ -316,7 +316,7 @@ test('applyRecipe lands walk positions at a barline, not mid-bar', () => hiddenT
   const before = engine.getResolved().tracks.pad.level;
   engine.applyRecipe({ walks: { 'pad:level': 0.123 } });
   assert.equal(engine.getResolved().tracks.pad.level, before, 'mid-bar, the sounding level must not jump');
-  assert.equal(engine.getRecipe().walks['pad:level'], 0.123, 'a queued position reads back as the live one');
+  assert.equal(engine.getRecipe().walks['pad.level'], 0.123, 'a queued position reads back as the live one');
   const count = resolvedLevels.length;
   await advance(bar * 2.5);
   assert.ok(resolvedLevels.length >= count + 2, 'two barlines must pass');
@@ -336,11 +336,30 @@ test('a held walk stands still while the rest of the track walks', () => hiddenT
   await engine.start();
   await advance(barSeconds(engine.getParams()) * 8);
   engine.stop();
-  const held = bars.map((b) => b['bass:level']).filter((v) => v !== undefined);
-  const free = bars.map((b) => b['bass:randomness']).filter((v) => v !== undefined);
+  const held = bars.map((b) => b['bass.level']).filter((v) => v !== undefined);
+  const free = bars.map((b) => b['bass.randomness']).filter((v) => v !== undefined);
   assert.ok(held.length >= 6 && free.length >= 6, 'both walks must be read');
-  assert.equal(new Set(held).size, 1, `bass:level is held, yet it moved: ${held.join(', ')}`);
-  assert.ok(new Set(free).size > 1, 'bass:randomness is not held and must walk');
+  assert.equal(new Set(held).size, 1, `bass.level is held, yet it moved: ${held.join(', ')}`);
+  assert.ok(new Set(free).size > 1, 'bass.randomness is not held and must walk');
+}));
+
+test('a seeded track wanders the same path on every Play, whatever shape its spreads have', () => hiddenTab(async () => {
+  for (const driftShape of ['drift', 'step', 'rise']) {
+    const params = spreadParams();
+    for (const t of Object.values(params.tracks)) Object.assign(t, { driftShape, driftBars: 3 });
+    const engine = createEngine(params, { rng: seededRng(21) });
+    const plays = [];
+    for (let play = 0; play < 2; play++) {
+      const bars = recordWalks(engine);
+      await engine.start();
+      await advance(barSeconds(engine.getParams()) * (play ? 7 : 8)); // the first stops mid-pass
+      engine.stop();
+      await advance(4);
+      plays.push(bars.slice(0, 6).map((b) => b['pad.level']));
+    }
+    assert.equal(plays[0].length, 6);
+    assert.deepEqual(plays[1], plays[0], `${driftShape}: the second Play took another path`);
+  }
 }));
 
 test('an unseeded piece is untouched: its walks still draw from the piece rng', () => hiddenTab(async () => {

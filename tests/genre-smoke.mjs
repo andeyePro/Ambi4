@@ -876,13 +876,26 @@ test('v27: no two genres share the same pad/bass/melody line-up', () => {
   }
 });
 
-test('v27: the bass is held back everywhere — level 0.55–0.68, randomness under 0.3', () => {
+// A genre's Levels carry its overall loudness as well as its balance
+// (open question 47: the stock genres are levelled to within a few decibels of
+// each other by scaling every Level in a genre by one factor), so the mix
+// rules below are RELATIVE to the genre's own loudest track, which that
+// scaling leaves alone.
+const topLevel = (spec) => (typeof spec.level === 'number' ? spec.level : spec.level.max);
+const loudestTrack = (genre) => Math.max(...Object.values(genre.essence.instrumentation.perTrack).map(topLevel));
+
+// 27.0 beta 4: the floor is 30%, not 65%. A Level is a dial, not a loudness: a
+// sustained sub at the same Level as soft keys measured 22 LU over them in Lofi
+// Beats (docs/listening-by-numbers.md), so the floor was holding the chords
+// down, not the bass back. The ceiling is the rule.
+test('v27: the bass is held back everywhere — level 30–100% of the genre\'s loudest track, randomness under 0.3', () => {
   for (const genre of GENRES) {
     const bass = genre.essence.instrumentation.perTrack.bass;
     const levels = typeof bass.level === 'number' ? [bass.level] : [bass.level.min, bass.level.max];
+    const loudest = loudestTrack(genre);
     for (const level of levels) {
-      assert.ok(level >= 0.55 && level <= 0.68,
-        `${genre.slug}: bass level ${level} is outside the 0.55–0.68 band`);
+      assert.ok(level / loudest >= 0.3 && level / loudest <= 1,
+        `${genre.slug}: bass level ${level} is ${(100 * level / loudest).toFixed(0)}% of its loudest track (${loudest}), outside 30–100%`);
     }
     const rand = typeof bass.randomness === 'number'
       ? [bass.randomness]
@@ -898,8 +911,12 @@ test('v27: the genres whose bass IS the hook compile that bass on and audible', 
   for (const slug of ['acid-jazz', 'deep-house', 'synthwave', 'techno-tools']) {
     const params = compileGenre(bySlug(slug), { rng: seededRng(7) });
     assert.equal(params.tracks.bass.state, 'on', `${slug}: its signature bass is not forced on`);
-    assert.ok(params.tracks.bass.level >= 0.66,
-      `${slug}: a signature bass at ${params.tracks.bass.level} is not the hook`);
+    const loudest = loudestTrack(bySlug(slug));
+    // Half the loudest DIAL, not all of it (27.0 beta 4): in Acid Jazz a bass at
+    // 20% still measures 11 to 13 LU above chords and tune at 33 to 40%
+    // (scripts/listening-by-numbers.mjs); at equal dials it buried them by 20.
+    assert.ok(params.tracks.bass.level >= loudest / 2 - 1e-9,
+      `${slug}: a signature bass at ${params.tracks.bass.level} sits under its loudest track (${loudest}), so it is not the hook`);
   }
 });
 

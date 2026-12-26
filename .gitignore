@@ -1,28 +1,9 @@
-# If you prefer the allow list template instead of the deny list, see community template:
-# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
-#
-# Binaries for programs and plugins
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-
-# Test binary, built with `go test -c`
-*.test
-
-# Output of the go coverage tool, specifically when used with LiteIDE
-*.out
-
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
-# Go workspace file
-go.work
-.claude/settings.local.json
-
 # Astro
 node_modules/
+# ...and the same two as symlinks, which is how a git worktree borrows them
+# (a trailing slash matches a directory only)
+node_modules
+.vibe
 dist/
 .astro/
 
@@ -46,7 +27,5 @@ docs-private/
 # Wrangler build/deploy scratch — carries absolute host paths in its source maps
 .wrangler/
 
-# Screenshot bridge: the private key and the images it pulls back
-.vibe/id_ed25519_ambi4shot
-.vibe/shots/
-node_modules
+# per-machine vibe declaration; not published
+.vibe-repos

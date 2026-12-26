@@ -75,7 +75,7 @@ function makeParam(name, initial) {
       checkTime(name, 'setTargetAtTime', t);
       assert.ok(Number.isFinite(constant) && constant > 0,
         `${name}: setTargetAtTime constant ${constant}`);
-      automation.push({ name, paramId: id, kind: 'target', value: v, time: t });
+      automation.push({ name, paramId: id, kind: 'target', value: v, time: t, constant });
       this.note(v);
       return this;
     },
@@ -1073,6 +1073,77 @@ test('audit: a legato takeover carries a voice\'s parallel layers, not just its 
       + `layer was abandoned (touched: ${[...touched].join(', ')})`);
     for (const source of startedSources) source.onended?.();
   }
+});
+
+test('open question 49: a slurred note takes its OWN velocity\'s level, by a ramp, on every voice that slurs', () => {
+  // New Age seed 1001 played 19 dB apart on two runs: glide() re-held the
+  // level of the note that BEGAN the slur, so a 0.25 approach note slurred
+  // over a 0.92 downbeat held the whole chain 22.6 dB down. Compared here:
+  // the same slur from a quiet note and from a loud one must arrive at the
+  // same level (each re-held envelope, main amp and parallel layers alike),
+  // and the move must be a ramp of real length, not a set.
+  const slurInto = (track, id, v1, v2) => withSeed(49, () => {
+    const voice = VOICES[track][id];
+    const ctx = new MockAudioContext();
+    const destination = makeNode('gain');
+    created = []; startedSources = []; automation.length = 0;
+    const midi = track === 'bass' ? 40 : 67;
+    const note1 = { midi, freq: null, kind: null, when: 0.5, duration: 0.6, velocity: v1, pan: 0 };
+    const handle1 = voice.play(ctx, destination, note1);
+    ctx.currentTime = 0.9;
+    const note2 = {
+      ...note1, midi: midi + 2, when: 0.9, duration: 0.6, velocity: v2,
+      legatoFrom: { handle: handle1, glide: 0.02, freq: freqOf(midi + 2) }, // the engine's shortest
+    };
+    const before = automation.length;
+    const handle2 = voice.play(ctx, destination, note2);
+    const events = automation.slice(before).filter((a) => a.name.includes('gain'));
+    for (const source of startedSources) source.onended?.();
+    return handle2 && handle2.legato === true ? events : null;
+  });
+  const db = (a, b) => 20 * Math.log10(a / b);
+  let slurring = 0;
+  for (const track of Object.keys(VOICES)) {
+    for (const id of Object.keys(VOICES[track])) {
+      const rising = slurInto(track, id, 0.25, 0.92);
+      if (!rising) continue;
+      slurring += 1;
+      const loud = slurInto(track, id, 0.92, 0.92);
+      const falling = slurInto(track, id, 0.92, 0.25);
+      const quiet = slurInto(track, id, 0.25, 0.25);
+      // The level's move is a setTargetAtTime at the takeover (27.0 beta 4: a
+      // ramp there is measured from the first note's own decay, so it moved the
+      // FIRST note). What it does to the sound: tests/slur-level-render.mjs.
+      const ramps = (events) => events.filter((e) => e.kind === 'target' && Math.abs(e.time - 0.9) < 1e-9);
+      for (const [label, got, want] of [['0.25 -> 0.92', rising, loud], ['0.92 -> 0.25', falling, quiet]]) {
+        const a = ramps(got);
+        const b = ramps(want);
+        assert.ok(a.length > 0 && a.length === b.length, `${track}.${id} ${label}: re-held ${a.length} envelopes, `
+          + `against ${b.length} for the same velocity`);
+        for (let i = 0; i < a.length; i++) {
+          const off = db(a[i].value, b[i].value);
+          assert.ok(Math.abs(off) < 0.5, `${track}.${id} ${label}: the slurred note holds ${off.toFixed(1)} dB `
+            + `from where a note of its own velocity holds (envelope ${i}: ${a[i].value.toFixed(4)} vs `
+            + `${b[i].value.toFixed(4)}) — it kept the level of the note that began the slur`);
+        }
+        // A swell, never a step: each re-held envelope is held where it IS at
+        // the takeover and reaches its new level (95 % of it, three time
+        // constants) no sooner than 15 ms later, with nothing set at the
+        // takeover instant and no ramp anywhere in the re-hold.
+        for (const ramp of a) {
+          const hold = got.find((e) => e.paramId === ramp.paramId && e.kind === 'hold');
+          assert.ok(hold, `${track}.${id} ${label}: an envelope was ramped without being held first`);
+          assert.ok(3 * ramp.constant >= 0.015, `${track}.${id} ${label}: the level moved in `
+            + `${(3000 * ramp.constant).toFixed(1)} ms — a step, not a slur`);
+          assert.ok(!got.some((e) => e.paramId === ramp.paramId && (e.kind === 'linear' || e.kind === 'exponential')),
+            `${track}.${id} ${label}: a ramp re-held the envelope — it starts at the first note's last event`);
+          assert.ok(!got.some((e) => e.paramId === ramp.paramId && e.kind === 'set' && e.time <= hold.time + 1e-9),
+            `${track}.${id} ${label}: a level was SET at the takeover`);
+        }
+      }
+    }
+  }
+  assert.ok(slurring >= 8, `only ${slurring} voices slurred — the shipped bass and melody voices should`);
 });
 
 test('2026-10-30: without cancelAndHoldAtTime (Firefox) a mono takeover is refused, so it re-strikes instead of stepping the gain', () => {
