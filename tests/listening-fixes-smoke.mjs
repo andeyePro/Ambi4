@@ -157,6 +157,18 @@ test('no piece opens on silence: the pad never rests on the first chord', async 
   assert.deepEqual(late, [], 'the pad rested on the opening chord');
 });
 
+test('an arp that is On plays: one empty draw does not silence it for the whole piece', async () => {
+  // Machine Tools, a drone at low Energy: seed 17's mask had no step in the bar.
+  const silent = [];
+  for (let seed = 1; seed <= 24; seed++) {
+    const params = compileGenre(read('genres/techno-tools.json'), { rng: seeded(seed) });
+    if (params.tracks.arp.state !== 'on') continue;
+    const { notes } = await play(params, seed, 60);
+    if (!notes.some((n) => n.track === 'arp')) silent.push(seed);
+  }
+  assert.deepEqual(silent, [], 'arps switched On that never played');
+});
+
 let failures = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log(`ok   ${name}`); } catch (error) { failures += 1; console.error(`FAIL ${name}\n     ${error.message}`); }

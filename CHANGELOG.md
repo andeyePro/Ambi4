@@ -9,7 +9,8 @@
   - **Stop** (`beta6/faults`): the old piece's reverb could return at the next Play, on Ambient as loud as the new piece a second in. The audio now runs on silently until the tail has ended. Stop in a hidden tab also cancels notes already handed over, and LFO 1 starts afresh at each Play.
   - **Small faults** (`beta6/faults`): Undo, Escape and the shortcuts work from a tiny dial; a Recipe highlight goes when focus leaves; a link carrying Enters tells older builds it is newer.
   - **Words** (`beta7/words`): the preset explanations, tour, help and messages say what each thing is for, in plain words. The tour's "nothing here is AI" now speaks only of the music.
-  - No sound changes on a first Play: `audio-reference` and `vary-migration` are unchanged.
+  - **A silent arp**: in about one Machine Tools draw in 24, an arp switched On never played, because the one step pattern drawn for the whole piece came out empty. It keeps its downbeat now (`listening-fixes-smoke`; found by `genre-measure-drive`).
+  - No other sound changes on a first Play: `audio-reference` and `vary-migration` are unchanged.
 
 ## 2026-12-23
 
