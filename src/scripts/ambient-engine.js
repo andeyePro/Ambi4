@@ -12548,6 +12548,12 @@ export function createEngine(initialParams, options = {}) {
         const weight = i % 4 === 0 ? 0.35 : i % 2 === 0 ? 0.15 : 0;
         autoArpSteps[i] = rng() < clamp(density + weight, 0, 1);
       }
+      // A stock genre keeps this one mask for the whole performance (Repetition
+      // 1), so a sparse draw that left every slot of the bar empty silenced an
+      // arp that was On from the first bar to the last. It keeps its downbeat.
+      // No draw is added, so no other piece moves.
+      const slots = Math.max(1, Math.round((bar?.beats ?? 4) / (ARP_RATES[auto.rate] ?? 0.5)));
+      if (density > 0 && !autoArpSteps.slice(0, slots).some(Boolean)) autoArpSteps[0] = true;
     }
     return { ...auto, gate: params.arp.gate, steps: autoArpSteps };
   }
