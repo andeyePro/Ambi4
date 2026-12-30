@@ -46,8 +46,7 @@ export default async function drive(page) {
     await page.mouse.down();
     await page.mouse.move(cx + 60, cy, { steps: 12 });
     await page.mouse.up();
-    await page.click('#genre-rules-done');
-    await page.click('#genre-rules-toggle');
+    await page.click('#genre-rules-apply');
     await page.waitForTimeout(300);
     const bpm = await page.evaluate(() => window.__ambi4Engine.getParams().bpm);
     const span = await readSpan();
@@ -62,8 +61,7 @@ export default async function drive(page) {
   const count = await rows.count();
   check('synthwave declares one metre row', count, 1);
   await rows.first().locator('select').selectOption('3/4');
-  await page.click('#genre-rules-done');
-  await page.click('#genre-rules-toggle');
+  await page.click('#genre-rules-apply');
   await page.waitForFunction(() => window.__ambi4Engine?.getParams().timeSignature === '3/4');
   check('a metre row set to 3/4 compiles to 3/4 at the engine', await page.evaluate(() => window.__ambi4Engine.getParams().timeSignature), '3/4');
   check('the Rules button says edited', await page.textContent('#genre-rules-toggle'), 'Rules · edited');

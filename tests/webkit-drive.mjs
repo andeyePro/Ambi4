@@ -220,7 +220,7 @@ const boxOf = (page, sel, label) =>
       x: r.left + r.width / 2,
       y: r.top + (knob ? r.width / 2 : r.height / 2),
       left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height,
-      valuetext: el.querySelector('.knob-dial')?.getAttribute('aria-valuetext'),
+      valuetext: el.getAttribute('aria-valuetext'),
     };
   }, [sel, label]);
 
@@ -240,7 +240,7 @@ const audio = (page) => page.evaluate(() => ({
   ctx: window.__wkCtxs.map((c) => c.state),
   out: window.__ambi4Engine.getOutputInfo(),
   hold: { ...window.__wkHold },
-  pressed: document.getElementById('toggle-play').getAttribute('data-on'),
+  pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'),
 }));
 const fits = (page) => page.evaluate(() => ({ vw: innerWidth, sw: document.documentElement.scrollWidth, scale: visualViewport.scale }));
 const openFoldFor = async (page, selector) => {
@@ -291,7 +291,7 @@ export default async function drive(harnessPage) {
       // ---- boot ------------------------------------------------------------
       await page.goto('about:blank');
       await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      const booted = await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).then(() => true).catch(() => false);
+      const booted = await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).then(() => true).catch(() => false);
       await page.waitForTimeout(600);
       check(`${P} the page boots`, booted, true);
       if (!booted) { check(`${P} boot errors`, errors, []); await ctx.close(); continue; }
@@ -578,7 +578,7 @@ export default async function drive(harnessPage) {
       check(`${P} a change lands in localStorage`, stored, 'G');
       await page.goto('about:blank');
       await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
+      await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
       await page.waitForTimeout(800);
       check(`${P} …and the ENGINE has it after a reload`, await page.evaluate(() => window.__ambi4Engine.getParams().root), 'G');
       check(`${P} …and the consent choice is remembered (no consent button)`, await page.evaluate(() => !document.querySelector('#consent-slot button')), true);
@@ -671,6 +671,7 @@ export default async function drive(harnessPage) {
       const P = `[${C.name} record]`;
       const ctx = await browser.newContext(C.options);
       await ctx.addInitScript(INIT);
+      await ctx.addInitScript(() => { try { localStorage.setItem('ambi4:dev', '1'); } catch {} });
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push('pageerror: ' + (e && e.message ? e.message : String(e))));
@@ -679,14 +680,14 @@ export default async function drive(harnessPage) {
       const pressSel = async (sel) => { const b = await boxOf(page, sel); if (!b) return false; await page.waitForTimeout(80); await press(b); return true; };
       await page.goto('about:blank');
       await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
+      await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
       await page.waitForTimeout(600);
       await pressSel('#consent-slot button');
       await page.waitForTimeout(300);
       await pressSel('#toggle-play');
       await untilEngine(page, (a) => a.running && a.ctx.at(-1) === 'running');
       await page.waitForTimeout(600);
-      const rec = await page.evaluate(() => { const b = document.getElementById('record-toggle'); return b ? { hidden: b.hidden || !b.getClientRects().length, disabled: b.getAttribute('aria-disabled') === 'true' } : null; });
+      const rec = await page.evaluate(() => { const b = document.getElementById('record-toggle'); return b ? { hidden: b.hidden || !b.getClientRects().length, disabled: b.disabled } : null; });
       notes.push({ P, recordButton: rec });
       check(`${P} the record button is reachable under the dev unlock`, rec && !rec.hidden && !rec.disabled, (v) => v === true);
       if (rec && !rec.hidden && !rec.disabled) {
@@ -708,7 +709,7 @@ export default async function drive(harnessPage) {
       }
       // The WAV tap (OfflineAudioContext-free: a capture off the output
       // analyser) is the other download; WebKit must hand over a .wav too.
-      const wav = await page.evaluate(() => { const b = document.getElementById('wav-save'); return b ? { hidden: b.hidden || !b.getClientRects().length, disabled: b.getAttribute('aria-disabled') === 'true' } : null; });
+      const wav = await page.evaluate(() => { const b = document.getElementById('wav-save'); return b ? { hidden: b.hidden || !b.getClientRects().length, disabled: b.disabled } : null; });
       check(`${P} the Save-as-WAV button is reachable under the dev unlock`, wav && !wav.hidden && !wav.disabled, (v) => v === true);
       if (wav && !wav.hidden && !wav.disabled) {
         await pressSel('#wav-save');

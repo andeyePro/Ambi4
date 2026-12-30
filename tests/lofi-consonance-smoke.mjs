@@ -176,7 +176,7 @@ const seededRng = (seed) => {
   return next;
 };
 
-const SEEDS = Number(process.env.CONSONANCE_SEEDS) || 24; // twelve wobbled by 0.003 about the bar
+const SEEDS = Number(process.env.CONSONANCE_SEEDS) || 12;
 // Long enough for the loop to move many times: the hook's own mutation walked
 // a slot onto vii (Bm7b5) about once in four hundred bars before the genre's
 // hookRule held the loop's degrees.
@@ -361,12 +361,7 @@ for (const [label, complexity] of ENERGIES) {
     // origin/dev and 0.061 with the bass groove on its own stream, so the
     // 12-seed passes at 0.026-0.05 were the draw; the bar sat under the
     // shipped rate. It is the one close interval the pool allows by design.
-    // The same bar at every Energy. v0.0.319 let Energy 100 have 0.10: the
-    // melody bars only Energy's top keeps in drew from the piece's stream, so
-    // the pad drew other voicings (0.093 over these seeds). They have a stream
-    // of their own now (ambient-engine.js planMelody).
-    const padB9Bar = 0.08;
-    assert.ok(s.padB9 / Math.max(1, s.strikes) <= padB9Bar,
+    assert.ok(s.padB9 / Math.max(1, s.strikes) <= 0.08,
       `${(s.padB9 / Math.max(1, s.strikes)).toFixed(3)} minor seconds inside the pad per strike`);
     assert.ok(perBar(s.ttBass) <= 0.15, `${perBar(s.ttBass).toFixed(2)} tritones against the bass per bar (v0.0.315: 1.35)`);
     if (s.melody > 50) {

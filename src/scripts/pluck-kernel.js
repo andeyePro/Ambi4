@@ -285,7 +285,7 @@ export function definePluckProcessor(factory) {
  * applies inside itself (it cannot call this: see the header). The voice uses
  * it to know how long the string can ring; pluck-smoke holds the two equal.
  */
-export { pluckT60 } from './pluck-decay.js';
+export const pluckT60 = (damping) => 8 * Math.pow(0.2 / 8, Math.min(Math.max(Number.isFinite(damping) ? damping : 0.4, 0), 1));
 
 /** The processor's registered name, for the voice that instantiates it. */
 export const PLUCK_PROCESSOR = 'ambi4-pluck-string';
@@ -298,6 +298,3 @@ export const PLUCK_PROCESSOR = 'ambi4-pluck-string';
 export function pluckWorkletSource() {
   return `(${definePluckProcessor.toString()})(${createPluckString.toString()});\n`;
 }
-
-/** What engine-voices asks every kernel for. */
-export { pluckWorkletSource as source, PLUCK_PROCESSOR as processor };
