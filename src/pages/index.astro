@@ -543,38 +543,27 @@ const VOICES: Record<string, [string, string][]> = {
                per lane on a kit. Velocity is where you strike; every finger is
                its own note. The first touch arms Keys. -->
           <div class="play-along-pads" id="play-along-pads" role="group" aria-label="On-screen keys"></div>
-          <!-- Follow my chords: while on, the notes held on any of the three
-               keyboards choose the piece's next chord. Off by default; only
-               live while Keys is. -->
-          <div class="play-along-follow-row">
-            <button
-              type="button"
-              id="play-along-follow"
-              class="secondary-button"
-              aria-pressed="false"
-              disabled
-            >Follow my chords</button>
-            <span id="follow-chords-info"></span>
-            <!-- Jam: the band follows you. While on, what you play (any of the
-                 three keyboards) names the band's chord from the next bar line
-                 (the bass's from the next beat) and its energy builds or thins with you; two quiet bars and it
-                 goes back to its own chords. Off by default; only live while
-                 Keys is. The status line says what it heard. -->
+          <!-- Jam: while on, the band plays the chord you play, from the next
+               beat, and goes back to its own two bars after you stop. Off by
+               default; only live while Keys is. The status line says what it
+               heard and what the band is on. What it listens for and what
+               else it follows are under "more". -->
+          <div class="jam-line">
             <button
               type="button"
               id="play-along-jam"
               class="secondary-button"
               aria-pressed="false"
               aria-describedby="jam-note"
-              title="Jam: the band follows you. It plays the chord you play from the next bar, the bass from the next beat, and builds or thins with how hard and how much you play."
+              title="Jam: the band follows you. Play any chord and the whole band moves to it on the next beat."
               disabled
             >Jam</button>
             <span id="jam-info"></span>
             <span id="jam-status" class="hint jam-status" role="status" aria-live="polite"></span>
-            <!-- Jam's one nested choice, shown only while Jam is on: what to
-                 listen for. Auto tells chords from a single line by itself; A
-                 melody suits a wind or solo instrument. Kept between visits. -->
-            <label id="jam-listen-wrap" class="jam-listen" hidden>
+          </div>
+          <button type="button" id="jam-more" class="rule-more" aria-expanded="false" aria-controls="jam-more-box">more</button>
+          <div id="jam-more-box" class="jam-more-box" hidden>
+            <label id="jam-listen-wrap" class="jam-listen">
               <span>Listens for:</span>
               <select
                 id="jam-listen"
@@ -586,21 +575,22 @@ const VOICES: Record<string, [string, string][]> = {
                 <option value="melody">A melody</option>
               </select>
             </label>
-            <!-- Jam's follow switches, shown only while Jam is on, off by
-                 default and kept between visits. -->
-            <label id="jam-tempo-wrap" class="jam-listen" hidden title="The band moves toward your pace, and its beat toward where you play it, a little each bar.">
+            <label id="jam-tempo-wrap" class="jam-listen" title="The band moves toward your pace, and its beat toward where you play it, a little each bar.">
               <input type="checkbox" id="jam-tempo" role="switch" />
               <span>Follow my tempo</span>
             </label>
-            <label id="jam-key-wrap" class="jam-listen" hidden title="If your line sits clearly in another key for several bars, the band changes key at the next section.">
+            <label id="jam-key-wrap" class="jam-listen" title="If your line sits clearly in another key for several bars, the band changes key at the next section.">
               <input type="checkbox" id="jam-key" role="switch" />
               <span>Follow my key</span>
             </label>
+            <label id="jam-dynamics-wrap" class="jam-listen" title="Loud, busy playing builds the band up; soft, sparse playing thins it out, a little each bar.">
+              <input type="checkbox" id="jam-dynamics" role="switch" checked />
+              <span>Match how busily I play</span>
+            </label>
           </div>
           <p id="jam-note" class="visually-hidden" hidden>
-            Jam: the band follows you. Play, and it moves to your chord at the next
-            bar line, the bass at the next beat, and builds or thins with how hard and how much you play; stop
-            for two bars and it goes back to its own chords.
+            Jam: the band follows you. Play any chord and the whole band moves to it on
+            the next beat; stop for two bars and it goes back to its own chords.
           </p>
           <p class="hint play-along-latency" id="play-along-latency" aria-live="polite">Press Keys to play; the delay from key to ear is measured the moment you do.</p>
           <p id="play-along-note" class="visually-hidden" hidden>
@@ -1395,8 +1385,6 @@ const VOICES: Record<string, [string, string][]> = {
     // What a person has kept: two tabs merged, and the one file out and in.
     import { byId, byName, buildCopy, freeName, marks, mergeKept, readCopy, shapeOf } from '../scripts/keepsakes.js';
     import { version as APP_VERSION } from '../../package.json';
-    // Follow my chords: pure arithmetic over held notes, no imports of its own.
-    import { followDegree } from '../scripts/chord-follow.js';
     // v0.0.275 (D8): the dissolved Randomise row — its field map and the
     // decode-side shim every stored piece and old share link goes through.
     // Pure data and arithmetic, needed the instant a shared link lands.
@@ -9228,7 +9216,9 @@ const VOICES: Record<string, [string, string][]> = {
         if (!name || !midis.length) return '';
         if (isWritten(slot) && !slot.extension) {
           const rootPc = (engineModule.pitchClass(settings.root) ?? 0) + slot.root;
-          return engineModule.nameWrittenChord(rootPc, slot.quality).replace(/^([A-G])#/, '$1♯');
+          return engineModule.nameWrittenChord(rootPc, slot.quality, {
+            root: settings.root, mode: settings.mode, degree: slot.degree,
+          }).replace(/^([A-G])#/, '$1♯').replace(/^([A-G])b/, '$1♭');
         }
         // The engine spells accidentals with an ASCII #, which is right for a
         // wire format and wrong beside a note list that uses ♯. One spelling
@@ -16433,7 +16423,6 @@ const VOICES: Record<string, [string, string][]> = {
       const playAlongReadout = document.getElementById('play-along-readout');
       const captureButton = document.getElementById('play-along-capture');
       const captureUndoButton = document.getElementById('play-along-undo');
-      const followButton = document.getElementById('play-along-follow');
       const jamButton = document.getElementById('play-along-jam');
       const jamStatus = document.getElementById('jam-status');
 
@@ -16489,16 +16478,10 @@ const VOICES: Record<string, [string, string][]> = {
         pitchHolds.delete(id);
         try { engine.noteOff(track, midi); } catch {}
       }
-      // Follow my chords: on, and the MIDI keys held (the computer keys and
-      // the on-screen keys keep their own maps: playAlongDown, padDown).
-      let followOn = false;
-      const midiDown = new Set();
       // 2026-11-06: MIDI notes held, per input port id → Map(midi → track),
       // so an instrument unplugged mid-note has its notes let go rather than
       // left sounding with no keyup ever to come.
       const midiHeldByPort = new Map();
-      const canFollow = typeof engine.setChordFollow === 'function'
-        && typeof engine.getChordFollow === 'function';
       // Jam: the band follows you (engine.setJam). Asked for, and Keys on.
       let jamWanted = false;
       const canJam = typeof engine.setJam === 'function' && typeof engine.getJam === 'function';
@@ -16506,19 +16489,14 @@ const VOICES: Record<string, [string, string][]> = {
       // Jam's "Listens for" choice (auto | chords | melody), kept between
       // visits. The engine half is called only where it exists.
       const JAM_LISTEN_MODES = ['auto', 'chords', 'melody'];
-      const jamListenWrap = document.getElementById('jam-listen-wrap');
       const jamListenSelect = document.getElementById('jam-listen');
       let jamListen = 'auto';
-      // What the status line last said the band heard (following|degree|
-      // listen): the live region speaks only when THAT changes, not when the
-      // chord's quality label flips between bars (Dm, Dm7).
-      let jamHeardKey = '';
       try {
         const kept = prefs.get('jamListen');
         if (JAM_LISTEN_MODES.includes(kept)) jamListen = kept;
       } catch {}
-      // Follow my tempo / Follow my key: off by default, kept between visits,
-      // sent only where the engine has them.
+      // Follow my tempo and Follow my key are off by default, Match how busily
+      // I play is on; kept between visits, sent only where the engine has them.
       const canJamTempo = typeof engine.setJamTempo === 'function';
       const canJamKey = typeof engine.setJamKey === 'function';
       const jamTempoWrap = document.getElementById('jam-tempo-wrap');
@@ -16527,13 +16505,19 @@ const VOICES: Record<string, [string, string][]> = {
       const jamKeyBox = document.getElementById('jam-key');
       let jamFollowTempo = false;
       let jamFollowKey = false;
+      const canJamDynamics = typeof engine.setJamDynamics === 'function';
+      const jamDynamicsWrap = document.getElementById('jam-dynamics-wrap');
+      const jamDynamicsBox = document.getElementById('jam-dynamics');
+      let jamMatchDynamics = true;
       try {
         jamFollowTempo = prefs.get('jamTempo') === true;
         jamFollowKey = prefs.get('jamKey') === true;
+        jamMatchDynamics = prefs.get('jamDynamics') !== false;
       } catch {}
       function pushJamFollow() {
         try { if (canJamTempo) engine.setJamTempo(jamFollowTempo); } catch {}
         try { if (canJamKey) engine.setJamKey(jamFollowKey); } catch {}
+        try { if (canJamDynamics) engine.setJamDynamics(jamMatchDynamics); } catch {}
       }
       function pushJamListen() {
         try {
@@ -16609,9 +16593,15 @@ const VOICES: Record<string, [string, string][]> = {
         jamBreathOut.now(0);
         jamBendOut.now(0);
       }
-      /** The status line: what the band heard, or that it has gone back. */
+      /** The status line: what you played, what the band is on, or neither yet. */
       function sayJam(text) {
         if (jamStatus && jamStatus.textContent !== text) jamStatus.textContent = text;
+      }
+      /** What the line says before anything is heard. */
+      function jamInvitation() {
+        const what = jamListen === 'melody' ? 'a melody' : 'a chord';
+        const breath = breathArriving() ? '. The band feels your breath' : '';
+        return engine.running ? `Play ${what}${breath}` : `Press Play, then play ${what}`;
       }
       /** Engine and button in step with jamWanted and Keys; Keys off ends it. */
       function syncJam() {
@@ -16622,12 +16612,11 @@ const VOICES: Record<string, [string, string][]> = {
         } catch {}
         if (!live) {
           sayJam('');
-          jamHeardKey = '';
           restJamControls();
         } else if (!jamStatus?.textContent) {
           pushJamListen();
           pushJamFollow();
-          sayJam('Jam: listening. Play, and the band follows you');
+          sayJam(jamInvitation());
         }
       }
 
@@ -16676,22 +16665,18 @@ const VOICES: Record<string, [string, string][]> = {
         captureButton.setAttribute('aria-pressed', String(capture.armed));
         captureButton.disabled = !playAlongOn || !canCapture(playAlongTarget());
         captureUndoButton.disabled = !capture.undoable;
-        if (followButton) {
-          followButton.disabled = !playAlongOn || !canFollow;
-          followButton.setAttribute('aria-pressed', String(followOn && playAlongOn));
-        }
         if (jamButton) {
           jamButton.disabled = !playAlongOn || !canJam;
           jamButton.setAttribute('aria-pressed', String(jamLive()));
         }
-        if (jamListenWrap) jamListenWrap.hidden = !jamLive();
         if (jamListenSelect && jamListenSelect.value !== jamListen) jamListenSelect.value = jamListen;
-        if (jamTempoWrap) jamTempoWrap.hidden = !(jamLive() && canJamTempo);
-        if (jamKeyWrap) jamKeyWrap.hidden = !(jamLive() && canJamKey);
+        if (jamTempoWrap) jamTempoWrap.hidden = !canJamTempo;
+        if (jamKeyWrap) jamKeyWrap.hidden = !canJamKey;
+        if (jamDynamicsWrap) jamDynamicsWrap.hidden = !canJamDynamics;
         if (jamTempoBox) jamTempoBox.checked = jamFollowTempo;
         if (jamKeyBox) jamKeyBox.checked = jamFollowKey;
+        if (jamDynamicsBox) jamDynamicsBox.checked = jamMatchDynamics;
         syncJam();
-        followHeldChord();
         const refit = document.getElementById('create-refit');
         if (refit) {
           refit.hidden = !(
@@ -16703,40 +16688,6 @@ const VOICES: Record<string, [string, string][]> = {
       const showPlayed = (text) => {
         playAlongReadout.textContent = text;
       };
-
-      /**
-       * Follow my chords. Every path that starts or stops a note ends in
-       * setPlayAlongUI, which calls this: the notes held right now, on the
-       * computer keys, the on-screen keys and a MIDI keyboard together, name
-       * the degree (src/scripts/chord-follow.js) and the engine lands it at
-       * its next chord boundary. Nothing held — or Keys off, or Follow off,
-       * or a drum kit, whose keys are sounds rather than pitches — clears it,
-       * and the piece's own progression carries on.
-       */
-      function followHeldChord() {
-        if (!canFollow) return;
-        const track = playAlongTarget();
-        const held = [];
-        if (followOn && playAlongOn && !isPercussiveTrack(track)) {
-          for (const { midi } of playAlongDown.values()) held.push(midi);
-          for (const { midi } of padDown.values()) held.push(midi);
-          for (const midi of midiDown) held.push(midi);
-        }
-        let degree = null;
-        if (held.length) {
-          const state = engine.getChordFollow() || {};
-          const scales = engineModule && engineModule.SCALES;
-          const scale = scales && (scales[settings.mode] || null);
-          degree = followDegree(held, {
-            root: settings.root,
-            mode: scale,
-            current: Number.isInteger(state.follow) ? state.follow : state.degree,
-          });
-        }
-        try {
-          if ((engine.getChordFollow() || {}).follow !== degree) engine.setChordFollow(degree);
-        } catch {}
-      }
 
       /**
        * v0.0.107 — the missing half of every capture write: the ENGINE had
@@ -16953,10 +16904,8 @@ const VOICES: Record<string, [string, string][]> = {
           attachMidi();
         } else {
           endCapture();
-          // Keys off stands Follow my chords down with them: it never runs
-          // without the keys, and comes back only when asked for.
-          followOn = false;
-          // ... and Jam: the band goes back to its own chords.
+          // Keys off stands Jam down with them: the band goes back to its own
+          // chords, and Jam comes back only when asked for.
           jamWanted = false;
           releaseAll();
           // Keys off stands the Space drum down with them: tap mode
@@ -16994,11 +16943,9 @@ const VOICES: Record<string, [string, string][]> = {
         }
         midiHeldByPort.clear();
         pitchHolds.clear();
-        midiDown.clear();
         try {
           if (typeof engine.allNotesOff === 'function') engine.allNotesOff();
         } catch {}
-        followHeldChord();
       }
 
       /**
@@ -17147,9 +17094,7 @@ const VOICES: Record<string, [string, string][]> = {
         const fresh = !breathArriving();
         breathSeenAt = Date.now();
         jamBreathOut.send(Math.max(0, Math.min(1, value / 127)));
-        if (fresh && /^Jam: listening/.test(jamStatus?.textContent || '')) {
-          sayJam('Jam: listening, and following your breath');
-        }
+        if (fresh && /^Play a /.test(jamStatus?.textContent || '')) sayJam(jamInvitation());
       }
 
       /** Let go of every note one MIDI port is holding. */
@@ -17160,10 +17105,8 @@ const VOICES: Record<string, [string, string][]> = {
         if (!held) return;
         midiHeldByPort.delete(port);
         for (const [midi, track] of held) {
-          if (![...midiHeldByPort.values()].some((other) => other.has(midi))) midiDown.delete(midi);
           releasePitch(track, midi);
         }
-        followHeldChord();
         setPlayAlongUI();
       }
 
@@ -17231,7 +17174,6 @@ const VOICES: Record<string, [string, string][]> = {
             const track = playAlongTarget();
             if (engine.noteOn(track, midi, velocity / 127) === true) {
               showPlayed(noteName(midi));
-              midiDown.add(midi);
               held.set(midi, track);
               holdPitch(track, midi);
             }
@@ -17241,7 +17183,6 @@ const VOICES: Record<string, [string, string][]> = {
             const track = held.has(midi) ? held.get(midi) : playAlongTarget();
             const was = held.has(midi);
             held.delete(midi);
-            if (![...midiHeldByPort.values()].some((other) => other.has(midi))) midiDown.delete(midi);
             if (was) releasePitch(track, midi);
             else if (!pitchHolds.has(`${track}|${midi}`)) engine.noteOff(track, midi);
           }
@@ -17254,21 +17195,23 @@ const VOICES: Record<string, [string, string][]> = {
         renderPads();
         setPlayAlongUI();
         playAlongToggle.addEventListener('click', () => setPlayAlong(!playAlongOn));
-        followButton?.addEventListener('click', () => {
-          if (!playAlongOn || !canFollow) return;
-          followOn = !followOn;
-          setPlayAlongUI();
-        });
         jamButton?.addEventListener('click', () => {
           if (!playAlongOn || !canJam) return;
           jamWanted = !jamWanted;
           setPlayAlongUI();
         });
-        // What the band heard, said once per change (the engine emits 'jam'
-        // at the barline it lands on): "Following you: Dm7", or back to its
-        // own chords after two quiet bars.
+        // What the band is doing, from the engine's own events: 'jamHeard' as
+        // soon as it knows what you played, 'jam' when the band moves to it or
+        // goes back to its own chords. The live region speaks when the words
+        // change (sayJam).
         if (canJam && typeof engine.on === 'function') {
-          const onJamHeard = ({ following, name, listen, degree, bpm, key: jamKeyName, mode: jamMode } = {}) => {
+          const onJamNamed = ({ name, words, stays } = {}) => {
+            if (!jamLive()) return;
+            if (!name) sayJam('No chord recognised. The band stays where it is');
+            else sayJam(stays ? `You: ${words}. The band is on a repeat and keeps to it` : `You: ${words}`);
+          };
+          engine.on('jamHeard', onJamNamed);
+          const onJamHeard = ({ following, name, words, listen, bpm, key: jamKeyName, mode: jamMode } = {}) => {
             if (!jamLive()) return;
             // Follow my tempo / key landed: the page shows the ENGINE's new
             // value (dials, readout, pickers, stored setting) without sending
@@ -17287,32 +17230,29 @@ const VOICES: Record<string, [string, string][]> = {
               persistSettings();
               const label = (modeSelect.selectedOptions?.[0]?.textContent || jamMode)
                 .replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase();
-              sayJam(`Jam: moved to ${jamKeyName} ${label}`);
+              sayJam(`The band moved to ${jamKeyName} ${label}`);
               return;
             }
-            const key = following && name ? `on|${degree ?? name}|${listen === 'melody' ? 'melody' : ''}` : 'off';
-            if (key === jamHeardKey) return;
-            jamHeardKey = key;
-            const heard = listen === 'melody' ? 'Harmonising you' : 'Following you';
-            const breath = breathArriving() ? ', and your breath' : '';
-            sayJam(following && name ? `${heard}: ${name}${breath}` : 'Jam: back to its own chords until you play');
+            if (!following || !name) sayJam("Back to the band's own chords");
+            else if (listen === 'melody') sayJam(`Harmonising you: ${words ?? name}`);
+            else sayJam(`The band is on ${words ?? name}`);
           };
           engine.on('jam', onJamHeard);
-          // Stopped, finished or rebuilt: the band is no longer following
-          // anything, so the line goes back to listening rather than leaving
-          // "Following you: Dm" standing over a silent page.
-          const onJamIdle = () => {
-            jamHeardKey = '';
-            if (!jamLive()) return;
-            sayJam(breathArriving() ? 'Jam: listening, and following your breath' : 'Jam: listening. Play, and the band follows you');
-          };
-          engine.on('state', ({ running } = {}) => { if (!running) onJamIdle(); });
+          // Started, stopped, finished or rebuilt: the band is following
+          // nothing, so the line goes back to what to do.
+          const onJamIdle = () => { if (jamLive()) sayJam(jamInvitation()); };
+          let jamRunning = engine.running;
+          engine.on('state', ({ running } = {}) => {
+            if (running !== jamRunning || !running) onJamIdle();
+            jamRunning = running;
+          });
           engine.on('rebuilt', onJamIdle);
           // A deliberate test seam, like window.__ambi4Engine: page-boot
           // feeds it the engine's 'jam' event shapes without running bars.
           if (typeof window !== 'undefined') {
             window.__ambi4JamHeard = onJamHeard;
             onJamHeard.idle = onJamIdle;
+            onJamHeard.named = onJamNamed;
           }
         }
         if (jamListenSelect) {
@@ -17322,6 +17262,7 @@ const VOICES: Record<string, [string, string][]> = {
             jamListen = jamListenSelect.value;
             persistKey('jamListen', jamListen);
             pushJamListen();
+            if (/^(Press Play, then p|P)lay a /.test(jamStatus?.textContent || '')) sayJam(jamInvitation());
           });
         }
         jamTempoBox?.addEventListener('change', () => {
@@ -17334,6 +17275,24 @@ const VOICES: Record<string, [string, string][]> = {
           persistKey('jamKey', jamFollowKey);
           pushJamFollow();
         });
+        jamDynamicsBox?.addEventListener('change', () => {
+          jamMatchDynamics = jamDynamicsBox.checked;
+          persistKey('jamDynamics', jamMatchDynamics);
+          pushJamFollow();
+        });
+        {
+          const more = document.getElementById('jam-more');
+          const box = document.getElementById('jam-more-box');
+          if (ruleApi && typeof ruleApi.bindMore === 'function') {
+            ruleApi.bindMore(more, box, {
+              label: (open) => `Jam: ${open ? 'fold away' : 'show'} what it listens for and follows`,
+              open: false,
+            });
+          } else {
+            more.hidden = true;
+            box.hidden = false;
+          }
+        }
         playAlongTrack.addEventListener('change', () => {
           // A take belongs to the track it was played on: switching tracks
           // ends it where it stands rather than dragging it across.
@@ -20521,7 +20480,14 @@ const VOICES: Record<string, [string, string][]> = {
       flex: 1 1 12rem;
       min-width: 0;
     }
-    .play-along-follow-row {
+    .jam-more-box:not([hidden]) {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem 0.9rem;
+      flex-wrap: wrap;
+    }
+    #jam-more { align-self: flex-start; }
+    .jam-line {
       display: flex;
       align-items: center;
       gap: 0.4rem;

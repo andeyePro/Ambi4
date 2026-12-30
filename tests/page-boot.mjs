@@ -2054,8 +2054,8 @@ try {
       if (!/^Play .+/.test(name)) failures.push(`a11y: a pad is named ${JSON.stringify(name)}`);
     }
     if (pads.length && !doc.getElementById('play-along-pads').getAttribute('aria-label')) failures.push('a11y: the pads group has no name');
-    // Toggles expose their state; the disabled Follow says so by attribute.
-    for (const id of ['play-along-toggle', 'play-along-capture', 'play-along-follow', 'play-along-jam', 'create-tap', 'wav-save']) {
+    // Toggles expose their state; a disabled one says so by attribute.
+    for (const id of ['play-along-toggle', 'play-along-capture', 'play-along-jam', 'create-tap', 'wav-save']) {
       const el = doc.getElementById(id);
       if (el && !['true', 'false'].includes(el.getAttribute('aria-pressed'))) failures.push(`a11y: #${id} exposes no aria-pressed state`);
     }
@@ -5981,61 +5981,17 @@ try {
           engineRef.allNotesOff();
         }
 
-        // Follow my chords: off by default, and while on the notes HELD on
-        // the computer keys and on a MIDI keyboard reach the engine's harmony
-        // as a chord degree. Read at the ENGINE (getChordFollow), not at the
-        // button: a toggle that lights and never feeds the engine is the
-        // failure this block exists for. The key is pinned to C major first,
-        // since a fresh visit draws a random one.
-        {
-          const engineRef = window.__ambi4Engine;
-          const follow = doc.getElementById('play-along-follow');
-          const rootSelect = doc.getElementById('root');
-          const modeSelect = doc.getElementById('mode');
-          if (!follow) {
-            failures.push('Follow my chords: no toggle (#play-along-follow) beside the play-along keys');
-          } else if (typeof engineRef.getChordFollow !== 'function') {
-            failures.push('Follow my chords: the engine has no getChordFollow seam');
-          } else {
-            const stored = () => engineRef.getChordFollow().follow;
-            if (follow.getAttribute('aria-pressed') !== 'false') failures.push('Follow my chords boots pressed — it is off until asked for');
-            if (follow.disabled) failures.push('Follow my chords is disabled with Keys armed');
-            if (!doc.querySelector('#follow-chords-info button')) failures.push('Follow my chords has no ⓘ');
-            if (rootSelect && modeSelect) {
-              rootSelect.value = 'C';
-              rootSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
-              modeSelect.value = 'ionian';
-              modeSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
-            }
-            // Off: held keys leave the harmony alone.
-            for (const k of ['b', 'm', '.']) press(k);
-            if (stored() !== null) failures.push(`Follow my chords OFF, three held keys still set the engine's follow degree (${stored()})`);
-            for (const k of ['b', 'm', '.']) release(k);
-            follow.click();
-            if (follow.getAttribute('aria-pressed') !== 'true') failures.push('clicking Follow my chords did not switch it on');
-            // G4 B4 D5 held: V of C major, degree 4.
-            for (const k of ['b', 'm', '.']) press(k);
-            if (stored() !== 4) failures.push(`holding G B D in C major left the engine's follow degree at ${stored()}, not 4 (V)`);
-            for (const k of ['b', 'm', '.']) release(k);
-            if (stored() !== null) failures.push(`letting go of every key left the follow degree at ${stored()} — the piece must carry on`);
-            // A MIDI keyboard is the same hands: D F A is ii.
-            if (typeof midiMock.input.onmidimessage === 'function') {
-              for (const n of [62, 65, 69]) midiMock.input.onmidimessage({ data: new Uint8Array([0x90, n, 90]) });
-              if (stored() !== 1) failures.push(`holding D F A on MIDI left the follow degree at ${stored()}, not 1 (ii)`);
-              // Switching Follow off while the keys are still down lets go of the harmony.
-              follow.click();
-              if (stored() !== null) failures.push(`switching Follow my chords off with keys held left the follow degree at ${stored()}`);
-              for (const n of [62, 65, 69]) midiMock.input.onmidimessage({ data: new Uint8Array([0x80, n, 0]) });
-            } else {
-              follow.click();
-            }
-            if (follow.getAttribute('aria-pressed') !== 'false') failures.push('clicking Follow my chords again did not switch it off');
-          }
+        // The key is pinned to C major for what follows, since a fresh visit
+        // draws a random one.
+        for (const [id, value] of [['root', 'C'], ['mode', 'ionian']]) {
+          const select = doc.getElementById(id);
+          select.value = value;
+          select.dispatchEvent(new window.Event('change', { bubbles: true }));
         }
 
         // Jam: the band follows you. Off by default, live while Keys is, and
         // it reaches the ENGINE (getJam().on) rather than only lighting up;
-        // the status line says it is listening, and off it goes quiet.
+        // the status line says what to do, and off it goes quiet.
         {
           const engineRef = window.__ambi4Engine;
           const jam = doc.getElementById('play-along-jam');
@@ -6054,7 +6010,7 @@ try {
             jam.click();
             if (jam.getAttribute('aria-pressed') !== 'true') failures.push('clicking Jam did not switch it on');
             if (!engineRef.getJam().on) failures.push('clicking Jam lit the button but never reached the engine');
-            if (!/listening/i.test(status?.textContent || '')) failures.push(`Jam on: the status line says ${JSON.stringify(status?.textContent)}, not that the band is listening`);
+            if (!/lay a chord$/.test(status?.textContent || '')) failures.push(`Jam on: the status line says ${JSON.stringify(status?.textContent)}, not to play a chord`);
             jam.click();
             if (engineRef.getJam().on) failures.push('clicking Jam again left the engine following');
             if ((status?.textContent || '') !== '') failures.push('Jam off: the status line still speaks');
@@ -6201,27 +6157,34 @@ try {
               if (typeof heard !== 'function') {
                 failures.push('Jam wind: no window.__ambi4JamHeard seam for the jam event');
               } else {
-                heard({ following: true, name: 'Dm7', listen: 'melody' });
-                if (!/^Harmonising you: Dm7/.test(status?.textContent || '')) failures.push(`Jam wind: a melody jam event shows ${JSON.stringify(status?.textContent)}, not Harmonising you: Dm7`);
-                heard({ following: true, name: 'G7', listen: 'chords' });
-                if (!/^Following you: G7/.test(status?.textContent || '')) failures.push(`Jam wind: a chords jam event shows ${JSON.stringify(status?.textContent)}`);
-                // The live region speaks when the DEGREE changes, not when only
-                // the quality label flips from bar to bar (Dm7, Dm).
-                heard({ following: true, degree: 1, name: 'Dm7' });
-                heard({ following: true, degree: 1, name: 'Dm' });
-                if (!/^Following you: Dm7/.test(status?.textContent || '')) failures.push(`Jam: the status line re-announced the same degree with a new label (${JSON.stringify(status?.textContent)})`);
-                heard({ following: true, degree: 4, name: 'G' });
-                if (!/^Following you: G/.test(status?.textContent || '')) failures.push(`Jam: a new degree was not announced (${JSON.stringify(status?.textContent)})`);
-                // Stop (or a rebuild) clears "Following you" back to listening.
+                const says = (want) => {
+                  if (status?.textContent !== want) failures.push(`Jam: the status line says ${JSON.stringify(status?.textContent)}, not ${JSON.stringify(want)}`);
+                };
+                heard({ following: true, name: 'Dm7', words: 'D minor 7', listen: 'melody' });
+                says('Harmonising you: D minor 7');
+                heard.named({ name: 'Fm7', words: 'F minor 7' });
+                says('You: F minor 7');
+                heard({ following: true, name: 'Fm7', words: 'F minor 7', listen: 'chords' });
+                says('The band is on F minor 7');
+                heard.named({ name: null });
+                says('No chord recognised. The band stays where it is');
+                heard({ following: false, name: null });
+                says("Back to the band's own chords");
+                heard({ following: true, name: 'G7', words: 'G 7', listen: 'chords' });
+                // Stop (or a rebuild) clears the chord off the line.
                 if (typeof heard.idle !== 'function') failures.push('Jam: no idle handler for Stop and rebuild');
                 else heard.idle();
-                if (/Following you|Harmonising you/.test(status?.textContent || '')) failures.push(`Jam: after Stop the status line still says ${JSON.stringify(status?.textContent)}`);
+                if (!/lay a chord/.test(status?.textContent || '')) failures.push(`Jam: after Stop the status line still says ${JSON.stringify(status?.textContent)}`);
               }
-              // Listens for: shown while Jam is on, default Auto, wired.
+              // Listens for: under "more", default Auto, wired.
               if (!wrap || !listen) {
                 failures.push('Jam wind: no "Listens for" choice (#jam-listen) under Jam');
               } else {
-                if (wrap.hidden) failures.push('Jam wind: Listens for is hidden while Jam is on');
+                const more = doc.getElementById('jam-more');
+                const box = doc.getElementById('jam-more-box');
+                if (!box?.hidden || !box.contains(wrap)) failures.push('Jam: its choices are not folded under more');
+                more?.click();
+                if (box?.hidden || more?.getAttribute('aria-expanded') !== 'true') failures.push('Jam: more does not show its choices');
                 if (listen.value !== 'auto') failures.push(`Jam wind: Listens for starts at ${listen.value}, not Auto`);
                 listen.value = 'melody';
                 listen.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -6237,9 +6200,8 @@ try {
                 midiMock.access.onstatechange({ port: { id: 'stub-1', state: 'disconnected' } });
                 if (calls.jamBreath.at(-1) !== 0 || calls.jamBend.at(-1) !== 0) failures.push(`Jam wind: unplugging left breath ${calls.jamBreath.at(-1)} and bend ${calls.jamBend.at(-1)}, not 0 and 0`);
               }
-              // Jam off: hidden, and nothing is sent.
+              // Jam off: nothing is sent.
               jam.click();
-              if (wrap && !wrap.hidden) failures.push('Jam wind: Listens for still shows with Jam off');
               await pause(40);
               const offB = calls.jamBreath.length;
               const offE = calls.jamBend.length;
@@ -6255,7 +6217,7 @@ try {
                 listen.dispatchEvent(new window.Event('change', { bubbles: true }));
               }
               // Follow my tempo / Follow my key (2026-12-12): two switches
-              // shown only while Jam is on, off by default, wired to the
+              // off by default, wired to the
               // engine and kept; a 'jam' event carrying a new bpm or key
               // moves the dials, readout and pickers to the ENGINE's value
               // without sending it back, and a key change is announced once.
@@ -6270,7 +6232,7 @@ try {
                 } else if (typeof engineRef.getJamTempo !== 'function' || typeof engineRef.getJamKey !== 'function') {
                   failures.push('Jam follow: the engine has no getJamTempo / getJamKey');
                 } else {
-                  if (tWrap.hidden || kWrap.hidden) failures.push('Jam follow: the switches are hidden while Jam is on');
+                  if (tWrap.hidden || kWrap.hidden) failures.push('Jam follow: the switches are hidden though the engine has them');
                   if (tBox.checked || kBox.checked) failures.push('Jam follow: a follow switch starts on; both are off by default');
                   if (engineRef.getJamTempo() || engineRef.getJamKey()) failures.push('Jam follow: the engine boots following tempo or key');
                   if (!/your pace/.test(tWrap.getAttribute('title') || '')) failures.push('Jam follow: Follow my tempo has no plain tooltip');
@@ -6288,7 +6250,6 @@ try {
                     if (kt !== true || kk !== true) failures.push(`Jam follow: the switches were not kept (stored ${JSON.stringify([kt, kk])})`);
                   }
                   jam.click();
-                  if (!tWrap.hidden || !kWrap.hidden) failures.push('Jam follow: the switches still show with Jam off');
                   jam.click();
                   if (!tBox.checked || !kBox.checked) failures.push('Jam follow: the switches forgot themselves when Jam came back');
                   if (typeof heardFn === 'function') {
@@ -6326,7 +6287,7 @@ try {
                     engineRef.setParams({ root: newRoot, mode: 'ionian' });
                     heardFn({ following: false, key: newRoot, mode: 'ionian' });
                     if (rootSel.value !== newRoot || modeSel.value !== 'ionian') failures.push(`Jam follow: a key change to ${newRoot} ionian left the pickers at ${rootSel.value} ${modeSel.value}`);
-                    if ((status?.textContent || '') !== `Jam: moved to ${newRoot} major`) failures.push(`Jam follow: the status line says ${JSON.stringify(status?.textContent)}, not Jam: moved to ${newRoot} major`);
+                    if ((status?.textContent || '') !== `The band moved to ${newRoot} major`) failures.push(`Jam follow: the status line says ${JSON.stringify(status?.textContent)}, not The band moved to ${newRoot} major`);
                     if (engineRef.getParams().root !== newRoot) failures.push('Jam follow: the engine and the key picker disagree');
                     // One undoable step, like the tempo: cmd-Z puts the key
                     // back, pickers and engine both (2026-12-18: untested
@@ -6392,10 +6353,7 @@ try {
         if (readout.textContent !== '') {
           failures.push('a key press still sounded after Play along was switched off');
         }
-        // Follow my chords never runs without the keys.
-        const followAfter = doc.getElementById('play-along-follow');
-        if (followAfter && !followAfter.disabled) failures.push('Follow my chords is still live with Keys switched off');
-        // ... nor Jam: Keys off sends the band back to its own chords.
+        // Keys off ends Jam and sends the band back to its own chords.
         const jamAfter = doc.getElementById('play-along-jam');
         if (jamAfter && !jamAfter.disabled) failures.push('Jam is still live with Keys switched off');
         if (window.__ambi4Engine.getJam?.().on) failures.push('Keys off left the engine jamming');
@@ -8315,7 +8273,7 @@ try {
     if (!chordsDesc || /one per bar/.test(chordsDesc.textContent)) {
       failures.push(`one model: Write it on the chords row describes itself as ${JSON.stringify(chordsDesc && chordsDesc.textContent)}`);
     }
-    for (const [slot, name] of [['create-info', 'Create'], ['follow-chords-info', 'Follow my chords'], ['jam-info', 'Jam'], ['musical-typing-info', 'Musical typing']]) {
+    for (const [slot, name] of [['create-info', 'Create'], ['jam-info', 'Jam'], ['musical-typing-info', 'Musical typing']]) {
       const btn = doc.querySelector(`#${slot} .info-button`);
       if (!btn || btn.getAttribute('aria-label') !== `About ${name}`) {
         failures.push(`one model: the ⓘ by ${name} is named ${JSON.stringify(btn && btn.getAttribute('aria-label'))}, not "About ${name}"`);

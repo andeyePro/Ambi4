@@ -218,3 +218,53 @@ export function writtenStack(qualityId, extension = 0) {
   }
   return [...stack];
 }
+
+const LETTERS = 'CDEFGAB';
+/** Each pitch class as it is usually spelled, away from any key. */
+const USUAL_NAMES = Object.freeze(['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']);
+/** The minor keys usually written with sharps. */
+const MINOR_TONICS = Object.freeze({ 1: 'C#', 8: 'G#' });
+
+/**
+ * A chord's root as a musician spells it. In a key (`key`, the tonic's pitch
+ * class; `minor`, whether its third is) the letter is the numeral's own, so
+ * bII in C is Db, VI in E is C# and bV in C is Gb. `degree` is the numeral's
+ * step, the usual one when it is not given. With no key, or where that would
+ * need a Cb, an E# or a double accidental, the usual spelling.
+ */
+export function spellRoot(rootPc, { key = null, minor = false, degree = null } = {}) {
+  const pc = ((Math.round(rootPc) % 12) + 12) % 12;
+  const usual = USUAL_NAMES[pc];
+  if (!Number.isFinite(key)) return usual;
+  const keyPc = ((Math.round(key) % 12) + 12) % 12;
+  const tonic = (minor && MINOR_TONICS[keyPc]) || USUAL_NAMES[keyPc];
+  const letter = (LETTERS.indexOf(tonic[0]) + (degree ?? usualDegree(pc - keyPc))) % 7;
+  const away = (pc - NUMERAL_ROOTS[letter] + 12) % 12;
+  if (away !== 0 && away !== 1 && away !== 11) return usual;
+  const name = `${LETTERS[letter]}${away === 1 ? '#' : away === 11 ? 'b' : ''}`;
+  return ['Cb', 'Fb', 'E#', 'B#'].includes(name) ? usual : name;
+}
+
+/**
+ * The name of a chord as it was written: writtenName(9, '7b9') is "A7b9".
+ * `extension` -1 is the chord without its seventh, which makes a diminished or
+ * an augmented triad of two of them. `context` is spellRoot's.
+ */
+export function writtenName(rootPc, qualityId, { extension = 0, ...context } = {}) {
+  const triad = extension < 0 ? { m7b5: 'dim', '7#5': 'aug' }[qualityId] : null;
+  return `${spellRoot(rootPc, context)}${triad ?? CHORD_QUALITIES[qualityId]?.name ?? ''}`;
+}
+
+const SPOKEN = Object.freeze({
+  '': 'major', m: 'minor', dim: 'diminished', aug: 'augmented', maj7: 'major 7', maj9: 'major 9',
+  '7b9': '7 flat 9', '7#9': '7 sharp 9', '7b5': '7 flat 5', '7#5': '7 sharp 5', sus4: 'sus 4', '7sus4': '7 sus 4',
+  m6: 'minor 6', m7: 'minor 7', mmaj7: 'minor major 7', m9: 'minor 9', mmaj9: 'minor major 9', m13: 'minor 13',
+  m7b9: 'minor 7 flat 9', 'm7#5': 'minor 7 sharp 5', m7b5: 'minor 7 flat 5', dim7: 'diminished 7',
+});
+/** A chord name for a person to read: "Bbm7" is "B\u266d minor 7". */
+export function chordWords(name) {
+  const [, letter, accidental, rest] = /^([A-G])([#b]?)(.*)$/.exec(name) ?? [];
+  if (!letter) return name;
+  const sign = accidental === 'b' ? '\u266d' : accidental === '#' ? '\u266f' : '';
+  return `${letter}${sign} ${SPOKEN[rest] ?? rest}`;
+}
