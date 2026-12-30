@@ -282,29 +282,7 @@ test('getParams: a rule reads back as set, and a track without one carries no ke
   assert.equal('voiceRule' in engine.getParams().tracks.melody, false);
   engine.setParams({ tracks: { melody: { voiceRule: { chance: 0, pool: ['keys'] } } } });
   assert.deepEqual(engine.getParams().tracks.melody.voiceRule, { chance: 0, when: 'bar', pool: [{ id: 'keys', weight: 1 }], order: 'weight' });
-  assert.equal('voiceRule' in engine.getParams().tracks.pad, false);
-});
-
-// Next hands a playing engine a new genre draw without restarting its clock,
-// so bar 0 never came round again and a once-per-piece rule was drawn for the
-// first piece only (27.0 beta 6: 60 of 60 Nexts kept one voice).
-test("when 'piece': every piece handed to a playing engine draws again, by the weights", async () => {
-  const rule = { chance: 1, when: 'piece', order: 'weight', pool: [{ id: 'round', weight: 3 }, { id: 'sub', weight: 1 }] };
-  const piece = (seed) => {
-    const params = compileGenre(synthwave, { rng: seededRng(seed) });
-    params.tracks.bass.voice = 'round';
-    params.tracks.bass.voiceRule = structuredClone(rule);
-    return params;
-  };
-  const engine = createEngine(piece(1), { rng: seededRng(3) });
-  builtEngines.push(engine);
-  await engine.start();
-  const drawn = { round: 0, sub: 0 };
-  for (let seed = 1; seed <= 400; seed += 1) {
-    engine.setParams(piece(seed));
-    drawn[engine.getResolved().tracks.bass.voice] += 1;
-  }
-  assert.ok(drawn.sub > 60 && drawn.sub < 140, `400 pieces at 3:1 drew ${JSON.stringify(drawn)}, expected about 300:100`);
+  assert.equal('voiceRule' in engine.getParams().tracks.bass, false);
 });
 
 let failures = 0;

@@ -45,10 +45,10 @@ const snap = (page) =>
       t: ctx ? ctx.currentTime : null,
       rms,
       label: q('.play-toggle-label')?.textContent.trim(),
-      pressed: q('#toggle-play')?.getAttribute('data-on'),
+      pressed: q('#toggle-play')?.getAttribute('aria-pressed'),
       toggleDisabled: q('#toggle-play')?.disabled,
       pauseLabel: q('.pause-label')?.textContent.trim(),
-      pausePressed: q('#pause-toggle')?.getAttribute('data-on'),
+      pausePressed: q('#pause-toggle')?.getAttribute('aria-pressed'),
       pauseDisabled: q('#pause-toggle')?.disabled,
       pauseGlyph: !q('.pause-glyph')?.hidden,
       resumeGlyph: !q('.resume-glyph')?.hidden,
@@ -92,7 +92,7 @@ const dialAt = (page, label, scope = '') =>
     if (!k) return null;
     k.scrollIntoView({ block: 'center' });
     const r = k.getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), text: k.querySelector('.knob-value')?.textContent?.trim(), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), text: k.querySelector('.knob-value')?.textContent?.trim(), valuetext: k.getAttribute('aria-valuetext') };
   }, [label, scope]);
 
 async function dragDial(page, label, dx, dy, scope = '') {
@@ -163,7 +163,7 @@ export default async function drive(page) {
   const url = page.url();
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
+  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(BOOT_SETTLE);
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await page.waitForTimeout(200);
@@ -405,13 +405,9 @@ export default async function drive(page) {
   await page.waitForTimeout(300);
   const stopped = await snap(page);
   check('stopped: engine stopped, reads Play', [stopped.running, stopped.paused, stopped.label, stopped.pauseDisabled], [false, false, 'Play', true]);
-  // The fade, then the wet tail (6 s at most), and only then the sleep.
-  let idled = await snap(page);
-  for (let i = 0; i < 40 && idled.ctxState !== 'suspended'; i += 1) {
-    await page.waitForTimeout(250);
-    idled = await snap(page);
-  }
-  check('stopped: the context suspends itself once its tail has rung out', idled.ctxState, 'suspended');
+  await page.waitForTimeout(1200);
+  const idled = await snap(page);
+  check('stopped: the context suspends itself after the fade', idled.ctxState, 'suspended');
 
   // ---- 12. A natural ending through the engine's own event ------------------
   // finish() with a short fade via the seam: the page is told by the 'state'

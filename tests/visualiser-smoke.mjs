@@ -367,41 +367,22 @@ test('re-resizes when devicePixelRatio changes between frames', () => {
 // --------------------------------------------------------------------------
 
 function withMockRaf(fn) {
-  // Between two frames a loop sleeps on a timer and only then asks for the next
-  // one (tests/power-budget-smoke.mjs). Here that sleep takes no time: stepFrame
-  // ends it before delivering frames, and `rafCbs.size` counts a loop asleep as
-  // well as one waiting on a frame — "is this loop still going to draw?".
-  const frameCbs = new Map();
-  const rests = new Map();
+  const rafCbs = new Map();
   let nextId = 1;
-  const prevSet = globalThis.setTimeout;
-  const prevClear = globalThis.clearTimeout;
-  globalThis.setTimeout = (cb) => {
-    const id = `rest-${nextId++}`;
-    rests.set(id, cb);
-    return id;
-  };
-  globalThis.clearTimeout = (id) => { if (!rests.delete(id)) prevClear(id); };
   globalThis.requestAnimationFrame = (cb) => {
     const id = nextId++;
-    frameCbs.set(id, cb);
+    rafCbs.set(id, cb);
     return id;
   };
-  globalThis.cancelAnimationFrame = (id) => { frameCbs.delete(id); };
-  const rafCbs = { get size() { return frameCbs.size + rests.size; } };
+  globalThis.cancelAnimationFrame = (id) => { rafCbs.delete(id); };
   const stepFrame = (ts = 0) => {
-    const woken = [...rests.values()];
-    rests.clear();
-    for (const cb of woken) cb();
-    const frames = [...frameCbs.values()];
-    frameCbs.clear();
+    const frames = [...rafCbs.values()];
+    rafCbs.clear();
     for (const cb of frames) cb(ts);
   };
   try {
     return fn({ rafCbs, stepFrame });
   } finally {
-    globalThis.setTimeout = prevSet;
-    globalThis.clearTimeout = prevClear;
     delete globalThis.requestAnimationFrame;
     delete globalThis.cancelAnimationFrame;
   }

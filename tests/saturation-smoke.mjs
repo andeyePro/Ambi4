@@ -25,7 +25,6 @@
  *     it is non-zero.
  */
 import assert from 'node:assert/strict';
-import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // A graph-recording AudioContext mock: every node in creation order, every
@@ -129,7 +128,6 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
-const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { createEngine, sanitiseParams, driveLaw, DRIVE_REFERENCE, DRIVE_FLOOR_DB, DRIVE_RANGE_DB, DRIVE_CURVE_SPAN } = engineModule;
 const { recipeFromParams, recipeToText, recipeFromText } = await import('../src/scripts/recipe.js');
@@ -137,14 +135,15 @@ const { recipeFromParams, recipeToText, recipeFromText } = await import('../src/
 const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
 /**
- * Move the mock clock, one scheduler pass per step (tests/fixtures/
- * hand-ticker.mjs) — so two runs schedule the same notes in the same order,
- * which is what lets the whole graph be compared.
+ * Move the mock clock. `sleep` longer than the engine's 25 ms scheduler tick
+ * means every clock value is ticked at least once, and a second tick at the
+ * same value schedules nothing new — so two runs schedule the same notes in
+ * the same order, which is what lets the whole graph be compared.
  */
-async function advance(seconds, step = 0.1) {
+async function advance(seconds, step = 0.1, sleep = 3) {
   for (let t = 0; t < seconds; t += step) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await handTicker.tick();
+    await new Promise((resolve) => setTimeout(resolve, sleep));
   }
 }
 
@@ -157,7 +156,7 @@ const BASE = {
 };
 
 /** Build, start and run an engine for a few seconds; returns it and its mock context. */
-async function run(extra = {}, seconds = 4) {
+async function run(extra = {}, seconds = 4, sleep = 3) {
   const before = liveContexts.length;
   const tracks = Object.fromEntries(Object.entries(BASE.tracks)
     .map(([name, track]) => [name, { ...track, ...((extra.tracks || {})[name] || {}) }]));
@@ -165,7 +164,7 @@ async function run(extra = {}, seconds = 4) {
   await engine.start();
   const ctx = liveContexts[before];
   assert.ok(ctx, 'the engine never built an AudioContext');
-  await advance(seconds);
+  await advance(seconds, 0.1, sleep);
   return { engine, ctx };
 }
 
@@ -233,9 +232,9 @@ const test = (name, fn) => tests.push([name, fn]);
 test('absent and 0 build the identical graph — no waveshaper, not one extra node or edge', async () => {
   // Only one engine may run at a time here: a second one's timers would
   // interleave with the first's and reorder its notes.
-  const a = await run({}, 2.5);
+  const a = await run({}, 2.5, 40);
   a.engine.stop();
-  const b = await run({ drive: 0, tracks: { pad: { drive: 0 }, bass: { drive: 0 }, melody: { drive: 0 } } }, 2.5);
+  const b = await run({ drive: 0, tracks: { pad: { drive: 0 }, bass: { drive: 0 }, melody: { drive: 0 } } }, 2.5, 40);
   b.engine.stop();
   for (const r of [a, b]) {
     assert.equal(r.ctx.nodes.filter((n) => n.kind === 'waveshaper').length, 0, 'a waveshaper exists with every drive at 0');
