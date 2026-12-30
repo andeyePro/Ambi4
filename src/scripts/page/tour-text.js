@@ -46,7 +46,7 @@ export const TUTORIAL_STEPS = [
     // icon is pressed, and a hidden target resolves (tutorial-smoke and
     // page-boot both passed on it) but rings nothing on the page.
     target: '#play-along-open',
-    text: 'The orange piano icon, Create, is where you make music of your own. Start: Blank slate, Help me start, Strip a layer. Write: Melody, Chords, Beat, Words, Tap a rhythm or MIDI file; Write a tune over these chords sets a melody on yours. Musical typing gives a track your keyboard, touch keys or MIDI; Capture records it; Follow my chords lets held notes pick chords; Jam makes the band follow you. The ⓘs say more.',
+    text: 'The orange piano icon, Create, is where you make music of your own. Start: Blank slate, Help me start, Strip a layer. Write: Melody, Chords, Beat, Words, Tap a rhythm or MIDI file; Write a tune over these chords sets a melody on yours. Musical typing gives a track your keyboard, touch keys or MIDI; Capture records it; with Jam, the band follows any chord you play. The ⓘs say more.',
   },
   {
     target: '#front-scope-module',

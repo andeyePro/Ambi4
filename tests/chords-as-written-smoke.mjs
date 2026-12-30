@@ -190,7 +190,7 @@ function byChord(played, track) {
 
 test('| Dm7 | Db7 | Cmaj7 | A7b9 |: the pad plays each chord whole and the bass its root and fifth', async () => {
   const played = await recordPiece(piece(seedOf('ii7 bII7 Imaj7 VI7b9')), { bars: 9 });
-  assert.deepEqual(played.chords.slice(0, 5).map((c) => c.name), ['Dm7', 'C#7', 'Cmaj7', 'A7b9', 'Dm7']);
+  assert.deepEqual(played.chords.slice(0, 5).map((c) => c.name), ['Dm7', 'Db7', 'Cmaj7', 'A7b9', 'Dm7']);
   const want = ['D F A C', 'Db F Ab Cb', 'C E G B', 'A C# E G Bb'].map(named);
   const pad = byChord(played, 'pad');
   const bass = byChord(played, 'bass');
@@ -259,7 +259,7 @@ test('melody, arp, texture and an added track lie in the scale of the chord soun
 test('two chords in one bar: each beat reads its own chord', async () => {
   const seed = seedOf('ii7 bII7 Imaj7 VI7b9');
   const played = await recordPiece(piece(seed, { complexity: 0.8, harmony: { beats: 2 }, tracks: { melody: steady, arp: steady } }), { bars: 8 });
-  assert.deepEqual(played.chords.slice(0, 4).map((c) => [c.bar, c.beat, c.name]), [[0, 0, 'Dm7'], [0, 2, 'C#7'], [1, 0, 'Cmaj7'], [1, 2, 'A7b9']]);
+  assert.deepEqual(played.chords.slice(0, 4).map((c) => [c.bar, c.beat, c.name]), [[0, 0, 'Dm7'], [0, 2, 'Db7'], [1, 0, 'Cmaj7'], [1, 2, 'A7b9']]);
   const want = ['D F A C', 'Db F Ab Cb', 'C E G B', 'A C# E G Bb'].map(named);
   const heard = { pad: 0, bass: 0, melody: 0, arp: 0 };
   for (const track of Object.keys(heard)) {
@@ -301,14 +301,6 @@ test('Finish comes home to the loop’s own tonic', async () => {
     assert.ok(closing.length, 'no closing chord');
     assert.deepEqual(pcs(closing), named(tonic), form);
   }
-});
-
-test('a followed chord is the scale’s own', async () => {
-  const played = await recordPiece(piece(seedOf('bII7 bII7')), { bars: 6, during: (engine) => engine.setChordFollow(5) });
-  assert.deepEqual(pcs(byChord(played, 'pad')[2]), named('A C E'));
-  // Five-note modes count their own degrees: 1 of the major pentatonic is D.
-  const five = await recordPiece(piece(seedOf('bII7 bII7'), { mode: 'majorPentatonic' }), { bars: 6, during: (engine) => engine.setChordFollow(1) });
-  assert.deepEqual(pcs(byChord(five, 'pad')[2]), named('D F A'));
 });
 
 test('Jam takes a written loop onto the player’s chord, pad and bass, in the scale’s own notes', async () => {

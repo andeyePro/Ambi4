@@ -256,7 +256,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | keep-share-drive | the transport's two rows, the Save or share panel at both sizes, Record and Save as WAV greyed and ready together with the reason said, the chord box's field styling |
 | create-drive | the Create door: two doors (Start, Write), blank slate silences (incl. FX), Strip a layer, seeding, Write → Tap a rhythm, silent-under-Play |
 | play-along-drive | musical typing reaches noteOn/noteOff; typing guards; stays armed on close |
-| jam-drive | Jam through a fake Web MIDI input: held D F A -> engine degree 1, band plays Dm, status "Following you: Dm"; back to its own chords two bars after the last onset; wind mode feature-detected; unplug releases every held note |
+| jam-drive | Jam through a fake Web MIDI input: held D F A -> engine degree 1, band plays Dm on the next beat, status "The band is on D minor"; a tapped F minor 7 outside the key; back to its own chords two bars after the last onset; wind mode feature-detected; unplug releases every held note |
 | popover-drive | popovers stay on screen at 1280 and 390 |
 | latency-drive | desktop output routes DIRECT (no media-element hop); reports the context's latency floor |
 | tie-merge-drive | ties render as one wide box; mass edit lands at the engine |
@@ -1767,20 +1767,8 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       cell-length-per-downbeat column it prints is the process, measured) and
       page-boot (the Additive dial and Shape reach the engine).
 
-## Follow my chords delta — the held keys choose the harmony
+## Musical typing delta — held notes
 
-- [ ] Create → Musical typing: "Follow my chords" sits under the keys, greyed
-      while Keys is off. Its ⓘ says what it does in plain words.
-- [ ] Keys on, pick Melody, set the piece to C major, Follow my chords on.
-      Hold b m . (G B D): at the next bar line the pad and bass move to G and
-      stay there while you hold; nothing is cut mid-chord. Hold the same chord
-      upside down (m . t: B D G) and it is still G. Hold a lone note and the band plays the chord built on that note.
-- [ ] Let go of every key: at the next chord change the piece's own
-      progression carries on. Notes outside the key on their own change
-      nothing.
-- [ ] The same with a MIDI keyboard (Chrome) and with the on-screen keys.
-- [ ] Keys off: Follow my chords goes off with it, and turning Keys back on
-      leaves it off.
 - [ ] Hold an on-screen key and turn Keys off (or switch window): the note
       stops AND the key goes dark at once, not when the finger lifts.
 - [ ] Keys on a STOPPED piece (review of v0.0.312; nobody in the test
@@ -1798,30 +1786,26 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       own pad changes; the chord under your fingers is not cut.
 - [ ] Pause, then turn Keys on (or press an on-screen key): nothing sounds,
       and Resume carries on from the beat it left, not from a new bar.
-- [ ] Automated: `node tests/chord-follow-smoke.mjs` (the mapper over every
-      mode in SCALES, and the engine law: lands at the next boundary, not
-      before; under chord-length-in-beats the whole next bar; letting go
-      carries on) and page-boot (the toggle exists, boots off, and three held
-      keys and three held MIDI notes reach the engine's stored follow degree).
 
 ## Jam delta — the band follows you
 
-- [ ] Create → Musical typing: "Jam" sits beside Follow my chords, greyed
-      until Keys is on, with its own ⓘ and a tooltip ("Jam: the band follows
-      you ..."). Nothing else in the row moves when it is pressed.
-- [ ] Keys on, set the piece to C major, Play, Jam on. The line beside it
-      says "Jam: listening. Play, and the band follows you" (a screen reader
-      announces it: it is a status line).
-- [ ] Play D F A (or a D minor arpeggio, one note at a time) in the middle
-      of a bar: the pad and bass change at the NEXT bar line, not under your
-      fingers, and the line says "Following you: Dm". Add C on top: "Dm7".
-- [ ] Single notes in a run still steer it: the notes of the last bar count,
-      so a melody that outlines G B D moves the band to G.
-- [ ] A long pad chord (Chord length several bars): play another chord. The
-      old pad fades out at the next bar line rather than cutting off, and the
-      new chord comes in. No click.
+- [ ] Create → Musical typing: "Jam" sits under the keys, greyed until Keys is
+      on, with its ⓘ and a status line; "more" under it is folded.
+- [ ] Keys on, set the piece to C major, Play, Jam on: the line says "Play a
+      chord" (a screen reader announces it: it is a status line).
+- [ ] A slow piece (60 bpm, Chord length 4 bars). Play F minor 7 (F Ab C Eb),
+      which is not in the key: the line says "You: F minor 7" at once, and on
+      the NEXT BEAT pad, bass, arp and melody move to it and the line says
+      "The band is on F minor 7". The old chord fades, nothing clicks.
+- [ ] Tap a chord and let go at once: the band still goes, and stays. Hold one
+      for ten bars: it stays all ten.
+- [ ] Roll a chord finger by finger: one chord, not three. Play the chord
+      again: the band does not strike again. Press four neighbouring keys:
+      "No chord recognised", and the band stays put.
 - [ ] Stop playing: two bars later the band returns to its own chord loop and
-      the line says "Jam: back to its own chords until you play".
+      the line says "Back to the band's own chords".
+- [ ] The same with Chord length in beats, and in a pentatonic, blues or whole
+      tone scale.
 - [ ] Play loud and busy (MIDI at full velocity, eighth notes) for a few
       bars: the band builds (tracks come in, the arp and drums get busier) and
       the Energy dial's live mark rises above its pointer, a little each bar.
@@ -1835,27 +1819,27 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       bars, it does not drop).
 - [ ] Jam off is the piece exactly as it was: `node tests/audio-reference.mjs`
       is unmoved.
-- [ ] Automated: `node tests/jam-smoke.mjs` (hand-ticked: a struck chord lands
-      at the next barline with the pad and bass in it, held through the
-      window, two silent bars return the loop; a running chord span ends
-      through the pad's fade, not a hard stop; the lift rises with loud busy
-      playing, at most 0.08 a bar and never past 0.25, falls with soft sparse
-      playing, eases back when Jam goes off; Jam off and Jam on with nothing
-      played are byte-identical) and page-boot (the toggle, its ⓘ, tooltip
-      and status line; it reaches the engine; Keys off ends it).
+- [ ] Automated: `node tests/jam-any-chord-smoke.mjs` (every chord quality on
+      every root and inversion; pad, bass, melody, arp, texture and an added
+      track on the player's chord from the next beat, held ten bars, tapped,
+      rolled, in three short scales and under chords in beats),
+      `node tests/jam-timing-smoke.mjs` (the same in a hidden tab; released,
+      never cut), `node tests/jam-smoke.mjs` (the lift; Jam off and Jam on with
+      nothing played are byte-identical), `node tests/jam-any-chord-page.mjs`
+      (the panel, from the computer keys to the engine) and page-boot.
 
 ## Jam with a wind controller delta (Roland Aerophone AE-20)
 
 - [ ] Connect the AE-20 over USB (or Bluetooth MIDI) in Chrome or Edge; it
       shows as two ports (IN1, IN2) carrying the same notes. Keys on, Jam on:
-      "Listens for" appears under Jam, set to Auto; it is hidden with Jam off.
+      under "more", Listens for is on Auto.
 - [ ] Choose A melody, refresh, turn Keys and Jam back on: it is still
       A melody.
 - [ ] Blow: the Energy dial's live mark moves with your breath, and the line
       says the band is following your breath. Breath arrives as CC2, CC11 or
       aftertouch, whichever the instrument is set to; CC7 is ignored (the
       AE-20 sends one on a scene change). Change scene: no breath jump.
-- [ ] Play a line in A melody: the line reads "Harmonising you: Dm7" (or the
+- [ ] Play a line in A melody: the line reads "Harmonising you: D minor 7" (or the
       chord it heard), and the chord changes only when the line asks. Each
       note sounds once, not twice (IN1 and IN2 are one instrument).
 - [ ] Bend with the bite or thumb sensor: the band hears the bend. Unplug
@@ -1864,28 +1848,26 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       aftertouch arrive, CC7 and CC1 do not; bend centre 0, top +2, RPN 0
       sets the range per channel; a burst lands its last value; SysEx changes
       nothing; one note on two ports sounds once; velocity 0 lets go; nothing
-      goes with Jam off; Listens for calls the engine, is hidden with Jam off
-      and comes back from the last visit; a melody jam event reads
-      Harmonising you; the same degree with a new label (Dm7, Dm) is not
-      announced again; Stop or a rebuild puts the line back to listening).
+      goes with Jam off; Listens for calls the engine and comes back from the
+      last visit; a melody jam event reads Harmonising you; Stop or a rebuild
+      puts the line back to "Play a chord").
 - [ ] With a screen reader on, Jam on and a held chord: the line is spoken
       when the chord changes, not every bar. Press Stop: it no longer says
-      "Following you".
-- [ ] Jam on: "Follow my tempo" and "Follow my key" appear under Listens for,
-      both off; hidden with Jam off; switched on, they are still on after a
-      refresh. Follow my tempo on, play steadily faster than the piece: the
+      the band is on your chord.
+- [ ] Under "more": "Follow my tempo" and "Follow my key" are off, "Match how
+      busily I play" is on; changed, they are still changed after a refresh. Follow my tempo on, play steadily faster than the piece: the
       Tempo dial and its readout creep toward your pace a little each bar.
       Turn the Tempo dial yourself: the band takes your tempo and follows
       you from there. Cmd/Ctrl-Z undoes a Jam-made tempo change in one step.
 - [ ] Follow my key on, play a line clearly in G major for several bars over
       a C piece: at the next section the key and scale pickers read G and
-      Major, and the line says once "Jam: moved to G major". Cmd/Ctrl-Z puts
+      Major, and the line says once "The band moved to G major". Cmd/Ctrl-Z puts
       the key back.
-- [ ] Automated: page-boot ("Jam follow": hidden with Jam off, off by
+- [ ] Automated: page-boot ("Jam follow": off by
       default, call setJamTempo / setJamKey, kept; a jam event's bpm moves
       both Tempo readouts and the engine agrees, the page does not send it
       back, one undo puts it back; a key event moves the pickers and says
-      "Jam: moved to G major").
+      "The band moved to G major").
 
 ## Save as WAV delta — the music as an uncompressed file
 
