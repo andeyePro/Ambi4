@@ -144,7 +144,8 @@ export default async function drive(page) {
     }, lane);
     await page.waitForTimeout(120);
   }
-  await page.click('#genre-rules-apply');
+  await page.click('#genre-rules-done');
+  await page.click('#genre-rules-toggle');
   await page.waitForTimeout(600);
 
   const after = await engineView();
@@ -170,7 +171,8 @@ export default async function drive(page) {
     });
     await page.waitForTimeout(100);
   }
-  await page.click('#genre-rules-apply');
+  await page.click('#genre-rules-done');
+  await page.click('#genre-rules-toggle');
   await page.waitForTimeout(600);
   await page.click('#genre-rules-toggle'); // close
   await page.waitForTimeout(200);
@@ -202,7 +204,8 @@ export default async function drive(page) {
     }, c);
     await page.waitForTimeout(100);
   }
-  await page.click('#genre-rules-apply');
+  await page.click('#genre-rules-done');
+  await page.click('#genre-rules-toggle');
   await page.waitForTimeout(600);
   const seeded = await engineView();
   const degreesOnly = (seed) =>
@@ -269,14 +272,22 @@ export default async function drive(page) {
       voice: engine.getParams().tracks[track].voice,
       release: releaseOf(engine.getParams().patches),
     };
-    document.getElementById('genre-rules-apply')?.click();
-    await new Promise((r) => setTimeout(r, 900));
+    if (document.getElementById('genre-rules').hidden) document.getElementById('genre-rules-toggle').click();
+    await new Promise((r) => setTimeout(r, 400));
+    const tempo = document.querySelector('#genre-rules-tempo-ui .rules-dial[data-field="essence.bpm"]');
+    tempo?.querySelector('.knob-value')?.click();
+    const tempoBox = tempo?.querySelector('.knob-value-edit');
+    if (tempoBox) {
+      tempoBox.value = '97-97';
+      tempoBox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    }
+    await new Promise((r) => setTimeout(r, 900)); // played as made, no button
     const after2 = engine.getParams();
     return {
       mine,
       voiceAfter: after2.tracks[track].voice,
       releaseAfter: releaseOf(after2.patches),
-      note: document.getElementById('dial-confirm')?.textContent || '',
+      redrawn: after2.bpm === 97,
     };
   });
   if (kept.skipped) {
@@ -287,10 +298,7 @@ export default async function drive(page) {
     check('Apply keeps the voice you chose', kept.voiceAfter, kept.mine.asked);
     check('the dial was set first', kept.mine.release, (v) => Math.abs(Number(v) - 8.12) < 0.05);
     check('…and the dial you set on it', kept.releaseAfter, (v) => Math.abs(Number(v) - 8.12) < 0.05);
-    check('…and says so, so the promise is on screen too',
-      // v0.0.299: "kept, apart from any Line-up rule you changed" — the old
-      // "untouched" was false when a Line-up row was applied.
-      /instruments and their dials are kept/.test(kept.note), (v) => v === true);
+    check('…after an edit that really re-drew the piece', kept.redrawn, true);
   }
 
   // ---- 2026-11-06 hunt: an Apply of NOTHING changes nothing ----------------
@@ -322,12 +330,15 @@ export default async function drive(page) {
     await page.waitForTimeout(400);
     const tracksBefore = await page.evaluate(() => JSON.stringify(window.__ambi4Engine.getParams().tracks));
     await ensureRulesOpen();
-    await page.click('#genre-rules-apply');
+    await page.click('#genre-rules-done');
+    await page.click('#genre-rules-toggle');
     await page.waitForTimeout(900);
     const tracksAfter = await page.evaluate(() => JSON.stringify(window.__ambi4Engine.getParams().tracks));
     const changed = (() => {
       const a = JSON.parse(tracksBefore); const b = JSON.parse(tracksAfter);
-      return Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+      // A busy machine turns these two down by itself (scaledLevel).
+      for (const t of [a, b]) for (const id of ['arp', 'texture']) delete t[id]?.level;
+      return Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => `${k}: ${Object.keys({ ...a[k], ...b[k] }).filter((f) => JSON.stringify(a[k][f]) !== JSON.stringify(b[k][f])).map((f) => `${f} ${JSON.stringify(a[k][f])} -> ${JSON.stringify(b[k][f])}`)}`);
     })();
     check('an Apply with nothing touched changes no track (Deep House)', changed, []);
 

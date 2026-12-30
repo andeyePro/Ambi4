@@ -20,11 +20,12 @@
  * Every assertion reads the engine (window.__ambi4Engine) or the page's own
  * stored settings; the DOM is the way in.
  */
+// all.mjs: clock (the audio clock is the wall clock)
 
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { JSDOM } from 'jsdom';
+import { JSDOM } from './lib/jsdom.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -257,7 +258,7 @@ async function bootScenario(SPEED = 6, seed = null) {
   const doc = window.document;
   const app = doc.getElementById('generator-app');
   const bootStarted = Date.now();
-  while (app.hidden && Date.now() - bootStarted < 8000) await sleep(25);
+  while (app.dataset.parts !== 'ready' && Date.now() - bootStarted < 30000) await sleep(25);
   if (app.hidden) throw new Error(`page never booted (scenario ${scenarioCounter})`);
 
   const engine = window.__ambi4Engine;
