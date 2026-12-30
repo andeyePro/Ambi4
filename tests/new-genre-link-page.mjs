@@ -44,6 +44,30 @@ for (const [visit, seed, url, name] of visits) {
   await waitUntil(() => engine.getParams().bpm === 144);
   same(engine.getParams().bpm, 144, `${visit}: the tempo at the engine after Save genre`);
   same(doc.getElementById('genre-select').selectedOptions[0]?.textContent, name, `${visit}: the genre in the picker`);
+  // Changed and saved again under its own name, it is the same genre.
+  const slug = engine.getParams().genre;
+  same(box.value, name, `${visit}: the name box once saved`);
+  const setTempo = async (text, bpm) => {
+    doc.querySelector('#genre-rules-tempo-ui .rules-dial[data-field="essence.bpm"] .knob-value').click();
+    const field = doc.querySelector('#genre-rules-tempo-ui .rules-dial[data-field="essence.bpm"] .knob-value-edit');
+    field.value = text;
+    field.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await waitUntil(() => engine.getParams().bpm === bpm);
+  };
+  const options = () => [...doc.querySelectorAll('#genre-select optgroup')].find((g) => g.label === 'User')?.querySelectorAll('option').length;
+  await setTempo('150-150', 150);
+  doc.getElementById('genre-rules-save').click();
+  await new Promise((done) => setTimeout(done, 300));
+  same([doc.getElementById('genre-rules-error').hidden, engine.getParams().genre, options(), doc.getElementById('genre-rules-toggle').textContent],
+    [true, slug, 1, 'Rules'], `${visit}: saved again under its own name`);
+  doc.getElementById('fast-forward').click();
+  await new Promise((done) => setTimeout(done, 400));
+  same(engine.getParams().bpm, 150, `${visit}: Next draws from the changed genre`);
+  // Under another name it is a second genre.
+  box.value = 'Another';
+  doc.getElementById('genre-rules-save').click();
+  await waitUntil(() => options() === 2);
+  same([options(), engine.getParams().genre === slug, box.value], [2, false, 'Another'], `${visit}: saved under another name`);
 }
 if (failures.length) {
   realError(`new-genre-link-page FAILED\n- ${failures.join('\n- ')}`);

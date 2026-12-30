@@ -14633,7 +14633,16 @@ const VOICES: Record<string, [string, string][]> = {
         if (reset) reset.hidden = !edited;
         // v0.0.180: Forget shows only on a genre of the person's own.
         const forget = document.getElementById('genre-rules-forget');
-        if (forget) forget.hidden = !isUserGenreSlug(genre.slug) || genre.draft === true;
+        const own = isUserGenreSlug(genre.slug) && genre.draft !== true;
+        if (forget) forget.hidden = !own;
+        // The name box holds a saved genre's own name, so Save genre keeps
+        // changes in it. A name typed for another genre is left alone.
+        const nameBox = document.getElementById('genre-rules-name');
+        const shows = own ? `${genre.slug} ${genre.name}` : '';
+        if (nameBox && (nameBox.dataset.shows ?? '') !== shows) {
+          if (own || nameBox.dataset.shows === `${nameBox.dataset.shows.split(' ')[0]} ${nameBox.value}`) nameBox.value = own ? genre.name : '';
+          nameBox.dataset.shows = shows;
+        }
         const title = document.getElementById('genre-rules-title');
         if (title) title.textContent = genre === BLANK_GENRE ? 'Genre rules \u2014 a new genre, from blank' : 'Genre rules';
         // Rebuild the working model only while nobody is mid-edit: the panel

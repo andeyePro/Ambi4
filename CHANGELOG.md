@@ -2,6 +2,9 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 14: save changes to a genre of your own**
+  - Rules shows a saved genre's name in the name box, and Save genre keeps your changes in it. Type another name to make a second genre.
+
 - [x] **27.0 beta 13: song forms, chord rules and a walking bass**
   - With chords as written, a genre's Rules can take its chords from **a song form**: parts with bars, played in an order you set. **Start from a 12-bar blues** and **Start from a 32-bar AABA** fill one in to change.
   - Six dials say how often each rule changes the chords: a visit to IV, a dominant leading in, a minor ii before it, a tritone swap, a passing diminished chord, a climb. The form keeps its bars. New chords are made every time round, every section or once a piece.

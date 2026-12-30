@@ -2175,7 +2175,11 @@ export function createGenreRules(page) {
       nameInput?.focus();
       return;
     }
-    if (page.USER_GENRES.filter((g) => !g.draft).length >= USER_GENRE_CAP) {
+    // The genre in play, one of your own, under its own name: its changes are
+    // saved into it. Any other name makes a new genre.
+    const again = Boolean(genre) && isUserGenreSlug(genre.slug) && !genre.draft && !genre.transient
+      && String(genre.name || '').toLowerCase() === name.toLowerCase();
+    if (!again && page.USER_GENRES.filter((g) => !g.draft).length >= USER_GENRE_CAP) {
       say(`This device holds ${USER_GENRE_CAP} genres of your own already — forget one to make room.`);
       return;
     }
@@ -2183,7 +2187,7 @@ export function createGenreRules(page) {
     // picker (2026-11-06 hunt); presets already refuse a repeated name.
     // A genre a link brought (transient) is not one of your own yet: saving
     // it under its own name is what replaces it, below (2026-11-06 review).
-    if (page.USER_GENRES.some((g) => !(g.transient && g.slug === genre?.slug)
+    if (page.USER_GENRES.some((g) => !((again || g.transient) && g.slug === genre?.slug)
       && String(g.name || '').toLowerCase() === name.toLowerCase())) {
       say(`You already have a genre called "${name}" — choose another name, or forget that one first.`);
       nameInput?.focus();
@@ -2211,7 +2215,7 @@ export function createGenreRules(page) {
       ? (typeof genre.madeFrom === 'string' && GENRE_BY_SLUG.has(genre.madeFrom) ? genre.madeFrom : null)
       : genre.slug;
     const mine = genreWithOverrides(genre, overrides);
-    mine.slug = `${USER_GENRE_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    mine.slug = again ? genre.slug : `${USER_GENRE_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     mine.name = name;
     delete mine.draft;
     // The mood is the genre's, or the one set beside Save genre
@@ -2312,7 +2316,8 @@ export function createGenreRules(page) {
     // v0.0.190: saving a genre a link brought replaces it — one entry, now kept.
     if (genre.transient) page.USER_GENRES = page.USER_GENRES.filter((entry) => entry.slug !== genre.slug);
     delete mine.transient;
-    page.USER_GENRES.push(mine);
+    if (again) page.USER_GENRES = page.USER_GENRES.map((entry) => (entry.slug === mine.slug ? mine : entry));
+    else page.USER_GENRES.push(mine);
     persistKey('genres', persistable(page.USER_GENRES));
     registerGenreTable();
     // The current setup is a draw of the new genre; its rules are baked in.
@@ -2321,11 +2326,10 @@ export function createGenreRules(page) {
     if (isPlainObject(page.settings.origin) && page.settings.origin.kind === 'genre') page.settings.origin.id = mine.slug;
     engine.setParams({ genre: mine.slug });
     persistSettings();
-    if (nameInput) nameInput.value = '';
     say(null);
     page.rulesModelDirty = false;
     syncGenreUI();
-    { const note = visitOnlyNote('genre'); sayUnderDials(`Saved: "${name}" is in the picker under User, and Next draws fresh pieces from it.${note}`, note ? 9000 : undefined, note ? { hold: true } : undefined); }
+    { const note = visitOnlyNote('genre'); sayUnderDials(again ? `Saved your changes to "${name}".${note}` : `Saved: "${name}" is in the picker under User, and Next draws fresh pieces from it.${note}`, note ? 9000 : undefined, note ? { hold: true } : undefined); }
   }
 
   return { buildRulesModel, renderRulesUI, applyGenreRules, saveAsMyGenre };
