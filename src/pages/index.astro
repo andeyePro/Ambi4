@@ -808,7 +808,7 @@ const VOICES: Record<string, [string, string][]> = {
             <p id="genre-rules-error" class="hint genre-rules-error" role="alert" hidden></p>
             <div class="genre-fav-actions">
               <button type="button" id="genre-rules-reset" class="secondary-button" hidden>Back to the genre's rules</button>
-              <button type="button" id="genre-rules-apply" class="secondary-button">Apply</button>
+              <button type="button" id="genre-rules-done" class="secondary-button">Done</button>
             </div>
           </div>
         </div>
@@ -6644,7 +6644,7 @@ const VOICES: Record<string, [string, string][]> = {
           get rulesModel() { return rulesModel; },
           set rulesModel(value) { rulesModel = value; },
           get rulesModelDirty() { return rulesModelDirty; },
-          set rulesModelDirty(value) { rulesModelDirty = value; },
+          set rulesModelDirty(value) { rulesModelDirty = value; if (value) playRulesSoon(); },
           get scopeApi() { return scopeApi; },
           get settings() { return settings; },
           get tapMode() { return tapMode; },
@@ -14062,7 +14062,7 @@ const VOICES: Record<string, [string, string][]> = {
       }
       {
         const slot = document.getElementById('genre-rules-info');
-        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them, then close the panel or press Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove every rule in a section and the app decides that part itself. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). In the Line-up, Voices lists every voice a track may play: + voice adds one, the number is how often it is drawn against the others (the percentage beside it is the odds), and the menu after them says whether it is drawn each piece, each section or each bar. With one voice, the menu says whether the track always plays it or slips to others now and then. Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, closing the panel or Apply makes it a New genre of your own, and Save genre keeps it.');
+        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Each change plays as you make it: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove every rule in a section and the app decides that part itself. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). In the Line-up, Voices lists every voice a track may play: + voice adds one, the number is how often it is drawn against the others (the percentage beside it is the odds), and the menu after them says whether it is drawn each piece, each section or each bar. With one voice, the menu says whether the track always plays it or slips to others now and then. Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, your first change makes it a New genre of your own, and Save genre keeps it.');
       }
       {
         const slot = document.getElementById('genre-rules-save-info');
@@ -15030,6 +15030,24 @@ const VOICES: Record<string, [string, string][]> = {
       let rulesModelDirty = false;
       let rulesKept = null; // the genre whose refused edits the closed panel still holds
 
+      // An edit plays as it is made: shortly after the last change, and never
+      // while a dial is still being dragged. What is on show is left as it is,
+      // so the field being typed in keeps its place.
+      let rulesTimer = null;
+      let rulesHeld = false;
+      let rulesLive = false;
+      function playRulesSoon() {
+        clearTimeout(rulesTimer);
+        rulesTimer = setTimeout(() => {
+          if (!rulesModelDirty || document.getElementById('genre-rules').hidden) return;
+          if (rulesHeld) { playRulesSoon(); return; }
+          withRules((rules) => {
+            rulesLive = true;
+            try { rules.applyGenreRules({ live: true }); } finally { rulesLive = false; }
+          });
+        }, 350);
+      }
+
       const CHORD_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
       const NUMERAL_CHOICES = CHORD_NUMERALS.flatMap((n) => [n, n.toLowerCase()]);
@@ -15058,7 +15076,7 @@ const VOICES: Record<string, [string, string][]> = {
           rulesKept = null;
           rulesModelDirty = false;
         }
-        else if (!rulesModelDirty || !rulesModel) drawGenreRules();
+        else if (!rulesLive && (!rulesModelDirty || !rulesModel)) drawGenreRules();
       }
 
       /**
@@ -15479,10 +15497,14 @@ const VOICES: Record<string, [string, string][]> = {
         'Favourite genres: tick the ones you come back to, and hide the rest from the list if you like — or hide just the genre playing.'
       );
 
-      // Closing the panel applies what was changed in it. Rules that cannot be
+      const rulesPanel = document.getElementById('genre-rules');
+      rulesPanel?.addEventListener('pointerdown', () => { rulesHeld = true; }, true);
+      for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => { rulesHeld = false; }, true);
+
+      // Closing the panel plays a change made a moment before. Rules that cannot be
       // applied are not lost: the page says why, and the panel opens on them
       // again (rulesKept) for as long as this genre is in play.
-      setupPopover('genre-rules-toggle', 'genre-rules', {
+      const rulesPopover = setupPopover('genre-rules-toggle', 'genre-rules', {
         onClose: () => {
           if (!rulesModelDirty) return;
           withRules((rules) => {
@@ -15502,7 +15524,10 @@ const VOICES: Record<string, [string, string][]> = {
         else drawGenreRules();
         rulesKept = null;
       });
-      document.getElementById('genre-rules-apply')?.addEventListener('click', () => withRules((rules) => rules.applyGenreRules()));
+      document.getElementById('genre-rules-done')?.addEventListener('click', () => withRules((rules) => {
+        if (rulesModelDirty && rules.applyGenreRules()) return; // the foot says why
+        rulesPopover.close();
+      }));
       document.getElementById('genre-rules-save')?.addEventListener('click', () => withRules((rules) => rules.saveAsMyGenre()));
       document.getElementById('genre-rules-forget')?.addEventListener('click', forgetMyGenre);
       if (arrivedNewGenre !== null) {
@@ -15523,7 +15548,7 @@ const VOICES: Record<string, [string, string][]> = {
       document.getElementById('genre-rules-reset')?.addEventListener('click', resetGenreRules);
       describe(
         document.getElementById('genre-rules-toggle'),
-        'See and edit the rules this genre draws from — its chord grammar, kit patterns and syncopation cells. Close it, or press Apply, and the piece is re-drawn from your rules with the same dice. With no genre in play it holds a blank genre to build your own from.'
+        'See and edit the rules this genre draws from — its chord grammar, kit patterns and syncopation cells. Each change plays as you make it, drawn with the same dice. With no genre in play it holds a blank genre to build your own from.'
       );
       syncGenreRulesUI();
 

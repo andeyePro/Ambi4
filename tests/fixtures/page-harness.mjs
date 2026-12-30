@@ -220,3 +220,9 @@ export function encodePayload(payload) {
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+
+/** Press Done in Rules, which plays any change at once, and open Rules again. */
+export function applyRules(doc) {
+  doc.getElementById('genre-rules-done').click();
+  if (doc.getElementById('genre-rules').hidden) doc.getElementById('genre-rules-toggle').click();
+}

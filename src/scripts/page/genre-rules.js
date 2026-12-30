@@ -1601,8 +1601,11 @@ export function createGenreRules(page) {
   }
 
   let landWholeLineUp = false;
-  /** Apply the panel. Returns why not, in words, when the rules cannot be applied. */
-  function applyGenreRules() {
+  /**
+   * Apply the panel. Returns why not, in words, when the rules cannot be
+   * applied. `live`: as an edit is made, so without the line under the dials.
+   */
+  function applyGenreRules({ live = false } = {}) {
     const genre = currentGenre();
     const errorEl = document.getElementById('genre-rules-error');
     const say = (text) => {
@@ -1626,7 +1629,9 @@ export function createGenreRules(page) {
         say(full);
         return full;
       }
-      const draft = genreWithOverrides(BLANK_GENRE, diffRuleOverrides(BLANK_GENRE, form).overrides);
+      // The draft IS the blank genre and what was entered is its edits, so
+      // Undo takes them back and "Back to the genre's rules" is blank again.
+      const draft = structuredClone(BLANK_GENRE);
       draft.slug = `${USER_GENRE_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
       draft.name = 'New genre';
       draft.oneLiner = 'Your own, built from a blank genre.';
@@ -1641,7 +1646,7 @@ export function createGenreRules(page) {
       // Its whole line-up lands: a new genre's states and levels are the
       // rule (after Blank slate every track is Off, and would stay so).
       landWholeLineUp = true;
-      try { applyGenreRules(); } finally { landWholeLineUp = false; }
+      try { applyGenreRules({ live }); } finally { landWholeLineUp = false; }
       syncGenreUI();
       return;
     }
@@ -1687,7 +1692,7 @@ export function createGenreRules(page) {
       const mine = page.settings.tracks?.[id];
       if (!isPlainObject(mine)) continue;
       const own = isPlainObject(genre.essence?.instrumentation?.perTrack?.[id]) ? genre.essence.instrumentation.perTrack[id] : null;
-      const row = landWholeLineUp ? own
+      const row = landWholeLineUp ? edited.essence?.instrumentation?.perTrack?.[id]
         : (ruledTracks.includes(id) && overrides.perTrack ? overrides.perTrack[id] : null);
       const fresh = landWholeLineUp ? Boolean(row) : row && canonicalJson(row) !== canonicalJson(lastRuled[id]);
       // FIELD by field (2026-11-06 hunt): every stock row defines state,
@@ -1732,7 +1737,7 @@ export function createGenreRules(page) {
     // to one before is parked under Edited, one pick away (parkEditedVoices).
     if (isPlainObject(page.settings.patches) && Object.keys(page.settings.patches).length) {
       const carried = structuredClone(page.settings.patches);
-      if (landWholeLineUp) {
+      if (landWholeLineUp || (genre.draft && lineUpVoiced.size)) {
         parkEditedVoices();
         for (const id of lineUpVoiced) {
           const voice = next.tracks?.[id]?.voice;
@@ -1751,6 +1756,7 @@ export function createGenreRules(page) {
     say(null);
     page.rulesModelDirty = false;
     syncGenreRulesUI();
+    if (live) return;
     sayUnderDials(
       'Re-drawn from your rules — same dice, so only what you changed, changes. '
       + 'Your instruments and their dials are kept, apart from any Line-up rule you changed: '

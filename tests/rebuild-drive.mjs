@@ -469,7 +469,8 @@ export default async function drive(page) {
     rulesB.dials = await pb.evaluate(readDialsIn, '#genre-rules');
     compareRecipes(slug, rulesA, rulesB, 'entered');
 
-    await pb.click('#genre-rules-apply');
+    await pb.click('#genre-rules-done');
+    await pb.click('#genre-rules-toggle');
     await settle(pb, 400);
     const applyError = await pb.evaluate(() => { const e = document.getElementById('genre-rules-error'); return e && !e.hidden ? e.textContent : null; });
     if (applyError) fail(slug, 'apply', applyError);

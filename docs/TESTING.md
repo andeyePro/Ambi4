@@ -1208,7 +1208,10 @@ The Rules panel holds the whole essence (v0.0.178–179)
 - [ ] Open Rules, change Tempo and press outside the panel: it closes and the
       piece is re-drawn at the new tempo. Undo brings the old one back. Open it,
       change nothing and close it: nothing is re-drawn.
-- [ ] Apply is in view at the panel's foot wherever you scroll.
+- [ ] While it plays, open Rules and change Tempo, a chord and a voice: each is
+      heard within a bar or so, with the panel still open and nothing you are
+      typing in losing its place. Undo steps back through them.
+- [ ] Done is in view at the panel's foot wherever you scroll, and closes it.
 - [ ] In a private window open `/#new-genre=Test`: Rules is open on a blank genre,
       its name box says Test, and answering the cookie question leaves it open.
 - [ ] Give a track two voices, set both weights to 0 and close the panel: a
@@ -1222,18 +1225,17 @@ The Rules panel holds the whole essence (v0.0.178–179)
       and its dials side by side).
 - [ ] In the Line-up press + voice on the pad and pick a second voice: each
       voice shows a weight and its odds, which add up to 100%. Set the first
-      to 3: the odds read 75% and 25%. Apply, then Next a few times: about
-      one piece in four opens on the second voice. Set "drawn each section"
-      and Apply: the pad may change voice at a new section. Remove one: the
+      to 3: the odds read 75% and 25%. Press Next a few times: about
+      one piece in four opens on the second voice. Set "drawn each section":
+      the pad may change voice at a new section. Remove one: the
       weight goes and the menu reads "always this one". Set "others now and
       then" and the pad may slip to a voice you did not list.
-- [ ] Set Tempo to 200–200 and Apply: the piece is at 200 bpm, the button reads
+- [ ] Set Tempo to 200–200: the piece is at 200 bpm, the button reads
       "Rules · edited", nothing else about the piece changed (same dice).
       Back to the genre's rules: the genre's own tempo returns.
-- [ ] Set a metre row to 3/4 and Apply: the piece is in 3/4. Empty the Modes
-      rows and Apply: the engine's default mode (the section stopped ruling).
-- [ ] In the Line-up set the pad to Off and Apply: the pad stops — the one
-      rule Apply used to keep out, because here you asked for it. Tracks you
+- [ ] Set a metre row to 3/4: the piece is in 3/4. Empty the Modes
+      rows: the engine's default mode (the section stopped ruling).
+- [ ] In the Line-up set the pad to Off: the pad stops. Tracks you
       did not rule keep your own voice and level as before.
 - [ ] Share with a re-ruling in place, then paste the link into an older
       build if you have one: it plays with only the chord rules (the link is
@@ -1266,14 +1268,14 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       articulation (even) and the Pocket dial (0–6 ms).
 - [ ] Pick Lofi Beats, open Rules, change its one mode to dorian: under the
       modes it says "In dorian, vi falls on a diminished chord, so it plays as
-      IV." Apply: the chord strip shows no m7b5 (no Am7b5 in C). Add a stand-in
-      "in dorian, vi plays as ii": the line goes; Apply plays ii there.
+      IV." The chord strip shows no m7b5 (no Am7b5 in C). Add a stand-in
+      "in dorian, vi plays as ii": the line goes and ii plays there.
 - [ ] Pick "New genre, from blank" (under More in the genre list): nothing
       that plays changes, the panel opens titled "a new genre, from blank",
       holding one I IV V I loop, ionian, 4/4, one kit pattern, the bass even
       with no pocket. With No genre picked the Rules button is there too.
 - [ ] Enter two loops (one at weight 0), a stand-in, a bass articulation and
-      a pocket; Apply: "New genre" appears under User and plays only the
+      a pocket: "New genre" appears under User and plays only the
       weighted loop, with the stand-in's chord. Save genre with a name:
       the draft becomes the named genre, Next keeps every rule.
 - [ ] Share it and decode the link's genre (page-boot does): no madeFrom,
@@ -1286,10 +1288,10 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       4 4 2 at beats 0.5 1.5 3.5 lasting 0.25 0.25 0.5), and Mood beside Save
       genre reads Drive. Minimalism's "Arp process" more shows Phase 1.5%.
 - [ ] Reach Lofi Beats: its Line-up kit row has an Enters dial reading "after
-      2 bars", and the beat comes in there. Set it to 0 and Apply, then Play
+      2 bars", and the beat comes in there. Set it to 0, then Play
       from the start: the kit is in from the first bar.
 - [ ] On a blank genre set the melody Share, add an opening cell, set Phase,
-      Additive and its Shape, pick a Mood; Apply: the melody opens on the
+      Additive and its Shape, pick a Mood: the melody opens on the
       cell, the arp editor shows the Phase and Additive. Save genre and Next:
       the same. A cell whose beats or lengths do not match its steps is
       refused in words, not clamped. (page-boot reads all of it off the
@@ -1304,7 +1306,7 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       shows ("5" is 5%, not 100%); a seconds dial reading "8 ms" offers
       "8 ms" in its box and takes "10" as 10 ms, "0.2 s" as 0.2 s; "5-20"
       typed into a dial that is not spread spreads it; "1" on a percent dial
-      is 1%; and after Apply on a new genre each voice its line-up names reads
+      is 1%; and on a new genre each voice its line-up names reads
       as itself, not "· edited" (the sound playing before is parked under
       Edited, not carried into the new genre).
 

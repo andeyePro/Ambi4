@@ -2,6 +2,11 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 10: Rules is live**
+  - Every change in a genre's Rules plays as you make it, a moment after you stop. There is no Apply. Done, at the panel's foot, closes it.
+  - Rules that cannot be played say why at the foot, and the music stays as it was until they can.
+  - A genre built from blank becomes yours at the first change; Undo steps back through each one.
+
 - [x] **27.0 beta 9: a link that opens a blank genre**
   - `https://ambi4.work/#new-genre=A name` opens New genre, from blank, with Rules open and that name filled in. Leave out `=A name` for no name. Nothing already saved on the device is changed.
   - Answering the cookie question no longer shuts an open panel.

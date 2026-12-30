@@ -30,7 +30,7 @@ export default async function drive(page) {
         const b = el.getBoundingClientRect();
         return b.width && (b.left < edge.left || b.right > edge.right);
       }).length;
-      const foot = document.getElementById('genre-rules-apply').getBoundingClientRect();
+      const foot = document.getElementById('genre-rules-done').getBoundingClientRect();
       const onScreen = edge.left >= 0 && edge.right <= document.documentElement.clientWidth && foot.left >= 0 && foot.right <= document.documentElement.clientWidth;
       return { height: panel.scrollHeight, lines, out, sideways: panel.scrollWidth - panel.clientWidth, onScreen, at: [Math.round(edge.left), Math.round(edge.right), document.documentElement.clientWidth] };
     });

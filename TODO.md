@@ -46,8 +46,8 @@ Before 27.1:
 Can wait:
 
 - Q3: whether double-click stays as the dial's reset.
-- Q6: half settled 2026-12-30: closing Rules applies it (27.0 beta 8). Left: Done in
-  the voice Pool, or live like everything else.
+- Q6: Rules is live since 27.0 beta 10 (settled 2026-12-30). Left: Done in the voice
+  Pool, or live like everything else.
 - Q7: a real audio engine as a test dependency.
 - Q8: two keyboard stops on a spread dial.
 - Q12: one name for Change, Variation and Randomness.

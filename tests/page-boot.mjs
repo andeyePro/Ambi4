@@ -20,6 +20,7 @@
  */
 // all.mjs: clock (its boots and pauses are timed, and it asserts on them)
 
+import { applyRules } from './fixtures/page-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1378,7 +1379,7 @@ try {
       if (drewSpan(d.knob)) ruled.push({ ...d, field });
     }
     if (ruled.length < 10) failures.push(`range sweep: only ${ruled.length} genre-rules dials drew a span`);
-    doc.getElementById('genre-rules-apply').click();
+    applyRules(doc);
     await sleep(150);
     const share = doc.getElementById('preset-share');
     clipboard.text = '';
@@ -2877,7 +2878,7 @@ try {
             if (rulesToggle && !rulesToggle.hidden && engine.getParams().genre) {
               rulesToggle.click();
               await waitUntil(() => !doc.getElementById('genre-rules').hidden);
-              doc.getElementById('genre-rules-apply').click();
+              applyRules(doc);
               await new Promise((r) => setTimeout(r, 150));
               if (select.value !== option.value) failures.push(`an Apply of the rules dropped the own-voice tag: the picker reads ${JSON.stringify(select.value)}`);
               rulesToggle.click();
@@ -4626,7 +4627,7 @@ try {
         } else {
           edit.value = '200-200';
           edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-          doc.getElementById('genre-rules-apply').click();
+          applyRules(doc);
           const landed = await waitUntil(() => engine.getParams().bpm === 200);
           if (!landed) failures.push(`Apply with Tempo 200–200 left the engine at ${engine.getParams().bpm} bpm (was ${before})`);
           // v0.0.186 — the share wire's version stamp, the other half: with an
@@ -4667,7 +4668,7 @@ try {
           if (padState) {
             padState.value = 'off';
             padState.dispatchEvent(new window.Event('change', { bubbles: true }));
-            doc.getElementById('genre-rules-apply').click();
+            applyRules(doc);
             const padOff = await waitUntil(() => engine.getParams().tracks && engine.getParams().tracks.pad && engine.getParams().tracks.pad.state === 'off');
             if (!padOff) failures.push(`ruling the pad Off in the line-up left the engine at ${JSON.stringify(engine.getParams().tracks && engine.getParams().tracks.pad && engine.getParams().tracks.pad.state)}`);
             // v0.0.190 (review #3): a ruled row lands ONCE. Pick Strings on the
@@ -4677,7 +4678,7 @@ try {
             padPicker.value = 'strings';
             padPicker.dispatchEvent(new window.Event('change', { bubbles: true }));
             await waitUntil(() => engine.getParams().tracks.pad.voice === 'strings');
-            doc.getElementById('genre-rules-apply').click();
+            applyRules(doc);
             await new Promise((r) => setTimeout(r, 120));
             if (engine.getParams().tracks.pad.voice !== 'strings') failures.push(`a second Apply with no rule changed re-landed the pad's ruled voice over the hand-picked one (${engine.getParams().tracks.pad.voice})`);
           }
@@ -4704,7 +4705,7 @@ try {
               } else {
                 edit.value = '0.9';
                 edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-                doc.getElementById('genre-rules-apply').click();
+                applyRules(doc);
                 const landed = await waitUntil(() => engine.getParams().tracks.melody
                   && engine.getParams().tracks.melody.autoThreshold === 0.9);
                 if (!landed) {
@@ -5007,7 +5008,7 @@ try {
       const t = bass.timing;
       if (!t || typeof t !== 'object' || Math.abs(t.max - POCKET) > 1e-6 || Math.abs(t.min + POCKET) > 1e-6) failures.push(`rebuild rule (${where}): the bass timing is ${JSON.stringify(t)}, not the 10 ms pocket ±${POCKET}`);
     };
-    doc.getElementById('genre-rules-apply').click();
+    applyRules(doc);
     const applied = await waitUntil(() => typeof engine.getParams().genre === 'string' && engine.getParams().genre.startsWith('u-'));
     if (!applied) {
       failures.push(`rebuild rule: Apply on the blank genre did not make a New genre of your own (error: ${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
@@ -5283,7 +5284,7 @@ try {
       if (arp.phase !== 2.5) failures.push(`rebuild gaps (${where}): the arp phase is ${JSON.stringify(arp.phase)}, not 2.5`);
       if (JSON.stringify(arp.additive) !== JSON.stringify({ every: 3, mode: 'grow-shrink' })) failures.push(`rebuild gaps (${where}): the arp additive is ${JSON.stringify(arp.additive)}, not every 3, grow-shrink`);
     };
-    doc.getElementById('genre-rules-apply').click();
+    applyRules(doc);
     if (!(await waitUntil(() => typeof engine.getParams().genre === 'string' && engine.getParams().genre.startsWith('u-')))) {
       failures.push(`rebuild gaps: Apply on the blank genre made no genre of your own (error: ${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
       return;
@@ -5432,7 +5433,7 @@ try {
       // fc-40: a span whose ends agree offers its one value ("1", i.e. 1%;
       // a "1" misread as 100% would offer "100").
       if (offered(level) !== '1') failures.push(`rebuild gaps: "1-1" typed into the bass Level (a % dial) reads back ${JSON.stringify(offered(level))}, not 1%`);
-      doc.getElementById('genre-rules-apply').click();
+      applyRules(doc);
       const landed = await waitUntil(() => {
         const p = engine.getParams();
         return Math.abs((p.tracks?.bass?.level ?? -1) - 0.01) < 1e-9 && p.swing >= 0.02 - 1e-9 && p.swing <= 0.07 + 1e-9;

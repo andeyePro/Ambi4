@@ -17,7 +17,7 @@
  *
  * Red on v0.0.318 (the engine's loop held degree 6 in ionian; no words).
  */
-import { boot, forgetDevice, waitUntil, adoptGlobals, realError } from './fixtures/page-harness.mjs';
+import { applyRules, boot, forgetDevice, waitUntil, adoptGlobals, realError } from './fixtures/page-harness.mjs';
 
 const failures = [];
 forgetDevice();
@@ -59,7 +59,7 @@ if (!/In ionian, VII falls on a diminished chord, so it plays as V\./.test(said(
 }
 
 // Apply: the ENGINE's loop holds no diminished degree.
-doc.getElementById('genre-rules-apply').click();
+applyRules(doc);
 await waitUntil(() => engine.getParams().mode === 'ionian');
 const params = engine.getParams();
 if (params.mode !== 'ionian') failures.push(`after Apply the engine's mode is ${JSON.stringify(params.mode)}, not ionian`);

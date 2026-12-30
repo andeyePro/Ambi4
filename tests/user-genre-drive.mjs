@@ -28,7 +28,8 @@ export default async function drive(page) {
   await page.waitForSelector('#genre-rules:not([hidden])');
   const padState = page.locator('#genre-rules-lineup-ui .rules-lineup-row[data-track="pad"] select').first();
   await padState.selectOption('off');
-  await page.click('#genre-rules-apply');
+  await page.click('#genre-rules-done');
+  await page.click('#genre-rules-toggle');
   await page.waitForFunction(() => window.__ambi4Engine?.getParams().tracks?.pad?.state === 'off');
   await page.fill('#genre-rules-name', 'Night pads');
   await page.click('#genre-rules-save');

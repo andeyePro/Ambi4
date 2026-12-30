@@ -7,7 +7,7 @@
  * that was not touched survives, an untouched genre is not called edited, and
  * a genre saved from the panel keeps the pool so Next draws from it.
  */
-import { boot, forgetDevice, seedWith, waitUntil, adoptGlobals, realError } from './fixtures/page-harness.mjs';
+import { applyRules, boot, forgetDevice, seedWith, waitUntil, adoptGlobals, realError } from './fixtures/page-harness.mjs';
 
 const failures = [];
 const same = (got, want, what) => {
@@ -30,7 +30,7 @@ const row = (track) => doc.querySelector(`#genre-rules-lineup-ui .rules-lineup-r
 const pills = (track) => [...row(track).querySelectorAll('.rules-voice')];
 const shown = (track) => pills(track).map((p) => [p.querySelector('select').value, p.querySelector('input')?.value ?? null, p.querySelector('.rules-voice-share')?.textContent ?? null]);
 const add = (track) => row(track).querySelector('.rules-voice-add').click();
-const apply = () => doc.getElementById('genre-rules-apply').click();
+const apply = () => applyRules(doc);
 const toggle = doc.getElementById('genre-rules-toggle');
 const error = () => { const el = doc.getElementById('genre-rules-error'); return el.hidden ? '' : el.textContent; };
 const rule = (track) => engine.getParams().tracks[track].voiceRule;
@@ -109,7 +109,19 @@ choose(row('bass').querySelector('.rules-voice-when'), 'only');
 apply();
 await waitUntil(() => rule('bass'));
 
-// Closing the panel applies it: by its button, by Escape, and by a press outside.
+// A change plays as it is made, with the panel left open and the field kept.
+const typing = pills('pad')[1]?.querySelector('input');
+if (typing) {
+  typing.focus();
+  type(typing, '4');
+  await waitUntil(() => rule('pad')?.pool?.[1]?.weight === 4);
+  same([rule('pad')?.pool?.[1]?.weight, doc.activeElement === typing, doc.getElementById('genre-rules').hidden], [4, true, false], 'a weight typed with the panel open: at the engine, focus kept, panel open');
+  type(typing, '0.5');
+  await waitUntil(() => rule('pad')?.pool?.[1]?.weight === 0.5);
+} else failures.push('the pad has no second voice to type a weight for');
+await new Promise((r) => setTimeout(r, 400));
+
+// Closing the panel plays a change made just before: by its button, by Escape, and by a press outside.
 const panel = doc.getElementById('genre-rules');
 const bpm = () => engine.getParams().bpm;
 const setTempo = (value) => {

@@ -24,7 +24,7 @@ export const TUTORIAL_STEPS = [
   {
     tab: 'simple',
     target: '#genre-select',
-    text: 'Pick a genre and the whole setup is drawn from its rules — tempo, chords, kit and voices, a different piece each time. Rules, beside the picker, opens every one of those rules as controls, each changeable, addable or removable, down to when a track enters — and Apply re-draws with the same dice, so only what you change, changes. Surprise me, under More, picks from every genre you have not hidden. The ☆ beside it keeps favourites and hides genres.',
+    text: 'Pick a genre and the whole setup is drawn from its rules — tempo, chords, kit and voices, a different piece each time. Rules, beside the picker, opens every one of those rules as controls, each changeable, addable or removable, down to when a track enters. Each change plays as you make it. Surprise me, under More, picks from every genre you have not hidden. The ☆ beside it keeps favourites and hides genres.',
   },
   {
     tab: 'simple',
