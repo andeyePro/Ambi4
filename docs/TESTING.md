@@ -12,7 +12,8 @@ npm run build && node tests/page-boot.mjs
 ```
 
 Green = the page boots against today's modules. Red = do not deploy; the failure
-line quotes whatever init threw. Run it after ANY change to `src/pages/index.astro`
+line quotes whatever init threw. Run it after ANY change to `src/pages/index.astro`,
+to `src/scripts/page/`
 or to a module the page imports.
 
 It also asserts the placement rules, which are markup `astro build` cannot see:
@@ -114,29 +115,87 @@ npm run build && node tests/all.mjs   # EVERY suite below, non-zero if any is re
 `tests/all.mjs` discovers the suites, so a new one is run the day it lands. It
 replaced a list in this file that was run by memory — which is how `voices-smoke`
 sat red for ~30 versions and `power-smoke` since the Node 22 move, both unnoticed
-(audit, 2026-07-31). Individual suites still run by name:
+(audit, 2026-07-31).
+
+### How the full run goes
+
+`tests/all.mjs` copies the project to the machine's own disk and runs the suites
+there, several at once, the longest first: as many as there are processors, by
+the container's cap and not the core count, and as fit in the container's memory
+limit less what is in use, never the host's free memory. It reads both again
+before each suite it starts, so a cap that moves mid-run is followed. `page-boot`,
+`hostile-structure`, `blank-slate-sounds` and `recipe-sheet-page` run beside each
+other only if their recorded peaks fit in 8 GB together. One run at a time on a
+machine: a second refuses to start.
+The copy also means an edit or a rebuild while it runs changes nothing in it.
+
+- **A suite on a real clock** (`page-boot`, `blank-slate-sounds`,
+  `grid-lanes-page`, `voice-rule-page`) says so in a line beginning
+  `// all.mjs: clock`. Those go first, one at a time, and never on less than a
+  whole processor each. A new suite whose audio clock is the wall clock, or that
+  asserts how long something took, needs the line.
+- **A suite that fails beside others runs again alone** at the end. Alone is how
+  every suite ran before, and that reading decides: red twice is red, green the
+  second time is green and listed with what it said the first time.
+- **A hang** is killed after 40 minutes (`AMBI4_SUITE_LIMIT_MIN`) with every
+  process under it, reported as HUNG, and red. It is not tried again.
+- **A suite holding more than 4 GB** (`AMBI4_SUITE_LIMIT_MB`) is killed the same
+  way, reported as TOO BIG, and red. This holds under the runner only: give a
+  planted fault run by hand a limit of its own, because a fault can make a loop
+  allocate without end (one took 40 GB, 2026-12-24).
+- **A suite of parts** (`hostile-structure`, through `tests/lib/shards.mjs`) has
+  its parts run as jobs like any other. One part alone:
+  `AMBI4_SHARD=3/12 node tests/hostile-structure.mjs`.
+
+```
+node tests/all.mjs --build          # build first, or bring back dist/ if this exact source was built here before
+node tests/all.mjs --changed        # PARTIAL: only what the difference from origin/dev could reach (--changed=<ref> for another)
+node tests/all.mjs page-boot genre-smoke   # PARTIAL: these by name
+node tests/all.mjs --jobs=1         # one after another
+```
+
+A partial run says PARTIAL RUN on its first line and its last. It is for the
+minutes between edits: **a push to dev still needs the full run.**
+`tests/runner-smoke.mjs` holds the runner itself to all of the above.
+
+Page suites import jsdom from `tests/lib/jsdom.mjs`, which answers plain
+selectors (tags, ids, classes, attributes) itself, because jsdom's own engine
+visits the whole document for each. After a jsdom update, run the page suites
+once with `AMBI4_SELECT_CHECK=1`: it asks both and stops at any difference.
+
+Suites also run by name:
 
 ```
 node tests/engine-smoke.mjs        # engine core against a mock AudioContext
 node tests/voices-smoke.mjs        # the voice library
 node tests/genre-smoke.mjs         # genre compiler + every genre played
+node tests/listening-fixes-smoke.mjs  # hidden genres stay on their own instruments; one-chord presets hold one chord
+node tests/stop-tail-smoke.mjs       # Stop, Finish and Pause then Stop: nothing of the old piece is left to sound in the next
+node tests/tiny-dial-page.mjs        # on the built page: Undo from a tiny dial, a Recipe line's highlight let go
+node tests/feel-smoke.mjs          # swung takes, triplets, slowdowns under a slur, the arp grid under Auto, Enters
 node tests/knobscope-smoke.mjs     # knob.js + scope.js
 node tests/visualiser-smoke.mjs    # piano roll
+# blocks-smoke.mjs went with the block editor when that code left
 # this repository (2026-07-29). It lives with that code, not here.
 node tests/power-smoke.mjs         # the governor
+node tests/power-budget-smoke.mjs  # what playing costs: wakes, frames, canvas calls, DOM writes (--report prints the table)
 node tests/prefs-smoke.mjs         # consent + persistence
 node tests/share-name-smoke.mjs    # three-word link names
 node tests/energy-measure.mjs      # the Energy dial's own measurements (D5: the ladder at 0 / default / max, filters open at the top)
+node tests/energy-clauses-smoke.mjs # owner item-80 description, clause by clause: filters close at the floor, pad doubles and every instrument stays in at the top
 node tests/saturation-smoke.mjs    # opt-in Drive: no nodes at 0, the curve, the law, the ramps
+node tests/polish-smoke.mjs        # Polish Glue/Tone: no nodes at 0, placement, the laws, the ramps, share/recipe data
 node tests/texture-grid-smoke.mjs  # texture's opt-in grid: gridless = dev's stream, a manual grid plays exactly its steps
-node tests/content-check.mjs       # playlist frontmatter against the schema
 node tests/doc-drift.mjs           # no retired control named in README, the open release pass, the page's words or registry hints
 node tests/wav-export-smoke.mjs    # Save as WAV: the encoder's bytes and the tap
-npm run build && node tests/share-roundtrip.mjs  # a page-minted link opened on a second page: every engine field arrives
+npm run build && node tests/share-roundtrip.mjs  # a page-minted link opened on a second page: every engine field arrives; and again on a build with Synthwave's chords, metre, mode and tempo rewritten: the pinned draws (v0.0.319) still arrive
 npm run build && node tests/hostile-link.mjs     # a page-minted link (and a stored setup) with every scalar set to junk: page and engine agree, nothing NaN, nothing junk saved
 npm run build && node tests/hostile-prefs.mjs    # corrupt stored presets (and layout, hidden, genre, genres, voices): the page boots, lists and saves only well-formed entries, a loaded preset agrees with the engine
 npm run build && node tests/hostile-structure.mjs # a page-minted link (and a stored setup) with every STRUCTURE (step lists, rules, motif, custom structure, routing, …) and list entry set to junk: boots, editors open, page and engine agree, the Save is what the engine keeps
+npm run build && node tests/routing-link-page.mjs # a link whose modulation connections cannot all work here: the engine keeps what it can, the share note counts the rest per reason
 npm run build && node tests/tutorial-smoke.mjs   # the guided tour
+node tests/text-size-smoke.mjs         # no text size or column rule in px, so the browser's text-size setting is followed (the layout at 200 %: tests/text-size-drive.mjs)
+npm run build && node tests/first-minutes-a11y-page.mjs # the first two minutes by ear or by keyboard: heading outline, skip link, one voice per control, what Play says, focus after the tour, an ⓘ, Back and the chord cards
 npm run build && node tests/page-boot.mjs        # the built page in jsdom (above)
 ```
 
@@ -159,9 +218,10 @@ TIMER_CHAOS_SEED=1 node --import ./tests/fixtures/timer-chaos.mjs tests/<suite>.
 ```
 
 Still on real timers, deliberately: engine-smoke (it tests the ticker, hidden
-tabs and finish timers themselves), energy-measure (D2 measures latency, and the
-tick cadence is part of what it measures), cinematic-identity-smoke (captures
-setInterval itself), and the suites that stay green under chaos.
+tabs and finish timers themselves), cinematic-identity-smoke (captures
+setInterval itself), the real-clock page suites, and those that stay green under
+chaos. energy-measure used to be on this list for its D2, which measures latency:
+ticked once per 80 ms of music it prints the same figures to the digit.
 
 ### The browser drives
 
@@ -193,13 +253,15 @@ a sweep that cries wolf is a sweep that stops being run.
 | dial-drive | pointer gestures on the dials |
 | spread-all-drive | every rangeable dial takes a spread, engine-verified |
 | simple-tempo-drive | Simple's Tempo view moves engine bpm; beat/bar landing |
+| keep-share-drive | the transport's two rows, the Save or share panel at both sizes, Record and Save as WAV greyed and ready together with the reason said, the chord box's field styling |
 | create-drive | the Create door: two doors (Start, Write), blank slate silences (incl. FX), Strip a layer, seeding, Write → Tap a rhythm, silent-under-Play |
 | play-along-drive | musical typing reaches noteOn/noteOff; typing guards; stays armed on close |
-| jam-drive | Jam through a fake Web MIDI input: held D F A -> engine degree 1, band plays Dm, status "Following you: Dm"; back to its own chords two bars after the last onset; wind mode feature-detected; unplug releases every held note |
+| jam-drive | Jam through a fake Web MIDI input: held D F A -> engine degree 1, band plays Dm on the next beat, status "The band is on D minor"; a tapped F minor 7 outside the key; back to its own chords two bars after the last onset; wind mode feature-detected; unplug releases every held note |
 | popover-drive | popovers stay on screen at 1280 and 390 |
 | latency-drive | desktop output routes DIRECT (no media-element hop); reports the context's latency floor |
 | tie-merge-drive | ties render as one wide box; mass edit lands at the engine |
 | transport-drive, undo-drive | the transport keys and ⌘Z/⇧⌘Z |
+| keep-work-drive | two real tabs on one store: a preset, a layout and a favourite saved in each are in both; the everything file downloads and opens again |
 | sharelink-drive, provenance-drive, submit-drive | links, provenance, Submit |
 | chordchip-drive, chordlength-drive, progression-drive | the chord loop editors |
 | structure-edges-drive | structure/progression/MIDI/typed-melody/words edge inputs, rapid edits while playing, engine parity |
@@ -212,16 +274,17 @@ a sweep that cries wolf is a sweep that stops being run.
 | sound-edges-drive | Reverb/Drive/Tempo typed extremes and rapid drags while sounding, the Timers popover's focus and caps, genre/key/scale while playing, the resolution ladder |
 | first-visit-drive | the consent flow from an empty store, No thanks, a later yes, Storage throwing, quota, corrupt stored values, reload while playing, two tabs, ten fresh draws |
 | webkit-drive | the page in Playwright's WebKit, desktop and iPhone UA: boot, play, pause fade, dials, popovers, share, storage, fullscreen/pinned stage, record container, layout sweeps |
-| wav-silence-drive | under the dev unlock, Save as WAV over four seconds of music and four of silence (every track off): both files report their full length — the tap keeps silence |
+| wav-silence-drive | Save as WAV over four seconds of music and four of silence (every track off): both files report their full length — the tap keeps silence |
 | firefox-drive | the page in Playwright's Firefox (desktop): boot, play/pause/resume on the no-cancelAndHold fallback, Reverb tail bursts with one convolver left wired, dials, an editor, storage, layout sweeps |
 | soak-drive | fifteen minutes playing with an edit every 20 s: post-GC heap, DOM outside the voice editors, listeners, audio-node census, bar starvation, long tasks; ~16 min |
 | churn-drive | every repeatable edit (editor, pause, tabs, Create, dial, genre, voice) 18 times after a warm-up, a slope per cycle for heap net of audio buffers, DOM, listeners, intervals, subscriptions, observers |
 | keyboard-only-drive | every flow by keyboard alone, asking after each action where focus is NOW: transport, a typed dial value, editors, the chord-loop box, structure, the grid, Create, Add track, presets, the tour, pins and layouts, Timers, full screen — in Chromium, Firefox and WebKit (Option+Tab, Safari's full keyboard access) |
 | a11y-drive | names, dial valuetext vs engine, contrast in both themes, focus-visible, duplicate ids, live regions, reduced motion, zoom 2 |
+| first-minutes-access-drive | the skip link drawn and landing, both themes; forced colours keep what is chosen visible; the boot modules download beside the page script |
 | live-click-drive | the engine's output tapped by an AudioWorklet: largest sample step for every action while sounding; ~100 s |
 | finish-outro-render-drive | Finish pressed mid-chord on Far Rain, Ambient and Lofi Beats, Stop on Far Rain, and Play pressed in Far Rain's ending (the outro's notes must fade, not cut), with a meter on EVERY note: no sounding note falls more than 30 dB in 100 ms until the piece has ended (the 50 ms cancel is ~130), the closing bar within a bar of the press, finished 8.6 s after it; ~2 min |
 | long-render-drive | the real page and engine rendered OFFLINE for eight minutes (Far Rain, Lofi Beats, Synthwave; Energy 0-100 and Change Never/Often typed into the dials mid-play): no lone step in the output that no track accounts for, none in any track outside a drum's noise burst, and a canary step that must be found; ~50 s |
-| genre-measure-drive | every stock genre, 48 bars: notes per bar per track, silence, out-of-scale notes, loudness per bar, chord-loop adherence; ~12 min |
+| genre-measure-drive | every stock genre, 48 bars: notes per bar per track, silence, out-of-scale notes, loudness per bar, chord-loop adherence, and each genre's median within 4 dB of the public genres'; ~12 min |
 | undo-everywhere-drive | 72 actions, each diffed at the page store and the engine before, after ⌘Z and after ⇧⌘Z; a no-change gesture leaves no entry; ~9 min |
 | share-browser-drive, presets-drive | a minted link re-opened and compared at the engine, every path; presets save/overwrite/load/delete/caps/full storage |
 | chosen-drive, pitch-drive, section-drive | the grid's engine readouts |
@@ -230,6 +293,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | registry-dial-drive, sound-finder-render-drive | every editor dial draws its registry row and its ends reach the engine; every sound-finder word, rendered, moves the measure it names (promoted 2026-11-05) |
 | blank-slate-first-minute-drive, genre-essence-drive, lesson-drive, voice-rule-drive | the Blank slate first minute, a genre's rules reaching the engine, the synthesis lessons, the voice rule (promoted 2026-11-05) |
 | reverb-swap-render | a reverb tail swap through real convolvers, offline: the wet level through one swap each way and a tail swapping every 2 s, against the old schedule |
+| preset-loudness-drive | every factory preset, 48 bars, two runs, with the two public genres in the same session: each preset's median within 4 dB of theirs, unless its loudest Level is already at 100%; ~15 min |
 | loudness-drive, scope-drive, fullscreenbar-drive, driftshape-drive | output level, scope, fullscreen chrome, spread shapes |
 
 Offline render harnesses (browser, `OfflineAudioContext`, measured not
@@ -238,16 +302,25 @@ gestures; its header says how the page is put on an offline clock and what
 that cannot see — an audio-thread underrun on a busy Mac, or a context
 glitch, exists only on a real device; the nearest measure from here is a
 real-time worklet tap like `live-click-drive`'s plus the engine's
-`getStats().late`), `onset-render` (onset steps, slur chains, cancels, the mono hand-over crossfade, sums),
+`getStats().late`), `onset-render` (onset steps, slur chains, cancels, the mono hand-over crossfade, the steal and key-release fades held to 30 dB per 100 ms, sums), `slur-level-render` (a slur leaves its first note alone and brings the second to its own level in 5 to 60 ms),
 `wash-sweep-render` (the wash holds its band), `call-breath-render` (the call
-is a rising whistle, alone). `wash-saw-render` is the Node one — it renders the
+is a rising whistle, alone), `polish-render` (Glue's gain reduction and
+held quiet level, Drive's THD, Tone's slope in dB/octave, and no step when
+any of the three moves mid-note — it also runs in Node on node-web-audio-api,
+`docs/rendering-host.md`). `wash-saw-render` is the Node one — it renders the
 shipped wash and coloured-noise voices through its own small offline graph
 evaluator, so it runs under `tests/all.mjs` with no bridge — and holds the
 Ambient texture to no stroke (the noise never comes round again at a saw's
 0.3-3 s rate; it did, every 1.87-2.17 s, off a two-second loop), no sweep, and
 the whistle still standing above the noise.
 
-`tutorial-smoke` reads `TUTORIAL_STEPS` out of `src/pages/index.astro` and checks
+`page-parts-page` holds what the page fetches only once it is usable (the track
+editor, the Rules panel, the Create doors, the Recipe sheet, the tour): the first
+visit's scripts stay under a compressed size, no part is preloaded with them, a
+closed Rules panel builds nothing, and with every fetch failing each door says so
+and opens on Try again.
+
+`tutorial-smoke` reads `TUTORIAL_STEPS` out of `src/scripts/page/tour-text.js` and checks
 it against the BUILT page: every target resolves to exactly one element (an
 ambiguous selector rings whichever came first, so two matches fail as loudly as
 none), every `tab` is a tab the page renders, no two steps ring the same control,
@@ -257,7 +330,7 @@ checks — a bogus selector, an ambiguous one, an unknown tab, a duplicate targe
 empty copy, a brand name, a US spelling and a step that sends a newcomer back to
 Simple all have to be caught, or the gate is not a gate.
 
-Tester: Martin, Mac (Chrome or Safari) + iPhone Safari. URL: https://ambi4.work (deploys from main ~2 min after push — check the commit you expect is live before starting). Start with device volume MODEST — new voices are untested at loud levels.
+Tester: the owner, Mac (Chrome or Safari) + iPhone Safari. URL: https://ambi4.work (deploys from main ~2 min after push — check the commit you expect is live before starting). Start with device volume MODEST — new voices are untested at loud levels.
 
 Worst-first within each section: if a step fails, note it and keep going.
 
@@ -273,7 +346,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 ## 2. Simple sliders (playing)
 
 - [ ] Tempo dial (Slow/Fast) — tempo audibly changes AND Advanced's Tempo dial moves with it (and vice versa). Click the Tempo readout and type a number: the dial follows. (There is no BPM field.)
-- [ ] Energy (Calm/Lively) low → sparse/drone-ish; high → busier, more tracks join; in the top fifth (past 80%) every track gets brighter, and at full the whole mix is open (each track's tone filter at 18 kHz), while the default sounds as before. (v0.0.316) Moving it does NOT touch the structure, the arp mode or any track's Off/Auto/On: Energy decides how much plays among the tracks on Auto, and a track a preset or you turned Off stays Off (On stays On) — verify on Far Rain: bass and melody stay out at every Energy, and typing the value already shown (22, Enter) changes nothing and does not mark the preset edited.
+- [ ] Energy (Calm/Lively) low → sparse/drone-ish; high → busier, more tracks join; in the top fifth (past 80%) every track gets brighter, the pad gains an octave double above its chord and the melody stops sitting bars out, and at full the whole mix is open (each track's tone filter at 18 kHz); below 9% every track is darker (its tone filter up to an octave lower at 0), while the default sounds as before. (v0.0.316) Moving it does NOT touch the structure, the arp mode or any track's Off/Auto/On: Energy decides how much plays among the tracks on Auto, and a track a preset or you turned Off stays Off (On stays On) — verify on Far Rain: bass and melody stay out at every Energy, and typing the value already shown (22, Enter) changes nothing and does not mark the preset edited.
 - [ ] (v0.0.316) Low Energy is calm: on Far Rain and on Synthwave, 0% and 4% are quieter, slower and longer-noted than the default — never a loud or choppy bass, never busier than 22%. A bass below about 9% plays long held notes, and quieter the lower it goes.
 - [ ] Change (Never · Now and then · Often) — each end audibly different over ~30 s. (v0.0.316) At Never nothing moves on by itself: over five minutes no instrument drops out or joins, the section does not change and the chord loop stays the same loop (a sparse track such as the rain is held playing, not held silent). From just above Never to 100% it changes more and more, the bass included: at the top it re-draws its groove now and then even when the structure is one long section. (The old Repetition is now Reprise, on Advanced → Sound → more.)
 - [ ] Volume dial (Quiet/Loud) — smooth level change, no zipper noise.
@@ -327,18 +400,20 @@ Worst-first within each section: if a step fails, note it and keep going.
 - [ ] Reload — settings persisted.
 - [ ] New private window, repeat, click "No thanks" — settings still work for the session (change a slider, it holds), but nothing lands in storage; reload loses them; not re-asked this session.
 - [ ] Still under "No thanks", (Advanced → Presets → more) Save a preset: it is listed, and the line under the dials says it is listed for this visit only and that a share link keeps it anywhere (v0.0.286). Reload: gone, as it said.
+- [ ] A browser that keeps nothing (Safari with "Block all cookies", or a browser with site data turned off): move a slider. NO "Remember your settings…?" ask appears and no `ambi4-consent` cookie is set; the slot reads "Nothing can be remembered here: this browser is not keeping anything for this site (a private window, or storage turned off), so your settings and presets last this visit only." Save a preset: the line under the dials gives that reason, and never says storage is full (fc-43).
+- [ ] Still under "No thanks": the footer reads "· Remember on this device" (it is absent before any answer and after a yes). Click it: the same card opens again. "Save on this device": the footer link goes, and the preset and dials of this visit are in DevTools' Local Storage at once; reload keeps them. Again in a fresh No-thanks window, click it and answer No thanks: the No stands and the link stays (fc-44).
 
 ## 10. Presets
 
 - [ ] (Consented window; Advanced → Presets → more) Name + Save a preset; change settings; Load it — settings restored. Delete removes it. (A damaged stored list — `tests/hostile-prefs.mjs` — boots with only its well-formed entries; the list holds 100.)
 - [ ] (Advanced → Presets → more) "Submit" opens the contact form with the preset filled in; only a preset too long for a web address goes on the clipboard instead (paste somewhere to check it is valid-looking JSON).
 
-## 11. Playlists + routes
+## 11. Routes
 
-- [ ] `/playlists/` — single page, playlists grouped by genre, service pill selector (YouTube / Spotify / Deezer / SoundCloud / Apple).
-- [ ] Most services show "Not on X yet" — EXPECTED until playlist ids are supplied. Apple pills/embeds carry the lapsed-subscription note.
-- [ ] Old URLs all redirect: `/generator/` → `/`; `/ambient/eno/`, `/classical/mozart/`, `/instrumental/xander/` → `/playlists/`.
-- [ ] Playlists is not in the header nav (the page is reachable at /playlists/ only); the nav's Generator link takes you back to `/`.
+- [ ] Old URLs all redirect: `/generator/` → `/`; `/ambient/eno/`, `/classical/mozart/`, `/instrumental/xander/` → `/`. There is no `/playlists/` page.
+- [ ] The nav's Generator link takes you back to `/`.
+- [ ] Every page's head has the favicon (`/logo/ambi4-mark.svg`) and Open Graph/Twitter preview tags whose image is `https://ambi4.work/logo/ambi4-card.png`.
+- [ ] View source on any page: no `<!-- -->` comments (the templates' notes to editors are stripped at build, `astro.config.mjs`; `tests/site-head-smoke.mjs` holds it).
 - [ ] Junk URL (e.g. `/nope/`) → proper 404 page.
 
 ## 12. iPhone Safari
@@ -346,7 +421,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 - [ ] Open `/`, tap Play — audio starts. Note silent-switch behaviour (audio with switch on silent: yes/no).
 - [ ] Sliders/tabs/track controls usable with a thumb; nothing overflows or clips off-screen.
 - [ ] Finish works; lock the screen briefly — note whether audio survives (informational, not pass/fail).
-- [ ] (Dev unlock) Record while playing, then stop: the file is `ambi4-<time>.m4a` — Safari writes MP4, not WebM — and the phone opens it. Chrome writes `.webm` and Firefox `.ogg` (v0.0.286).
+- [ ] Record while playing, then stop: the file is `ambi4-<time>.m4a` — Safari writes MP4, not WebM — and the phone opens it. Chrome writes `.webm` and Firefox `.ogg` (v0.0.286).
 
 ## Report back
 
@@ -364,7 +439,7 @@ The six most valuable things to tell the orchestrator:
 - [ ] Sleep timer and "Schedule start" both live behind the one clock icon by Play, in the Timers popover (one popover since v0.0.40; the tab-open warning appears only under Schedule start). Esc closes it, countdown chips show when armed.
 - [ ] Melody defaults to Auto and Bass to Off at the engine's defaults (a genre draw overrides defaults anyway, so a fresh visit follows its genre); click a track's lamp to change its state.
 - [ ] Tracks list: per-track Level knob (drag it sideways to make a min-max drifting range — a plain click does nothing; double-click resets). A Randomness dial per track; the Random button and Hold toggle are gone.
-- [ ] Step sequencers at the top of Melody/Bass/Arp/Percussion editors (Auto/Manual): click cells on/off, drag vertically for the velocity band, [ ] or , . for probability. Percussion has three lanes; the Arp lane length follows its rate.
+- [ ] Step sequencers at the top of Melody/Bass/Arp/Percussion editors (no Auto/Manual switch — owner item 79): while the app writes a line only its chosen steps show, outlined; the first edit makes the line yours from the bar it just played, filled, and Undo gives it back. Click cells on/off, drag vertically for the velocity band, [ ] or , . for probability. Percussion has three lanes; the Arp lane length follows its rate.
 - [ ] Voice editors open when a track row gains focus; only applicable knobs show per voice (e.g. Wash shows no oscillator section).
 - [ ] Heat check: leave it playing 10 min - the machine should run much cooler than the previous build (30 fps visuals, no glow blur).
 
@@ -372,9 +447,9 @@ The six most valuable things to tell the orchestrator:
 *(Superseded in parts by later sections; the items below are corrected to today's app, 2026-11-06.)*
 
 Transport strip
-- [ ] The row reads: Play / Pause / Back / Next / [Record / WAV, dev unlock only] / Create / one clock icon (Timers) / Processor. The Timers popover behaves as before.
+- [ ] Desktop, two rows: Play / Pause / Back / Next with the Processor dial at the right; then Record / Save as WAV / Save or share / Create / one clock icon (Timers). The Timers popover behaves as before.
 - [ ] Playing: the button reads "Finish" with a final-barline icon AFTER the word; the triangle is gone. One key does it all: Play → Finish → Stop; pressing it while it reads Stop cuts the outro, and while paused, Finish stops at once. There is no separate Stop button (gone v0.0.41).
-- [ ] Record and Save as WAV appear only under the dev unlock; without it there is no Record button at all.
+- [ ] Record and Save as WAV are there for everyone, on both tabs.
 - [ ] All transport buttons show on BOTH tabs this build.
 
 Simple tab
@@ -386,7 +461,8 @@ Simple tab
 - [ ] Drag the Change dial sideways to make a drifting min–max range (a plain click does nothing): the range goes to every track's randomness, and Reprise takes the mirror of the range's midpoint (Reprise itself can't drift — the engine only accepts a single number there). Simple's Tempo refuses a range and says why.
 - [ ] Processor dial under the transport (Eco/Low/Med/Full) with a readout of the tier and note cap. Set Eco while playing: the machine should quieten down; the voice editor's scope drops to the static OFFLINE trace instead of the live one.
 - [ ] (v0.0.249) A fresh Processor dial reads as the span Eco – Full and the status says "Auto (…)": that span IS Auto. Drag it sideways to narrow it (say Low – Med): the status reads "Low–Med (low)" or "(med)", the small live pointer sits on the tier in force, and under load it never leaves the span. Narrow it to nothing (one tier): it pins, exactly as picking a tier always did. Double-click goes back to Eco – Full. Reload: the span you left is still there. Load a share link or preset: your span is NOT replaced — it belongs to this device, not to the piece.
-- [ ] (v0.0.249, D10) Open a share link carrying more modulation connections (routing edges) than the tier in force is budgeted for (Eco 4, Low 8, Med 16, Full 32): a sentence under the genre picker says how many, and which tier's budget they exceed — no popup. Pin Full and it goes away if the count is 32 or fewer. There is no socket UI yet, so a link or preset is the only way in.
+- [ ] (v0.0.249, D10) Open a share link carrying more modulation connections (routing edges) than the tier in force is budgeted for (Eco 4, Low 8, Med 16, Full 32): a sentence under the genre picker says how many, and which tier's budget they exceed — no popup. Pin Full and it goes away if the count is 32 or fewer. (The "What moves each spread" lists reach the same count by hand.)
+- [ ] (2026-12-18, the graph's error states) Open a share link carrying a modulation connection this version cannot honour (hand-edit a link's routing to name a source like lfo.2, or a track the piece lacks): the shared-preset note adds one sentence saying how many of the link's connections cannot work here and why, naming the unknown source. A link whose connections all arrive says nothing about them.
 
 Tracks (Advanced)
 - [ ] Order everywhere is pad, arp, melody, bass, texture, percussion.
@@ -406,9 +482,10 @@ Sequencer 2.0 (Edit panel of melody / bass / arp / percussion)
 - [ ] Press Help me start: a question about the feel, then one about the genre, each with "Something else" last. Answering seeds that genre's voices, names the instrument its writers start with, and starts nothing playing. "Something else" twice offers every listed genre plus a no-genre way in; pressing the button again puts the questions away.
 - [ ] Every Write row that writes notes has an instrument picker beside it (MIDI file, Melody, Words, Beat — the beat one lists KITS, the note ones list tuned tracks). Choose Write → Words, point it at **Bass** and press Sing it: the bass grid fills, the bass comes on, the melody is untouched, and the line under the buttons starts "Bass sings…". The kit is not in the melody/words pickers — it has no note names to type or sing.
 - [ ] Create → Write → **Words**: paste two lines of a lyric and press Sing it. One note per syllable lands on the melody grid, the stressed syllables on the beats, the pitches drawn from the chord sequence (type the chords first to hear that); a poem that scans in threes moves the metre to 6/8 and the line under the buttons says so. Every note is an ordinary pinned step — drag one and it stays where you put it.
+- [ ] Words with accents: an accented letter folds to its plain one instead of being dropped, so "café" is read as cafe, not caf (its syllables are still guessed, as for any English word).
 - [ ] Create → Write → **Beat**: `K H s H KH H S H` writes eight steps onto the kit — kicks on 1 and 5, hats on the odd steps and on 5 (the KH token), a QUIET snare on 3 and a hard one on 7. A line longer than a bar becomes tabs played In turn; `|` starts a new bar; letters that name no drum are reported and change nothing.
 - [ ] Import a MIDI file you have to hand (Create → Write → MIDI file → Import a MIDI file, picking an instrument): its notes appear as pinned steps on that grid, longer files become tabs played In turn, and the line under the buttons says how many notes landed plus anything that could not fit (chords sharing a step, bars past eight, a different time signature).
-- [ ] Under a melodic grid, press ÷2: the cells double in number, the readout names the note value (semiquavers → demi-semiquavers), and a step you draw on the fine grid sounds where you drew it. ×2 walks back up; the pair stops at crotchets and at hemi-demi-semiquavers.
+- [ ] Under a melodic grid, press ÷2: the cells double in number, the readout names the note value (semiquavers → demi-semiquavers), and a step you draw on the fine grid sounds where you drew it. What was already written keeps its place in the bar at every size (a four-on-the-floor kick is still four on the floor at crotchets and back); steps that land together become one, and Undo brings them back. ×2 walks back up; the pair stops at crotchets and at hemi-demi-semiquavers.
 - [ ] (Advanced → Music → more) Time signature → **Custom…**: the beat unit offers 2, 4, 8 and 16. Try 2/2 (16 cells at sixteenths, beat marks on beats 1 and 3), 7/16 (7 cells, marks grouped 2+2+3) and 20/16 (20 cells). Ask for 21/16 or 3/2 and the readout snaps back — five quarter-note beats is what a lane can hold.
 - [ ] A long note under the dials (drag Simple's Tempo sideways) stays up long enough to read to the end, and clicking it dismisses it.
 - [ ] Press **Triplets**: the readout keeps the note value and adds "triplets" (semiquavers → semiquaver triplets), the bar's cell count goes to three where two sat (8 → 12 at quavers in 4/4), the beat marks still land on the beats, and a step drawn there sounds where you drew it. ×2 / ÷2 now walk the triplet values; pressing Triplets again returns to straight time at the same value.
@@ -419,7 +496,7 @@ Sequencer 2.0 (Edit panel of melody / bass / arp / percussion)
 
 New dials
 - [ ] (Advanced → Sound → more) Reprise lives on Advanced and still works on its own.
-- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle.
+- [ ] (Advanced → Sound → more) Swing appears on Advanced (global, Straight → Swung). Set it high with percussion on: an audible shuffle, and in an open step grid the columns lean with it (long, short), each step drawn where it plays. In 6/8 the two dotted beats stay exactly where they were (only the eighth after each beat shifts), and a mono melody's notes still join end to end. Draw two neighbouring eighths on the bass at Swing 100%: the long one reaches the short one, and the short one stops at the next beat.
 - [ ] Every tuned track's Edit panel has a Dissonance dial (0 = strict to the chord). Push melody's up and it should stray.
 
 Everything else
@@ -453,11 +530,24 @@ Front-page oscilloscope (above the piano roll; it keeps drawing on Advanced)
 - [ ] If this build ships against an older scope.js, the whole panel is absent
       rather than dead — expected, not a bug.
 
-Share links (Advanced → Presets → more)
+Save or share (the transport, on both tabs)
+- [ ] Press Save or share: a panel opens with a name, Save and Copy link. Save
+      says "Saved as … It is under Presets, on the Advanced tab", and it is.
+      Copy link does what Share does, below, and says so in the panel.
+- [ ] Save again under the same name after moving a dial: it says the new one is
+      in place of the one there before, with Undo. Delete a preset: "Deleted: …",
+      with Undo, and ⌘Z does the same.
+- [ ] Press more in that panel: Save everything to a file, and Open a file. Save
+      one, delete a preset, open the file: only the deleted one is added. On
+      iPhone, check the file lands in Files and can be chosen from there.
+- [ ] Two tabs: save a preset in each, then look at both lists: each has both.
+
+Share links (Save or share, or Advanced → Presets → more)
 - [ ] "Share" copies a link to the clipboard and confirms on the button. Paste it
       somewhere: it starts `https://ambi4.work/#p=` and is short — a base plus
-      a diff, a hundred or two characters off a genre (sharelink-drive measures
-      116–150); only a link that falls back to the whole setup runs long.
+      a diff plus the base's pinned draws (v0.0.319), around three hundred
+      characters off a genre (sharelink-drive measured 296–330; 116–150 before
+      the pins); only a link that falls back to the whole setup runs long.
 - [ ] v29 link name: the "Link name" line under the Share row fills with three
       words (`misty-harbour-lantern`), the note names the same three words, and
       the Preset name box — if you left it empty — is filled with them too. A
@@ -466,14 +556,32 @@ Share links (Advanced → Presets → more)
       moves when the name appears.
 - [ ] Open the link in a fresh window: the shared settings are live BEFORE
       anything is drawn (dials, tracks, sequencers, voice patches all match), a
-      note reads "Loaded misty-harbour-lantern — this link's name. Save to keep
-      it" with the SAME three words the sender saw, and the `#p=…` has been
-      stripped from the address bar. Reload: your own stored settings are
-      back — a shared link is a visit, not a takeover, until you Save it.
-- [ ] Mangle the fragment (delete some characters) and open it: the page boots
-      normally on your own settings, no error shown. Silence is correct here.
+      note reads "Loaded misty-harbour-lantern, this link's name. Nothing from
+      it is stored on this device until you press Save (under Save or share);
+      your own setup is kept as it was and comes back on your next visit,
+      unless you choose another piece here" with the SAME three words the
+      sender saw, and the `#p=…` has been stripped from the address bar.
+      Switch to Advanced and move a dial, then reload: your own stored
+      settings are back (on the tab you left), not the link's: a shared link
+      is a visit, not a takeover, until you Save it (fc-37/52). Open it again
+      and Save it as a preset, then reload: now the link's setup is yours.
+- [ ] Open the link again and choose another piece (a genre, Next, a factory
+      or saved preset, Blank slate): the note says "This piece is yours now,
+      and is kept on this device", and a reload plays it. Back or ⌘Z to the
+      link's piece: it is a visit again, and a reload plays the piece you chose.
+- [ ] Mangle the fragment (delete or change a character) and open it: the page
+      boots normally on your own settings and the note says the link was cut
+      short or changed on its way, so nothing from it was loaded
+      (tests/link-damage-page).
+- [ ] Paste a share link into the address bar of a tab already on the site: the
+      page reloads on it.
 - [ ] The link never carries code — only params (per the v10 boundary). If the
       clipboard is refused, the link is printed in the note to copy by hand.
+- [ ] Nor does it carry this device's bookkeeping: the last capture take, or
+      voice edits parked under Edited (2026-12-18). Park an edit (edit a voice,
+      pick another, leave), Share, open the link in a fresh window: the Edited
+      heading in that voice picker is empty. Your own parked edit is still
+      there in the sending window (tests/share-drafts-page).
 
 Kit editor (Percussion → Edit)
 - [ ] Above the dials: Common | High | Mid | Low. Common is the whole kit's
@@ -501,8 +609,9 @@ Dials
       field). They are views, not copies: turn one, its twin follows.
       Double-click resets on either.
 - [ ] Percussion lanes still render High at the top, Low at the bottom.
-- [ ] Transport is ONE row: Play / Pause / Back / Next / [Record / WAV, dev
-      unlock] / Create, the clock icon, and the Processor dial — which now reads "Processor" ABOVE the dial with its
+- [ ] Transport is TWO rows: Play / Pause / Back / Next, then Record / Save
+      as WAV / Save or share / Create / the clock icon. The Processor dial is
+      level with Play and reads "Processor" ABOVE the dial with its
       status ("Auto (med) · 22 notes · 30 fps") in small secondary text BELOW
       it, and no repeated caption on the knob itself.
 - [ ] Narrow the window to ~360 px: the transport wraps gracefully — the
@@ -516,7 +625,7 @@ Presets gallery (Simple tab)
       not on Advanced. Hovering (or Tab-focusing) a card shows a tooltip
       explaining WHY that preset is shaped the way it is.
 - [ ] Advanced, where the gallery used to be: a line above "Presets"
-      reading "Factory presets moved to the Simple tab — show them". Click it:
+      reading "Factory presets are on the Simple tab — show them". Click it:
       it switches to Simple and puts the focus on the first preset card.
 - [ ] Load a card — everything changes and stays fully editable, exactly as
       before. Your own presets are unchanged.
@@ -525,8 +634,8 @@ Preset URLs
 - [ ] Every factory preset has its own address: open `https://ambi4.work/deep-focus`
       (any card's name, lower case, hyphenated). It flashes a "Loading the …
       preset" line and lands on the generator WITH that preset applied — dials,
-      tracks and voice editors all match — plus a note reading "Loaded the … preset
-      — Save to keep it".
+      tracks and voice editors all match — plus a note reading "Loaded the … preset.
+      Nothing from it is stored on this device until you press Save…".
 - [ ] The address bar reads `/` afterwards, not `/deep-focus`, and Back leaves
       the site rather than bouncing through the redirect.
 - [ ] Reload: your own stored settings are back. A preset link is a visit, not a
@@ -544,21 +653,54 @@ Min-max dials
       already reads the new value, not Auto. No editor has a separate row of
       randomness knobs. An old share link from before v0.0.275 still arrives
       with its settings on these dials.
+- [ ] Spread a track's Level (v0.0.319, D4): a tiny dial appears at its
+      lower left, dim on the bar icon (inherited). Drag it up: Every chord,
+      then Every section, drawn bright, and the walk now moves only on a new
+      chord (or section). One more is Never: it stands where it is until the next
+      Play, or longer if the track's Path is the same each Play. Every bar is the
+      bottom; nothing below it. A tap on it goes back to dim. Collapse
+      the spread and reopen it: the setting is still there. Set the track's
+      "between" shape to Step (hold): a second tiny dial appears at the lower
+      right (Anywhere, Random walk, Walk up, Walk down, Ping-pong, Cycle); on
+      any other shape it hides. A double-click on either tiny dial never
+      resets the big one. Load a factory preset: both go back to inherit.
+- [ ] Change (Simple) and Variation (Advanced), dragged sideways, grow the same
+      tiny dial: it sets every track's Randomness at once. A kit sound's own tab
+      has it too, shared by every sound with its own value on that dial.
+- [ ] A track's own drift: Edit → more. Under the rows, Path reads "A new path
+      each Play". Pick The same path each Play: a number appears, and two Plays
+      start its spreads in the same places. Set "between" to Rise: a Spread
+      length dial appears in the same place (8 bars). On Drift it is gone.
+- [ ] Arp editor: write a few steps, change Rate from 1/8 to 1/16. The steps
+      stay on the same beats. `tests/spread-controls-drive.mjs`.
+- [ ] What moves each spread (27.0 beta): spread the pad's Level, then Edit →
+      more. A row "Level" reads "Its own drift". Pick Complexity (Energy): from
+      the next bar the Level's live pointer sits where Complexity stands, and
+      turning Complexity moves it. Pick LFO 1: an LFO 1 length dial appears under
+      the rows; Macro 1 likewise. Pick Its own drift: back to wandering. With the
+      pad following Bass · Level, spread the bass's Level and open its list: Pad ·
+      Level is greyed, "would go round in a loop". Patch a dial to one on a track
+      of your own and remove that track: the line under the dials names what it
+      was moving, and undo brings both back. Advanced → Sound → more shows the
+      same list once Complexity, Reprise, Tempo, Volume, Swing or Reverb tail is
+      spread, and nothing before. `tests/patching-drive.mjs` walks all of it.
 - [ ] A dial that cannot take a range (Simple's Tempo, Drive, a block's
       intensity, a few chance dials) refuses a sideways drag and says why in
       the line under the dials; every other dial — Advanced's Tempo,
       Complexity, Reprise, Volume, Swing and the Processor among them —
       spreads into a range. (A plain click does nothing on any dial.)
-- [ ] The transport row is Play / Pause / Back / Next / Create / clock /
-      Processor. Without the dev unlock there is NO Record or Save as WAV
-      button anywhere, on either tab — not greyed, not tooltipped, absent.
+
+The version
+- [ ] The top of the screen reads "Ambi4" and the number, with a Beta label
+      beside it while this is a beta; the footer repeats it, with the build
+      date, commit and (on mcdev) "dev" under it. See `docs/deploying.md`.
+
+Unreleased features hidden until launch
 - [ ] Sequencer panels show no `>_` JS-editor icon. Nothing anywhere is greyed with a "coming soon" caption.
-- [ ] Both are one flag away: `PAID_FEATURES_HIDDEN` at the top of the page
-      script. The MediaRecorder wiring underneath is untouched and dormant.
 
 Block editor (sequencer panels) (not in this build: blocks.js is not in the repo)
 - [ ] Melody / Bass / Arp / Percussion Edit panels: one small button to the
-      right of Auto/Manual — the blocks icon.
+      right of the sequencer's title — the blocks icon.
 - [ ] Click the blocks icon: the step grid is replaced by the block canvas
       (palette on the left, one row per lane). Percussion shows High at the TOP,
       as everywhere else.
@@ -573,7 +715,7 @@ Block editor (sequencer panels) (not in this build: blocks.js is not in the repo
 ## v12 delta — UI round (2026-07-25)
 *(Superseded in parts by later sections; the items below are corrected to today's app, 2026-11-06.)*
 - [ ] Double-click ANY knob resets it to its declared default — a voice-editor knob resets to that VOICE's own factory value (not just whatever value it happened to load with, e.g. from a saved preset); a track's Level knob resets to 80% and its Randomness knob to the range 35–65 %.
-- [ ] Voice editor Detune stays 0-50 cents (unipolar, no negative) and Octave stays -1/0/+1 — both intentionally NOT widened this round (the engine only accepts those ranges; a wider dial would silently clamp).
+- [ ] Voice editor Octave runs from -2 to +2 in whole stops, and End then Play is heard two octaves up. Resonance turns on a log curve: straight up is about 1.4, the whistling end is the last quarter.
 - [ ] Track rows: the track name is now a lamp button — click it (or Tab to it + Enter/Space) to cycle Off -> Auto -> On; the dot goes dark/grey/lit to match. (The Off/Auto/On pills in the editor head were removed in the 2026-10-03 UI review; the lamp is the one state control.)
 - [ ] Pick ABAB (or Journey) in Structure: its blocks show bar by bar under it; turn one block's intensity dial and Structure flips to Custom with the same blocks and the music carries on from the same bar. Waves / Drone / Build say they are curves, not blocks.
 - [ ] Structure block labels in the custom builder now read "Section A", "Section B" etc, not a bare letter.
@@ -587,7 +729,7 @@ Panel rule (applies everywhere — report ANY breach as a bug)
 - [ ] Nothing moves or resizes when text changes. Press Play and watch the
       transport: the key reads Play → Finish → Stop without changing
       width, and the Processor dial beside it never jumps to a second line.
-- [ ] (Dev unlock) Start recording: "Recording 0:07" appears in the status line without
+- [ ] Start recording: "Recording 0:07" appears in the status line without
       shifting the transport status beside it, and stops without shifting it
       back. Same for the sleep/alarm countdown badges on their icons.
 - [ ] The Processor status ("Auto (med) · 22 notes · 30 fps") is now its own
@@ -610,6 +752,18 @@ Alignment
       not wrap, and the dials either side of it do not move.
 - [ ] On the kit tabs (Percussion → Edit → High), an overridden dial takes a
       coloured ring WITHOUT shifting down relative to its neighbours.
+- [ ] Open a voice editor: Cutoff, Reverb, Delay and Randomness read ONE
+      value ("1900 Hz"), never "1900 Hz – 1900 Hz" (open question 38). Click
+      Cutoff's number, type 220, Enter: it reads 220 Hz, one value, not a
+      220–1900 sweep (open question 40). Drag it sideways and both ends show.
+- [ ] Focus Tempo (Simple, then Advanced) and press ArrowUp once: the readout
+      moves one bpm at once; Page Up ten; one wheel notch one (open question 42).
+      page-boot asserts the same at the ENGINE for both dials.
+- [ ] Pick a genre that draws a tempo other than 60, turn Tempo, then
+      Backspace (or double-click): it goes back to the genre's bpm, not 60,
+      and the line under the dials says "Tempo back to the genre's N bpm".
+      Same for Swing and Reverb tail; on Blank it is the app default
+      (open question 39).
 
 Track colour on dials
 - [ ] Every dial belonging to a track wears that track's colour on its ring —
@@ -640,6 +794,7 @@ Factory, edited and user (v0.0.206)
 - [ ] Each picker reads in headings: Edited (only when something is), User (saved voices), Stock.
 - [ ] Move any dial: the picker reads "<voice> · edited" under Edited, the row shows ↺ Factory, the genre reads "Synthwave · edited" with ↺ Back to factory beside it.
 - [ ] ↺ Factory on the row puts that voice back at once (two changes or fewer); with three or more it asks, counts them, and "Show them" lists each.
+- [ ] On a User voice (one you saved), edit a dial: the row's button reads ↺ Last save and the editor's head ↺ Back to last save, and both put back your save, not the genre's sound.
 - [ ] Pick another genre, or pick the same voice under Stock: the leave-guard asks first (below); Move on plays the factory sound, and your edit waits under Edited — pick it to hear it again.
 - [ ] ↺ Back to factory beside the genre: the same genre, same seed, every voice and rule as shipped.
 
@@ -656,7 +811,7 @@ The leave-guard (TODO "Factory, edited and your own", step 2)
 - [ ] Booting, opening a share link and loading a factory preset never ask.
 New… (Factory, edited and your own, step 3)
 - [ ] Every track's voice picker ends with New…. Choosing it leaves the picker on what plays and opens a small dialog titled "New — <track>" with four doors: Instrument, Synth, Noise, Sample.
-- [ ] Sample is greyed and says it is coming with audio input. On the melody, Noise is greyed ("Noise plays on the Texture track"); on the kit, Synth is greyed.
+- [ ] Sample is greyed and says you cannot play your own recordings here yet, naming Match a sample. On the melody, Noise is greyed ("Noise plays on the Texture track"); on the kit, Synth is greyed.
 - [ ] Instrument lists the track's voices under headings by kind (Keys, Wind, Plucked, Mallets and bells…); picking one plays it exactly as picking it in the picker does.
 - [ ] Synth on the melody: Subtractive, FM, Additive, Modal — Modal greyed and naming the tracks it plays on. Subtractive plays a plain bright sawtooth; the picker reads "New subtractive · edited" under Edited, the editor opens on its dials, and ↺ Factory brings Pluck back.
 - [ ] Noise on the texture: White, Pink, Brown, then Grains, Wash and Grain cloud. Brown is a low rumble, White a flat hiss, Pink between.
@@ -802,7 +957,8 @@ Kit lanes (Advanced → Percussion → Edit)
 Per-track feel (Advanced → any track → Edit)
 - [ ] Melody / Bass / Arp / Percussion have a Swing dial in their edit panel;
       Pad / Arp / Melody / Bass / Texture have a Density dial. Percussion has no
-      Density (it is a tuned-track control) and Pad/Texture no Swing.
+      Density (it is a tuned-track control) and Pad no Swing. Texture has one, and it moves only steps you write on its
+      own grid.
 - [ ] Both open at the left detent reading "Auto": Swing follows the global
       Swing dial, Density lets Complexity decide. Turn one and only THAT track
       changes — set the global Swing high and one track's Swing low, and that
@@ -881,7 +1037,7 @@ Osc 2 and Mix (Advanced → any track with a second oscillator → Edit)
 
 Dials pack horizontally (Advanced)
 - [ ] Tempo, Complexity, Variation and Volume are the first row in Advanced →
-      Sound; Reprise, Swing, Reverb tail and Drive sit behind its closed "more"
+      Sound; Reprise, Swing, Reverb tail and Polish (Glue, Drive, Tone) sit behind its closed "more"
       at the default Rules show level — not seven controls on seven lines. Narrow the window: they re-wrap into two or
       three rows, still with their faces on a shared baseline and their names
       and read-outs below the faces.
@@ -1015,7 +1171,7 @@ The ruling and the sequence are in `docs/synthesis-programme.md`. Every item
 below was gated in Node (page-boot, voices-smoke, genre-smoke, the new
 patch-words, sound-finder and registry suites); the browser drives for each are
 written and parked in `tests/pending/` until the Mac bridge key is restored
-(fromClaude 13). Nothing here changes a stock voice's sound at its defaults —
+(open question 13). Nothing here changes a stock voice's sound at its defaults —
 the maths says bit-identical, and your ear is the check the maths cannot be.
 
 Every dial says what you will hear (v0.0.172)
@@ -1049,19 +1205,37 @@ The three engine sections (v0.0.175–177)
       defaults are the literals the voices always used.
 
 The Rules panel holds the whole essence (v0.0.178–179)
+- [ ] Open Rules, change Tempo and press outside the panel: it closes and the
+      piece is re-drawn at the new tempo. Undo brings the old one back. Open it,
+      change nothing and close it: nothing is re-drawn.
+- [ ] While it plays, open Rules and change Tempo, a chord and a voice: each is
+      heard within a bar or so, with the panel still open and nothing you are
+      typing in losing its place. Undo steps back through them.
+- [ ] Done is in view at the panel's foot wherever you scroll, and closes it.
+- [ ] In a private window open `/#new-genre=Test`: Rules is open on a blank genre,
+      its name box says Test, and answering the cookie question leaves it open.
+- [ ] Give a track two voices, set both weights to 0 and close the panel: a
+      line under the dials says why it was not applied, and Rules opens on the
+      same two voices.
 - [ ] Pick Synthwave, open Rules: it now leads with Tempo and Swing as spread
       dials (drag sideways to widen the draw span; click the readout and type
       "84-104"), then Time signatures, Modes and Chord changes as weighted
       rows (value, weight, ×, +), then Shape (structures), Colour, Dissonance,
-      Density, Hall, and the Line-up (each track's Off/Auto/On, voice, level,
-      variation).
-- [ ] Set Tempo to 200–200 and Apply: the piece is at 200 bpm, the button reads
+      Density, Hall, and the Line-up (each track's Off/Auto/On, its voices,
+      and its dials side by side).
+- [ ] In the Line-up press + voice on the pad and pick a second voice: each
+      voice shows a weight and its odds, which add up to 100%. Set the first
+      to 3: the odds read 75% and 25%. Press Next a few times: about
+      one piece in four opens on the second voice. Set "drawn each section":
+      the pad may change voice at a new section. Remove one: the
+      weight goes and the menu reads "always this one". Set "others now and
+      then" and the pad may slip to a voice you did not list.
+- [ ] Set Tempo to 200–200: the piece is at 200 bpm, the button reads
       "Rules · edited", nothing else about the piece changed (same dice).
       Back to the genre's rules: the genre's own tempo returns.
-- [ ] Set a metre row to 3/4 and Apply: the piece is in 3/4. Empty the Modes
-      rows and Apply: the engine's default mode (the section stopped ruling).
-- [ ] In the Line-up set the pad to Off and Apply: the pad stops — the one
-      rule Apply used to keep out, because here you asked for it. Tracks you
+- [ ] Set a metre row to 3/4: the piece is in 3/4. Empty the Modes
+      rows: the engine's default mode (the section stopped ruling).
+- [ ] In the Line-up set the pad to Off: the pad stops. Tracks you
       did not rule keep your own voice and level as before.
 - [ ] Share with a re-ruling in place, then paste the link into an older
       build if you have one: it plays with only the chord rules (the link is
@@ -1092,12 +1266,24 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       II plays as iv" and "in phrygian, v plays as vii"). Progressions' "more"
       names the loop rule. Syncopation cells' "more" shows the bass
       articulation (even) and the Pocket dial (0–6 ms).
+- [ ] Pick Lofi Beats, open Rules, change its one mode to dorian: under the
+      modes it says "In dorian, vi falls on a diminished chord, so it plays as
+      IV." The chord strip shows no m7b5 (no Am7b5 in C). Add a stand-in
+      "in dorian, vi plays as ii": the line goes and ii plays there.
 - [ ] Pick "New genre, from blank" (under More in the genre list): nothing
       that plays changes, the panel opens titled "a new genre, from blank",
       holding one I IV V I loop, ionian, 4/4, one kit pattern, the bass even
       with no pocket. With No genre picked the Rules button is there too.
-- [ ] Enter two loops (one at weight 0), a stand-in, a bass articulation and
-      a pocket; Apply: "New genre" appears under User and plays only the
+- [ ] Chords as written: above the progressions choose "Chords: as written".
+      Each chord becomes three menus (accidental, numeral, colour). Set ii 7,
+      flat II 7, I maj7, VI 7b9: it plays as you go, and the chord cards read Dm7
+      C#7 Cmaj7 A7b9 (in C), bass, melody and arp moving with them. An arrow on
+      a card moves it a semitone. Back at "from the scale", bII7 is refused in
+      words. Gated by `tests/chords-as-written-smoke.mjs` and
+      `tests/chords-as-written-page.mjs`.
+- [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
+      loops (one at weight 0), a stand-in, a bass articulation and
+      a pocket: "New genre" appears under User and plays only the
       weighted loop, with the stand-in's chord. Save genre with a name:
       the draft becomes the named genre, Next keeps every rule.
 - [ ] Share it and decode the link's genre (page-boot does): no madeFrom,
@@ -1109,8 +1295,11 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       "more" lists six melody opening cells (the first: your own, steps
       4 4 2 at beats 0.5 1.5 3.5 lasting 0.25 0.25 0.5), and Mood beside Save
       genre reads Drive. Minimalism's "Arp process" more shows Phase 1.5%.
+- [ ] Reach Lofi Beats: its Line-up kit row has an Enters dial reading "after
+      2 bars", and the beat comes in there. Set it to 0, then Play
+      from the start: the kit is in from the first bar.
 - [ ] On a blank genre set the melody Share, add an opening cell, set Phase,
-      Additive and its Shape, pick a Mood; Apply: the melody opens on the
+      Additive and its Shape, pick a Mood: the melody opens on the
       cell, the arp editor shows the Phase and Additive. Save genre and Next:
       the same. A cell whose beats or lengths do not match its steps is
       refused in words, not clamped. (page-boot reads all of it off the
@@ -1125,7 +1314,7 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       shows ("5" is 5%, not 100%); a seconds dial reading "8 ms" offers
       "8 ms" in its box and takes "10" as 10 ms, "0.2 s" as 0.2 s; "5-20"
       typed into a dial that is not spread spreads it; "1" on a percent dial
-      is 1%; and after Apply on a new genre each voice its line-up names reads
+      is 1%; and on a new genre each voice its line-up names reads
       as itself, not "· edited" (the sound playing before is parked under
       Edited, not carried into the new genre).
 
@@ -1168,8 +1357,8 @@ Pulse width and hard sync (AudioWorklet)
       hollow and square in the middle, thin again at the right. No zipper,
       no click at any note's start or end, and a slurred line glides.
 - [ ] Melody → voice → Sync lead. Sync ratio from 1 (a plain saw) upward: the
-      pitch stays the note while a bright, vocal peak climbs through it. Slave
-      Pulse: hollower, and now Width changes it; on Saw, Width does nothing
+      pitch stays the note while a bright, vocal peak climbs through it. Synced
+      wave Pulse: hollower, and now Width changes it; on Saw, Width does nothing
       (its hint says so). A phrase up to C7 stays clean, no whistling aliases.
 - [ ] The first note after Play may sound slightly different (the
       subtractive stand-in plays while the worklet loads). On a browser with
@@ -1179,12 +1368,12 @@ Pulse width and hard sync (AudioWorklet)
 
 A sound in mind (v0.0.185)
 - [ ] Under any tuned track's dials, behind "more", "A sound in mind?": press "bright" and
-      "glassy" on the melody — the answer reads "Try Bell (FM): …" with two
-      moves and why. Set it up: Bell is on the track and the named dials have
-      moved a third of the way; ⌘Z takes it back. Press "dark": "bright" is
+      "glassy" on the melody — Bell is on the track at once, the named dials moved a third
+      of the way, and the line reads "Set: Bell (FM): …" with the moves and why;
+      ⌘Z takes it back. Press "dark": "bright" is
       released (a pair is one or the other).
 - [ ] On the kit, every word answers plainly that nothing here is honestly
-      that word; there is no Set it up.
+      that word, and nothing changes.
 
 Chord length in beats (v0.0.241)
 - [ ] Advanced → Music → more → Chord length: 2 beats. Play: two chords a
@@ -1295,7 +1484,7 @@ Automated
 He tried Blank slate, typed a melody, and got nothing. The bass-walk harness
 found four reasons, all of them now closed on the Node gate
 (`tests/blank-slate-sounds.mjs`); the browser drive is owed to the bridge key
-(fromClaude 13).
+(open question 13).
 
 - [ ] Create → Blank slate. Every track reads Off. Edit the Bass row and tap
       four steps: the row flips to On by itself, the tip says "Bass switched
@@ -1320,7 +1509,7 @@ found four reasons, all of them now closed on the Node gate
 His report: "when I try to stop Melody's Organ Stab – there is no way – it
 just picks an instrument from that dropdown and plays it then picks another".
 Gated at the engine by `tests/voice-rule-smoke.mjs`; the browser drive is
-owed to the bridge key (fromClaude 13).
+owed to the bridge key (open question 13).
 
 - [ ] Synthwave, Advanced, open the Melody editor: the Voice rule's Chance
       slot holds the Voice chance knob, with an "each bar / each section / each
@@ -1348,7 +1537,7 @@ owed to the bridge key (fromClaude 13).
       voice-rule-page (the built page in jsdom: the knob to Hold, 8 bars on
       Keys, Next keeps it, the Pool editor, When, "· drawn", a pick holds,
       Blank slate zeroes). Browser drives: blank-slate-first-minute-drive
-      and voice-rule-drive (parked for fromClaude 13, promoted to `tests/`
+      and voice-rule-drive (parked for open question 13, promoted to `tests/`
       on 2026-11-05).
 
 ## v0.0.196 delta — the rule primitive (2026-09-25)
@@ -1367,8 +1556,8 @@ owed to the bridge key (fromClaude 13).
 ## v0.0.198–199 delta — live numbers and the recipe (2026-09-25)
 
 - [ ] Spread any dial (drag sideways) and press Play: under its label a small
-      "now 0.42" follows the walk each bar; a screen reader hears "min, max,
-      now". Collapse the spread: the line goes.
+      "now 0.42" follows the walk each bar; a screen reader hears "from X to
+      Y, now Z". Collapse the spread: the line goes.
 - [ ] Automated: `node tests/recipe-roundtrip.mjs` prints the secret-layers
       table — what the recipe names and what the engine still decides in
       secret; `node tests/all.mjs` 29 suites.
@@ -1382,7 +1571,7 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       layer… with a Strip button greyed until a layer is chosen), ONE Write…
       picker, and Musical typing below. No text boxes, no Zero buttons, no
       Fit chords, no Re-fit.
-- [ ] Strip a layer → Notes → Strip: the melodic grids empty and go Manual,
+- [ ] Strip a layer → Notes → Strip: the melodic grids empty and become yours (filled, nothing lit),
       the drums and chords keep playing (what Zero notes did). Voices,
       Chords, Rhythms and FX strip their one layer each.
 - [ ] Write → Melody: exactly the melody row opens (box, "onto", picker,
@@ -1414,9 +1603,8 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       and Re-fit re-lands the take on your kit.
 - [ ] Blank slate, then Write → Melody onto Texture, C6 E6 G6: the texture
       switches on, plays exactly those three notes from the next bar, and its
-      editor shows the grid (Manual). A texture with no grid shows Add a step
-      grid instead, and adding one changes nothing heard until a step is set
-      and Manual chosen.
+      editor shows the grid, filled. A texture with no grid shows Add a step
+      grid instead, and adding one changes nothing heard until a step is set.
 - [ ] Reload: Create reopens on the last Write choice.
 - [ ] Automated: page-boot's Create block (visible-control count at first
       open, Melody shows exactly its row, Strip → Notes at the ENGINE) and
@@ -1439,7 +1627,7 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       pills in the head; the row's lamp just above still cycles the state.
 - [ ] Under the patch dials there is one underlined "more". Words, the save
       row and "A sound in mind?" are hidden until you press it; it then reads
-      "less" and folds them away again. Press the finder's Set it up with it
+      "less" and folds them away again. Press a finder word with it
       open: the editor rebuilds and "more" stays open.
 - [ ] Set Rules show to "+ pool": an open editor's "more" opens at once, and
       every editor opened after that starts open. Back to "+ chance": they
@@ -1579,20 +1767,8 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       cell-length-per-downbeat column it prints is the process, measured) and
       page-boot (the Additive dial and Shape reach the engine).
 
-## Follow my chords delta — the held keys choose the harmony
+## Musical typing delta — held notes
 
-- [ ] Create → Musical typing: "Follow my chords" sits under the keys, greyed
-      while Keys is off. Its ⓘ says what it does in plain words.
-- [ ] Keys on, pick Melody, set the piece to C major, Follow my chords on.
-      Hold b m . (G B D): at the next bar line the pad and bass move to G and
-      stay there while you hold; nothing is cut mid-chord. Hold the same chord
-      upside down (m . t: B D G) and it is still G. Hold a lone note and the band plays the chord built on that note.
-- [ ] Let go of every key: at the next chord change the piece's own
-      progression carries on. Notes outside the key on their own change
-      nothing.
-- [ ] The same with a MIDI keyboard (Chrome) and with the on-screen keys.
-- [ ] Keys off: Follow my chords goes off with it, and turning Keys back on
-      leaves it off.
 - [ ] Hold an on-screen key and turn Keys off (or switch window): the note
       stops AND the key goes dark at once, not when the finger lifts.
 - [ ] Keys on a STOPPED piece (review of v0.0.312; nobody in the test
@@ -1610,30 +1786,26 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       own pad changes; the chord under your fingers is not cut.
 - [ ] Pause, then turn Keys on (or press an on-screen key): nothing sounds,
       and Resume carries on from the beat it left, not from a new bar.
-- [ ] Automated: `node tests/chord-follow-smoke.mjs` (the mapper over every
-      mode in SCALES, and the engine law: lands at the next boundary, not
-      before; under chord-length-in-beats the whole next bar; letting go
-      carries on) and page-boot (the toggle exists, boots off, and three held
-      keys and three held MIDI notes reach the engine's stored follow degree).
 
 ## Jam delta — the band follows you
 
-- [ ] Create → Musical typing: "Jam" sits beside Follow my chords, greyed
-      until Keys is on, with its own ⓘ and a tooltip ("Jam: the band follows
-      you ..."). Nothing else in the row moves when it is pressed.
-- [ ] Keys on, set the piece to C major, Play, Jam on. The line beside it
-      says "Jam: listening. Play, and the band follows you" (a screen reader
-      announces it: it is a status line).
-- [ ] Play D F A (or a D minor arpeggio, one note at a time) in the middle
-      of a bar: the pad and bass change at the NEXT bar line, not under your
-      fingers, and the line says "Following you: Dm". Add C on top: "Dm7".
-- [ ] Single notes in a run still steer it: the notes of the last bar count,
-      so a melody that outlines G B D moves the band to G.
-- [ ] A long pad chord (Chord length several bars): play another chord. The
-      old pad fades out at the next bar line rather than cutting off, and the
-      new chord comes in. No click.
+- [ ] Create → Musical typing: "Jam" sits under the keys, greyed until Keys is
+      on, with its ⓘ and a status line; "more" under it is folded.
+- [ ] Keys on, set the piece to C major, Play, Jam on: the line says "Play a
+      chord" (a screen reader announces it: it is a status line).
+- [ ] A slow piece (60 bpm, Chord length 4 bars). Play F minor 7 (F Ab C Eb),
+      which is not in the key: the line says "You: F minor 7" at once, and on
+      the NEXT BEAT pad, bass, arp and melody move to it and the line says
+      "The band is on F minor 7". The old chord fades, nothing clicks.
+- [ ] Tap a chord and let go at once: the band still goes, and stays. Hold one
+      for ten bars: it stays all ten.
+- [ ] Roll a chord finger by finger: one chord, not three. Play the chord
+      again: the band does not strike again. Press four neighbouring keys:
+      "No chord recognised", and the band stays put.
 - [ ] Stop playing: two bars later the band returns to its own chord loop and
-      the line says "Jam: back to its own chords until you play".
+      the line says "Back to the band's own chords".
+- [ ] The same with Chord length in beats, and in a pentatonic, blues or whole
+      tone scale.
 - [ ] Play loud and busy (MIDI at full velocity, eighth notes) for a few
       bars: the band builds (tracks come in, the arp and drums get busier) and
       the Energy dial's live mark rises above its pointer, a little each bar.
@@ -1647,27 +1819,27 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       bars, it does not drop).
 - [ ] Jam off is the piece exactly as it was: `node tests/audio-reference.mjs`
       is unmoved.
-- [ ] Automated: `node tests/jam-smoke.mjs` (hand-ticked: a struck chord lands
-      at the next barline with the pad and bass in it, held through the
-      window, two silent bars return the loop; a running chord span ends
-      through the pad's fade, not a hard stop; the lift rises with loud busy
-      playing, at most 0.08 a bar and never past 0.25, falls with soft sparse
-      playing, eases back when Jam goes off; Jam off and Jam on with nothing
-      played are byte-identical) and page-boot (the toggle, its ⓘ, tooltip
-      and status line; it reaches the engine; Keys off ends it).
+- [ ] Automated: `node tests/jam-any-chord-smoke.mjs` (every chord quality on
+      every root and inversion; pad, bass, melody, arp, texture and an added
+      track on the player's chord from the next beat, held ten bars, tapped,
+      rolled, in three short scales and under chords in beats),
+      `node tests/jam-timing-smoke.mjs` (the same in a hidden tab; released,
+      never cut), `node tests/jam-smoke.mjs` (the lift; Jam off and Jam on with
+      nothing played are byte-identical), `node tests/jam-any-chord-page.mjs`
+      (the panel, from the computer keys to the engine) and page-boot.
 
 ## Jam with a wind controller delta (Roland Aerophone AE-20)
 
 - [ ] Connect the AE-20 over USB (or Bluetooth MIDI) in Chrome or Edge; it
       shows as two ports (IN1, IN2) carrying the same notes. Keys on, Jam on:
-      "Listens for" appears under Jam, set to Auto; it is hidden with Jam off.
+      under "more", Listens for is on Auto.
 - [ ] Choose A melody, refresh, turn Keys and Jam back on: it is still
       A melody.
 - [ ] Blow: the Energy dial's live mark moves with your breath, and the line
       says the band is following your breath. Breath arrives as CC2, CC11 or
       aftertouch, whichever the instrument is set to; CC7 is ignored (the
       AE-20 sends one on a scene change). Change scene: no breath jump.
-- [ ] Play a line in A melody: the line reads "Harmonising you: Dm7" (or the
+- [ ] Play a line in A melody: the line reads "Harmonising you: D minor 7" (or the
       chord it heard), and the chord changes only when the line asks. Each
       note sounds once, not twice (IN1 and IN2 are one instrument).
 - [ ] Bend with the bite or thumb sensor: the band hears the bend. Unplug
@@ -1676,37 +1848,39 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       aftertouch arrive, CC7 and CC1 do not; bend centre 0, top +2, RPN 0
       sets the range per channel; a burst lands its last value; SysEx changes
       nothing; one note on two ports sounds once; velocity 0 lets go; nothing
-      goes with Jam off; Listens for calls the engine, is hidden with Jam off
-      and comes back from the last visit; a melody jam event reads
-      Harmonising you; the same degree with a new label (Dm7, Dm) is not
-      announced again; Stop or a rebuild puts the line back to listening).
+      goes with Jam off; Listens for calls the engine and comes back from the
+      last visit; a melody jam event reads Harmonising you; Stop or a rebuild
+      puts the line back to "Play a chord").
 - [ ] With a screen reader on, Jam on and a held chord: the line is spoken
       when the chord changes, not every bar. Press Stop: it no longer says
-      "Following you".
-- [ ] Jam on: "Follow my tempo" and "Follow my key" appear under Listens for,
-      both off; hidden with Jam off; switched on, they are still on after a
-      refresh. Follow my tempo on, play steadily faster than the piece: the
+      the band is on your chord.
+- [ ] Under "more": "Follow my tempo" and "Follow my key" are off, "Match how
+      busily I play" is on; changed, they are still changed after a refresh. Follow my tempo on, play steadily faster than the piece: the
       Tempo dial and its readout creep toward your pace a little each bar.
       Turn the Tempo dial yourself: the band takes your tempo and follows
       you from there. Cmd/Ctrl-Z undoes a Jam-made tempo change in one step.
 - [ ] Follow my key on, play a line clearly in G major for several bars over
       a C piece: at the next section the key and scale pickers read G and
-      Major, and the line says once "Jam: moved to G major". Cmd/Ctrl-Z puts
+      Major, and the line says once "The band moved to G major". Cmd/Ctrl-Z puts
       the key back.
-- [ ] Automated: page-boot ("Jam follow": hidden with Jam off, off by
+- [ ] Automated: page-boot ("Jam follow": off by
       default, call setJamTempo / setJamKey, kept; a jam event's bpm moves
       both Tempo readouts and the engine agrees, the page does not send it
       back, one undo puts it back; a key event moves the pickers and says
-      "Jam: moved to G major").
+      "The band moved to G major").
 
 ## Save as WAV delta — the music as an uncompressed file
+
+Visible and free for everyone, like Record.
 
 - [ ] The transport row has Save as WAV (a download arrow) beside Record. Its
       tooltip says: 16-bit stereo, nothing uploaded, stops by itself at 10
       minutes, the music only, after the Volume dial and the limiter (your
       listening level), a pause left out, records from the press onwards.
-- [ ] Stopped, press it: the line beside the transport status says "Press
-      Play first" and nothing is pressed. Nothing else in the row moves.
+- [ ] Stopped or paused, it and Record are greyed alike. Press either: the
+      line beside the transport status says "Press Play first" (Resume, when
+      paused) and nothing is pressed. Nothing else in the row moves, and Play
+      clears the line.
 - [ ] Play, press it: it reads Stop and save, highlighted like Record, and
       the line counts "WAV 0:07 of 10:00". Press again: a file named
       ambi4-<date>T<time>.wav downloads and the line says "Saved 0:12 as …".
@@ -1726,7 +1900,7 @@ His "indecipherably complex", rebuilt on the one-model, progressive rule.
       byte length, ±1 and beyond-range clamp, round trip, the tap's cap and
       mono-to-stereo, the writer sealing Blobs a segment at a time, and the
       worklet's real source keeping every frame of a take stopped while
-      suspended) and page-boot (the button exists, is hidden pre-launch,
+      suspended) and page-boot (the button exists,
       and in a browser with nothing to tap says "neither AudioWorklet nor
       ScriptProcessor" rather than throwing). That a real AudioWorklet hands
       over the same samples is the manual pass above: nothing in Node or jsdom
@@ -1813,7 +1987,7 @@ Phone (390 wide or narrower; an iPhone SE/8 height too)
       square (WCAG 2.5.8).
 - [ ] Melody or Texture editor: "Octave wander" and "Passing notes" no longer
       draw over each other (those two cells are wider; the row wraps).
-- [ ] iPhone Safari, dev unlock: Record while playing, stop — the file is
+- [ ] iPhone Safari: Record while playing, stop — the file is
       `ambi4-<time>.m4a` and the phone opens it (section 12).
 
 Tour and help
@@ -1848,6 +2022,8 @@ Voices
 - [ ] Edit Warm on the pad, pick Glass, Move on, then raise the pad's Voice
       chance until it wanders back onto Warm: it plays the FACTORY Warm; the
       edit waits under Edited until you pick it.
+- [ ] Add track "Bass", then "Lead" twice: Bass and the second Lead are refused under
+      the box (a built-in track has it / you already have it), and no row is added.
 - [ ] Add track "Lead", edit its voice, remove the track, Add track "Lead"
       again: its picker shows no "· edited" draft.
 - [ ] Pick a genre, then "No genre", then another genre: no leave-guard for
@@ -1885,7 +2061,72 @@ Structure, chords, Write
       say "Recording" / "Saving as WAV" once and then the result; the clocks
       still tick on screen.
 - [ ] Tab to a dial's readout: it is read as "<dial>: 68%, type a value".
+- [ ] VoiceOver, moving with VO+arrows and not Tab: each dial is a group
+      with its name, holding a slider, then its number button, then (on a
+      spread dial) its tiny dials. All of them are reached.
+- [ ] Set the browser's text size to 200%: every label and number on the
+      page doubles, nothing overlaps at 1280 wide or on a phone.
 - [ ] While playing, focus a spread dial whose walk moves: its value is read
-      as "min X, max Y, drifting" and is not re-read as "now" changes; Tab
+      as "from X to Y, drifting" and is not re-read as "now" changes; Tab
       away and back, the line under it still shows "now".
 - [ ] Automated: `node tests/page-boot.mjs` (the 2026-11-06 a11y block).
+
+## The Recipe sheet (2026-12-23)
+
+- [ ] Play Synthdrive and press Recipe, beside Rules: the sheet names Tempo,
+      Root, Scale and the chords, then each instrument, with what plays first
+      and "more" beside each heading.
+- [ ] Press a line under Bass's more, Filter Cutoff say: the sheet closes, the
+      Bass editor opens, and that dial is centred, flashing and focused. The
+      music does not change.
+- [ ] Copy as text, then paste into a note: the whole sheet, folded or not.
+- [ ] Follow the tour's chapter "Rebuild Synthdrive by hand" as far as the pad
+      and the bass: each line's name is the name on the control it sends you to.
+- [ ] On a phone the sheet fills the width, scrolls by itself, and long lines
+      (the kit's steps) wrap inside it.
+- [ ] Automated: `node tests/recipe-sheet-page.mjs`, `tests/recipe-sheet-drive.mjs`.
+
+## Polish delta — Glue, Drive and Tone on the master
+
+- [ ] Any piece, playing: Advanced → Sound → more ends on three dials side by
+      side — Glue ("Off"), Drive ("Off") and Tone ("Flat"). At those values
+      nothing about the sound has changed.
+- [ ] Glue up slowly from Off on a busy piece: the loud moments come down and
+      the mix sits closer together; quiet passages keep their level. No
+      click, thump or level jump as it engages (it fades in over ~0.15 s).
+- [ ] Tone left: darker and fuller; right: brighter and lighter; back to the
+      middle reads "Flat" and sounds as it did. No click while sweeping.
+- [ ] Drag Glue or Tone sideways: neither spreads, and the line under the
+      dials says why (a wandering squeeze or tilt would pump the tone).
+- [ ] Share a link with Glue and Tone set, open it in a fresh tab: both
+      arrive. Load a preset afterwards: Glue reads Off and Tone Flat again.
+- [ ] Recipe: with them set it names "Master glue" / "Master tone"; unset,
+      neither.
+- [ ] Automated: `node tests/polish-smoke.mjs`, `tests/polish-render.mjs`
+      (the table in docs/engine-v2-contract.md § Polish), page-boot (both
+      dials reach the ENGINE, a link carries them under schema 6 and an
+      arriving one sets both dials, 0 clears, a spread is refused out loud),
+      and `tests/audio-reference.mjs` unmoved.
+
+## First two minutes delta — by ear, by keyboard, on a slow phone
+
+- [ ] Keyboard, a fresh page: the first Tab draws "Skip to the dials" at the
+      top left; Enter lands on the Simple tab, and the next Tabs are the dials.
+- [ ] iPhone, VoiceOver on (Settings → Accessibility → VoiceOver). Swipe right
+      through the page: each button and dial is spoken once, its explanation as
+      a hint after it, not again as a paragraph of its own.
+- [ ] Same, rotor on Headings: Ambi4, Transport, Oscilloscope and piano roll,
+      Dials, Factory presets.
+- [ ] Same, double-tap Play: "Playing" once, then only the music. Leave it for
+      two minutes: it says nothing more by itself.
+- [ ] Same, double-tap ?: the tour's first step is read, and swiping right
+      reaches Next. Next reads the new step.
+- [ ] Same, a dial: swipe up and down moves it. Whether swiping reaches the
+      number beside it ("type a value") is worth noting either way: it sits
+      inside the dial, and VoiceOver may treat the two as one.
+- [ ] Windows, Settings → Accessibility → Contrast themes → any: the open tab,
+      a pressed switch and lit steps are still told apart.
+- [ ] A phone on mobile data, a private window: "Loading the generator…" shows
+      until Play appears. Load it a second time: near instant.
+- [ ] Automated: `tests/first-minutes-a11y-page.mjs`, `tests/site-head-smoke.mjs`
+      (preloads and caching), `tests/first-minutes-access-drive.mjs`.

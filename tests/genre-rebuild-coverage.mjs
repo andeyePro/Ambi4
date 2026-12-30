@@ -230,6 +230,10 @@ function unionGenre() {
 function compilerReads() {
   const reads = new Set();
   const subjects = [...GENRES.map((g) => structuredClone(g)), unionGenre()];
+  // The other reading of the chords: progressions and substitutions as written.
+  const written = unionGenre();
+  written.essence.chordLanguage.chordsAs = 'written';
+  subjects.push(written);
   const noGrammar = unionGenre();
   noGrammar.essence.chordLanguage.progressionGrammar = [];
   subjects.push(noGrammar);

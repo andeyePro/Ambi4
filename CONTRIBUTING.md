@@ -34,7 +34,13 @@ tests/genre-half-dim-smoke.mjs` refuses a genre that can play a diminished
 chord: numerals are mode-relative, so a loop written for one mode can land on
 another mode's diminished degree. Drop the mode, rewrite the loop, or name a
 stand-in for that mode in `chordLanguage.modeNumerals` (`{ "lydian": { "IV":
-"II" } }`). Ears check the rest. A genre must be
+"II" } }`). A genre that needs chords outside its key sets
+`chordLanguage.chordsAs` to `"written"`: every symbol then sounds as it says. Ears check the rest. A genre must be
+levelled with the rest: its per-track Levels (the Rules panel's Level dials)
+also set how loud it plays, and `tests/genre-measure-drive.mjs` fails a genre
+whose median sits more than 4 dB from the two public genres', so switching
+genre is not a jump in volume (open question 47). Scale every Level by the same
+factor to move it without changing its balance. A genre must be
 rebuildable by hand (the owner's rule, 2026-12-15: open a blank Ambi4, enter
 the rules in the Rules panel, get probabilistically the same music), so a new
 genre field lands with its Rules row and a page-boot check in the same commit.
@@ -48,6 +54,13 @@ ships HIDDEN: the picker lists only the slugs in `PUBLIC_GENRE_SLUGS` in
 still reachable through Surprise me and a share link.
 
 ### Tunings beyond 12-TET — not on spec
+
+Quarter-tone maqamat, gamelan slendro and pelog, imported temperaments and a
+user scale builder all need the pitch pipeline rebuilt around cents or ratios
+rather than semitone integers. It is real work and it is on the roadmap, but the
+project does not build individual tuning systems to order. Two routes are open:
+contribute the change yourself following this guide, or request the feature by
+opening an issue.
 
 ### Artwork — public domain or CC0 only, with provenance in the commit
 
@@ -78,8 +91,16 @@ about the source code. Do not conflate the two in copy.
 
 ### Layout
 
-- `src/pages/index.astro` — the generator page. Large, and deliberately one
-  file: it is the page, its inline script and its styles.
+- `src/pages/index.astro` — the generator page: its markup, its styles and the
+  script that has to run before anyone can press Play. Large.
+- `src/scripts/page/` — the parts of that script a first-time listener does not
+  need before Play, fetched in idle time once the page is usable, or at once
+  when one is opened first: `track-editor.js`, `genre-rules.js`,
+  `create-doors.js`, `recipe-view.js` and `tour-text.js`. A part uses only what
+  `pageForParts()` in index.astro lends it; anything the page can reassign is
+  read as `page.<name>`. `tests/page-parts-page.mjs` holds the names, the sizes
+  and what a failed fetch says. New work on a panel goes in its part, not in the
+  page.
 - `src/scripts/ambient-engine.js` — the engine. Scheduling, harmony, structure,
   the random walks. No DOM.
 - `src/scripts/engine-voices.js` — the voice library and patch defaults.
@@ -128,7 +149,7 @@ maintainer runs them.
 ## Licensing — what you are agreeing to
 
 Ambi4 is licensed under **AGPL-3.0**, with one additional permission under
-section 7 recorded at the top of `LICENSE`: **the audio you make with Ambi4 is
+section 7 recorded in `LICENSE-AUDIO.md`: **the audio you make with Ambi4 is
 yours.** Output is not a covered work, so nothing about the AGPL reaches the
 music a user generates, records or sells.
 
