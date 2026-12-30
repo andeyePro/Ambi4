@@ -2,6 +2,12 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 11: chords as written**
+  - A genre's Rules has **Chords: from the scale / as written**. As written, a chord sounds as its symbol says, in the key or not: VI7, bII7, V7b9, iim7b5. You choose each one's flat or sharp, numeral and colour.
+  - Bass, melody, arp, texture and added tracks follow the chord's own notes while it sounds.
+  - A loop of written chords holds up to 16, enough for a 12-bar form at one chord a bar.
+  - New genre, from blank, starts as written. Every other genre, preset and link plays as before.
+
 - [x] **27.0 beta 10: Rules is live**
   - Every change in a genre's Rules plays as you make it, a moment after you stop. There is no Apply. Done, at the panel's foot, closes it.
   - Rules that cannot be played say why at the foot, and the music stays as it was until they can.
