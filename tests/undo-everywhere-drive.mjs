@@ -49,7 +49,7 @@ export default async function drive(page) {
   const url = page.url();
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
+  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(400);
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await page.waitForTimeout(200);
@@ -149,7 +149,7 @@ export default async function drive(page) {
         if (!k) return null;
         k.scrollIntoView({ block: 'center' });
         const r = k.getBoundingClientRect();
-        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), now: Number(k.querySelector('.knob-dial')?.getAttribute('aria-valuenow')), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '' };
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), now: Number(k.getAttribute('aria-valuenow')), valuetext: k.getAttribute('aria-valuetext') || '' };
       },
       knobLabels: (scope) => knobsIn(scope).map((k) => k.getAttribute('aria-label')),
       clickValue: (scope, label, nth) => {
@@ -416,8 +416,7 @@ export default async function drive(page) {
   await ue('openEditor', 'melody');
   await page.waitForFunction(() => window.__ue.editorOpen('melody'), { timeout: 5000 }).catch(() => {});
   await settle(300);
-  // His item 79: there is no Manual radio any more — the first tap below
-  // takes the line over from the app, and undoing it hands the line back.
+  await action('sequencer: Manual mode (melody)', async () => ue('click', 'label[for="seq-mode-melody-manual"]'), { keep: true });
   const tapCell = async (n) => {
     const box = await page.evaluate((n) => {
       const c = document.querySelectorAll('#voice-editor-melody .seq-cell')[n];
@@ -456,6 +455,8 @@ export default async function drive(page) {
   await ue('openEditor', 'percussion');
   await page.waitForFunction(() => window.__ue.editorOpen('percussion'), { timeout: 5000 }).catch(() => {});
   await settle(300);
+  // Setup, not an action: the kit may already be in Manual.
+  await page.evaluate(() => { const r = document.getElementById('seq-mode-percussion-manual'); if (r && !r.checked) document.querySelector('label[for="seq-mode-percussion-manual"]')?.click(); });
   await settle(400);
   await action('sequencer: add a lane (kit)', async () => ue('click', '#voice-editor-percussion .seq-lane-add'), { keep: true });
   await action('sequencer: remove a lane of your own (kit)', async () => page.evaluate(() => { const b = [...document.querySelectorAll('#voice-editor-percussion .seq-lane-remove')].pop(); if (!b || b.disabled) return false; b.click(); return true; }));
@@ -464,6 +465,7 @@ export default async function drive(page) {
   await settle(300);
   await action('sequencer: resolution finer (melody)', async () => page.evaluate(() => { const b = [...document.querySelectorAll('#voice-editor-melody .seq-res-step')].find((x) => /^Finer grid/.test(x.getAttribute('aria-label') || '')); if (!b || b.disabled) return false; b.click(); return true; }));
   await action('sequencer: triplet (melody)', async () => page.evaluate(() => { const b = document.querySelector('#voice-editor-melody .seq-res-triplet'); if (!b || b.disabled) return false; b.click(); return true; }));
+  await action('sequencer: Auto mode again (melody)', async () => ue('click', 'label[for="seq-mode-melody-auto"]'));
 
   // ---- arp mode -------------------------------------------------------------
   await ue('openEditor', 'arp');

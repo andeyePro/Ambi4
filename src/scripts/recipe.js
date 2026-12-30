@@ -65,7 +65,6 @@ function trackFields(track) {
     { path: `tracks.${track}.randomness`, label: `${label} randomness`, kind: 'range' },
     // v0.0.200: the auto ladder is a rule — the energy at which the track joins on Auto.
     { path: `tracks.${track}.autoThreshold`, label: `${label} joins at`, kind: 'number' },
-    { path: `tracks.${track}.entersAt`, label: `${label} enters after bars`, kind: 'number' },
     // v0.0.216: the walk as a rule — the seed its min-max walks follow, and
     // the walks it holds still.
     { path: `tracks.${track}.walkSeed`, label: `${label} walk seed`, kind: 'number' },
@@ -80,15 +79,7 @@ function trackFields(track) {
   // v0.0.203: the bass groove — feel, articulation, anchor and cells — as a rule.
   if (track === 'bass') {
     rows.push({ path: 'tracks.bass.grooveRule', label: 'Bass groove rule', kind: 'grooveRule' });
-    rows.push({ path: 'tracks.bass.walking', label: 'Bass walk', kind: 'number' });
-    rows.push({ path: 'tracks.bass.walkingSlide', label: 'Bass walk slide in', kind: 'number' });
-    rows.push({ path: 'tracks.bass.walkingSkips', label: 'Bass walk skips', kind: 'number' });
   }
-  if (track === 'melody') {
-    rows.push({ path: 'tracks.melody.blueNotes', label: 'Melody blue notes', kind: 'number' });
-    rows.push({ path: 'tracks.melody.restBars', label: 'Melody bars left free', kind: 'number' });
-  }
-  if (track === 'pad') rows.push({ path: 'tracks.pad.stabs', label: 'Pad chord rhythm', kind: 'json' });
   for (const [field, words, kind] of DISSOLVED_ROWS) {
     rows.push({ path: `tracks.${track}.${field}`, label: `${label} ${words}`, kind });
   }
@@ -124,9 +115,8 @@ function trackFields(track) {
  * THE CANONICAL FIELD LIST — one row per field a recipe carries, in the order
  * a reader should meet them: the piece as a whole, its harmony, then every
  * track (registry order), then the arp's own auto/manual behaviour, then the
- * patch bank. `recipeToText` walks this list. The Recipe sheet a person reads
- * (recipe-sheet.js) keeps its order and says more: every field that sounds, in
- * the words of the controls; tests/recipe-sheet-page.mjs holds it to this list.
+ * patch bank. `recipeToText` and the Recipe sheet (TODO.md, not yet built)
+ * both walk this list to decide what a person sees and in what order.
  */
 export const RECIPE_FIELDS = Object.freeze([
   { path: 'bpm', label: 'Tempo', kind: 'number' },
@@ -142,18 +132,11 @@ export const RECIPE_FIELDS = Object.freeze([
   // v0.0.254: the master's tape-style saturation. Sparse: absent (0, no
   // stage at all) on every piece that never turns it up.
   { path: 'drive', label: 'Master drive', kind: 'number' },
-  // Polish: the master's glue compressor and tilt EQ. Sparse like Drive —
-  // absent on every piece that leaves them at 0.
-  { path: 'polish.glue', label: 'Master glue', kind: 'number' },
-  { path: 'polish.tone', label: 'Master tone', kind: 'number' },
   { path: 'harmony.seed', label: 'Chord loop', kind: 'json' },
   // "Chord loop as voiced": per slot the inversion and colour (Now), then how
   // and when the loop may move, and the voicings a move picks from.
   { path: 'harmony.voicing', label: 'Chord voicing', kind: 'voicing' },
   { path: 'harmony.hookRule', label: 'Chord loop rule', kind: 'hookRule' },
-  // The song form the chords are made from as the piece plays. Sparse: only on
-  // a piece whose chords are made from one; the loop above is what it opens on.
-  { path: 'harmony.changes', label: 'Song form', kind: 'json' },
   { path: 'harmony.rhythm', label: 'Harmonic rhythm', kind: 'enum' },
   // Chord length in beats — sparse: absent (bar-level harmony) on every piece
   // that does not ask for it; when present it governs the harmonic rhythm.
@@ -170,8 +153,8 @@ export const RECIPE_FIELDS = Object.freeze([
   // v0.0.228: the additive process — { every, mode }. Sparse the same way.
   { path: 'arp.additive', label: 'Arp additive', kind: 'json' },
   { path: 'patches', label: 'Patches', kind: 'json' },
-  // v0.0.216: the live position (0..1) inside every min-max walk, by the
-  // dial's address ('pad.level', 'melody.patch.keys.filter.cutoff'). Engine state rather than
+  // v0.0.216: the live position (0..1) inside every min-max walk, by walk key
+  // ('pad:level', 'melody:patch.keys.filter.cutoff'). Engine state rather than
   // params: getRecipe writes it, applyRecipe lands it at the next barline,
   // recipeFromParams never sees it.
   { path: 'walks', label: 'Walk positions', kind: 'json' },
