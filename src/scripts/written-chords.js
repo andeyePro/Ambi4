@@ -117,9 +117,12 @@ export function parseWrittenChord(token) {
  * A parsed chord as harmony.seed stores it. `degree` and `extension` are for a
  * build that knows no written chords: the colour its own suffix law reads.
  */
-export function writtenSlot({ degree, root, quality: id }) {
+export function writtenSlot({ degree, root, quality: id, bars }) {
   const { suffix } = CHORD_QUALITIES[id];
-  return { degree, extension: /9|13/.test(suffix) ? 1 : /7/.test(suffix) ? 0 : -1, root, quality: id };
+  const slot = { degree, extension: /9|13/.test(suffix) ? 1 : /7/.test(suffix) ? 0 : -1, root, quality: id };
+  // How long the chord lasts, where its loop says so.
+  if (bars) slot.bars = bars;
+  return slot;
 }
 
 /** Why `token` is not a written chord, in words; null when it is one. */

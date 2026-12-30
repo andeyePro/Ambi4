@@ -35,7 +35,15 @@ chord: numerals are mode-relative, so a loop written for one mode can land on
 another mode's diminished degree. Drop the mode, rewrite the loop, or name a
 stand-in for that mode in `chordLanguage.modeNumerals` (`{ "lydian": { "IV":
 "II" } }`). A genre that needs chords outside its key sets
-`chordLanguage.chordsAs` to `"written"`: every symbol then sounds as it says. Ears check the rest. A genre must be
+`chordLanguage.chordsAs` to `"written"`: every symbol then sounds as it says.
+Such a genre may make its chords from a song form instead of loops
+(`chordLanguage.changes`: parts, an order and the odds of six rules; see
+"Chords from a song form" in `docs/engine-v2-contract.md`). The rules are
+M. J. Steedman's ("A Generative Grammar for Jazz Chord Sequences", Music
+Perception 2(1), 1984), with M. Rohrmeier's "The Syntax of Jazz Harmony" (Music
+Theory and Analysis 7(1), 2020, https://doi.org/10.11116/MTA.7.1.1) as the later
+account. Both are credited, not copied: no text or table of either is in this
+repository. Ears check the rest. A genre must be
 levelled with the rest: its per-track Levels (the Rules panel's Level dials)
 also set how loud it plays, and `tests/genre-measure-drive.mjs` fails a genre
 whose median sits more than 4 dB from the two public genres', so switching

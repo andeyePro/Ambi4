@@ -118,6 +118,10 @@ const numeral = (slot) => {
 const voicingText = (voicing) => voicing
   .map((slot) => `${INVERSIONS[slot.inversion] || 'root'}${slot.extension > 0 ? '+' : slot.extension < 0 ? '-' : ''}`).join(' ');
 
+/** The song form's rules and choices as the Rules panel names them. */
+const CHANGE_WORDS = { plagal: 'To the IV', prepare: 'Lead-ins', minor: 'Minor lead', tritone: 'Slide in', passing: 'Passing', climb: 'Climb' };
+const FRESH_WORDS = { pass: 'every time round', section: 'after a new section', piece: 'once a piece' };
+
 function grooveText(choice) {
   if (!choice) return 'drawn';
   const bits = ['feel', 'articulation', 'anchor'].filter((k) => choice[k]).map((k) => GROOVE_WORDS[choice[k]] || choice[k]);
@@ -249,6 +253,16 @@ export function buildRecipeSheet(ctx) {
       : { degree, extension: ctx.hook.voicing[i].extension })).join(' ') : '';
   add('Chords', h.seed && h.seed.length ? h.seed.map(numeral).join(' ')
     : `the app is choosing${playing ? `; now ${playing}` : ''}`, { sel: '.progression-input' }, true);
+  if (h.seed && h.seed.some((slot) => slot.bars)) {
+    add('Bars each', h.seed.map((slot) => slot.bars ?? 'as Chord length says').join(' '), { sel: '.progression-input' });
+  }
+  if (h.changes) {
+    const { parts, order, odds, shortest, fresh } = h.changes;
+    const go = (sel) => ({ rules: true, sel });
+    add('Song form', `${order}; ${Object.entries(parts).map(([id, part]) => `${id}: ${part.map(({ chord, bars }) => `${chord} ${bars}`).join(', ')}`).join('; ')} (bars)`, go('#genre-rules-form-order'), true);
+    add('Song form rules', Object.entries(odds).map(([id, odd]) => `${CHANGE_WORDS[id]} ${Math.round(odd * 100)}%`).join(', '), go('#genre-rules-form-dials .knob'));
+    add('New chords', `${FRESH_WORDS[fresh]}, no chord a rule makes under ${shortest === 0.5 ? 'half a bar' : 'one bar'}`, go('.rules-form-fresh'));
+  }
   const voicing = r.harmony && r.harmony.voicing;
   add('Voicing', voicing ? voicingText(voicing) : 'as the loop is written',
     { sel: '#hook-rule-host .rule-now-value' }, true);

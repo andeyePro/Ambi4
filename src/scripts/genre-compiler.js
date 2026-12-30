@@ -58,6 +58,12 @@
  *                                  (written-chords.js); each seed slot carries
  *                                  its root and quality, and modeNumerals and
  *                                  the diminished steer do not apply
+ *   chordLanguage.changes        → params.harmony.changes, a song form and the
+ *                                  odds of its rules (chord-changes.js), and
+ *                                  params.harmony.seed, the first chords made
+ *                                  from it (one draw, last of all; only where
+ *                                  chordsAs is 'written', and then the
+ *                                  grammar's rows are drawn but not played)
  *   chordLanguage.hookRule       → params.harmony.hookRule (v0.0.316; pass-
  *                                  through, no draw — the engine sanitises it)
  *   grooveGrammar                → the kit grid and the bass's params — below
@@ -182,9 +188,11 @@ import {
   resolveStructure,
   writtenSlot,
   sanitiseParams,
+  seededStream,
   sectionAtBar,
   sequencerStepsPerBar,
 } from './ambient-engine.js';
+import { cleanChanges, makeChanges } from './chord-changes.js';
 import { complexityFromEnergy } from './energy-map.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -998,6 +1006,12 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     essence.chordLanguage.chordsAs = over.chordsAs;
   }
+  // A song form, or null for the chord loops again.
+  if (over.changes === null || cleanChanges(over.changes)) {
+    essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
+    if (over.changes === null) delete essence.chordLanguage.changes;
+    else essence.chordLanguage.changes = cleanChanges(over.changes);
+  }
   if (Array.isArray(over.substitutionRules)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     essence.chordLanguage.substitutionRules = over.substitutionRules;
@@ -1162,6 +1176,13 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
     seed: progression.chords.map((chord) => (progression.asWritten
       ? writtenSlot(chord) : foldChordToken(chord, scaleLength))),
   };
+  // The song form, and the chords the piece opens with: its own stream, seeded
+  // by one draw, after every other draw this function makes of the chords.
+  const changes = progression.asWritten ? cleanChanges(language.changes) : null;
+  if (changes) {
+    partial.harmony.seed = makeChanges(changes, seededStream(Math.floor(rng() * 4294967296))).map(writtenSlot);
+    partial.harmony.changes = changes;
+  }
   // v0.0.316: a genre may say how its loop MOVES. Without a rule the hook's
   // own mutation can walk any slot onto any degree, which is how Lofi Beats'
   // I-vi-ii-V turned up a Bm7b5 one bar in a few hundred: lofi's loop is the
@@ -1173,13 +1194,18 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   }
 
   // The hook's loop length, inverted out of buildHook's own law, and the colour
-  // the expanded grammar is asking the chord stack for.
-  const length = clamp(progression.chords.length || HOOK_MIN_CHORDS, HOOK_MIN_CHORDS, HOOK_MAX_CHORDS);
+  // the expanded grammar is asking the chord stack for. A song form's are read
+  // off the form as written, not off one set of chords made from it.
+  const written = changes ? [...changes.order].flatMap((id) => changes.parts[id])
+    .map(({ chord }) => parseWrittenChord(chord)) : progression.chords;
+  const colour = changes
+    ? round3(written.reduce((sum, chord) => sum + chordColour(chord.suffix), 0) / written.length) : progression.colour;
+  const length = clamp(written.length || HOOK_MIN_CHORDS, HOOK_MIN_CHORDS, HOOK_MAX_CHORDS);
   partial.repetition = round3(clamp(
     1 - (length - HOOK_MIN_CHORDS) / (HOOK_MAX_CHORDS - HOOK_MIN_CHORDS), 0, 1,
   ));
   partial.complexity = round3(clamp(
-    (numberOr(language.extensionBias, 0.5) + progression.colour) / 2, 0, 1,
+    (numberOr(language.extensionBias, 0.5) + colour) / 2, 0, 1,
   ));
 
   const reverbTail = numberOr(instrumentation.reverbTail, undefined);

@@ -110,6 +110,7 @@ export function createCreateDoors(page) {
     // An array, not a string: the engine's seed sanitiser rejects a
     // bare string whole (audit major #5), which made this button a no-op.
     p.harmony = { ...(p.harmony || {}), seed: ['I'] };
+    delete p.harmony.changes;
   }, 'One chord: the loop is just I now. Everything else kept.'));
   document.getElementById('zero-notes')?.addEventListener('click', zeroWith((p) => {
     if (p.arp && Array.isArray(p.arp.steps)) p.arp.steps = p.arp.steps.map(() => false);
@@ -714,8 +715,14 @@ export function createCreateDoors(page) {
     return lyricsModulePromise;
   };
 
-  /** The chord sequence the words are being sung over, as scale degrees. */
+  /** Whether each chord lasts its own number of bars, as a song form's do. */
+  const chordsHaveBars = () => Boolean(engine.getParams().harmony?.seed?.[0]?.bars);
+  /**
+   * The chord sequence the words are being sung over, as scale degrees. None
+   * for a song form: written steps repeat, and its chords would leave them.
+   */
   function chordDegreesNow() {
+    if (chordsHaveBars()) return null;
     const seed = engine.getParams().harmony?.seed;
     if (Array.isArray(seed) && seed.length) {
       return seed.map((slot) => (Number.isFinite(slot?.degree) ? slot.degree : 0));
@@ -728,7 +735,7 @@ export function createCreateDoors(page) {
     const { mode, harmony } = engine.getParams();
     const seed = harmony?.seed;
     const own = page.engineModule?.chordScale;
-    if (!own || !progressionIsWritten() || !Array.isArray(seed) || !seed.length) return null;
+    if (!own || !progressionIsWritten() || chordsHaveBars() || !Array.isArray(seed) || !seed.length) return null;
     return seed.map((slot) => own(mode, slot.root, slot.quality, slot.degree));
   }
 
@@ -998,6 +1005,10 @@ export function createCreateDoors(page) {
     const mod = await getTuneModule();
     if (!mod) {
       say('Write a tune could not load — reload the page and try again.');
+      return;
+    }
+    if (chordsHaveBars()) {
+      say('These chords follow a song form, and a written tune is at most eight bars that repeat, so it could not follow them. Leave the melody to write itself, or choose Chord loops in the genre\u2019s Rules first.');
       return;
     }
     const target = composeTarget(tuneTrackSelect);

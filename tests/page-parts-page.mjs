@@ -136,6 +136,7 @@ const doors = [
   { what: 'Edit', part: 'track-editor', host: () => $('voice-editor-pad'), open: () => $('voice-edit-toggle-pad').click(), built: () => $('voice-editor-pad').querySelector('.knob-cell[data-field]') },
   { what: 'Rules', part: 'genre-rules', host: () => $('genre-rules'), open: () => $('genre-rules-toggle').click(), built: () => $('genre-rules').querySelector('.rules-dial') },
   { what: 'Recipe', part: 'recipe-view', host: () => $('recipe-sheet'), open: () => $('recipe-toggle').click(), built: () => $('recipe-sheet').querySelector('.recipe-line') },
+  { what: 'New voice', part: 'new-voice', host: () => $('track-voice-pad').parentElement, open: () => { const pick = $('track-voice-pad'); pick.value = [...pick.options].find((o) => /^New/.test(o.textContent)).value; pick.dispatchEvent(new win.Event('change', { bubbles: true })); }, built: () => $('voice-new-chooser')?.querySelector('.new-voice-door') },
   { what: 'a Create door', part: 'create-doors', host: () => $('create-doors').parentElement, open: () => $('guided-start').click(), built: () => $('guided-choices').childElementCount > 1 },
 ];
 for (const door of doors) {
@@ -157,6 +158,10 @@ for (const door of doors) {
   check(doc.activeElement !== doc.body && !doc.activeElement.closest('[hidden]'), `${door.what}: the keyboard keeps its place`);
   check(asked.slice(before).some((url) => url.includes(`/${door.part}.`) && url.includes('?again=')), `${door.what}: the next try asks under a fresh address`);
 }
+
+// The editor brings the lists of what moves each spread: each track's, and the piece's.
+check(doc.querySelectorAll('#voice-editor-pad [data-patch-list="pad"] select').length > 0, 'the pad’s editor lists what moves its spreads');
+check(doc.querySelectorAll('#adv-patching > [data-patch-list="@global"]').length === 1, 'Advanced lists what moves the piece’s own spreads, once');
 
 console.log(failures.length ? `\npage-parts-page: ${failures.length} FAILED` : '\npage-parts-page ok');
 process.exit(failures.length ? 1 : 0);

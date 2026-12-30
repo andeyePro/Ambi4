@@ -36,6 +36,10 @@
  *   chordLanguage.chordsAs             'scale' (or absent): chords stacked from
  *                                      the mode; 'written': as each symbol says
  *                                      ("bII7", "VI7b9"), rows and substitutions
+ *   chordLanguage.changes              { parts, order, odds, shortest, fresh }: a song
+ *                                      form and the odds of its rules
+ *                                      (chord-changes.js), in place of the rows;
+ *                                      read only where chordsAs is 'written'
  *   chordLanguage.extensionBias        number 0..1
  *   chordLanguage.hookRule             { chance, when, order, pool: [...] } (engine-sanitised)
  *   grooveGrammar.anchorPatterns,
@@ -83,6 +87,7 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.chordLanguage.substitutionRules',
   'essence.chordLanguage.modeNumerals',
   'essence.chordLanguage.chordsAs',
+  'essence.chordLanguage.changes',
   'essence.chordLanguage.extensionBias',
   'essence.chordLanguage.harmonicRhythm',
   'essence.chordLanguage.hookRule',

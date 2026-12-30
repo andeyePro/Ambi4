@@ -44,7 +44,7 @@ import {
 import { createTempoFollower, TEMPO as JAM_TEMPO } from './jam-tempo.js';
 import { createKeyFollower, KEY_MODES } from './jam-key.js';
 import {
-  CHORD_QUALITIES, chordWords, isWrittenSlot, usualDegree, writtenName, writtenScaleSteps, writtenStack,
+  CHORD_QUALITIES, chordWords, isWrittenSlot, usualDegree, writtenName, writtenScaleSteps, writtenSlot, writtenStack,
 } from './written-chords.js';
 import { WALKING_FIELDS, walkLine, walkOpening } from './walking-bass.js';
 export { WALKING_FIELDS };
@@ -52,6 +52,8 @@ export {
   CHORD_QUALITIES, WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, isWrittenSlot, parseWrittenChord, splitWrittenChord,
   usualDegree, writtenChordFault, writtenSlot, writtenSymbol,
 } from './written-chords.js';
+import { CHANGE_CHORD_BARS_MAX, CHANGE_SLOTS_MAX, cleanChanges, makeChanges } from './chord-changes.js';
+export { CHANGE_SLOTS_MAX, changesFault, cleanChanges, makeChanges } from './chord-changes.js';
 import {
   VARY_ASPECTS as LEGACY_VARY_ASPECTS, MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY,
   PAN_SPREAD as DIAL_PAN_SPREAD, TIMING_SPREAD as DIAL_TIMING_SPREAD,
@@ -1781,9 +1783,9 @@ export function seededWalkDraw(seed, key, position) {
 /**
  * 2026-12-18: a small seeded generator (mulberry32) for a stream of draws that
  * must stay out of the piece's own rng — the bass groove's (bassRng in
- * createEngine). Pure: the same seed gives the same stream.
+ * createEngine) and a song form's (changesRng, and the genre compiler's). Pure: the same seed gives the same stream.
  */
-function seededStream(seed) {
+export function seededStream(seed) {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -1981,6 +1983,9 @@ function harmonyBeats(value) {
  * CHORD_QUALITIES. The symbol is then the whole of it: chordScale gives the
  * notes, Complexity does not widen it and the mode does not recolour it.
  * `degree` and `extension` are what a build without written chords plays.
+ *
+ * A written slot may also say how long its chord lasts: `bars`, in half bars
+ * from 0.5. Without it the chord follows harmony.rhythm.
  */
 const SEED_NUMERALS = Object.freeze({ i: 0, ii: 1, iii: 2, iv: 3, v: 4, vi: 5, vii: 6 });
 const SEED_TOKEN = /^([ivIV]+)(.*)$/;
@@ -2008,15 +2013,21 @@ function seedSlot(value, scaleLength) {
     degree,
     extension: Number.isFinite(extension) ? clamp(Math.round(extension), -1, 1) : 0,
     ...(written ? { root: value.root, quality: value.quality } : {}),
+    ...(written && hasLength(value) ? { bars: value.bars } : {}),
   };
 }
+
+/** Whether a slot says how many bars its chord lasts, and it is a length the engine plays. */
+const hasLength = (slot) => typeof slot.bars === 'number' && Number.isInteger(slot.bars * 2)
+  && slot.bars >= 0.5 && slot.bars <= CHANGE_CHORD_BARS_MAX;
 
 /** Whether a loop's chords are written (all of them: seedWithin sees to that). */
 const seedIsWritten = (seed) => Array.isArray(seed) && seed.length > 0 && isWrittenSlot(seed[0]);
 
 /**
  * A whole seed or nothing: one to HOOK_MAX_CHORDS slots (HOOK_MAX_WRITTEN when
- * the chords are written), every one of them a degree the CURRENT mode
+ * the chords are written, CHANGE_SLOTS_MAX when each of those also says its
+ * length, as a song form's do), every one of them a degree the CURRENT mode
  * actually has. A partly-usable seed is refused rather
  * than repaired — half a progression is not the progression the caller asked
  * for, and the walk the engine would fill the rest with is nobody's.
@@ -2046,7 +2057,8 @@ export function playableHookSeed(seed, mode) {
 }
 
 function seedWithin(value, scaleLength) {
-  if (!Array.isArray(value) || !value.length || value.length > HOOK_MAX_WRITTEN) return undefined;
+  if (!Array.isArray(value) || !value.length || value.length > CHANGE_SLOTS_MAX) return undefined;
+  if (value.length > HOOK_MAX_WRITTEN && !value.every((slot) => isWrittenSlot(slot) && hasLength(slot))) return undefined;
   // A loop is written whole or not at all: one chord without its written half
   // and the rest are read as scale degrees too.
   if (!value.every(isWrittenSlot)) {
@@ -2091,7 +2103,7 @@ const HOOK_RULE_POOL_CAP = 16;
 
 /** One voicing list, or undefined when it is not one (the caller keeps the stored). */
 function sanitiseHookVoicing(value) {
-  if (!Array.isArray(value) || !value.length || value.length > HOOK_MAX_WRITTEN) return undefined;
+  if (!Array.isArray(value) || !value.length || value.length > CHANGE_SLOTS_MAX) return undefined;
   const out = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
@@ -2157,6 +2169,11 @@ function sanitiseHarmony(value, base, mode) {
   const beats = v && 'beats' in v && v.beats === null ? null
     : (v && 'beats' in v ? harmonyBeats(v.beats) : null) ?? harmonyBeats(from.beats);
   if (beats !== null) out.beats = beats;
+  // The song form the chords are made from (chord-changes.js), sparse by the
+  // same law. `seed` is the set the piece opens with; the engine makes the rest.
+  const changes = v && 'changes' in v && v.changes === null ? null
+    : (v && 'changes' in v ? cleanChanges(v.changes) : null) ?? cleanChanges(from.changes);
+  if (changes) out.changes = changes;
   return out;
 }
 
@@ -4009,6 +4026,7 @@ const copyHarmony = (harmony) => {
     seed: harmony.seed ? harmony.seed.map((slot) => ({ ...slot })) : null,
   };
   if (harmony.voicing) out.voicing = copyVoicing(harmony.voicing);
+  if (harmony.changes) out.changes = structuredClone(harmony.changes);
   if (harmony.hookRule) {
     out.hookRule = {
       ...harmony.hookRule,
@@ -4164,6 +4182,7 @@ export function generateProgression(scaleLength, complexity = 0.5, rng = Math.ra
 //   inversions  0–2, how many chord tones are rotated an octave up (voicing)
 //   extensions  -1/0/+1, a colour nudge on top of the piece's complexity
 //   written     only on a written loop: each slot's `{ degree, root, quality }`
+//   bars        only where the loop says its lengths: each slot's, or null
 
 /**
  * The memory both the hook and the melody's motif are built on. It keeps a
@@ -4263,13 +4282,14 @@ export function buildHook({
 } = {}) {
   if (Array.isArray(seed) && seed.length) {
     if (seedIsWritten(seed)) {
-      const written = seed.slice(0, HOOK_MAX_WRITTEN);
+      const written = seed.slice(0, CHANGE_SLOTS_MAX);
       return {
         degrees: written.map((slot) => slot.degree),
         inversions: written.map(() => 0),
         // The quality says how wide the chord is; only a hand-set voicing nudges it.
         extensions: written.map(() => 0),
         written: written.map(({ degree, root, quality }) => ({ degree, root, quality })),
+        ...(written.some(hasLength) ? { bars: written.map((slot) => (hasLength(slot) ? slot.bars : null)) } : {}),
       };
     }
     const slots = seed.slice(0, HOOK_MAX_CHORDS);
@@ -4297,6 +4317,7 @@ export function cloneHook(variant) {
     inversions: [...variant.inversions],
     extensions: [...variant.extensions],
     ...(variant.written ? { written: [...variant.written] } : {}),
+    ...(variant.bars ? { bars: [...variant.bars] } : {}),
   };
 }
 
@@ -6884,6 +6905,14 @@ export function createEngine(initialParams, options = {}) {
   let hookVoicingKey = '';
   let hookBase = null;
   let hookTurn = 0;
+  // A chord longer than the bars it has been given so far (a bar and a half, or
+  // one that began at the half bar): what is left of it, in bars.
+  let chordRest = 0;
+  // The song form's own stream (changesStream), and whether a re-roll has asked
+  // for new chords when the form next comes round.
+  let changesRng = null;
+  let changesAsked = false;
+  let changesComing = null; // the next time through, where something has asked ahead
   let chordDegree = 0;
   let chordInversion = 0;
   let chordExtension = 0;
@@ -6908,7 +6937,9 @@ export function createEngine(initialParams, options = {}) {
   let jamAsk = null;
   let jamReadAt = -Infinity;
   // The band is sounding a chord Jam put there (setHarmonyTo), and this
-  // barline puts it on another in the middle of a chord's bars (jamBar).
+  // barline strikes a chord again in the middle of its bars: Jam has put the
+  // band on another (jamBar), or the key has changed under a loop that says
+  // its lengths.
   let barReplays = false;      // the bar being scheduled is a repeat's replay
   let jamPlaced = false;
   let jamTurn = false;
@@ -7049,6 +7080,7 @@ export function createEngine(initialParams, options = {}) {
   // function of the seed and of where it is, so Walk never moves the groove.
   const walkHash = (...where) => hashWalkKey(`${bassSeed}|${where.join('|')}`);
   let chordStartBar = 0; // the bar the chord sounding began in
+  let lastChordBar = 0; // the bar the latest chord began in, half way through or not
   let bassRerolls = 0;   // times the bass has been re-rolled
   let grooveSectionMoment = false;
   let groovePiecePending = true;
@@ -7152,7 +7184,7 @@ export function createEngine(initialParams, options = {}) {
 
   const listeners = new Map();
   /** Whether the loop playing (or about to be established) is written chords. */
-  const loopWritten = () => (hook ? Boolean(hook.written) : seedIsWritten(playingSeed()));
+  const loopWritten = () => (hook ? Boolean(hook.written) : Boolean(params.harmony.changes) || seedIsWritten(playingSeed()));
   /** The scale the piece's degrees count, whatever chord is sounding. */
   const modeScale = () => (loopWritten() ? writtenBase(params.mode) : SCALES[params.mode]);
   /** The scale of `chord` (`{ written }`): its own when written, else the mode's. */
@@ -8232,9 +8264,14 @@ export function createEngine(initialParams, options = {}) {
           // for both, which is what "new voicing seed" means here. The bank goes
           // with it — recalling the old ear-worm is precisely what a re-roll is
           // asking not to hear.
-          hook = null;
-          hookBank.clear();
-          chordBarsLeft = 0;
+          // A song form keeps its place: its new chords come when it does.
+          if (params.harmony.changes && hook) changesAsked = true;
+          else {
+            hook = null;
+            hookBank.clear();
+            chordBarsLeft = 0;
+            chordRest = 0;
+          }
           // The bass's own re-roll is its rhythm; the pattern is redrawn for
           // the section it is in.
           bassGroove = null;
@@ -10931,7 +10968,8 @@ export function createEngine(initialParams, options = {}) {
    * A barline the player's chord begins or ends at, with bars of the chord
    * sounding still to run: the pad is released over PAD_RELEASE and struck
    * again for the bars left (`jamTurn`, read where the bar's harmony is), and
-   * the loop's own clock is not moved. A melody's chord ends the span instead.
+   * the loop's own clock is not moved. A melody's chord ends the span instead,
+   * except in a loop that says its lengths, which has a place to keep.
    */
   function jamTurnBar(time) {
     const target = jamTarget();
@@ -10939,7 +10977,8 @@ export function createEngine(initialParams, options = {}) {
     const now = { degree: chordDegree, written: chordWritten, extension: chordExtension };
     if (target && !target.written) {
       if (target.degree === now.degree && !now.written) return;
-      chordBarsLeft = 0;
+      if (hook?.bars) jamTurn = true;
+      else chordBarsLeft = 0;
     } else if (target ? !jamCovers(now, target) : jamPlaced) jamTurn = true;
     else return;
     releaseSoundingPad(time);
@@ -11319,7 +11358,7 @@ export function createEngine(initialParams, options = {}) {
 
   /** A seed's identity, so a changed one can be spotted at a pass boundary. */
   const seedKey = (seed) => (seed
-    ? seed.map((slot) => `${slot.degree}.${slot.extension}${slot.quality ? `.${slot.root}.${slot.quality}` : ''}`).join('|')
+    ? seed.map((slot) => `${slot.degree}.${slot.extension}${slot.quality ? `.${slot.root}.${slot.quality}` : ''}${slot.bars ? `.${slot.bars}` : ''}`).join('|')
     : '');
 
   /** A voicing's identity, so a changed Now can be spotted at a pass boundary. */
@@ -11349,15 +11388,64 @@ export function createEngine(initialParams, options = {}) {
    */
   const playingSeed = () => playableHookSeed(params.harmony.seed, params.mode);
 
+  const changesStream = () => (changesRng ??= seededStream(Math.floor(rng() * 4294967296)));
+
+  /**
+   * The song form's chords are drawn from their own stream, seeded by one draw
+   * of the piece's the first time it is needed (as bassStream is): a piece
+   * without a form draws nothing, and a form's rules never move another track.
+   */
+  function newChanges() {
+    return makeChanges(params.harmony.changes, changesStream()).map(writtenSlot);
+  }
+
+  /** Whether the form gets new chords when it next comes round. */
+  function changesDue() {
+    const { fresh } = params.harmony.changes;
+    return (changesAsked || fresh === 'pass' || (fresh === 'section' && hookSectionPending)) && !pieceHeld();
+  }
+
+  /** The next time through, made once however early it is asked for. */
+  function comingChanges() {
+    const form = JSON.stringify(params.harmony.changes);
+    if (changesComing?.form !== form) changesComing = { form, seed: newChanges() };
+    return changesComing.seed;
+  }
+
+  /** The first chord of the next time through, for a line that leads into it; null when unknown. */
+  function firstOfNextPass() {
+    const stored = playingSeed();
+    if (seedKey(stored) !== hookSeedKey) return params.harmony.changes && seedIsWritten(stored) ? { degree: stored[0].degree, written: stored[0] } : null;
+    if (params.harmony.changes && changesDue()) {
+      const [first] = comingChanges();
+      return { degree: first.degree, written: first };
+    }
+    return { degree: hook.degrees[0], written: hook.written ? hook.written[0] : null };
+  }
+
+  /** The form has come round and is due new chords: the next time through is these. */
+  function remakeHook() {
+    hook = buildHook({ seed: comingChanges(), scaleLength: writtenBase(params.mode).length });
+    if (params.harmony.voicing) hook = applyHookVoicing(hook, params.harmony.voicing);
+    changesAsked = false;
+    changesComing = null;
+    hookStable = 0;
+  }
+
   /** Establish the loop and arm the first recall cycle. */
   function establishHook() {
-    const written = seedIsWritten(playingSeed());
+    let seed = playingSeed();
+    if (params.harmony.changes) changesStream(); // now, whoever asks for chords first
+    if (params.harmony.changes && !seedIsWritten(seed)) seed = newChanges();
+    changesAsked = false;
+    changesComing = null;
+    const written = seedIsWritten(seed);
     const walked = written ? writtenBase(params.mode) : SCALES[params.mode];
     hook = buildHook({
       scaleLength: walked.length,
       complexity: params.complexity,
       repetition: params.repetition,
-      seed: playingSeed(),
+      seed,
       rng,
       scale: walked,
     });
@@ -11379,7 +11467,7 @@ export function createEngine(initialParams, options = {}) {
     // A rule that moves once per piece gets its one chance here, before the
     // first chord has sounded.
     const rule = hookRule();
-    if (rule && rule.when === 'piece' && rollHookChance(rule)) moveHook(0.5);
+    if (rule && rule.when === 'piece' && !params.harmony.changes && rollHookChance(rule)) moveHook(0.5);
   }
 
   /** Whether a rule's Chance fires: 0 never draws (held), null follows Repetition. */
@@ -11504,10 +11592,19 @@ export function createEngine(initialParams, options = {}) {
       if (params.harmony.voicing) {
         hook = applyHookVoicing(hook, params.harmony.voicing);
         hookStable = 0;
-        return;
+        if (!params.harmony.changes) return;
       }
     }
     hookPass += 1;
+    // A song form varies by its own rules, so none of the moves below apply. A
+    // section that has changed since is acted on here: a form is never cut.
+    if (params.harmony.changes) {
+      const due = changesDue();
+      hookSectionPending = false;
+      if (due) remakeHook();
+      else hookStable += 1;
+      return;
+    }
     bankHook(intensity);
     // v0.0.316: a piece-wide hold (pieceHeld) writes nothing new into the
     // loop — no section pick, recall, mutation or rule move, and no draw. A
@@ -11623,6 +11720,41 @@ export function createEngine(initialParams, options = {}) {
     // carries the progression on from where it is now.
     const target = jamTarget();
     if (target) setHarmonyTo(target);
+  }
+
+  /** Where a chord that begins half way through the bar begins: the beat nearest the middle. */
+  function halfBarBeat() {
+    const half = bar.beats / 2;
+    return bar.starts.slice(1).reduce((best, start) => (
+      best === null || Math.abs(start - half) <= Math.abs(best - half) ? start : best), null) ?? half;
+  }
+
+  /**
+   * The bar's harmony in a loop that says its lengths (`hook.bars`), the chord
+   * now in force being the bar's first: one chord for its whole bars, or the
+   * chords that share this bar. What is left of the last one is `chordRest`.
+   */
+  function lengthsFrame(intensity) {
+    const now = () => ({
+      degree: chordDegree, inversion: chordInversion, extension: chordExtension, written: chordWritten,
+    });
+    // A slot that says no length takes the piece's, as in any other loop.
+    const length = () => hook.bars?.[hookIndex] ?? chordSpanBars();
+    const carries = chordRest > 0; // this bar goes on with a chord already begun
+    const left = chordRest || length();
+    chordRest = 0;
+    if (left >= 1) {
+      const span = Math.floor(left);
+      chordRest = left - span;
+      return { fresh: true, carries, ...now(), span };
+    }
+    const first = now();
+    advanceHarmony(intensity);
+    chordRest = Math.max(0, length() - (1 - left));
+    const chords = [{ beat: 0, ...first }, { beat: halfBarBeat(), ...now() }];
+    // The player's chord is one chord, not the same one struck twice.
+    if (jamTarget()) chords.length = 1;
+    return { fresh: true, carries, ...first, span: 1, chords };
   }
 
   /** The chord of the hook's slot becomes the chord sounding. */
@@ -12483,6 +12615,8 @@ export function createEngine(initialParams, options = {}) {
     if (!hook || hookFresh) return null;
     // Following the hands, the next chord is whatever they hold next: unknown.
     if (jamChord !== null) return null;
+    // The next bar opens on more of this one.
+    if (chordRest > 0) return null;
     const at = hookIndex + 1;
     if (at >= hook.degrees.length) return null;
     const n = modeScale().length;
@@ -12511,15 +12645,15 @@ export function createEngine(initialParams, options = {}) {
     const inBar = barChords?.find((chord) => chord.beat > beat + 1e-9);
     if (inBar) return { beat: inBar.beat, chord: inBar };
     const turns = loopRegion && currentBarNumber === loopRegion.end - 1;
-    if (chordBarsLeft > 0 && !turns) return { beat: null, chord: chordAtBeat(beat) };
+    if ((chordBarsLeft > 0 || chordRest > 0) && !turns) return { beat: null, chord: chordAtBeat(beat) };
     let chord = null;
     if (jamChord === null) {
       // A repeat's last bar goes back to its first; the end of a loop to the
-      // loop's own first chord, which no variation of it ever changes.
+      // loop's own first chord, which no variation of it ever changes, or to
+      // the first of a song form's next chords.
       if (turns) chord = loopCapture.get(loopRegion.start)?.harmony ?? null;
-      else if (hook && !hookFresh && hookIndex === hook.degrees.length - 1 && seedKey(playingSeed()) === hookSeedKey) {
-        chord = { degree: hook.degrees[0], written: hook.written ? hook.written[0] : null };
-      } else chord = nextChordAhead();
+      else if (hook && !hookFresh && hookIndex === hook.degrees.length - 1) chord = firstOfNextPass();
+      else chord = nextChordAhead();
     }
     return { beat: bar.beats, chord };
   }
@@ -13837,7 +13971,10 @@ export function createEngine(initialParams, options = {}) {
     // is released over PAD_RELEASE and the harmony steps to a chord of
     // the new key this bar.
     if (keyBefore && (keyBefore.scale !== bar.scale || keyBefore.rootPc !== bar.rootPc)) {
-      chordBarsLeft = 0;
+      // A loop that says its lengths keeps its place, and the same chord is
+      // struck again in the new key.
+      if (!hook?.bars) chordBarsLeft = 0;
+      else if (chordBarsLeft > 0) jamTurn = true;
       releaseSoundingPad(time);
     }
     // Jam: what the player has played decides this barline's chord and lift.
@@ -13993,13 +14130,27 @@ export function createEngine(initialParams, options = {}) {
       // falls anyway (`fresh`): switching it on while a bar-level chord still
       // has bars to run lets that chord finish rather than cutting it.
       const beatsLength = params.harmony.beats;
+      // A loop that says its own lengths is held to them, whatever harmony.beats
+      // and harmony.rhythm say. A chord still owed part of its length goes on.
+      if (fresh) {
+        if (chordRest > 0) {
+          chordFromHook();
+          const target = jamTarget();
+          if (target) setHarmonyTo(target);
+        } else advanceHarmony(intensity);
+        if (hook.bars) return lengthsFrame(intensity);
+        chordRest = 0;
+      }
       if (fresh && beatsLength) {
         const chords = [];
         for (let beat = 0; beat < bar.beats - 1e-6; beat += beatsLength) {
-          advanceHarmony(intensity);
+          if (beat > 0) advanceHarmony(intensity);
           chords.push({
             beat, degree: chordDegree, inversion: chordInversion, extension: chordExtension, written: chordWritten,
           });
+          // A loop with lengths has just come in: its first chord starts here
+          // and keeps its full length from the barline.
+          if (hook.bars) { chordRest = hook.bars[0] ?? chordSpanBars(); break; }
         }
         // The player's chord is one chord, not the same one struck again and
         // again; the loop has advanced as far as it would have.
@@ -14015,8 +14166,7 @@ export function createEngine(initialParams, options = {}) {
           chords,
         };
       }
-      if (fresh) advanceHarmony(intensity);
-      else if (jamTurn) {
+      if (!fresh && jamTurn) {
         chordFromHook();
         const target = jamTarget();
         if (target) setHarmonyTo(target);
@@ -14079,7 +14229,8 @@ export function createEngine(initialParams, options = {}) {
     }
     if (frame.fresh) {
       chordBarsLeft = frame.span;
-      chordStartBar = currentBarNumber;
+      chordStartBar = frame.carries ? lastChordBar : currentBarNumber;
+      if (!frame.carries || frame.chords) lastChordBar = currentBarNumber;
       lastPadStrike = null;
       if (isActive('pad')) {
         const plan = planFor('pad', undefined, planPad);
@@ -15160,6 +15311,7 @@ export function createEngine(initialParams, options = {}) {
 
       isRunning = true;
       chordBarsLeft = 0;
+      chordRest = 0;
       chordWritten = null;
       barChords = null;
       barPadPlan = null;
@@ -15215,6 +15367,8 @@ export function createEngine(initialParams, options = {}) {
       grooveRedraws = 0;
       // A new performance seeds the groove's own stream afresh (bassStream).
       bassRng = null;
+      changesRng = null;
+      changesComing = null;
       grooveSectionMoment = false;
       groovePiecePending = true;
       monoNotes.clear();
@@ -15657,6 +15811,9 @@ export function createEngine(initialParams, options = {}) {
         degrees: [...hook.degrees],
         voicing: hook.degrees.map((_, i) => ({ inversion: hook.inversions[i], extension: hook.extensions[i] })),
         ...(hook.written ? { written: hook.written.map((chord) => ({ ...chord })) } : {}),
+        ...(hook.bars ? { bars: [...hook.bars] } : {}),
+        // The stored loop has changed and plays when this one comes round.
+        waiting: seedKey(playingSeed()) !== hookSeedKey,
       } : null,
       arpPhase: resolvedArpPhase(),
       arpAdditive: resolvedArpAdditive(),

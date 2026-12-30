@@ -34,12 +34,13 @@ export function createTrackEditor(page) {
     writeShape, OSC_TYPES, FILTER_TYPES, SHAPE_MARK_GLYPHS, voiceSetOf, trackColourClass, engineWordsFor,
     hasOptGrid, patchFieldName, userVoiceById, PATCH_SECTIONS, FALLBACK_PATCH, deepMerge, stockVoiceKey,
     persistHidden, syncMyVoicesEverywhere, saveAsMyVoice, forgetMyVoice, getVoicesTable, resolveTrackPatch,
-    RULE_LEVEL_WORDS, micTakes, SCOPE_FREQ, buildPatchList, registerExtras, buildTrackExtras, veMoreOpen,
+    RULE_LEVEL_WORDS, micTakes, SCOPE_FREQ, registerExtras, buildTrackExtras, veMoreOpen,
     setRuleLevel, applyScopeVisibility, openEditors, teardownEditor, scheduleScopeRender, renderVoiceEditor,
     voiceEngineType, isMySavedVoice, patchChanges, describeChange, confirmBackToFactory, resetVoiceToFactory,
     USER_VOICE_VALUE_PREFIX, VOICE_DRAFT_VALUE_PREFIX, rememberFocus, closeBlendEditor,
     renderVoiceEditorIfOpen, revealRuleLayer, highlightTutorialTarget, releaseInfoDock, tutorialPanel,
-    tutorialToggle, renderTutorial,
+    tutorialToggle, renderTutorial, adoptEngineRouting, dialName, GLOBAL_DIAL_NAMES, heldSpreads, isHoldValue,
+    MODULATOR_NAMES, refreshPatchLists, reportConnections, setHeldSpreads, sourceName, TRACK_PATCH_DIALS,
   } = page;
 
   const SEQ_GATE_DEFAULT = 0.9;
@@ -7882,5 +7883,335 @@ export function createTrackEditor(page) {
     return true;
   }
 
-  return { renderVoiceEditorBuild, buildKnobEditor, openBlendEditor };
+  // -- what moves each spread: one list to a track, and one for the piece ------
+
+  const PATCH_LIST_INFO = [
+    'A spread dial drifts between its two ends by itself. Here you can hand that movement to something else: pick it beside the dial\u2019s name, and the spread stays exactly as wide as you set it.',
+    '',
+    'LFO 1 \u2014 one slow wave the whole piece shares, up and back down.',
+    'Macro 1 \u2014 one dial of your own that can move as many spreads as you like.',
+    'Any other dial \u2014 the spread follows where that dial stands. Turn Complexity up and, say, Reverb opens with it.',
+    '',
+    'A change lands on the next bar. Pick Its own drift to disconnect. While a dial is being moved, the track\u2019s Drift rate and spread shape leave it alone; the tiny dial at its lower left still says when it moves.',
+    '',
+    'Pan and Timing are not listed: their spread is drawn afresh for every note, so there is nothing to move.',
+    '',
+    'Spread length \u2014 on a track whose spreads Rise, Fall, Swell, Cycle or Step: how many bars one pass takes.',
+    'Path \u2014 a drift wanders somewhere new each time you press Play. The same path each Play gives it a number, and that number always wanders the same way: note it down and you can have the same drift again.',
+  ].join('\n');
+
+  /** The dials of one track that a row or a source may name right now. */
+  function trackPatchDials(live, track) {
+    const user = page.USER_TRACK_BY_ID.get(track);
+    const spreads = spreadDialsFor(track, user ? user.family : null);
+    const own = live.tracks?.[track];
+    if (!own) return [];
+    return TRACK_PATCH_DIALS.filter(({ field }) => {
+      if (field in SPREAD_DIAL_SPECS) return spreads.includes(field);
+      if (field === 'swing') return Boolean(engineCaps.trackSwing[track]);
+      if (field === 'density') return Boolean(engineCaps.trackDensity[track]);
+      if (field === 'glide') return page.TUNED_TRACKS.includes(track) && own.mono === true;
+      return own[field] !== undefined;
+    });
+  }
+
+  /** Addresses of `owner`'s dials that are spread (and so can be moved). */
+  function spreadAddresses(live, owner) {
+    if (owner === '@global') {
+      return Object.keys(GLOBAL_DIAL_NAMES).filter((dial) => live.spans?.[dial]).map((dial) => `@global.${dial}`);
+    }
+    const track = live.tracks?.[owner];
+    if (!track) return [];
+    const auto = Array.isArray(track.macroPatch) ? track.macroPatch : [];
+    const out = trackPatchDials(live, owner)
+      .filter(({ field }) => isPlainObject(track[field]) && !auto.includes(field))
+      .map(({ dial }) => `${owner}.${dial}`);
+    const voice = openEditors.get(owner)?.voiceId || track.voice;
+    const patch = live.patches?.[owner]?.[voice];
+    for (const [section, fields] of Object.entries(isPlainObject(patch) ? patch : {})) {
+      for (const [field, value] of Object.entries(isPlainObject(fields) ? fields : {})) {
+        if (!isPlainObject(value) || !page.engineModule.isRangeable(`patch.${section}.${field}`)) continue;
+        out.push(`${owner}.patch.${voice}.${section}.${field}`);
+      }
+    }
+    return out;
+  }
+
+  /** Point the one slot of `address` at `source` ('' = its own drift). */
+  function setPatchSource(address, source) {
+    const edges = (engine.getParams().routing || []).filter((edge) => edge.destination !== address);
+    if (source) {
+      edges.push({ source, destination: address });
+      setHeldSpreads([address], false); // one mover a spread: Never gives way
+    }
+    engine.setParams({ routing: edges });
+    adoptEngineRouting();
+    persistSettings();
+    reportConnections();
+    refreshWalkBays(); // and the lists with them
+  }
+
+  /** LFO 1's length and Macro 1's value: shown where something uses them. */
+  const MODULATOR_DIALS = {
+    'lfo.1': {
+      label: 'LFO 1 length', min: 1, max: 64, step: 1,
+      read: (live) => live.lfo1.bars,
+      format: (v) => (Math.round(v) <= 1 ? 'Still' : `${Math.round(v)} bars`),
+      write: (v) => ({ lfo1: { bars: Math.round(v) } }),
+      hint: 'How many bars LFO 1 takes to go from the bottom of a spread to the top and back. Spreads move once a bar, so one bar is no movement at all. Everything that follows LFO 1 shares it.',
+      refused: 'LFO 1 length holds one value: it is the pace the spreads it moves go at.',
+    },
+    'macro.1': {
+      label: 'Macro 1', min: 0, max: 1, step: 0.01,
+      read: (live) => live.macro1,
+      format: pctFormat, parse: pctParse,
+      write: (v) => ({ macro1: v }),
+      hint: 'Where every spread that follows Macro 1 sits: 0% is the bottom of each one, 100% the top.',
+      refused: 'Macro 1 holds one value. Spread the dials it moves, not the macro.',
+    },
+  };
+
+  const SPREAD_LENGTH_HINT = 'How many bars one pass of this track\u2019s spreads takes at the normal Drift rate: bottom to top for a Rise, there and back for a Swell or a Cycle, and how long a Step stands still. A slower Drift rate makes it longer.';
+  const SPREAD_LENGTH_REFUSED = 'Spread length holds one value: it is the pace the track\u2019s spreads move at.';
+  const DRIFT_PATH_HINT = 'Where this track\u2019s spreads wander. A new path each Play is the usual drift. The same path each Play starts them in the same places and wanders the same way every time, from the next Play; its number is the path, so typing the same number gives the same drift.';
+  /**
+   * A track's own drift, under its rows: how long a pass of a shape takes
+   * (tracks[t].driftBars) and whether its random path is the same each Play
+   * (tracks[t].walkSeed). Each shows only where it changes something.
+   */
+  function buildOwnDrift(track) {
+    const t = () => page.settings.tracks[track] || {};
+    const length = document.createElement('div');
+    length.className = 'knob-cell patch-spread-length';
+    const path = document.createElement('div');
+    path.className = 'patch-row patch-path';
+    const name = document.createElement('span');
+    name.className = 'patch-dial-name';
+    name.textContent = 'Path';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `${page.TRACK_LABELS[track] || track}: the path its spreads wander`);
+    for (const [value, text] of [['new', 'A new path each Play'], ['same', 'The same path each Play']]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      select.append(option);
+    }
+    const number = document.createElement('input');
+    number.type = 'number';
+    number.min = '0';
+    number.max = String(page.engineModule.WALK_SEED_MAX);
+    number.step = '1';
+    number.inputMode = 'numeric';
+    number.className = 'patch-path-number';
+    number.setAttribute('aria-label', `${page.TRACK_LABELS[track] || track}: path number`);
+    path.append(name, select, number);
+    const setSeed = (seed) => {
+      if (seed === null) delete t().walkSeed;
+      else t().walkSeed = seed;
+      engine.setParams({ tracks: { [track]: { walkSeed: seed } } });
+      persistSettings();
+      refresh();
+    };
+    select.addEventListener('change', () => setSeed(select.value === 'same' ? 1 + Math.floor(Math.random() * 9999) : null));
+    number.addEventListener('change', () => {
+      const typed = number.value.trim() === '' ? NaN : Number(number.value);
+      if (Number.isFinite(typed)) setSeed(clamp(Math.floor(typed), 0, page.engineModule.WALK_SEED_MAX));
+      else refresh();
+    });
+    describe(select, DRIFT_PATH_HINT);
+    describe(number, DRIFT_PATH_HINT);
+    let handle = null;
+    let drawn = null;
+    const bars = () => (Number.isFinite(t().driftBars) ? t().driftBars : page.engineModule.DEFAULT_PARAMS.tracks.pad.driftBars);
+    const commit = (v) => {
+      const n = clamp(Math.round(rangeMid(v)), 1, 64);
+      drawn = n;
+      t().driftBars = n;
+      engine.setParams({ tracks: { [track]: { driftBars: n } } });
+      persistSettings();
+    };
+    if (page.knobApi) {
+      drawn = bars();
+      handle = page.knobApi.createKnob(length, {
+        label: 'Spread length', min: 1, max: 64, step: 1, value: drawn,
+        format: (v) => `${Math.round(v)} ${Math.round(v) === 1 ? 'bar' : 'bars'}`,
+        allowRange: false,
+        onRangeRefused: () => sayUnderDials(SPREAD_LENGTH_REFUSED, undefined, { hold: true }),
+        defaultValue: page.engineModule.DEFAULT_PARAMS.tracks.pad.driftBars,
+        onInput: commit,
+      });
+      describe(handle.el, SPREAD_LENGTH_HINT);
+    }
+    function refresh() {
+      const shape = t().driftShape || 'drift';
+      const seeded = typeof t().walkSeed === 'number';
+      length.hidden = !handle || shape === 'drift';
+      if (handle && bars() !== drawn) { drawn = bars(); handle.set?.(drawn); }
+      path.hidden = !seeded && !['drift', 'step'].includes(shape) && !heldSpreads(track).length;
+      select.value = seeded ? 'same' : 'new';
+      number.hidden = !seeded;
+      if (seeded && document.activeElement !== number) number.value = String(t().walkSeed);
+    }
+    return { length, path, refresh, destroy: () => handle?.destroy?.() };
+  }
+
+  /**
+   * Build one list into `box` for `owner` (a track id, or @global). The
+   * rows are rebuilt only when what they say changes, never on a timer, so
+   * an open menu or a dial under the hand is left alone.
+   */
+  function buildPatchList(box, owner) {
+    if (!page.engineModule || typeof page.engineModule.closesLoop !== 'function') return null;
+    const root = document.createElement('div');
+    root.className = 'patch-list';
+    root.dataset.patchList = owner;
+    const head = document.createElement('div');
+    head.className = 'info-head patch-head';
+    const title = document.createElement('span');
+    title.className = 'panel-label';
+    title.textContent = 'What moves each spread';
+    head.append(title);
+    infoButton(head, 'what moves each spread', PATCH_LIST_INFO);
+    const rows = document.createElement('div');
+    rows.className = 'patch-rows';
+    const dials = document.createElement('div');
+    dials.className = 'patch-dials';
+    const own = owner === '@global' ? null : buildOwnDrift(owner);
+    root.append(head, rows, ...(own ? [own.path] : []), dials);
+    if (own) dials.append(own.length);
+    box.append(root);
+    const handles = new Map();
+    let drawn = '';
+
+    const buildRow = (live, edges, address, spread) => {
+      const edge = edges.find((e) => e.destination === address);
+      const row = document.createElement('label');
+      row.className = 'patch-row';
+      row.dataset.address = address;
+      const name = document.createElement('span');
+      name.className = 'patch-dial-name';
+      name.textContent = dialName(address, owner);
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', `What moves ${dialName(address)}`);
+      const option = (parent, source, text) => {
+        const el = document.createElement('option');
+        el.value = source;
+        const loop = Boolean(source) && page.engineModule.closesLoop(edges, source, address);
+        el.textContent = loop ? `${text} (would go round in a loop)` : text;
+        el.disabled = loop;
+        parent.append(el);
+      };
+      const group = (label, entries) => {
+        if (!entries.length) return;
+        const el = document.createElement('optgroup');
+        el.label = label;
+        for (const [source, text] of entries) option(el, source, text);
+        select.append(el);
+      };
+      option(select, '', 'Its own drift');
+      group('Shared movers', Object.entries(MODULATOR_NAMES));
+      const read = (at) => page.engineModule.paramSource(at);
+      group('The whole piece', Object.entries(GLOBAL_DIAL_NAMES)
+        .filter(([dial]) => `@global.${dial}` !== address)
+        .map(([dial, text]) => [read(`@global.${dial}`), text]));
+      for (const track of [owner, ...page.TRACK_IDS.filter((id) => id !== owner)]) {
+        if (track === '@global') continue;
+        group(page.TRACK_LABELS[track] || track, trackPatchDials(live, track)
+          .filter(({ dial }) => `${track}.${dial}` !== address)
+          .map(({ dial, name: text }) => [read(`${track}.${dial}`), text]));
+      }
+      // A link may follow a dial the menu does not offer (a voice dial, a
+      // track this piece lacks): it is shown, never silently re-pointed.
+      if (edge && ![...select.options].some((o) => o.value === edge.source)) {
+        option(select, edge.source, sourceName(edge.source, owner));
+      }
+      select.value = edge ? edge.source : '';
+      select.addEventListener('change', () => setPatchSource(address, select.value));
+      row.append(name, select);
+      const track = live.tracks?.[owner];
+      const from = edge && page.engineModule.splitAddress(page.engineModule.paramSourceAddress(edge.source))?.owner;
+      // A voice dial's connection waits while the track plays another voice.
+      const voice = /^patch\.([^.]+)\./.exec(page.engineModule.splitAddress(address).dial)?.[1];
+      const elsewhere = voice && track && voice !== (openEditors.get(owner)?.voiceId || track.voice);
+      const held = !edge && heldSpreads(owner).includes(page.engineModule.splitAddress(address).dial);
+      const words = held ? 'Held still: the tiny dial at its lower left is on Never.'
+        : !edge ? ''
+        : elsewhere ? `Waiting: this dial belongs to another voice, ${voiceLabel(owner, voice)}.`
+        : !spread ? 'Waiting: this dial holds one value. Drag it sideways to give it a spread to move in.'
+        : from && from !== '@global' && !live.tracks?.[from] ? 'Waiting: this piece has no such track, so the dial drifts on its own.'
+        : track && (track.hold === true || isHoldValue(track.randomness)) ? 'Waiting: this track\u2019s Randomness is on Hold, so nothing on it moves.'
+        : '';
+      if (words) {
+        const note = document.createElement('span');
+        note.className = 'hint patch-note';
+        note.textContent = words;
+        row.append(note);
+      }
+      return row;
+    };
+
+    const refresh = () => {
+      const live = engine.getParams();
+      const edges = live.routing || [];
+      const spread = spreadAddresses(live, owner);
+      const mine = edges.map((e) => e.destination).filter((d) => page.engineModule.splitAddress(d).owner === owner);
+      const listed = [...new Set([...spread, ...mine])];
+      const track = live.tracks?.[owner];
+      const now = JSON.stringify([listed, spread, edges, heldSpreads(owner), page.TRACK_IDS, track && [track.hold, isHoldValue(track.randomness)],
+        page.TRACK_IDS.map((id) => trackPatchDials(live, id).length), page.TRACK_IDS.map((id) => page.TRACK_LABELS[id])]);
+      // The piece-wide list is for a piece-wide spread: with none, it goes.
+      root.hidden = owner === '@global' && !listed.length;
+      if (now !== drawn) {
+        drawn = now;
+        const focused = document.activeElement?.closest?.('.patch-row')?.dataset.address;
+        const had = focused && rows.contains(document.activeElement);
+        rows.textContent = '';
+        for (const address of listed) rows.append(buildRow(live, edges, address, spread.includes(address)));
+        if (!listed.length) {
+          const empty = document.createElement('p');
+          empty.className = 'hint patch-empty';
+          empty.textContent = 'No dial on this track is spread yet. Drag one sideways to give it two ends, and choose here what moves it between them.';
+          rows.append(empty);
+        }
+        if (had) [...rows.querySelectorAll('.patch-row')].find((r) => r.dataset.address === focused)?.querySelector('select')?.focus();
+      }
+      for (const [source, spec] of Object.entries(MODULATOR_DIALS)) {
+        const used = edges.some((e) => e.source === source && mine.includes(e.destination));
+        const held = handles.get(source);
+        const value = spec.read(live);
+        if (!used) {
+          if (held) { held.handle.destroy?.(); held.cell.remove(); handles.delete(source); }
+        } else if (held) {
+          if (held.value !== value) { held.value = value; held.handle.set?.(value); }
+        } else if (page.knobApi) {
+          const cell = document.createElement('div');
+          cell.className = 'knob-cell patch-dial';
+          dials.append(cell);
+          const entry = { cell, value, handle: null };
+          const { read: _read, write, hint, refused, ...look } = spec;
+          entry.handle = page.knobApi.createKnob(cell, {
+            ...look, value,
+            allowRange: false,
+            onRangeRefused: () => sayUnderDials(refused, undefined, { hold: true }),
+            defaultValue: spec.read(page.engineModule.DEFAULT_PARAMS),
+            onInput: (v) => {
+              const partial = write(rangeMid(v));
+              entry.value = spec.read({ ...live, ...partial });
+              Object.assign(page.settings, structuredClone(partial));
+              engine.setParams(partial);
+              persistSettings();
+              refreshPatchLists();
+            },
+          });
+          describe(entry.handle.el, hint);
+          handles.set(source, entry);
+        }
+      }
+    };
+    root.__ambi4PatchRefresh = () => { refresh(); own?.refresh(); };
+    root.__ambi4PatchRefresh();
+    return { destroy: () => { own?.destroy(); for (const { handle } of handles.values()) handle.destroy?.(); handles.clear(); root.remove(); } };
+  }
+
+  return { renderVoiceEditorBuild, buildKnobEditor, openBlendEditor, buildPatchList };
 }

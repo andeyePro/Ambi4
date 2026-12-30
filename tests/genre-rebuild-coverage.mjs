@@ -30,6 +30,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const compiler = await import('../src/scripts/genre-compiler.js');
 const { compileGenre, expandProgression, genreChordFaults, progressionRow } = compiler;
 const { PANEL_FIELDS, PANEL_ONLY_FIELDS, KNOWN_GAPS, classifyGenrePath, foldLegacyGenre } = await import('../src/scripts/genre-fields.js');
+const { CHANGE_STARTS } = await import('../src/scripts/chord-changes.js');
 const { SCALES } = await import('../src/scripts/ambient-engine.js');
 
 const GENRE_DIR = new URL('../src/data/genres/', import.meta.url);
@@ -235,6 +236,10 @@ function compilerReads() {
   const written = unionGenre();
   written.essence.chordLanguage.chordsAs = 'written';
   subjects.push(written);
+  // And written chords made from a song form.
+  const form = structuredClone(written);
+  form.essence.chordLanguage.changes = structuredClone(CHANGE_STARTS.aaba);
+  subjects.push(form);
   const noGrammar = unionGenre();
   noGrammar.essence.chordLanguage.progressionGrammar = [];
   subjects.push(noGrammar);

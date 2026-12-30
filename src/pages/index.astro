@@ -779,8 +779,14 @@ const VOICES: Record<string, [string, string][]> = {
               <option value="scale">Chords: from the scale</option>
               <option value="written">Chords: as written</option>
             </select>
+            <select id="genre-rules-chords-from" class="rule-choice" aria-label="Written chords: loops or a song form" hidden>
+              <option value="loops">Chord loops</option>
+              <option value="form">A song form</option>
+            </select>
             <span id="genre-rules-chords-as-info"></span>
           </div>
+          <!-- The song form, its rules and the chords last made (genre-rules.js). -->
+          <div id="genre-rules-form-ui" class="rules-rows" role="group" aria-label="Song form" hidden></div>
           <div id="genre-rules-progressions-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-progressions-label"></div>
           <div id="genre-rules-progressions-more" class="rules-more-slot"></div>
           <span class="genre-rules-label" id="genre-rules-subs-label">Substitutions — sometimes swap one chord for another, at the odds you set</span>
@@ -2707,6 +2713,7 @@ const VOICES: Record<string, [string, string][]> = {
       // sanitises the contents.
       if (!Array.isArray(s.harmony.voicing) || !s.harmony.voicing.length) delete s.harmony.voicing;
       if (!isPlainObject(s.harmony.hookRule)) delete s.harmony.hookRule;
+      if (!isPlainObject(s.harmony.changes)) delete s.harmony.changes;
       // v23: identity before anything keyed by it, exactly as the engine's own
       // sanitiser orders it — the surviving user tracks define the id set the
       // per-track repair below then runs over, and each one is seeded with a
@@ -3184,7 +3191,12 @@ const VOICES: Record<string, [string, string][]> = {
     // Also 7: a link carrying a walking bass. An older build drops it and plays
     // the groove, in silence.
     const SHARE_SCHEMA_WALKING = 7;
-    const SHARE_SCHEMA_LATEST = 7;
+    // 8: a link whose chords come from a song form, or say how many bars each
+    // lasts. An older build reads past both: it plays the opening chords round
+    // and round, each for the piece's chord length, and above sixteen chords
+    // it writes a loop of its own.
+    const SHARE_SCHEMA_FORM = 8;
+    const SHARE_SCHEMA_LATEST = 8;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
     const SHARE_VERSION_KEY = 'v';
@@ -3246,6 +3258,10 @@ const VOICES: Record<string, [string, string][]> = {
       const written = (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.quality === 'string'))
         || params.genreRules?.chordsAs === 'written'
         || carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.chordsAs === 'written';
+      const formed = isPlainObject(params.harmony?.changes) || isPlainObject(params.genreRules?.changes)
+        || isPlainObject(carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.changes)
+        || (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.bars === 'number'));
+      if (formed) return SHARE_SCHEMA_FORM;
       if (written) return SHARE_SCHEMA_WRITTEN;
       const routed = Array.isArray(params.routing) && params.routing.length > 0;
       const sampled = isPlainObject(params.sampling) && Object.keys(params.sampling).length > 0;
@@ -3257,7 +3273,7 @@ const VOICES: Record<string, [string, string][]> = {
       // change rates) is a genreRules key a pre-178 build reads past — the
       // link would play with only the chord rules — so it carries the stamp.
       const essenceRuled = isPlainObject(params.genreRules)
-        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'chordsAs', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
+        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'chordsAs', 'changes', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
       const driven = (typeof params.drive === 'number' && params.drive > 0)
         || (isPlainObject(params.tracks) && Object.values(params.tracks)
           .some((t) => isPlainObject(t) && typeof t.drive === 'number' && t.drive > 0));
@@ -5397,6 +5413,7 @@ const VOICES: Record<string, [string, string][]> = {
         if (p.harmony && typeof p.harmony === 'object') {
           if (!Array.isArray(p.harmony.voicing)) p.harmony.voicing = null;
           if (!isPlainObject(p.harmony.hookRule)) p.harmony.hookRule = null;
+          if (!isPlainObject(p.harmony.changes)) p.harmony.changes = null;
           // Chord length in beats, by the same law: absent would keep the
           // last piece's, so an absent one is said as null (cleared).
           if (!Number.isInteger(p.harmony.beats)) p.harmony.beats = null;
@@ -6006,7 +6023,7 @@ const VOICES: Record<string, [string, string][]> = {
           // nothing has been left yet.
           if (voiceSelect.value === VOICE_NEW_VALUE) {
             refreshVoiceSelect(id);
-            openNewVoiceChooser(id);
+            withPart('voice', voiceSelect.parentElement, (part) => part.openNewVoiceChooser(id));
             return;
           }
           // Step 2, the leave-guard: leaving an EDITED voice asks first —
@@ -6459,7 +6476,7 @@ const VOICES: Record<string, [string, string][]> = {
 
       // ---- parts fetched after the page is usable --------------------------
       // What a first-time listener does not need before Play is not in the
-      // page's own script: the track editor, the Rules panel, the Create doors,
+      // page's own script: the track editor, the Rules panel, the Create doors, New voice,
       // the Recipe sheet and the tour's words are modules in src/scripts/page/.
       // They are fetched one after another in idle time once the page is up,
       // or at once if one is opened first. pageForParts() is everything the
@@ -6477,7 +6494,13 @@ const VOICES: Record<string, [string, string][]> = {
           words: 'the editor',
           needs: 'tour', // the engine lessons
           load: () => import('../scripts/page/track-editor.js'),
-          make: (m) => m.createTrackEditor(pageForParts()),
+          make: (m) => {
+            const editor = m.createTrackEditor(pageForParts());
+            // The piece-wide spreads' list, inside Sound's own "more".
+            const box = document.getElementById('adv-patching');
+            if (box) editor.buildPatchList(box, '@global');
+            return editor;
+          },
         },
         rules: {
           words: 'the rules',
@@ -6488,6 +6511,11 @@ const VOICES: Record<string, [string, string][]> = {
           words: 'the Create doors',
           load: () => import('../scripts/page/create-doors.js'),
           make: (m) => m.createCreateDoors(pageForParts()),
+        },
+        voice: {
+          words: 'the new voice choices',
+          load: () => import('../scripts/page/new-voice.js'),
+          make: (m) => m.createNewVoice(pageForParts()),
         },
         recipe: {
           words: 'the recipe',
@@ -6579,18 +6607,19 @@ const VOICES: Record<string, [string, string][]> = {
       let pageTable = null;
       function pageForParts() {
         pageTable ??= {
-          partReady, loadPart,
+          partReady, loadPart, adoptEngineRouting, GLOBAL_DIAL_NAMES, heldSpreads, isHoldValue, MODULATOR_NAMES,
+          refreshPatchLists, reportConnections, setHeldSpreads, TRACK_PATCH_DIALS,
           activateTab, adoptEngineSequencers, applyScopeVisibility, ARP_ADDITIVE_MAX,
           ARP_ADDITIVE_MODES, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT, ARP_PATTERNS,
           ARP_PHASE_MAX, ARP_PHASE_REFUSED, arpAdditiveFormat, arpAdditiveHint, arpAdditiveLabel,
           arpPhaseFormat, arpPhaseHint, arpPhaseLabel, arpStepsPerBar, asHeading, BLANK_GENRE,
-          BLOCKS_MODULE, buildBlankParams, buildPatchList, buildTrackExtras,
+          BLOCKS_MODULE, buildBlankParams, buildTrackExtras,
           canCapture, cappedReverbTail, captureButton, captureState, CHORD_NUMERALS,
           chordLengthSelect, clamp, cleanMacroPatch, clearEnginePatches, clearGenreTag,
           closeBlendEditor, commitProgression, compileGenreParams, confirmBackToFactory,
           currentFactoryPreset, currentGenre, currentScale, deepMerge, defaultLane, DEFAULTS,
           describe, describeChange, DIAL_WALK_KEY, dialHint, dialName, DRIVE_REFUSED_WORDS,
-          driveFormat, endCapture, engine, engineCaps, engineWordsFor, FALLBACK_PATCH,
+          driveFormat, endCapture, engine, engineCaps, ENGINE_WORDS, engineWordsFor, FALLBACK_PATCH,
           FILTER_TYPES, focusOpenDisarmed, forgetMyVoice, GENRE_BY_SLUG, genreBySlug,
           genreWithOverrides, getVoicesTable, GROOVE_ANCHORS, GROOVE_ARTICULATIONS, GROOVE_CELLS,
           GROOVE_FEELS, grooveLabel, grooveNowFull, groupStockVoices, hasOptGrid,
@@ -6600,11 +6629,11 @@ const VOICES: Record<string, [string, string][]> = {
           MOTIF_SHAPE_WORDS, motifNowText, mountedRules, normalisedPatch, normalisePercLanes,
           normaliseSequencerList, NUMERAL_CHOICES, NUMERALS, openEditors, openTrackEditor,
           OPT_GRID_TRACKS, OSC_TYPES, OTHER_MOOD, PAID_FEATURES_HIDDEN, parkEditedVoices,
-          parseNoteNameToMidi, PATCH_SECTIONS, patchChanges, patchFieldName, pctFormat, pctParse,
+          parseNoteNameToMidi, PATCH_SECTIONS, patchChanges, patchIsEdited, patchFieldName, pctFormat, pctParse,
           PERC_BUILTIN_LANES, PERC_LANE_KINDS, PERC_MAX_LANES, PERC_NEW_LANE_KIND, persistable,
           persistHidden, persistKey, persistSettings, pitchName, plainFormat, playAlongOpen,
           playAlongTarget, playAlongTrack, POWER_SCALED_TRACKS, presetName, progressionIsWritten,
-          progressionMax, progressionSeedSlots, PUBLIC_GENRES, pulseStartsFor, randomSeed, rangeMid, readShape,
+          renderProgression, progressionMax, progressionSeedSlots, PUBLIC_GENRES, pulseStartsFor, randomSeed, rangeMid, readShape,
           recipePopover, recordCleanGenreKit, refreshGrooveUi, refreshVoiceSelect,
           refreshWalkBays, registerExtras, registerGenreTable, registryRowHint, releaseInfoDock,
           releaseLinkHold, rememberFocus, renderTutorial, renderVoiceEditor,
@@ -6614,7 +6643,7 @@ const VOICES: Record<string, [string, string][]> = {
           SEQ_GATE_MIN, SEQ_MAX, setPlayAlong, setPlayAlongUI, setRuleLevel, settingsFromGenre,
           settleStockPick, SHAPE_FROM_STRING, SHAPE_MARK_GLYPHS, SHAPE_NAMES, slotEdgesFor,
           slotToNumeral, soundingVoice, sourceName, SPREAD_DIAL_SPECS, spreadDialsFor,
-          startPlayback, stepsPerBarFor, stockPicks, stockVoiceKey, stockVoiceOptions, syncArpUI,
+          startedVoice, startPlayback, stepsPerBarFor, stockPicks, stockVoiceKey, stockVoiceOptions, syncArpUI,
           syncGenreRulesUI, syncGenreUI, syncGridSwing, syncMyVoicesEverywhere, syncScopeControls,
           syncTrackOffIndicator, syncTrackStateUI, syncUIFromSettings, teardownEditor,
           timeSignatureSelect, TRACK_DENSITY_MAX, TRACK_IDS_BUILTIN, trackColourClass,
@@ -6660,6 +6689,7 @@ const VOICES: Record<string, [string, string][]> = {
           get tapMode() { return tapMode; },
           set tapMode(value) { tapMode = value; },
           get updateFrontScope() { return updateFrontScope; },
+          get voicesExports() { return voicesExports; },
           get voicesTable() { return voicesTable; },
         };
         return pageTable;
@@ -7602,20 +7632,6 @@ const VOICES: Record<string, [string, string][]> = {
       // to the surface. A spread has ONE slot (D4), so a row is a select: its
       // own drift, or the one thing that moves it instead. The engine's list is
       // the truth; settings keep a copy of what it kept.
-      const PATCH_LIST_INFO = [
-        'A spread dial drifts between its two ends by itself. Here you can hand that movement to something else: pick it beside the dial\u2019s name, and the spread stays exactly as wide as you set it.',
-        '',
-        'LFO 1 \u2014 one slow wave the whole piece shares, up and back down.',
-        'Macro 1 \u2014 one dial of your own that can move as many spreads as you like.',
-        'Any other dial \u2014 the spread follows where that dial stands. Turn Complexity up and, say, Reverb opens with it.',
-        '',
-        'A change lands on the next bar. Pick Its own drift to disconnect. While a dial is being moved, the track\u2019s Drift rate and spread shape leave it alone; the tiny dial at its lower left still says when it moves.',
-        '',
-        'Pan and Timing are not listed: their spread is drawn afresh for every note, so there is nothing to move.',
-        '',
-        'Spread length \u2014 on a track whose spreads Rise, Fall, Swell, Cycle or Step: how many bars one pass takes.',
-        'Path \u2014 a drift wanders somewhere new each time you press Play. The same path each Play gives it a number, and that number always wanders the same way: note it down and you can have the same drift again.',
-      ].join('\n');
       const GLOBAL_DIAL_NAMES = {
         bpm: 'Tempo', complexity: 'Complexity (Energy)', repetition: 'Reprise',
         volume: 'Volume', swing: 'Swing', reverbTail: 'Reverb tail',
@@ -7629,21 +7645,6 @@ const VOICES: Record<string, [string, string][]> = {
         ...['dynamics', 'octaveWander', 'passingNotes', 'voiceWander'].map((id) => [DIAL_WALK_KEY[id], TRACK_FIELD_LABELS[id], id]),
         ['dissonance', 'Dissonance'], ['swing', 'Swing'], ['density', 'Density'], ['glide', 'Glide'],
       ].map(([dial, name, field = dial]) => ({ dial, name, field }));
-
-      /** The dials of one track that a row or a source may name right now. */
-      function trackPatchDials(live, track) {
-        const user = USER_TRACK_BY_ID.get(track);
-        const spreads = spreadDialsFor(track, user ? user.family : null);
-        const own = live.tracks?.[track];
-        if (!own) return [];
-        return TRACK_PATCH_DIALS.filter(({ field }) => {
-          if (field in SPREAD_DIAL_SPECS) return spreads.includes(field);
-          if (field === 'swing') return Boolean(engineCaps.trackSwing[track]);
-          if (field === 'density') return Boolean(engineCaps.trackDensity[track]);
-          if (field === 'glide') return TUNED_TRACKS.includes(track) && own.mono === true;
-          return own[field] !== undefined;
-        });
-      }
 
       /** A dial's name from its address; `within` is the list's own owner. */
       function dialName(address, within = null) {
@@ -7659,41 +7660,6 @@ const VOICES: Record<string, [string, string][]> = {
         return read ? dialName(read, within) : MODULATOR_NAMES[source] || source;
       };
 
-      /** Addresses of `owner`'s dials that are spread (and so can be moved). */
-      function spreadAddresses(live, owner) {
-        if (owner === '@global') {
-          return Object.keys(GLOBAL_DIAL_NAMES).filter((dial) => live.spans?.[dial]).map((dial) => `@global.${dial}`);
-        }
-        const track = live.tracks?.[owner];
-        if (!track) return [];
-        const auto = Array.isArray(track.macroPatch) ? track.macroPatch : [];
-        const out = trackPatchDials(live, owner)
-          .filter(({ field }) => isPlainObject(track[field]) && !auto.includes(field))
-          .map(({ dial }) => `${owner}.${dial}`);
-        const voice = openEditors.get(owner)?.voiceId || track.voice;
-        const patch = live.patches?.[owner]?.[voice];
-        for (const [section, fields] of Object.entries(isPlainObject(patch) ? patch : {})) {
-          for (const [field, value] of Object.entries(isPlainObject(fields) ? fields : {})) {
-            if (!isPlainObject(value) || !engineModule.isRangeable(`patch.${section}.${field}`)) continue;
-            out.push(`${owner}.patch.${voice}.${section}.${field}`);
-          }
-        }
-        return out;
-      }
-
-      /** Point the one slot of `address` at `source` ('' = its own drift). */
-      function setPatchSource(address, source) {
-        const edges = (engine.getParams().routing || []).filter((edge) => edge.destination !== address);
-        if (source) {
-          edges.push({ source, destination: address });
-          setHeldSpreads([address], false); // one mover a spread: Never gives way
-        }
-        engine.setParams({ routing: edges });
-        adoptEngineRouting();
-        persistSettings();
-        reportConnections();
-        refreshWalkBays(); // and the lists with them
-      }
       /** Settings keep what the ENGINE kept. */
       function adoptEngineRouting() {
         const kept = engine.getParams().routing || [];
@@ -7704,267 +7670,6 @@ const VOICES: Record<string, [string, string][]> = {
         else if (settings.routing?.length) delete settings.routing;
       }
 
-      /** LFO 1's length and Macro 1's value: shown where something uses them. */
-      const MODULATOR_DIALS = {
-        'lfo.1': {
-          label: 'LFO 1 length', min: 1, max: 64, step: 1,
-          read: (live) => live.lfo1.bars,
-          format: (v) => (Math.round(v) <= 1 ? 'Still' : `${Math.round(v)} bars`),
-          write: (v) => ({ lfo1: { bars: Math.round(v) } }),
-          hint: 'How many bars LFO 1 takes to go from the bottom of a spread to the top and back. Spreads move once a bar, so one bar is no movement at all. Everything that follows LFO 1 shares it.',
-          refused: 'LFO 1 length holds one value: it is the pace the spreads it moves go at.',
-        },
-        'macro.1': {
-          label: 'Macro 1', min: 0, max: 1, step: 0.01,
-          read: (live) => live.macro1,
-          format: pctFormat, parse: pctParse,
-          write: (v) => ({ macro1: v }),
-          hint: 'Where every spread that follows Macro 1 sits: 0% is the bottom of each one, 100% the top.',
-          refused: 'Macro 1 holds one value. Spread the dials it moves, not the macro.',
-        },
-      };
-
-      const SPREAD_LENGTH_HINT = 'How many bars one pass of this track\u2019s spreads takes at the normal Drift rate: bottom to top for a Rise, there and back for a Swell or a Cycle, and how long a Step stands still. A slower Drift rate makes it longer.';
-      const SPREAD_LENGTH_REFUSED = 'Spread length holds one value: it is the pace the track\u2019s spreads move at.';
-      const DRIFT_PATH_HINT = 'Where this track\u2019s spreads wander. A new path each Play is the usual drift. The same path each Play starts them in the same places and wanders the same way every time, from the next Play; its number is the path, so typing the same number gives the same drift.';
-      /**
-       * A track's own drift, under its rows: how long a pass of a shape takes
-       * (tracks[t].driftBars) and whether its random path is the same each Play
-       * (tracks[t].walkSeed). Each shows only where it changes something.
-       */
-      function buildOwnDrift(track) {
-        const t = () => settings.tracks[track] || {};
-        const length = document.createElement('div');
-        length.className = 'knob-cell patch-spread-length';
-        const path = document.createElement('div');
-        path.className = 'patch-row patch-path';
-        const name = document.createElement('span');
-        name.className = 'patch-dial-name';
-        name.textContent = 'Path';
-        const select = document.createElement('select');
-        select.setAttribute('aria-label', `${TRACK_LABELS[track] || track}: the path its spreads wander`);
-        for (const [value, text] of [['new', 'A new path each Play'], ['same', 'The same path each Play']]) {
-          const option = document.createElement('option');
-          option.value = value;
-          option.textContent = text;
-          select.append(option);
-        }
-        const number = document.createElement('input');
-        number.type = 'number';
-        number.min = '0';
-        number.max = String(engineModule.WALK_SEED_MAX);
-        number.step = '1';
-        number.inputMode = 'numeric';
-        number.className = 'patch-path-number';
-        number.setAttribute('aria-label', `${TRACK_LABELS[track] || track}: path number`);
-        path.append(name, select, number);
-        const setSeed = (seed) => {
-          if (seed === null) delete t().walkSeed;
-          else t().walkSeed = seed;
-          engine.setParams({ tracks: { [track]: { walkSeed: seed } } });
-          persistSettings();
-          refresh();
-        };
-        select.addEventListener('change', () => setSeed(select.value === 'same' ? 1 + Math.floor(Math.random() * 9999) : null));
-        number.addEventListener('change', () => {
-          const typed = number.value.trim() === '' ? NaN : Number(number.value);
-          if (Number.isFinite(typed)) setSeed(clamp(Math.floor(typed), 0, engineModule.WALK_SEED_MAX));
-          else refresh();
-        });
-        describe(select, DRIFT_PATH_HINT);
-        describe(number, DRIFT_PATH_HINT);
-        let handle = null;
-        let drawn = null;
-        const bars = () => (Number.isFinite(t().driftBars) ? t().driftBars : engineModule.DEFAULT_PARAMS.tracks.pad.driftBars);
-        const commit = (v) => {
-          const n = clamp(Math.round(rangeMid(v)), 1, 64);
-          drawn = n;
-          t().driftBars = n;
-          engine.setParams({ tracks: { [track]: { driftBars: n } } });
-          persistSettings();
-        };
-        if (knobApi) {
-          drawn = bars();
-          handle = knobApi.createKnob(length, {
-            label: 'Spread length', min: 1, max: 64, step: 1, value: drawn,
-            format: (v) => `${Math.round(v)} ${Math.round(v) === 1 ? 'bar' : 'bars'}`,
-            allowRange: false,
-            onRangeRefused: () => sayUnderDials(SPREAD_LENGTH_REFUSED, undefined, { hold: true }),
-            defaultValue: engineModule.DEFAULT_PARAMS.tracks.pad.driftBars,
-            onInput: commit,
-          });
-          describe(handle.el, SPREAD_LENGTH_HINT);
-        }
-        function refresh() {
-          const shape = t().driftShape || 'drift';
-          const seeded = typeof t().walkSeed === 'number';
-          length.hidden = !handle || shape === 'drift';
-          if (handle && bars() !== drawn) { drawn = bars(); handle.set?.(drawn); }
-          path.hidden = !seeded && !['drift', 'step'].includes(shape) && !heldSpreads(track).length;
-          select.value = seeded ? 'same' : 'new';
-          number.hidden = !seeded;
-          if (seeded && document.activeElement !== number) number.value = String(t().walkSeed);
-        }
-        return { length, path, refresh, destroy: () => handle?.destroy?.() };
-      }
-
-      /**
-       * Build one list into `box` for `owner` (a track id, or @global). The
-       * rows are rebuilt only when what they say changes, never on a timer, so
-       * an open menu or a dial under the hand is left alone.
-       */
-      function buildPatchList(box, owner) {
-        if (!engineModule || typeof engineModule.closesLoop !== 'function') return null;
-        const root = document.createElement('div');
-        root.className = 'patch-list';
-        root.dataset.patchList = owner;
-        const head = document.createElement('div');
-        head.className = 'info-head patch-head';
-        const title = document.createElement('span');
-        title.className = 'panel-label';
-        title.textContent = 'What moves each spread';
-        head.append(title);
-        infoButton(head, 'what moves each spread', PATCH_LIST_INFO);
-        const rows = document.createElement('div');
-        rows.className = 'patch-rows';
-        const dials = document.createElement('div');
-        dials.className = 'patch-dials';
-        const own = owner === '@global' ? null : buildOwnDrift(owner);
-        root.append(head, rows, ...(own ? [own.path] : []), dials);
-        if (own) dials.append(own.length);
-        box.append(root);
-        const handles = new Map();
-        let drawn = '';
-
-        const buildRow = (live, edges, address, spread) => {
-          const edge = edges.find((e) => e.destination === address);
-          const row = document.createElement('label');
-          row.className = 'patch-row';
-          row.dataset.address = address;
-          const name = document.createElement('span');
-          name.className = 'patch-dial-name';
-          name.textContent = dialName(address, owner);
-          const select = document.createElement('select');
-          select.setAttribute('aria-label', `What moves ${dialName(address)}`);
-          const option = (parent, source, text) => {
-            const el = document.createElement('option');
-            el.value = source;
-            const loop = Boolean(source) && engineModule.closesLoop(edges, source, address);
-            el.textContent = loop ? `${text} (would go round in a loop)` : text;
-            el.disabled = loop;
-            parent.append(el);
-          };
-          const group = (label, entries) => {
-            if (!entries.length) return;
-            const el = document.createElement('optgroup');
-            el.label = label;
-            for (const [source, text] of entries) option(el, source, text);
-            select.append(el);
-          };
-          option(select, '', 'Its own drift');
-          group('Shared movers', Object.entries(MODULATOR_NAMES));
-          const read = (at) => engineModule.paramSource(at);
-          group('The whole piece', Object.entries(GLOBAL_DIAL_NAMES)
-            .filter(([dial]) => `@global.${dial}` !== address)
-            .map(([dial, text]) => [read(`@global.${dial}`), text]));
-          for (const track of [owner, ...TRACK_IDS.filter((id) => id !== owner)]) {
-            if (track === '@global') continue;
-            group(TRACK_LABELS[track] || track, trackPatchDials(live, track)
-              .filter(({ dial }) => `${track}.${dial}` !== address)
-              .map(({ dial, name: text }) => [read(`${track}.${dial}`), text]));
-          }
-          // A link may follow a dial the menu does not offer (a voice dial, a
-          // track this piece lacks): it is shown, never silently re-pointed.
-          if (edge && ![...select.options].some((o) => o.value === edge.source)) {
-            option(select, edge.source, sourceName(edge.source, owner));
-          }
-          select.value = edge ? edge.source : '';
-          select.addEventListener('change', () => setPatchSource(address, select.value));
-          row.append(name, select);
-          const track = live.tracks?.[owner];
-          const from = edge && engineModule.splitAddress(engineModule.paramSourceAddress(edge.source))?.owner;
-          // A voice dial's connection waits while the track plays another voice.
-          const voice = /^patch\.([^.]+)\./.exec(engineModule.splitAddress(address).dial)?.[1];
-          const elsewhere = voice && track && voice !== (openEditors.get(owner)?.voiceId || track.voice);
-          const held = !edge && heldSpreads(owner).includes(engineModule.splitAddress(address).dial);
-          const words = held ? 'Held still: the tiny dial at its lower left is on Never.'
-            : !edge ? ''
-            : elsewhere ? `Waiting: this dial belongs to another voice, ${voiceLabel(owner, voice)}.`
-            : !spread ? 'Waiting: this dial holds one value. Drag it sideways to give it a spread to move in.'
-            : from && from !== '@global' && !live.tracks?.[from] ? 'Waiting: this piece has no such track, so the dial drifts on its own.'
-            : track && (track.hold === true || isHoldValue(track.randomness)) ? 'Waiting: this track\u2019s Randomness is on Hold, so nothing on it moves.'
-            : '';
-          if (words) {
-            const note = document.createElement('span');
-            note.className = 'hint patch-note';
-            note.textContent = words;
-            row.append(note);
-          }
-          return row;
-        };
-
-        const refresh = () => {
-          const live = engine.getParams();
-          const edges = live.routing || [];
-          const spread = spreadAddresses(live, owner);
-          const mine = edges.map((e) => e.destination).filter((d) => engineModule.splitAddress(d).owner === owner);
-          const listed = [...new Set([...spread, ...mine])];
-          const track = live.tracks?.[owner];
-          const now = JSON.stringify([listed, spread, edges, heldSpreads(owner), TRACK_IDS, track && [track.hold, isHoldValue(track.randomness)],
-            TRACK_IDS.map((id) => trackPatchDials(live, id).length), TRACK_IDS.map((id) => TRACK_LABELS[id])]);
-          // The piece-wide list is for a piece-wide spread: with none, it goes.
-          root.hidden = owner === '@global' && !listed.length;
-          if (now !== drawn) {
-            drawn = now;
-            const focused = document.activeElement?.closest?.('.patch-row')?.dataset.address;
-            const had = focused && rows.contains(document.activeElement);
-            rows.textContent = '';
-            for (const address of listed) rows.append(buildRow(live, edges, address, spread.includes(address)));
-            if (!listed.length) {
-              const empty = document.createElement('p');
-              empty.className = 'hint patch-empty';
-              empty.textContent = 'No dial on this track is spread yet. Drag one sideways to give it two ends, and choose here what moves it between them.';
-              rows.append(empty);
-            }
-            if (had) [...rows.querySelectorAll('.patch-row')].find((r) => r.dataset.address === focused)?.querySelector('select')?.focus();
-          }
-          for (const [source, spec] of Object.entries(MODULATOR_DIALS)) {
-            const used = edges.some((e) => e.source === source && mine.includes(e.destination));
-            const held = handles.get(source);
-            const value = spec.read(live);
-            if (!used) {
-              if (held) { held.handle.destroy?.(); held.cell.remove(); handles.delete(source); }
-            } else if (held) {
-              if (held.value !== value) { held.value = value; held.handle.set?.(value); }
-            } else if (knobApi) {
-              const cell = document.createElement('div');
-              cell.className = 'knob-cell patch-dial';
-              dials.append(cell);
-              const entry = { cell, value, handle: null };
-              const { read: _read, write, hint, refused, ...look } = spec;
-              entry.handle = knobApi.createKnob(cell, {
-                ...look, value,
-                allowRange: false,
-                onRangeRefused: () => sayUnderDials(refused, undefined, { hold: true }),
-                defaultValue: spec.read(engineModule.DEFAULT_PARAMS),
-                onInput: (v) => {
-                  const partial = write(rangeMid(v));
-                  entry.value = spec.read({ ...live, ...partial });
-                  Object.assign(settings, structuredClone(partial));
-                  engine.setParams(partial);
-                  persistSettings();
-                  refreshPatchLists();
-                },
-              });
-              describe(entry.handle.el, hint);
-              handles.set(source, entry);
-            }
-          }
-        };
-        root.__ambi4PatchRefresh = () => { refresh(); own?.refresh(); };
-        root.__ambi4PatchRefresh();
-        return { destroy: () => { own?.destroy(); for (const { handle } of handles.values()) handle.destroy?.(); handles.clear(); root.remove(); } };
-      }
       /** Every list on the page (found through the DOM, as the bays are). */
       function refreshPatchLists() {
         for (const el of document.querySelectorAll('[data-patch-list]')) {
@@ -9132,6 +8837,8 @@ const VOICES: Record<string, [string, string][]> = {
         '',
         'As written (Genre rules, Chords), a chord is what its symbol says, in the scale or not: a capital numeral is a major chord, a small one minor, b or # before the numeral moves the root a semitone, and the ending names the colour \u2014 bII7, VI7b9, iim7b5, V7sus4. Numerals then count the major scale whatever the mode, the arrows move a chord by a semitone, the menu beside them picks its quality, Complexity does not widen it, and a loop may hold sixteen chords. The other tracks follow each chord\u2019s own notes.',
         '',
+        'A genre can also make its chords from a song form (Genre rules, Chords: as written, A song form): a twelve-bar blues, say, whose chords come out different each time and always fill the twelve bars. The cards then show the chords the piece opens on.',
+        '',
         'Voicing, under the cards, is how the loop is played. Now is each chord\u2019s lowest note (root position or turned over once or twice) and how wide it is. Chance is how likely the loop is to change each time round, each section or once a piece: Hold keeps it exactly, Auto lets Reprise decide. Pool is the voicings a change may pick from; empty, the loop changes its own way.',
       ].join('\n');
 
@@ -9143,7 +8850,10 @@ const VOICES: Record<string, [string, string][]> = {
         if (Array.isArray(seed) && seed.length) return isWritten(seed[0]);
         return (settings.genreRules?.chordsAs ?? currentGenre()?.essence?.chordLanguage?.chordsAs) === 'written';
       }
-      const progressionMax = () => (progressionIsWritten() ? engineModule.HOOK_MAX_WRITTEN : PROGRESSION_MAX);
+      /** Whether each chord of the loop says how many bars it lasts (a song form's do). */
+      const progressionHasBars = () => Boolean(settings.harmony?.seed?.[0]?.bars);
+      const progressionMax = () => (!progressionIsWritten() ? PROGRESSION_MAX
+        : progressionHasBars() ? engineModule.CHANGE_SLOTS_MAX : engineModule.HOOK_MAX_WRITTEN);
       const progressionControl = document.getElementById('control-progression');
       const progressionRow = document.getElementById('progression-row');
       const progressionChords = document.getElementById('progression-chords');
@@ -9340,7 +9050,11 @@ const VOICES: Record<string, [string, string][]> = {
         if (!Array.isArray(seed) || !seed.length) return null;
         return seed.map((entry) => {
           // A written chord's colour is its symbol's: only a set voicing nudges it.
-          if (isWritten(entry)) return { degree: entry.degree, extension: 0, root: entry.root, quality: entry.quality };
+          if (isWritten(entry)) {
+            return {
+              degree: entry.degree, extension: 0, root: entry.root, quality: entry.quality, ...(entry.bars ? { bars: entry.bars } : {}),
+            };
+          }
           if (entry && typeof entry === 'object') {
             return {
               degree: clamp(Math.round(entry.degree ?? 0), 0, length - 1),
@@ -9360,8 +9074,32 @@ const VOICES: Record<string, [string, string][]> = {
 
       /** Write a whole loop of slots back, in the form the engine stores. */
       function commitSlots(slots) {
-        if (slots.length && isWritten(slots[0])) commitSeed(slots.map(engineModule.writtenSlot));
+        if (slots.length && isWritten(slots[0])) commitWritten(slots);
         else commitProgression(slots.map(slotToNumeral).join(' '));
+      }
+
+      /**
+       * Store a loop of written chords. A loop that says its lengths keeps
+       * them, by position, and a chord added to it lasts a bar. Chords put in
+       * by hand stay as they are, so the song form no longer makes them.
+       */
+      function commitWritten(slots) {
+        const before = settings.harmony?.seed;
+        const bars = progressionHasBars();
+        const next = slots.map((slot, i) => engineModule.writtenSlot({
+          ...slot, bars: bars ? (slot.bars ?? before[i]?.bars ?? 1) : undefined,
+        }));
+        const same = Array.isArray(before) && before.length === next.length
+          && next.every((slot, i) => slot.root === before[i].root && slot.quality === before[i].quality);
+        if (!same) leaveSongForm();
+        commitSeed(next);
+      }
+
+      /** The chords are no longer made from a song form; the genre's Rules keep it. */
+      function leaveSongForm() {
+        if (!settings.harmony?.changes) return;
+        delete settings.harmony.changes;
+        engine.setParams({ harmony: { changes: null } });
       }
 
       /** The stored loop as display text, or '' when the app is choosing. */
@@ -9398,13 +9136,14 @@ const VOICES: Record<string, [string, string][]> = {
             if (progressionHint) progressionHint.textContent = `The loop was kept as it was. ${fault}`;
             return fault;
           }
-          commitSeed(typed.slice(0, max).map((token) => engineModule.writtenSlot(engineModule.parseWrittenChord(token))));
+          commitWritten(typed.slice(0, max).map((token) => engineModule.parseWrittenChord(token)));
           if (typed.length > max && progressionHint) {
             progressionHint.textContent = `A loop is up to ${max} chords, so only the first ${max} were kept.`;
           }
           return null;
         }
         const tokens = typed.slice(0, PROGRESSION_MAX);
+        leaveSongForm();
         commitSeed(tokens.length ? tokens : null);
         // The seed law refuses a loop WHOLE when any chord in it is not one
         // the scale has, and the box above snaps back to the loop that is
@@ -9708,7 +9447,11 @@ const VOICES: Record<string, [string, string][]> = {
           // so what is usually in this box on arrival is the app's own choice
           // being shown for the first time — which is the point of the control —
           // and calling that "your loop" would be a small lie on every load.
-          progressionHint.textContent = progressionIsWritten()
+          progressionHint.textContent = settings.harmony?.changes
+            ? 'The chords the piece opens on, made from the song form in Rules. New ones are made as it plays, so Loop chance, its pool and Chord length wait. Edit a chord and these stay as they are, no longer made from the form.'
+            : progressionHasBars()
+            ? 'The loop being played, as written, each chord for its own number of bars, whatever Chord length says. Edit it, or hand it back to the app.'
+            : progressionIsWritten()
             ? (text ? 'The loop being played, as written: each chord sounds as its symbol says, whatever the scale. Edit it, or hand it back to the app.'
               : 'The app is writing its own loop. Type chords as written, something like iim7 V7b9 Imaj7, to set one yourself.')
             : text
@@ -13724,265 +13467,7 @@ const VOICES: Record<string, [string, string][]> = {
       // progressive rule: the first view is four words.
       // a11y: Close, Esc and a pick all hand focus back to what opened it
       // (the track's voice picker), as the Hidden view and the shortcut sheet do.
-      let newChooserFocusBack = null;
-      function closeNewVoiceChooser(options) {
-        const panel = document.getElementById('voice-new-chooser');
-        if (!panel) return;
-        panel.remove();
-        const back = newChooserFocusBack;
-        newChooserFocusBack = null;
-        if (back && !(options && options.refocus === false)) back();
-      }
-
-      /** The panel's own row of actions: Back (inside a door) and Close. */
-      function newChooserActions(onBack) {
-        const actions = document.createElement('div');
-        actions.className = 'blend-actions';
-        if (onBack) {
-          const back = document.createElement('button');
-          back.type = 'button';
-          back.className = 'secondary-button new-voice-back';
-          back.textContent = '‹ Back';
-          back.addEventListener('click', onBack);
-          actions.append(back);
-        }
-        const close = document.createElement('button');
-        close.type = 'button';
-        close.className = 'secondary-button new-voice-close';
-        close.textContent = 'Close';
-        close.addEventListener('click', closeNewVoiceChooser);
-        actions.append(close);
-        return actions;
-      }
-
-      /** One choice: a name, and one line under it saying what it is — or why not. */
-      function newChooserButton(name, words, { disabled = false, title = '', data = {} } = {}) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'secondary-button new-voice-door';
-        for (const [key, value] of Object.entries(data)) button.dataset[key] = value;
-        const strong = document.createElement('span');
-        strong.className = 'new-voice-name';
-        strong.textContent = name;
-        button.append(strong);
-        if (words) {
-          const line = document.createElement('span');
-          line.className = 'new-voice-words';
-          line.textContent = words;
-          button.append(line);
-        }
-        button.disabled = disabled;
-        if (title) button.title = title;
-        return button;
-      }
-
-      /** A stock voice, picked exactly as the picker would pick it. */
-      function pickStockFromNew(track, voiceId) {
-        const select = document.getElementById(`track-voice-${track}`);
-        closeNewVoiceChooser();
-        if (!select) return;
-        select.value = voiceId;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-
-      /**
-       * A starting patch onto a track, at the ENGINE: the host voice picked
-       * (holding the voice rule, as any pick does), its stored patch replaced
-       * outright — cleared first, since patches merge — and any edit of that
-       * voice parked under Edited, so nothing is lost. The editor opens on it.
-       */
-      function applyStartingPatch(track, id) {
-        const entry = voicesExports?.STARTING_PATCHES?.[id];
-        const made = entry && typeof voicesExports.startingPatchFor === 'function'
-          ? voicesExports.startingPatchFor(voiceSetOf(track), id)
-          : null;
-        if (!made || !settings.tracks[track]) return false;
-        const { voice, patch } = made;
-        if (patchIsEdited(track, voice) && isPlainObject(settings.patches[track]?.[voice])) {
-          if (!isPlainObject(settings.voiceDrafts)) settings.voiceDrafts = {};
-          if (!isPlainObject(settings.voiceDrafts[track])) settings.voiceDrafts[track] = {};
-          settings.voiceDrafts[track][voice] = structuredClone(settings.patches[track][voice]);
-        }
-        delete settings.tracks[track].userVoice;
-        delete settings.tracks[track].voiceWeights;
-        settings.tracks[track].voice = voice;
-        const held = isPlainObject(settings.tracks[track].voiceRule)
-          ? { ...settings.tracks[track].voiceRule, chance: 0 }
-          : null;
-        if (held) settings.tracks[track].voiceRule = held;
-        if (!isPlainObject(settings.patches[track])) settings.patches[track] = {};
-        settings.patches[track][voice] = structuredClone(patch);
-        if (engineCaps.patchClear) engine.setParams({ patches: { [track]: { [voice]: null } } });
-        engine.setParams({
-          tracks: { [track]: { voice, voiceWeights: null, ...(held ? { voiceRule: held } : {}) } },
-          patches: { [track]: { [voice]: structuredClone(patch) } },
-        });
-        startedVoice.set(track, { voice, id, name: entry.name });
-        persistSettings();
-        soundingVoice.delete(track);
-        refreshVoiceSelect(track);
-        scheduleScopeRender(track, true);
-        closeNewVoiceChooser();
-        const editor = document.getElementById(`voice-editor-${track}`);
-        const toggle = document.getElementById(`voice-edit-toggle-${track}`);
-        if (editor && !editor.hidden) renderVoiceEditor(track);
-        else if (toggle) toggle.click();
-        return true;
-      }
-
-      async function openNewVoiceChooser(track) {
-        const reopening = document.getElementById('voice-new-chooser')?.contains(document.activeElement);
-        const keep = reopening ? newChooserFocusBack : null;
-        closeNewVoiceChooser({ refocus: false });
-        closeBlendEditor();
-        newChooserFocusBack = keep || rememberFocus(`#track-voice-${track}`, '#genre-select');
-        await getVoicesTable();
-        const select = document.getElementById(`track-voice-${track}`);
-        if (!select || !settings.tracks[track]) return;
-        const voiceSet = voiceSetOf(track);
-        const bank = isPlainObject(voicesTable?.[voiceSet]) ? voicesTable[voiceSet] : {};
-        const starts = isPlainObject(voicesExports?.STARTING_PATCHES) ? voicesExports.STARTING_PATCHES : {};
-        const categories = Array.isArray(voicesExports?.VOICE_CATEGORIES) ? voicesExports.VOICE_CATEGORIES : [];
-        const categoryLabels = isPlainObject(voicesExports?.CATEGORY_LABELS) ? voicesExports.CATEGORY_LABELS : {};
-        const trackName = TRACK_LABELS[track] || track;
-        const hostFor = (entry) => (entry.hosts && bank[entry.hosts[voiceSet]] ? entry.hosts[voiceSet] : null);
-        const tracksNaming = (entry) => Object.keys(entry.hosts || {}).map((id) => TRACK_LABELS[id] || id).join(', ');
-        const entriesOf = (door) => Object.entries(starts).filter(([, entry]) => entry.door === door);
-        const noiseVoices = Object.keys(bank).filter((id) => bank[id].category === 'noise');
-
-        const panel = document.createElement('div');
-        panel.className = 'module-panel blend-editor new-voice-chooser';
-        panel.id = 'voice-new-chooser';
-        panel.dataset.track = track;
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-labelledby', 'voice-new-title');
-        const title = document.createElement('span');
-        title.className = 'panel-label popover-title';
-        asHeading(title, 2);
-        title.id = 'voice-new-title';
-        const body = document.createElement('div');
-        body.className = 'new-voice-list';
-        const actionSlot = document.createElement('div');
-        panel.append(title, body, actionSlot);
-
-        const show = (heading, door, fill) => {
-          title.textContent = heading;
-          panel.dataset.door = door;
-          body.innerHTML = '';
-          fill();
-          actionSlot.replaceChildren(newChooserActions(door === 'doors' ? null : showDoors));
-          body.querySelector('button:not(:disabled), select')?.focus();
-        };
-
-        function showDoors() {
-          show(`New — ${trackName}`, 'doors', () => {
-            const instrument = newChooserButton('Instrument', 'Every voice this track has, by kind: keys, plucked, mallets…', { data: { door: 'instrument' } });
-            instrument.addEventListener('click', showInstrument);
-            const synthAny = entriesOf('synth').some(([, entry]) => hostFor(entry));
-            const synth = newChooserButton('Synth',
-              synthAny ? 'Start from a plain sound of each kind, then shape it.' : `No plain synth plays on ${trackName}: pick an instrument instead.`,
-              { disabled: !synthAny, data: { door: 'synth' } });
-            synth.addEventListener('click', showSynth);
-            const noiseAny = noiseVoices.length > 0 || entriesOf('noise').some(([, entry]) => hostFor(entry));
-            const noise = newChooserButton('Noise',
-              noiseAny ? 'White, pink and brown, and this track\'s noise textures.' : 'Noise plays on the Texture track.',
-              { disabled: !noiseAny, data: { door: 'noise' } });
-            noise.addEventListener('click', showNoise);
-            // CLAUDE.md: a control that cannot do what it says says so.
-            const sample = newChooserButton('Sample', 'You cannot play your own recordings here yet. Match a sample, in the track’s editor, sets a voice to sound like one.',
-              { disabled: true, data: { door: 'sample' } });
-            body.append(instrument, synth, noise, sample);
-          });
-        }
-
-        function showInstrument() {
-          show(`Instrument — ${trackName}`, 'instrument', () => {
-            const pick = document.createElement('select');
-            pick.className = 'genre-select';
-            pick.id = `new-voice-instrument-${track}`;
-            pick.setAttribute('aria-label', `Instrument for ${trackName}`);
-            const first = document.createElement('option');
-            first.value = '';
-            first.textContent = 'Pick an instrument…';
-            pick.append(first);
-            const order = [...categories, null];
-            for (const category of order) {
-              const ids = Object.keys(bank).filter((id) => (category === null
-                ? !categories.includes(bank[id].category)
-                : bank[id].category === category));
-              if (!ids.length) continue;
-              const group = document.createElement('optgroup');
-              group.label = category === null ? 'Other' : (categoryLabels[category] || category);
-              for (const id of ids) {
-                const option = document.createElement('option');
-                option.value = id;
-                option.textContent = voiceLabel(track, id);
-                group.append(option);
-              }
-              pick.append(group);
-            }
-            pick.addEventListener('change', () => {
-              if (pick.value) pickStockFromNew(track, pick.value);
-            });
-            const hint = document.createElement('p');
-            hint.className = 'hint';
-            hint.textContent = 'Each plays as it ships. Its dials are in the track\'s editor.';
-            body.append(pick, hint);
-          });
-        }
-
-        function showSynth() {
-          show(`Synth — ${trackName}`, 'synth', () => {
-            for (const [id, entry] of entriesOf('synth')) {
-              const host = hostFor(entry);
-              const label = ENGINE_WORDS[entry.engine]?.label || entry.name;
-              const button = newChooserButton(label,
-                host ? entry.words : `Not on ${trackName}: ${label} plays on ${tracksNaming(entry)}.`,
-                {
-                  disabled: !host,
-                  title: host ? `${entry.name}: played by ${voiceLabel(track, host)}, its dials opened at the plain starting point.` : '',
-                  data: { start: id },
-                });
-              if (host) button.addEventListener('click', () => applyStartingPatch(track, id));
-              body.append(button);
-            }
-          });
-        }
-
-        function showNoise() {
-          show(`Noise — ${trackName}`, 'noise', () => {
-            let colours = 0;
-            for (const [id, entry] of entriesOf('noise')) {
-              const host = hostFor(entry);
-              if (!host) continue;
-              colours += 1;
-              const button = newChooserButton(entry.name, entry.words, {
-                title: `${entry.name}: ${voiceLabel(track, host)} with its weather taken out.`,
-                data: { start: id },
-              });
-              button.addEventListener('click', () => applyStartingPatch(track, id));
-              body.append(button);
-            }
-            for (const id of noiseVoices) {
-              const button = newChooserButton(voiceLabel(track, id), 'A noise texture, as it ships.', { data: { voice: id } });
-              button.addEventListener('click', () => pickStockFromNew(track, id));
-              body.append(button);
-            }
-            if (colours) {
-              const hint = document.createElement('p');
-              hint.className = 'hint';
-              hint.textContent = 'Rain, wind and surf: start from a colour, then shape it with the Motion and Burst dials in the editor.';
-              body.append(hint);
-            }
-          });
-        }
-
-        panel.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape') closeNewVoiceChooser();
-        });
-        document.body.append(panel);
-        showDoors();
-      }
+      // It is src/scripts/page/new-voice.js.
 
       // ---- v0.0.163 (his 128 a): the voice-blend editor -----------------
       // A small fixed dialog: one weight per voice, 0 leaves a voice out.
@@ -18435,6 +17920,7 @@ const VOICES: Record<string, [string, string][]> = {
         // at Chance 0 with an empty Pool, so the blank chord keeps the voicing
         // it is given instead of turning over on its own every pass.
         delete blank.harmony.voicing;
+        delete blank.harmony.changes;
         blank.harmony.hookRule = { chance: 0, when: 'pass', pool: [], order: 'weight' };
         blank.arp.mode = 'manual';
         // v0.0.89 (his 103): blank means the FX too — he pressed Blank slate
@@ -19897,11 +19383,6 @@ const VOICES: Record<string, [string, string][]> = {
         updateFrontScope();
       }
 
-      // The piece-wide spreads' list, inside Sound's own "more".
-      {
-        const box = document.getElementById('adv-patching');
-        if (box) buildPatchList(box, '@global');
-      }
       syncUIFromSettings();
       refreshPresetSelect();
       engine.setParams(engineParamsFrom(settings));
@@ -20952,6 +20433,37 @@ const VOICES: Record<string, [string, string][]> = {
       display: inline-flex;
       gap: 1px;
       margin-right: 4px;
+    }
+    .rule-written .rule-chip { padding: 2px; }
+    #genre-rules-form-ui { margin-bottom: 10px; }
+    .rules-form-order { width: 6em; }
+    .rules-form-part { font-weight: 600; }
+    .rules-form-chart {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 2px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      font-size: 0.8rem;
+      color: var(--secondary);
+    }
+    .rules-form-chart li {
+      padding: 2px 4px;
+      border-left: 1px solid var(--border);
+      overflow-wrap: anywhere;
+    }
+    .rules-form-chart li[aria-current] { color: var(--text); font-weight: 600; }
+    /* Two written chords to a line on a phone: the menus lose their arrows. */
+    @media (max-width: 32.5em) {
+      .rule-written select {
+        appearance: none;
+        text-align: center;
+      }
+      .rule-written .rule-accidental { width: 1.5rem; }
+      .rule-written .rule-chip { width: 2rem; }
+      .rule-written .rule-quality { width: 3.4rem; }
+      .rule-written .rule-bars { width: 2.9rem; }
     }
     .rules-mini-button {
       min-width: 1.625rem;

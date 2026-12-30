@@ -334,6 +334,7 @@ const span = { min: 0.2, max: 0.8 };
 const SPARSE = {
   drive: 0.4, 'polish.glue': 0.4, 'polish.tone': -0.3, 'harmony.beats': 2, 'harmony.voicing': [{ inversion: 2, extension: 1 }, { inversion: 1, extension: -1 }, { inversion: 0, extension: 0 }, { inversion: 0, extension: 0 }],
   'harmony.hookRule': { chance: 0.5, when: 'section', order: 'turn', pool: [{ voicing: [{ inversion: 1, extension: 0 }], weight: 2 }] },
+  'harmony.changes': { parts: { A: [{ chord: 'I', bars: 8 }], B: [{ chord: 'V7', bars: 8 }] }, order: 'AAB', odds: { plagal: 0.3, prepare: 0.4, minor: 0.5, tritone: 0.6, passing: 0.7, climb: 0.8 }, shortest: 0.5, fresh: 'section' },
   'arp.phase': 1.5, 'arp.additive': { every: 4, mode: 'grow-shrink' },
   [`${T}.voiceRule`]: { chance: 0.35, when: 'piece', order: 'turn', pool: [{ id: 'keys', weight: 1 }, { id: 'bell', weight: 3 }] },
   [`${T}.voiceWeights`]: { keys: 2, bell: 1 },

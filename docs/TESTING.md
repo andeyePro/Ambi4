@@ -1282,6 +1282,15 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       a card moves it a semitone. Back at "from the scale", bII7 is refused in
       words. Gated by `tests/chords-as-written-smoke.mjs` and
       `tests/chords-as-written-page.mjs`.
+- [ ] A song form: with "Chords: as written" chosen, pick "A song form" beside
+      it. The loops give way to a 12-bar blues: the chords of part A with their
+      bars, the order, "12 bars in all", six dials, and the chords last made bar by
+      bar, the one sounding in bold. Play: the chords change each time the twelve
+      bars come round and never before. Every dial at 0 plays the blues as written.
+      Make new chords says they start when the form comes round. "More": half a bar
+      gives two chords in some bars. Start from a 32-bar AABA: the three As match
+      within one time round. On a phone two chords of a part sit on a line. Gated by
+      `tests/chord-changes-smoke.mjs` and `tests/chord-changes-page.mjs`.
 - [ ] Walking bass: on any genre, Rules, the bass's Line-up row, turn Walk to
       100. From the next bar the bass plays every beat and steps into each new
       chord. "More" under the Line-up, Walking bass: Slide in at 100 makes every

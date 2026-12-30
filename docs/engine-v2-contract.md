@@ -2327,7 +2327,8 @@ src/data/genres/[slug].json, one file per genre:
     progressions: a degree string (weight 1) or { value, weight }],
     substitutionRules: [...], extensionBias,
     harmonicRhythm: [...], modeNumerals?: { mode: { numeral: numeral } },
-    chordsAs?: 'scale' | 'written' ("Chords as written", below), hookRule? },
+    chordsAs?: 'scale' | 'written' ("Chords as written", below),
+    changes?: a song form ("Chords from a song form", below), hookRule? },
     grooveGrammar: { anchorPatterns: [...], syncopationCells: [...],
     articulation: [...], pocketMs: [lo, hi] },
     instrumentation: { perTrack: { state, voice, level, randomness,
@@ -3830,6 +3831,92 @@ Gated by `tests/chords-as-written-smoke.mjs` (every symbol in every mode, then
 the notes the engine publishes) and `tests/chords-as-written-page.mjs` (the
 chips, the editor, Save genre and a share link, read at the engine).
 
+## Chords from a song form
+
+Module ownership: `src/scripts/chord-changes.js` (pure: the rules, the limits,
+the words for what is wrong), the engine (chord lengths, playing the form,
+making the next chords), the compiler (the first chords) and the page (the Rules
+panel). A genre whose chords are written may hold a skeleton and six rules with
+odds in place of its loops:
+
+    chordLanguage.changes = {
+      parts: { A: [{ chord: 'I', bars: 2 }, ...], B: [...] },   up to A to D
+      order: 'AABA',                                            up to 8 letters
+      odds: { plagal, prepare, minor, tritone, passing, climb },   0 to 1
+      shortest: 1 | 0.5,
+      fresh: 'pass' | 'section' | 'piece' }
+
+It is read only where `chordsAs` is `'written'`; the grammar's rows and
+substitutions are then kept and not played. Absent, every draw is what it was.
+
+- **The rules** are M. J. Steedman's, "A Generative Grammar for Jazz Chord
+  Sequences", Music Perception 2(1), 1984, 52-77. M. Rohrmeier, "The Syntax of
+  Jazz Harmony", Music Theory and Analysis 7(1), 2020,
+  https://doi.org/10.11116/MTA.7.1.1, is the later account of the same
+  dependencies: a chord prepares the one after it. On screen they are To the IV,
+  Lead-ins, Minor lead, Slide in, Passing and Climb, in this order:
+  - `plagal` (his rule 2): a chord without a seventh becomes itself and the major
+    chord a fourth above, half its length each.
+  - `prepare` (3a): the bars before a chord with a seventh become the dominant
+    seventh a fifth above it, then the bars before that, backwards, each step at
+    the odds, five chords at most. `minor` (3b) makes one a minor seventh, never
+    two running. It never takes a dominant's own last bar, nor a part's opening
+    chord whole.
+  - `climb` (6): the end of a plain major chord of at least three steps becomes
+    its ii7 and iii7.
+  - `tritone` (4): a dominant seventh whose next chord is a fifth below becomes
+    the one a semitone above that chord, or a minor seventh there when the next
+    is a minor seventh. The next chord must still be where it was, so in a chain
+    at most every other one moves.
+  - `passing` (5): the last step before a chord a tone above becomes the
+    diminished seventh between.
+- **Limits**: every rule divides or replaces time inside one part, so a result
+  always fills the form's bars and a run always ends. A part played again in the
+  same order is the same chords again that time round. A form is at most 64 bars,
+  or 32 with half bars. Four differences from the grammar: rule 2 leaves a chord
+  with a seventh alone (it keeps its time, so that it can lead on); a dominant
+  the rules have divided says its seventh only in its last step, as his rule 1
+  has it; an untouched one keeps it throughout; and what stands in for a
+  dominant before a minor triad is still a dominant.
+- **Lengths**: a written `harmony.seed` slot may hold `bars`, from 0.5 to 16 in
+  halves. A loop whose slots all do may be `CHANGE_SLOTS_MAX` (64) long; any other
+  written loop stays at 16. `harmony.rhythm` and `harmony.beats` do not apply to
+  such a loop (a slot without `bars` in one takes the rhythm's). A chord that
+  begins half way through a bar begins on the beat nearest the middle, the later
+  of two: beat 3 of 4/4, beat 3 of 3/4, beat 4 of 5/4. Twelve bars are twelve
+  bars in any metre. `getResolved().hook.bars` lists them.
+- **The param**: `harmony.changes`, sparse by `hookRule`'s law (null clears, an
+  unusable value keeps the stored one). `harmony.seed` is the set the piece opens
+  on; the compiler makes it from a stream of its own seeded by ONE draw, after all
+  the genre's other chord draws. The engine makes the rest from another stream,
+  seeded by one draw as the form begins, so no other track's draws move.
+- **When new chords come**: always when the form comes round. `pass` is every
+  time, `section` the first time after a new section has begun, `piece` never. A
+  section change never cuts a form short. Mutation, the bank, recall and
+  `hookRule` do not act on a form; `harmony.voicing` still does. A re-roll of the
+  pad or bass and a new `harmony.seed` also wait for it to come round
+  (`getResolved().hook.waiting`), and with every track on Hold nothing changes.
+- **Keeping the place**: a change of key strikes the same chord again in the new
+  key and the form goes on. Under Jam the form's clock runs on while the band
+  follows the player, by chords or by melody, so the band rejoins it where it
+  would have been. A walking bass (`nextChordFrom`) leads into the next chord
+  across half bars and into the first chord of the next time round, which is made
+  early when a line asks for it.
+- **Links**: a link with a form, or with chord lengths, is stamped schema 8. An
+  older build says the link is newer, then plays the opening chords round and
+  round, each for the piece's chord length; above sixteen chords it writes a loop
+  of its own.
+- **The page**: beside "Chords: as written", "Chord loops / A song form". The
+  override is `genreRules.changes`, null for the loops again. The chords last made
+  are shown bar by bar and follow the engine; Make new chords stores a new
+  `harmony.seed`. An edit in the chord editor keeps the lengths by position and
+  clears `harmony.changes`, so the edit stays. Write a tune refuses a form: its
+  tunes are at most eight bars that repeat.
+
+Gated by `tests/chord-changes-smoke.mjs` (the rules over thousands of seeds,
+Steedman's published examples, then the notes the engine publishes) and
+`tests/chord-changes-page.mjs` (a form entered by hand, read at the engine).
+
 ## The chord loop as voiced (Reconstructible Ambi4)
 
 Module ownership: **the engine** (`sanitiseHarmony` → `harmony.voicing` and
@@ -3838,7 +3925,7 @@ clears, an unusable value keeps the stored one — so every stored piece reads
 back byte-equal and `tests/audio-reference.mjs` does not move); a genre may ship a rule as `chordLanguage.hookRule`, which the compiler
 passes through as `harmony.hookRule` — Lofi Beats does, v0.0.316). NOW is
 `harmony.voicing`: per hook slot `{ inversion: 0–2, extension: -1/0/+1 }`,
-one to eight slots (sixteen for a written loop); it is laid onto the loop when the hook is established
+one to eight slots (sixteen for a written loop, 64 for one that says its lengths); it is laid onto the loop when the hook is established
 (no draw, so a piece that sets one consumes the same randomness as one that
 does not) and a changed one is adopted at the next pass boundary — that
 pass's one change, never mid-loop; a slot past its end keeps the loop's own,

@@ -425,7 +425,7 @@ if (!mintedPayload || !mintedPayload.o || !isPlain(mintedPayload.d) || !senderSn
 // ==========================================================================
 const PAGE_ONLY_TOP = new Set(['origin', 'ui']);
 const NAMED_TOP = ['customStructure', 'harmony', 'routing', 'sampling', 'stepRule', 'lfo1', 'patches', 'userTracks', 'arp', 'tracks'];
-const NAMED_HARMONY = ['voicing', 'hookRule'];
+const NAMED_HARMONY = ['voicing', 'hookRule', 'changes'];
 const NAMED_ARP = ['steps', 'additive'];
 const TRACK_IDS = Object.keys(senderSnapshot.tracks);
 const PERCUSSIVE = new Set(['percussion']);

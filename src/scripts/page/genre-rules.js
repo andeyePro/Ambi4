@@ -7,6 +7,10 @@ import { entersText } from '../energy-map.js';
 import {
   WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, parseWrittenChord, splitWrittenChord, writtenChordFault,
 } from '../written-chords.js';
+import {
+  CHANGE_CHORD_BARS_MAX, CHANGE_ORDER_MAX, CHANGE_PARTS, CHANGE_RULES, CHANGE_STARTS,
+  changesBarsWords, changesFault, cleanChanges, makeChanges,
+} from '../chord-changes.js';
 
 export function createGenreRules(page) {
   // Never reassigned on the page, so taken once. What the page can reassign is
@@ -18,7 +22,7 @@ export function createGenreRules(page) {
     arpAdditiveHint, ARP_PHASE_REFUSED, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT, USER_GENRE_PREFIX,
     USER_GENRE_CAP, randomSeed, deepMerge, registerGenreTable, compileGenreParams, releaseLinkHold,
     settingsFromGenre, currentGenre, parkEditedVoices, syncGenreRulesUI, genreWithOverrides,
-    recordCleanGenreKit, syncGenreUI, loadParamsSnapshot, GENRE_BY_SLUG, persistable, isUserGenreSlug,
+    recordCleanGenreKit, syncGenreUI, renderProgression, loadParamsSnapshot, GENRE_BY_SLUG, persistable, isUserGenreSlug,
     genreBySlug, engine, visitOnlyNote, persistKey, persistSettings,
   } = page;
 
@@ -72,6 +76,8 @@ export function createGenreRules(page) {
         ? progressionRows(rules.progressionGrammar)
         : progressionRows(essence.chordLanguage?.progressionGrammar),
       chordsAs: chordsAsOf(rules.chordsAs ?? essence.chordLanguage?.chordsAs),
+      // The song form; null as an override is "chord loops again".
+      changes: cleanChanges(rules.changes === undefined ? essence.chordLanguage?.changes : rules.changes),
       modeNumerals: isPlainObject(rules.modeNumerals) ? rules.modeNumerals
         : (isPlainObject(essence.chordLanguage?.modeNumerals) ? essence.chordLanguage.modeNumerals : {}),
       articulation: pick(rules.articulation, essence.grooveGrammar?.articulation),
@@ -350,6 +356,9 @@ export function createGenreRules(page) {
     page.rulesModel = {
       blank: genre === BLANK_GENRE,
       chordsAs: rules.chordsAs,
+      // The form stays on the panel while Chord loops is chosen, to go back to.
+      songForm: Boolean(rules.changes),
+      changes: rules.changes,
       progressionGrammar: rules.progressionGrammar
         .map((row) => ({ chords: row.value.split(/\s+/).filter(Boolean), weight: clamp(row.weight, 0, 10) }))
         .filter((row) => row.chords.length),
@@ -1179,13 +1188,242 @@ export function createGenreRules(page) {
     if (select.dataset.bound) return;
     select.dataset.bound = '1';
     const slot = document.getElementById('genre-rules-chords-as-info');
-    if (slot) infoButton(slot, 'how chords are read', 'From the scale: a numeral is a step of the scale in play, and the scale decides whether it sounds major or minor. VI7 in a major key is a minor chord, and the same loop changes colour with the mode. As written: each chord sounds as its symbol says, in the key or out of it, and the bass, melody, arp and other tracks follow its notes. Pick each chord in three parts: a flat or sharp if it has one, the numeral (capital for a major chord, small for a minor one; they count the major scale whatever the mode, so \u266dVI is always eight semitones above the home note), and its colour. The modes\u2019 stand-ins and the swap for a diminished chord do not apply, Energy does not widen the chords, and a progression may hold sixteen. Changing this does not rewrite your progressions, so check them after.');
+    if (slot) infoButton(slot, 'how chords are read', 'From the scale: a numeral is a step of the scale in play, and the scale decides whether it sounds major or minor. VI7 in a major key is a minor chord, and the same loop changes colour with the mode. As written: each chord sounds as its symbol says, in the key or out of it, and the bass, melody, arp and other tracks follow its notes. Pick each chord in three parts: a flat or sharp if it has one, the numeral (capital for a major chord, small for a minor one; they count the major scale whatever the mode, so \u266dVI is always eight semitones above the home note), and its colour. The modes\u2019 stand-ins and the swap for a diminished chord do not apply, Energy does not widen the chords, and a progression may hold sixteen. A written genre can also make its chords from a song form instead of loops. Changing this does not rewrite your progressions, so check them after.');
     describe(select, 'From the scale: a numeral is a step of the scale, which decides major or minor. As written: a chord sounds as its symbol says, so bII7 and VI7b9 play outside the key.');
     select.addEventListener('change', () => {
       page.rulesModelDirty = true;
       page.rulesModel.chordsAs = chordsAsOf(select.value);
       renderRulesUI();
     });
+    const from = document.getElementById('genre-rules-chords-from');
+    if (!from) return;
+    describe(from, 'Chord loops: a piece draws one loop and keeps coming back to it. A song form: you set the bars, such as a 12-bar blues, and a few rules make different chords for them each time round.');
+    from.addEventListener('change', () => {
+      page.rulesModelDirty = true;
+      page.rulesModel.songForm = from.value === 'form';
+      if (page.rulesModel.songForm) page.rulesModel.changes ??= structuredClone(CHANGE_STARTS.blues);
+      renderRulesUI();
+    });
+  }
+
+  // -- a song form (chord-changes.js) ------------------------------------------
+
+  /** Whether the chords are made from the song form: only written chords can be. */
+  const formInUse = (m) => m.chordsAs === 'written' && m.songForm && Boolean(m.changes);
+
+  const RULE_DIALS = {
+    plagal: ['To the IV', 'How often a plain chord gives its second half to the chord a fourth above it: C becomes C, F.'],
+    prepare: ['Lead-ins', 'How often a chord is led into by the seventh chord a fifth above it. Each lead-in may get one of its own, working backwards: before G7 comes D7, before that A7.'],
+    minor: ['Minor lead', 'How often a lead-in is minor: Dm7 before G7 rather than D7. It only acts on Lead-ins. The one before a minor lead-in is always a dominant.'],
+    tritone: ['Slide in', 'How often a seventh chord that leads a fifth down is swapped for the one a semitone above where it is going: Db7 to C in place of G7 to C.'],
+    passing: ['Passing', 'How often a diminished chord fills the step up between a chord and the one a tone above it: C, C#dim7, Dm7.'],
+    climb: ['Climb', 'How often the end of a long plain major chord climbs through the two chords above it: C, Dm7, Em7.'],
+  };
+
+  const FORM_INFO = [
+    'You write the plain chords and how many bars each lasts, in up to four parts, and the order the parts are played in. The app then changes those chords by the six rules, so every time round is different and always fills the same bars. No AI: each rule is a throw of the dice at the odds you set, and at 0% it never happens.',
+    ...CHANGE_RULES.map((id) => `${RULE_DIALS[id][0]}. ${RULE_DIALS[id][1]}`),
+    'A chord with a seventh leads somewhere, so To the IV leaves it alone. The rules look only inside one part, and a part that comes back in the same time round has the same chords again.',
+    'Chord length, chord change rate and Loop chance do not apply to a song form. A change of section or of key does not cut it short, and in Jam it goes on counting while the band follows you, so the band rejoins it where it would be by then.',
+    'The rules are from Mark Steedman\u2019s grammar for jazz chord sequences (1984).',
+  ].join('\n\n');
+
+  /** A plain select: `options` as [value, words]. */
+  function formSelect(className, title, options, value, onChange) {
+    const select = document.createElement('select');
+    select.className = className;
+    describe(select, title);
+    select.setAttribute('aria-label', title);
+    for (const [v, words] of options) {
+      const opt = document.createElement('option');
+      opt.value = String(v);
+      opt.textContent = words;
+      select.append(opt);
+    }
+    select.value = String(value);
+    select.addEventListener('change', () => {
+      page.rulesModelDirty = true;
+      onChange(select.value);
+      renderRulesUI();
+    });
+    return select;
+  }
+
+  const barsText = (bars) => `${bars === 0.5 ? '' : Math.floor(bars)}${bars % 1 ? '\u00bd' : ''}`;
+  const BAR_LENGTHS = Array.from({ length: CHANGE_CHORD_BARS_MAX * 2 }, (_, i) => (i + 1) / 2)
+    .map((bars) => [bars, `${barsText(bars)} ${bars > 1 ? 'bars' : 'bar'}`]);
+
+  function renderSongForm() {
+    const m = page.rulesModel;
+    const used = formInUse(m);
+    const from = document.getElementById('genre-rules-chords-from');
+    if (from) {
+      from.hidden = m.chordsAs !== 'written';
+      from.value = m.songForm ? 'form' : 'loops';
+    }
+    const box = document.getElementById('genre-rules-form-ui');
+    if (!box) return;
+    box.hidden = !used;
+    box.innerHTML = '';
+    // The loops and swaps are kept, and are not what plays.
+    for (const id of ['genre-rules-progressions-ui', 'genre-rules-progressions-more', 'genre-rules-subs-ui', 'genre-rules-subs-label']) {
+      const el = document.getElementById(id);
+      if (el) el.hidden = used;
+    }
+    if (!used) return;
+    const form = m.changes;
+    const line = (...items) => {
+      const row = document.createElement('div');
+      row.className = 'rules-row';
+      row.append(...items);
+      box.append(row);
+      return row;
+    };
+    const say = (text, className = 'hint') => {
+      const el = document.createElement('span');
+      el.className = className;
+      el.textContent = text;
+      return el;
+    };
+    const start = (label, id) => rulesButton(label, 'Replaces the parts, the order and the rules below.', () => {
+      m.changes = structuredClone(CHANGE_STARTS[id]);
+    }, 'secondary-button rules-add');
+    infoButton(line(start('Start from a 12-bar blues', 'blues'), start('Start from a 32-bar AABA', 'aaba')), 'a song form', FORM_INFO);
+    for (const id of CHANGE_PARTS.filter((part) => form.parts[part])) {
+      const part = form.parts[id];
+      const row = line(say(id, 'rules-form-part'));
+      row.dataset.part = id;
+      part.forEach((entry, i) => {
+        const title = `Part ${id}, chord ${i + 1}`;
+        const chip = writtenChip(entry.chord, title, (next) => {
+          if (next === null) part.splice(i, 1);
+          else entry.chord = next;
+        }, part.length > 1);
+        chip.append(formSelect('rule-part rule-bars', `${title}: how long it lasts`, BAR_LENGTHS, entry.bars, (v) => { entry.bars = Number(v); }));
+        row.append(chip);
+      });
+      row.append(rulesButton('+', `Add a chord to part ${id}`, () => { part.push({ ...part[part.length - 1] }); }));
+      if (id !== 'A') {
+        row.append(rulesButton('\u00d7', `Remove part ${id}`, () => {
+          delete form.parts[id];
+          form.order = form.order.replaceAll(id, '');
+        }, 'rules-mini-button rules-remove'));
+      }
+      row.append(say(changesBarsWords(form, id)));
+    }
+    const free = CHANGE_PARTS.find((id) => !form.parts[id]);
+    const order = document.createElement('input');
+    order.type = 'text';
+    order.className = 'rules-form-order';
+    order.id = 'genre-rules-form-order';
+    order.maxLength = CHANGE_ORDER_MAX;
+    order.spellcheck = false;
+    order.value = form.order;
+    describe(order, 'The parts in the order they are played, as letters: A for one part on its own, AABA for a 32-bar song. Up to eight.');
+    order.addEventListener('change', () => {
+      page.rulesModelDirty = true;
+      form.order = order.value.replace(/\s+/g, '').toUpperCase();
+      renderRulesUI();
+    });
+    const label = document.createElement('label');
+    label.htmlFor = order.id;
+    label.className = 'hint';
+    label.textContent = 'Order';
+    line(...(free ? [rulesButton('+ part', `Add part ${free}`, () => {
+      form.parts[free] = [{ chord: 'IV', bars: 4 }, { chord: 'V7', bars: 4 }];
+      form.order += free;
+    }, 'secondary-button rules-add')] : []), label, order, say(`${changesBarsWords(form)} in all`, 'hint rules-form-total'));
+    const dials = document.createElement('div');
+    dials.className = 'rules-dials';
+    dials.id = 'genre-rules-form-dials';
+    box.append(dials);
+    for (const id of CHANGE_RULES) {
+      const [name, hint] = RULE_DIALS[id];
+      rulesSpanDial(dials, `essence.changes.${id}`, spanOf(form.odds[id]), (pair) => { form.odds[id] = pair[0]; }, {
+        label: name, min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse, hint,
+        refused: `${name} is one chance: 0% never, 100% wherever it can.`,
+      });
+    }
+    const half = form.shortest === 0.5;
+    const fresh = { pass: 'every time round', section: 'after a new section', piece: 'once a piece' };
+    rulesFold(box, 'songform', `Shortest chord ${half ? 'half a bar' : 'one bar'}; new chords ${fresh[form.fresh]}`, (more) => {
+      const row = document.createElement('div');
+      row.className = 'rules-row';
+      row.append(
+        formSelect('rule-choice rules-form-shortest', 'The shortest chord a rule may make. Chords you write yourself may be half a bar either way.',
+          [[1, 'Shortest chord: one bar'], [0.5, 'Shortest chord: half a bar']], form.shortest, (v) => { form.shortest = Number(v); }),
+        formSelect('rule-choice rules-form-fresh', 'When the rules make new chords: every time the form comes round, the first time it comes round after a new section starts, or once for the whole piece.',
+          Object.entries(fresh).map(([v, words]) => [v, `New chords: ${words}`]), form.fresh, (v) => { form.fresh = v; }),
+      );
+      more.append(row);
+    });
+    const make = document.createElement('button');
+    make.type = 'button';
+    make.className = 'secondary-button rules-add';
+    make.id = 'genre-rules-form-make';
+    make.textContent = 'Make new chords';
+    describe(make, 'Throws the dice again for the chords. While it plays, they start when the form next comes round.');
+    make.addEventListener('click', makeNewChords);
+    line(make, say('', 'hint rules-form-said'));
+    const chart = document.createElement('ol');
+    chart.className = 'rules-form-chart';
+    chart.setAttribute('aria-label', 'The chords last made, bar by bar');
+    box.append(chart);
+    drawFormChart();
+  }
+
+  /** The chords the form last made: the ones playing, or the ones a start would play. */
+  function drawFormChart() {
+    const chart = document.querySelector('#genre-rules-form-ui .rules-form-chart');
+    if (!chart || document.getElementById('genre-rules').hidden) return;
+    const harmony = page.settings.harmony || {};
+    const live = engine.running ? engine.getResolved?.()?.hook : null;
+    const set = live?.bars ? live.written.map((slot, i) => ({ ...slot, bars: live.bars[i] ?? 1 }))
+      : (Array.isArray(harmony.seed) ? harmony.seed.filter((slot) => slot?.bars) : []);
+    const { root, mode } = page.settings;
+    const { nameWrittenChord, pitchClass } = page.engineModule;
+    const key = pitchClass(root) ?? 0;
+    // One cell a bar, each with the chords that sound in it.
+    const cells = [];
+    let at = 0;
+    set.forEach((slot, i) => {
+      const name = nameWrittenChord((slot.root + key) % 12, slot.quality, { root, mode, degree: slot.degree });
+      for (let bar = Math.floor(at); bar < at + slot.bars; bar += 1) (cells[bar] ??= []).push([i, name]);
+      at += slot.bars;
+    });
+    const text = cells.map((bar) => bar.map(([, name]) => name).join(' '));
+    if (chart.dataset.text !== text.join('|')) {
+      chart.dataset.text = text.join('|');
+      chart.replaceChildren(...text.map((words) => {
+        const cell = document.createElement('li');
+        cell.textContent = words;
+        return cell;
+      }));
+    }
+    cells.forEach((bar, i) => {
+      if (live && bar.some(([index]) => index === live.index)) chart.children[i].setAttribute('aria-current', 'true');
+      else chart.children[i].removeAttribute('aria-current');
+    });
+    const said = document.querySelector('#genre-rules-form-ui .rules-form-said');
+    const words = !harmony.changes ? 'These chords were set by hand, so the form is not making any. Make new chords goes back to it.'
+      : live?.waiting ? 'New chords start when the form comes round.' : '';
+    if (said && said.textContent !== words) said.textContent = words;
+  }
+  if (typeof engine.on === 'function') for (const event of ['chord', 'bar', 'state']) engine.on(event, drawFormChart);
+
+  /** New dice for the chords alone, from the form as the panel shows it. */
+  function makeNewChords() {
+    const changes = cleanChanges(page.rulesModel?.changes);
+    if (!changes || !formInUse(page.rulesModel)) {
+      applyGenreRules();
+      return;
+    }
+    const seed = makeChanges(changes).map(page.engineModule.writtenSlot);
+    page.settings.harmony = { ...page.settings.harmony, seed, changes };
+    engine.setParams({ harmony: { seed, changes } });
+    persistSettings();
+    renderProgression();
+    drawFormChart();
   }
 
   const maskHitAt = (mask, i) => /[xX]/.test(mask[i]);
@@ -1242,6 +1480,7 @@ export function createGenreRules(page) {
     const m = page.rulesModel;
     renderEssenceRules();
     renderChordsAs();
+    renderSongForm();
     const chip = m.chordsAs === 'written' ? writtenChip : chordChip;
 
     const prog = document.getElementById('genre-rules-progressions-ui');
@@ -1468,6 +1707,7 @@ export function createGenreRules(page) {
     }
     return {
       chordsAs: chordsAsOf(m.chordsAs),
+      changes: m.songForm && m.changes ? structuredClone(m.changes) : null,
       modeNumerals: standIns,
       standInRows: (m.modeNumerals || []).map((entry) => ({ ...entry })),
       articulation: [...(m.articulation || [])],
@@ -1577,7 +1817,11 @@ export function createGenreRules(page) {
         return `${page.TRACK_LABELS[id] || id}: at least one voice needs a weight above 0.`;
       }
     }
-    for (const entry of form.progressionGrammar) {
+    // What the form in use does not read is not checked: it is not on show.
+    const songForm = form.chordsAs === 'written' && Boolean(form.changes);
+    const fault = songForm && changesFault(form.changes);
+    if (fault) return fault;
+    for (const entry of songForm ? [] : form.progressionGrammar) {
       const line = isPlainObject(entry) ? entry.value : entry;
       const chords = line.split(/\s+/);
       if (form.chordsAs === 'written') {
@@ -1595,7 +1839,7 @@ export function createGenreRules(page) {
       }
       if (isPlainObject(entry) && (!Number.isFinite(entry.weight) || entry.weight < 0)) return 'A progression needs a weight of 0 or more.';
     }
-    if (form.progressionGrammar.length && !form.progressionGrammar.some((entry) => !isPlainObject(entry) || entry.weight > 0)) {
+    if (!songForm && form.progressionGrammar.length && !form.progressionGrammar.some((entry) => !isPlainObject(entry) || entry.weight > 0)) {
       return 'At least one progression needs a weight above 0 (or remove them all to stop ruling it).';
     }
     // Rebuild rule: stand-ins, articulation, pocket.
@@ -1646,7 +1890,7 @@ export function createGenreRules(page) {
         return `Syncopation cells use only x and - (2 to 16 steps): "${cell}"`;
       }
     }
-    for (const rule of form.substitutionRules || []) {
+    for (const rule of songForm ? [] : form.substitutionRules || []) {
       if (form.chordsAs === 'written') {
         const fault = writtenChordFault(rule.from) || writtenChordFault(rule.to);
         if (fault) return `Substitution ${rule.from} \u2192 ${rule.to}: ${fault}`;
@@ -1705,6 +1949,10 @@ export function createGenreRules(page) {
       overrides.progressionGrammar = form.progressionGrammar;
     }
     if (form.chordsAs !== chordsAsOf(own.chordLanguage?.chordsAs)) overrides.chordsAs = form.chordsAs;
+    {
+      const mine = cleanChanges(form.changes);
+      if ((mine || !form.changes) && canonicalJson(mine) !== canonicalJson(cleanChanges(own.chordLanguage?.changes))) overrides.changes = mine;
+    }
     if (canonicalJson(form.modeNumerals) !== canonicalJson(isPlainObject(own.chordLanguage?.modeNumerals) ? own.chordLanguage.modeNumerals : {})) {
       overrides.modeNumerals = form.modeNumerals;
     }
@@ -1892,6 +2140,7 @@ export function createGenreRules(page) {
     say(null);
     page.rulesModelDirty = false;
     syncGenreRulesUI();
+    drawFormChart();
     if (live) return;
     sayUnderDials(
       'Re-drawn from your rules — same dice, so only what you changed, changes. '
