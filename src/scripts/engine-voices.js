@@ -52,13 +52,6 @@ const SILENCE = 1e-4;
 /** How long cancel() takes to fade a note out. Short, but not a click. */
 const CANCEL_FADE = 0.05;
 /**
- * open question 49: the shortest ramp a slur takes to a NEW level (the slurred
- * note's own velocity), so a quiet-to-loud slur swells rather than steps, and
- * the velocity floor that keeps the (v'/v)^2 scale finite for a v=0 note.
- */
-const SLUR_LEVEL_RAMP = 0.02;
-const SLUR_VELOCITY_FLOOR = 0.01;
-/**
  * The longest fade a caller may ask cancel() for. 2026-12-15: a 50 ms fade
  * does not click, but on a sustained chord it is still a CUT — the owner heard
  * the pad's chord "cut out abruptly" at Finish's closing bar, where the engine
@@ -626,13 +619,7 @@ function createRig(ctx, destination, note) {
      */
     legato({ freq, amp, level: holdLevel, release, until }) {
       if (!(holdLevel > SILENCE * 2) || !Number.isFinite(freq) || freq <= 0) return;
-      // `velocity` is the one this level was struck for: every sustaining
-      // voice holds level(base, v) x sustain, so a slurred note of another
-      // velocity holds this level x (v'/v)^2 (open question 49, see glide()).
-      held = {
-        freq, amp, level: holdLevel, release: Math.max(release, 0.01), until,
-        velocity: Math.max(velOf(note), SLUR_VELOCITY_FLOOR),
-      };
+      held = { freq, amp, level: holdLevel, release: Math.max(release, 0.01), until };
     },
 
     /**
@@ -644,14 +631,9 @@ function createRig(ctx, destination, note) {
      * slurred run). Melody and bass both ship mono+glide by default, so this
      * was every legato note of two shipped voices.
      */
-    holdAlso(param, { level, release, at }) {
+    holdAlso(param, { level, release }) {
       if (!param || !(level > SILENCE * 2)) return;
-      // `at(v)`, when given, is the level this layer holds for a note of
-      // velocity v; a slur re-holds it there. Without it the layer keeps its
-      // own level and only follows the main amp it feeds.
-      alsoHeld.push({
-        param, level, release: Math.max(release, 0.01), at: typeof at === 'function' ? at : null,
-      });
+      alsoHeld.push({ param, level, release: Math.max(release, 0.01) });
     },
 
     /** Retire one source early — used by grains and one-shot transients. */
@@ -682,37 +664,7 @@ function createRig(ctx, destination, note) {
     },
   };
 
-  const handle = () => ({ cancel, glide, extend });
-
-  /**
-   * Hold this still-sounding note on to `until`, at the level it has: a tempo
-   * that slows mid-bar moves the end a held note was given (see retimeHeld in
-   * the engine). Only the release is re-timed, from the moment it was due, so
-   * the note is untouched up to there and nothing steps. True when it took.
-   *
-   * False for a struck voice (it has no hold), for a note already releasing or
-   * cancelled, and without cancelAndHoldAtTime (Firefox): that is glide()'s
-   * rule, and there a mono line re-strikes at every note as it is.
-   */
-  function extend(until) {
-    if (cleaned || cancelled || !held || !(until > held.until)) return false;
-    if (held.until <= ctx.currentTime) return false;
-    const params = [{ param: held.amp, release: held.release }, ...alsoHeld];
-    if (params.some(({ param }) => typeof param.cancelAndHoldAtTime !== 'function')) return false;
-    for (const { param, release } of params) {
-      param.cancelAndHoldAtTime(held.until);
-      param.setTargetAtTime(SILENCE, until, release / 5);
-    }
-    held.until = until;
-    const stopAt = until + held.release + 0.05;
-    for (const source of sources) {
-      // A layer that ends by itself (a pluck's click) keeps its own end.
-      if (source.stop !== null || source.stopTime >= stopAt) continue;
-      source.stopTime = stopAt;
-      source.node.stop(stopAt);
-    }
-    return true;
-  }
+  const handle = () => ({ cancel, glide });
 
   /**
    * Take this still-sounding note over at a new pitch (v12 mono legato):
@@ -721,7 +673,7 @@ function createRig(ctx, destination, note) {
    * continuous sound. Returns a handle for the note that now sounds, or null
    * when there is nothing left to take over — the caller then plays normally.
    */
-  function glide({ freq, when, duration, glide: seconds, velocity }) {
+  function glide({ freq, when, duration, glide: seconds }) {
     if (cleaned || cancelled || !held) return null;
     if (!Number.isFinite(freq) || freq <= 0) return null;
     const at = Math.max(Number.isFinite(when) ? when : ctx.currentTime, ctx.currentTime);
@@ -767,44 +719,14 @@ function createRig(ctx, destination, note) {
     // amplitude should arrive the way its pitch does. Where the method is
     // missing, glide() has already refused the takeover (above).
     // Never past the note's own end (2026-11-06): a slurred note shorter than
-    // the move (a swung off-16th at 220 bpm is ~20 ms) must still be released
-    // on time (tests/onset-render.mjs, short slur: nine voices red).
-    //
-    // 27.0 beta 4: the move is setTargetAtTime, NOT a linear ramp. A ramp is
-    // measured from the PREVIOUS event, and cancelAndHoldAtTime inserts none
-    // while the envelope is simply holding — which is where nearly every slur
-    // lands. The ramp was therefore anchored where the first note's decay had
-    // ended, so the FIRST note crept towards the second one's level for its
-    // whole length (0.1 into 1 rendered at 0.43 half a second early), and a
-    // slur booked while that note was already sounding stepped the level on the
-    // spot. The outro learned the same lesson on 2026-10-30. setTargetAtTime
-    // starts from whatever the gain IS at `at` and needs no anchor
-    // (tests/slur-level-render.mjs).
-    //
-    // open question 49 (2026-12-18): the slurred note arrives at ITS OWN level.
-    // `held.level` was the level of the note that BEGAN the chain, so a quiet
-    // approach note (0.25) slurred over a downbeat (0.92) held every note
-    // after it 22.6 dB down until the chain broke — New Age seed 1001 played
-    // 19 dB apart on two runs. The new level is reached by the same move, and
-    // a level change gets at least SLUR_LEVEL_RAMP of it (where the note is
-    // that long), so a 22 dB move is a swell, never a step.
-    let settle = Math.min(constant * 3, 0.03, sustainEnd - at);
-    if (Number.isFinite(velocity)) {
-      const v = Math.max(clamp(velocity, 0, 1), SLUR_VELOCITY_FLOOR);
-      const scale = (v * v) / (held.velocity * held.velocity);
-      if (Math.abs(scale - 1) > 1e-6) {
-        held.level = Math.max(held.level * scale, SILENCE * 2);
-        for (const layer of alsoHeld) {
-          if (layer.at) layer.level = Math.max(layer.at(v), SILENCE * 2);
-        }
-        held.velocity = v;
-        settle = Math.min(Math.max(settle, SLUR_LEVEL_RAMP), sustainEnd - at);
-      }
-    }
-    // 95 % of the way there after `settle`, like the pitch.
-    const approach = settle / 3;
+    // the ramp (a swung off-16th at 220 bpm is ~20 ms) put the ramp's end
+    // AFTER the release, so the ramp was the last event and the level stuck
+    // until the sources stopped — a held note ending in a hard cut
+    // (tests/onset-render.mjs, short slur: nine voices red).
+    const settle = Math.min(constant * 3, 0.03, sustainEnd - at);
     held.amp.cancelAndHoldAtTime(at);
-    held.amp.setTargetAtTime(held.level, at, approach);
+    held.amp.linearRampToValueAtTime(held.level, at + settle);
+    held.amp.setValueAtTime(held.level, sustainEnd);
     // An RC release rather than a ramp to a floor: the envelope is being
     // re-held here, not re-struck, and a target decay cannot collide with
     // whatever the next takeover schedules on top of it. A fifth of the
@@ -817,7 +739,8 @@ function createRig(ctx, destination, note) {
       // A layer param lacking the method in a browser that has it on the main
       // amp does not exist; the guard keeps a stand-in param from throwing.
       if (typeof layer.param.cancelAndHoldAtTime === 'function') layer.param.cancelAndHoldAtTime(at);
-      layer.param.setTargetAtTime(layer.level, at, approach);
+      layer.param.linearRampToValueAtTime(layer.level, at + settle);
+      layer.param.setValueAtTime(layer.level, sustainEnd);
       layer.param.setTargetAtTime(SILENCE, sustainEnd, layer.release / 5);
     }
     held.until = sustainEnd;
@@ -868,10 +791,8 @@ function createRig(ctx, destination, note) {
         out.gain.cancelAndHoldAtTime(t);
       } else {
         out.gain.cancelScheduledValues(t);
+        out.gain.setValueAtTime(v, t);
       }
-      // Both ways: before the first fade begins the hold inserts no event, and
-      // a ramp with no anchor would start fading at once instead of at `t`.
-      out.gain.setValueAtTime(v, t);
       out.gain.exponentialRampToValueAtTime(SILENCE, t + span);
       cancelRamp = { t0: t, v0: v, t1: t + span };
       stopSourcesBy(t + span + 0.01);
@@ -923,8 +844,6 @@ function takeOver(ctx, note, freq) {
     when: timeOf(ctx, note),
     duration: durOf(note, 1),
     glide: typeof from.glide === 'number' ? from.glide : 0.05,
-    // open question 49: the new note's own velocity, which the engine books.
-    velocity: velOf(note),
   });
 }
 
@@ -3088,7 +3007,7 @@ function bassBreath(ctx, destination, note, patch) {
     peak: airPeak,
   });
   // The voice is NAMED for this layer: a slur must carry it too.
-  rig.holdAlso(airGain.gain, { level: airPeak, release, at: (vel) => 0.08 + 0.06 * vel });
+  rig.holdAlso(airGain.gain, { level: airPeak, release });
   lfo(rig, band.frequency, { t, rate: 0.23, depth: f * 0.5 });
 
   const peak = level(PEAK.bass * 0.95, v);
@@ -3435,9 +3354,7 @@ function melodyFlute(ctx, destination, note, patch) {
   airGain.gain.exponentialRampToValueAtTime(SILENCE, t + attack + hold + release);
   // The breath is half of what makes this a flute: a slur must carry it, or
   // notes 2+ of a legato phrase are a bare sine (melody ships mono+glide).
-  rig.holdAlso(airGain.gain, {
-    level: breathSustain, release, at: (vel) => Math.max(0.025 + 0.035 * vel, SILENCE * 2),
-  });
+  rig.holdAlso(airGain.gain, { level: breathSustain, release });
 
   // Loudness match, not peak match: the flute HOLDS its level where pluck,
   // bell and keys decay away from theirs, so an equal peak reads several dB
@@ -5147,9 +5064,9 @@ export const VOICES = {
       engineType: ENGINE_TYPES.melody.stab,
       defaults: DEFAULTS.melody.stab,
       controls: CONTROLS.melody.stab,
-      // Opt-in since v0.0.316. Requirement: the organ stab must not turn up
-      // uninvited, because it sounds jarring in most genres. It was heard in
-      // Synthwave, which never names it: the melody's voice wander drew it. No stock genre or
+      // Opt-in since v0.0.316. The owner, by ear on v0.0.314: "I HATE YOUR
+      // ORGAN STAB. It's jarring, garish and awful" — heard in Synthwave, which
+      // never names it: the melody's voice wander drew it. No stock genre or
       // preset names it now (Deep House's lead moved to tines) and the wander
       // never lands on it. It stays in the picker because it is the only host
       // the New additive door has, and stored pieces and share links name it.

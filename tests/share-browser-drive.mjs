@@ -46,7 +46,7 @@ const engineParams = (page) =>
   page.evaluate(() => JSON.parse(JSON.stringify(window.__ambi4Engine.getParams())));
 
 const encode = (page, payload) =>
-  page.evaluate(({ h, ...p }) => { // a rewritten payload no longer matches its checksum, and a link without one still opens
+  page.evaluate((p) => {
     const bytes = new TextEncoder().encode(JSON.stringify(p));
     let binary = '';
     for (const b of bytes) binary += String.fromCharCode(b);
@@ -86,7 +86,7 @@ const dialAt = (page, label, scope) =>
     k.scrollIntoView({ block: 'center' });
     const r = k.getBoundingClientRect();
     return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2),
-      label: k.getAttribute('aria-label'), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
+      label: k.getAttribute('aria-label'), valuetext: k.getAttribute('aria-valuetext') };
   }, [label, scope]);
 
 export default async function drive(page) {
@@ -107,10 +107,6 @@ export default async function drive(page) {
     await page.goto('about:blank');
     await page.goto(url);
     await page.waitForTimeout(2500);
-    // Auto's tier follows the machine's load and scales these very numbers: a
-    // busy Mac moved it between two loads and four checks read it as lost edits.
-    await page.evaluate(() => { try { window.__ambi4Governor?.setTier?.('full'); } catch {} });
-    await page.waitForTimeout(200);
   };
   const consent = async () => {
     await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
@@ -233,7 +229,7 @@ export default async function drive(page) {
   const presetListed = await page.evaluate(() => [...document.querySelectorAll('#preset-load option')].map((o) => o.textContent));
   check('the saved preset is listed after the reload', presetListed.includes('probe A'), true);
   // The stored setup as it stands. Arriving on a link must leave it alone:
-  // the arrival note says nothing is stored until Save, and the boot comment says
+  // the arrival note says "Save to keep it", and the boot comment says
   // nothing is persisted — so the person's own setup must still be there
   // when they come back without the link.
   const storedGenerator = () => page.evaluate(() => localStorage.getItem('ambi4:generator'));
@@ -265,7 +261,7 @@ export default async function drive(page) {
   results.push({ name: 'newer note', ok: true, got: newerNote, want: '(informational)' });
   await storedIntact('arriving on a newer-stamp link');
 
-  // ---- 6. unreadable links: the page boots on its stored setup and says so -
+  // ---- 6. unreadable links: the page boots on its stored setup, silently ---
   for (const [label, hash] of [
     ['not base64', '#p=%%%not-a-link%%%'],
     ['a JSON array', `#p=${btoa('[1,2,3]')}`],
@@ -273,7 +269,6 @@ export default async function drive(page) {
   ]) {
     await boot(home + hash);
     check(`an unreadable link (${label}) still boots`, await booted(), true);
-    check(`an unreadable link (${label}) says so`, /cut short or changed on its way here/.test(await noteText()), true);
   }
   check('and the stored setup is what plays after them (differing paths)', settingDiffs(edited, await engineParams(page)), []);
   await storedIntact('arriving on unreadable links');

@@ -1,11 +1,11 @@
 # Compose/create mode — spec, first draft (2026-07-29)
 
-Drafted from the owner's two in-chat briefs of 2026-07-29 (kept verbatim in
-the project's private notes) and his standing rulings. This is the spec the TODO's
+Drafted from the owner's two in-chat briefs of 2026-07-29 (verbatim in the
+brain2 Q&A archive) and his standing rulings. This is the spec the TODO's
 "spec before build" item asked for.
 
 **Status corrected 2026-07-31** (the audit found this file still saying nothing
-was built): the owner reviewed it in owner item 96 and MOST of it has shipped.
+was built): the owner reviewed it in his item 96 and MOST of it has shipped.
 Built: the Create door itself, rebuilt to his 103 (v0.0.85/89/90) — Blank slate
 that empties everything including FX, the Zero buttons, guided start,
 tap-a-rhythm with raw-take retention and Re-fit (v0.0.87/107), typed chords
@@ -26,16 +26,16 @@ and the shipped Create door disagree, the door is what he reviewed.
 | Row | Status | Where |
 |---|---|---|
 | Play or type a melody, chords derived | SHIPPED | Write: Melody (any tuned track, v0.0.152), touch keys v0.0.240, Fit chords to the tune v0.0.155 |
-| Play or type a chord sequence, melody derived | SHIPPED | Typed chords in the Chords row itself; Jam, which puts the band on the chord you play, is the played half; Words sings over the loop; and Write a tune over these chords (this build) derives a plain melody from whatever loop is set onto any tuned track's grid — pure module src/scripts/tune-from-chords.js, rules pinned in tests/tune-from-chords-smoke.mjs: chord tones on the beats, stepwise passing/neighbour tones between, an arch per four-bar phrase, density from Complexity, a cadence at the end, the track's register (a texture-voiced track in the texture's 79-100 band), deterministic per loop and seed. A written tune is a chain of at most eight bars, so it follows the loop only at a fixed chord length whose pass fits eight bars: Auto, One per section and a longer pass (four chords at four bars) are set to the longest that fits (chordBarsForTune), and the tip says so |
+| Play or type a chord sequence, melody derived | SHIPPED | Typed chords in the Chords row itself; Follow my chords (v0.0.250) is the played half; Words sings over the loop; and Write a tune over these chords (this build) derives a plain melody from whatever loop is set onto any tuned track's grid — pure module src/scripts/tune-from-chords.js, rules pinned in tests/tune-from-chords-smoke.mjs: chord tones on the beats, stepwise passing/neighbour tones between, an arch per four-bar phrase, density from Complexity, a cadence at the end, the track's register (a texture-voiced track in the texture's 79-100 band), deterministic per loop and seed. A written tune is a chain of at most eight bars, so it follows the loop only at a fixed chord length whose pass fits eight bars: Auto, One per section and a longer pass (four chords at four bars) are set to the longest that fits (chordBarsForTune), and the tip says so |
 | Start with a beat, tap a rhythm | SHIPPED | Write: Beat (v0.0.147, any kit v0.0.153), Tap a rhythm (v0.0.87/107) onto any kit, a user's own included, through an "onto" picker in the same row (v0.0.262; the built-in kit first, the raw take and Re-fit follow the kit tapped on) |
 | Hum / whistle, then sing | OPEN, long-term | Needs the v0.2.x audio-in track |
 | Start with words | SHIPPED | Write: Words, v0.0.148 |
 | Start with ANY track | SHIPPED | Melody, Words, MIDI file onto any tuned/sequenced track (v0.0.152); Beat onto any kit (v0.0.153); Chords START the pad (typed chords and Fit chords switch it on after Blank slate); a MIDI file is hand-written and enters at once. Texture (v0.0.262): an OPT-IN step grid — absent is today's drift to the draw (texture stays out of SEQUENCED_TRACKS, the draw-order list; tests/texture-grid-smoke.mjs pins the gridless stream to dev's digests), a Manual grid plays exactly its steps. Write: Melody targets it and starts it; its editor shows the grid, or Add a step grid when it has none |
 | Guided start | SHIPPED | Help me start, v0.0.135 |
-| Authored-versus-generated seam | BLOCKED | open question 18 (what a hand-edited step does); staged entry of a typed line inside a genre is open question 19 |
+| Authored-versus-generated seam | BLOCKED | fromClaude 18 (what a hand-edited step does); staged entry of a typed line inside a genre is fromClaude 19 |
 | Simple and Advanced both | SHIPPED | the Create door, his 96 |
 | MIDI-file import | SHIPPED | v0.0.134, compose side per his 96 |
-| Recipe sheet | SHIPPED | Recipe, beside the genre picker: read only, each line a link to its control, Copy as text (`docs/dial-control-plane-plan.md` 1.5) |
+| Recipe sheet | BLOCKED | fromClaude 22 |
 
 ## What it is
 
@@ -48,7 +48,7 @@ not here.
 
 ## The governing rule it inherits
 
-The everything-editable ruling (owner item 79) is the spine of the mode: *"all
+The everything-editable ruling (his item 79) is the spine of the mode: *"all
 of the data required to produce what you hear is visible, and if you edit
 that, what you hear will change… the app isn't doing anything in secret,
 EVERYTHING can be edited."* In compose terms:
@@ -71,7 +71,7 @@ of these."
 
 | Start with | Enter it by | Derivations offered |
 |---|---|---|
-| Chords (pad) | Type (in the Chords row itself — writing chords switches the pad on; the roman-numeral loop editor, v0.0.68/76, is one press away) · play (Jam) | Melody suggestion — SHIPPED as Write a tune over these chords, onto any tuned track; bass root-following |
+| Chords (pad) | Type (in the Chords row itself — writing chords switches the pad on; the roman-numeral loop editor, v0.0.68/76, is one press away) · play (Follow my chords, v0.0.250) | Melody suggestion — SHIPPED as Write a tune over these chords, onto any tuned track; bass root-following |
 | Melody | Play · type into the step grid (needs the pitch-editable grid from the transparency build) | Chord suggestion — SHIPPED v0.0.155 as Fit chords to the tune, reading any tuned track's grid whatever put the notes there |
 | Beat (percussion) | Step editor · **tap a rhythm — space bar or button** (his "love it") | Bass placement coupling (bass-follows-kick, from the Energy brief) |
 | Bass | Play · type | Kick coupling the other way; chord roots |

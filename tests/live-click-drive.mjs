@@ -286,7 +286,7 @@ const dialAt = (page, label, scope = '') =>
     if (!k) return null;
     k.scrollIntoView({ block: 'center' });
     const r = k.getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.getAttribute('aria-valuetext') };
   }, [label, scope]);
 
 const openFoldFor = async (page, selector) => {
@@ -324,7 +324,7 @@ export default async function drive(page) {
   const url = page.url();
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
+  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await until(WATCH, null, 'the engine takes listeners');
 

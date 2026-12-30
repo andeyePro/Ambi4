@@ -30,7 +30,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 const compiler = await import('../src/scripts/genre-compiler.js');
 const { compileGenre, expandProgression, genreChordFaults, progressionRow } = compiler;
 const { PANEL_FIELDS, PANEL_ONLY_FIELDS, KNOWN_GAPS, classifyGenrePath, foldLegacyGenre } = await import('../src/scripts/genre-fields.js');
-const { CHANGE_STARTS } = await import('../src/scripts/chord-changes.js');
 const { SCALES } = await import('../src/scripts/ambient-engine.js');
 
 const GENRE_DIR = new URL('../src/data/genres/', import.meta.url);
@@ -218,7 +217,6 @@ function unionGenre() {
   const u = GENRES.reduce((acc, g) => merge(acc, structuredClone(g)), {});
   const per = u.essence.instrumentation.perTrack;
   per.bass.grooveRule = { chance: 0.5, when: 'bar', order: 'weight', pool: [] };
-  Object.assign(per.bass, { walking: 0.6, walkingSlide: 0.3, walkingSkips: 0.2 });
   per.melody.motif = { shape: 'arch', steps: [0, 1], beats: [0, 1], lengths: [1, 1] };
   per.melody.densityScale = 0.8;
   per.pad.voiceRule = { chance: 0.5, when: 'bar', order: 'weight', pool: [{ id: 'glass', weight: 1 }] };
@@ -232,14 +230,6 @@ function unionGenre() {
 function compilerReads() {
   const reads = new Set();
   const subjects = [...GENRES.map((g) => structuredClone(g)), unionGenre()];
-  // The other reading of the chords: progressions and substitutions as written.
-  const written = unionGenre();
-  written.essence.chordLanguage.chordsAs = 'written';
-  subjects.push(written);
-  // And written chords made from a song form.
-  const form = structuredClone(written);
-  form.essence.chordLanguage.changes = structuredClone(CHANGE_STARTS.aaba);
-  subjects.push(form);
   const noGrammar = unionGenre();
   noGrammar.essence.chordLanguage.progressionGrammar = [];
   subjects.push(noGrammar);

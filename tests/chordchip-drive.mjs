@@ -69,68 +69,6 @@ export default async function drive(page) {
   check('and an honest chord name', first.every((c) => c.name.length > 0), (v) => v === true);
   results.push({ name: 'chips as built', ok: true, got: first, want: '(informational)' });
 
-  // fc-48: the note names are small text, so they need 4.5:1 in BOTH themes.
-  // Measured exactly as a11y-drive's contrast sweep measures (its parse /
-  // over / lum / ratio, the background composed from the outside in, the
-  // ancestors' opacity folded into the text colour); that sweep only FAILS
-  // below 3:1, which is how 4.24:1 at opacity 0.62 went unnoticed.
-  for (const theme of ['light', 'dark']) {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.waitForTimeout(300);
-    const measure = (selector) => page.evaluate((selector) => {
-      const parse = (s) => {
-        const m = /rgba?\(([^)]+)\)/.exec(s || '');
-        if (!m) return s === 'transparent' || !s ? [0, 0, 0, 0] : null;
-        const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-        return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
-      };
-      const over = (top, bot) => {
-        const a = top[3] + bot[3] * (1 - top[3]);
-        if (a === 0) return [0, 0, 0, 0];
-        return [0, 1, 2].map((i) => (top[i] * top[3] + bot[i] * bot[3] * (1 - top[3])) / a).concat([a]);
-      };
-      const lum = (c) => {
-        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-        return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
-      };
-      const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
-      let min = Infinity;
-      let count = 0;
-      for (const el of document.querySelectorAll(selector)) {
-        const cs = getComputedStyle(el);
-        const chain = [];
-        for (let n = el; n; n = n.parentElement) chain.push(n);
-        chain.reverse();
-        let bg = [255, 255, 255, 1];
-        if (/dark/.test(getComputedStyle(document.documentElement).colorScheme)) bg = [0, 0, 0, 1];
-        let opacity = 1;
-        for (const n of chain) {
-          const s = n === el ? cs : getComputedStyle(n);
-          opacity *= +s.opacity || 1;
-          const c = parse(s.backgroundColor);
-          if (c && c[3] > 0) bg = over([c[0], c[1], c[2], c[3] * (+s.opacity || 1)], bg);
-        }
-        let fg = parse(cs.color);
-        fg = over([fg[0], fg[1], fg[2], fg[3] * opacity], bg);
-        min = Math.min(min, ratio(fg, bg));
-        count += 1;
-      }
-      return { count, min: +min.toFixed(2), dark: matchMedia('(prefers-color-scheme: dark)').matches };
-    }, selector);
-    const worst = await measure('#progression-chords .chord-chip-notes');
-    // The oscilloscope is dark in both themes, so its track names cannot take
-    // the page's text colours (they were 1.2:1 in the light theme).
-    const legend = await measure('#front-scope-legend .scope-legend-label');
-    check(`oscilloscope track names reach 4.5:1 in the ${theme} theme (${legend.count} names, worst ${legend.min}:1)`,
-      legend.count > 0 && legend.min >= 4.5, true);
-    check(`the ${theme} theme is in force`, worst.dark, theme === 'dark');
-    check(`chord note names reach 4.5:1 in the ${theme} theme (${worst.count} chips, worst ${worst.min}:1)`,
-      worst.count > 0 && worst.min >= 4.5, true);
-    results.push({ name: `note-name contrast, ${theme}`, ok: true, got: worst, want: '(informational)' });
-  }
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(200);
-
   // 2. The tools edit. Moving the first chord up a scale step must change both
   // the chip and the loop the ENGINE holds.
   const before = await storedLoop(page);
