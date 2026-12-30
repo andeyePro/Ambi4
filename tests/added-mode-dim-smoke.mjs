@@ -87,7 +87,8 @@ const test = (name, fn) => tests.push([name, fn]);
 
 // 1 -- every genre, every mode a person could add -----------------------------
 
-for (const genre of GENRES) {
+// A genre whose chords are written plays each as its symbol says, in any mode.
+for (const genre of GENRES.filter((g) => g.essence.chordLanguage.chordsAs !== 'written')) {
   test(`${genre.slug}: given any mode in Rules, no loop it writes compiles to a diminished chord`, () => {
     const bad = new Set();
     for (const [mode, scale] of Object.entries(SCALES)) {

@@ -2,6 +2,11 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 16: Blues**
+  - A new genre, **Blues**: a twelve-bar blues with a shuffle beat, a walking bass, short seventh chords and a guitar that sings two bars and leaves two. Some pieces move to the IV chord in bar two, some wait until bar five.
+  - Three new controls in Rules, for any genre. **Blue notes**: how often the melody uses the key's blues scale whatever the chord. **Leaves free**: how many of every four bars the melody rests. **Chord rhythm** (under more): the steps the pad strikes its chords on, up to four bars in turn.
+  - No tune is stored in it. Every setting that makes it is in Rules, to read, change or build again from blank.
+
 - [x] **27.0 beta 15: the question about keeping your genre can be answered**
   - On a first visit, Save genre in Rules now shows "Remember your settings and presets on this device?" right below it. The open panel could cover the question, and a genre saved without an answer went when the tab closed.
 

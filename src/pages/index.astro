@@ -768,10 +768,10 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-arc-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-arc-label"></div>
           <span class="genre-rules-label" id="genre-rules-colour-label">Colour, dissonance, density, hall</span>
           <div id="genre-rules-colour-ui" class="rules-dials" role="group" aria-labelledby="genre-rules-colour-label"></div>
-          <span class="genre-rules-label" id="genre-rules-lineup-label">Line-up — each track's part: whether it plays, which voices it may play and how often each, how loud, how much it varies; "more" holds the melody's opening cells, the arp's process and the walking bass</span>
+          <span class="genre-rules-label" id="genre-rules-lineup-label">Line-up — each track's part: whether it plays, which voices it may play and how often each, how loud, how much it varies; "more" holds the melody's opening cells, the arp's process, the walking bass and the pad's chord rhythm</span>
           <div id="genre-rules-lineup-ui" class="rules-rows rules-lineup" role="group" aria-labelledby="genre-rules-lineup-label"></div>
           <!-- Rebuild gaps (v0.0.317): the melody's opening cells, the arp's
-               process and the walking bass, behind the Line-up's own "more". -->
+               process, the walking bass and the chord rhythm, behind the Line-up's own "more". -->
           <div id="genre-rules-lineup-more" class="rules-more-slot"></div>
           <span class="genre-rules-label" id="genre-rules-progressions-label">Chord progressions — each piece's loop is one row, drawn by its weight; click a chord to change it</span>
           <div class="rules-row rules-chords-as">
@@ -1826,6 +1826,7 @@ const VOICES: Record<string, [string, string][]> = {
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
       walking: 'Walk', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
+      blueNotes: 'Blue notes', restBars: 'Leaves free', stabs: 'Chord rhythm',
       driftShape: 'Spread shape', driftBars: 'Spread length', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
     const PATCH_FIELD_NAMES = {
@@ -1945,9 +1946,10 @@ const VOICES: Record<string, [string, string][]> = {
      * — the second most musical of your set", where the only reservation was
      * that its bass is repetitive, which he then said may simply be the genre.
      * Every other genre drew a criticism in his listening notes, so every other
-     * genre is off the list until its own note is answered.
+     * genre is off the list until its own note is answered. Blues joined them
+     * on 2026-12-30, made because the owner asked for it.
      */
-    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools']);
+    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues']);
 
     const HIDDEN_GENRES = new Set(
       GENRES.map((genre) => genre.slug).filter((slug) => !PUBLIC_GENRE_SLUGS.has(slug))
@@ -3196,7 +3198,10 @@ const VOICES: Record<string, [string, string][]> = {
     // and round, each for the piece's chord length, and above sixteen chords
     // it writes a loop of its own.
     const SHARE_SCHEMA_FORM = 8;
-    const SHARE_SCHEMA_LATEST = 8;
+    // 9: a link whose melody sings blue notes or leaves bars free, or whose pad
+    // has a chord rhythm. An older build drops all three, in silence.
+    const SHARE_SCHEMA_FEEL = 9;
+    const SHARE_SCHEMA_LATEST = 9;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
     const SHARE_VERSION_KEY = 'v';
@@ -3261,6 +3266,10 @@ const VOICES: Record<string, [string, string][]> = {
       const formed = isPlainObject(params.harmony?.changes) || isPlainObject(params.genreRules?.changes)
         || isPlainObject(carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.changes)
         || (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.bars === 'number'));
+      const own = carried?.[SHARE_GENRE_KEY]?.essence?.instrumentation?.perTrack;
+      const sent = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.tracks : params.tracks;
+      if ([sent, own, params.genreRules?.perTrack].some((t) => t?.melody?.blueNotes > 0 || t?.melody?.restBars > 0
+        || t?.pad?.stabs?.length > 0)) return SHARE_SCHEMA_FEEL;
       if (formed) return SHARE_SCHEMA_FORM;
       if (written) return SHARE_SCHEMA_WRITTEN;
       const routed = Array.isArray(params.routing) && params.routing.length > 0;
@@ -5343,10 +5352,11 @@ const VOICES: Record<string, [string, string][]> = {
             for (const key of ['voiceRule', 'voiceWeights', 'grooveRule', 'variantRule', 'fillRule']) {
               if (!isPlainObject(t[key])) t[key] = null;
             }
-            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips'] : [])]) {
+            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips'] : t === p.tracks.melody ? ['blueNotes', 'restBars'] : [])]) {
               if (typeof t[key] !== 'number') t[key] = null;
             }
             if (!Array.isArray(t.walkHold)) t.walkHold = null;
+            if (t === p.tracks.pad && !Array.isArray(t.stabs)) t.stabs = null;
             // A spread's length has no null either: absent is the default.
             if (typeof t.driftBars !== 'number') t.driftBars = engineModule?.DEFAULT_PARAMS?.tracks?.pad?.driftBars ?? 8;
             if (t.swing === undefined) t.swing = null;

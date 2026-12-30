@@ -145,6 +145,10 @@ export function createRecipeView(page) {
       walking: (field) => (rulesReach
         ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.bass.${field}"] .knob` }
         : { sel: '#track-lamp-bass' }),
+      feel: (field) => (rulesReach
+        ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.melody.${field}"] .knob` }
+        : { sel: '#track-lamp-melody' }),
+      stabs: () => (rulesReach ? { rules: true, sel: '#genre-rules [data-fold="stabs"]' } : { sel: '#track-lamp-pad' }),
       kitDensity: () => (rulesReach
         ? { rules: true, sel: '#genre-rules [data-field="essence.densityBias"] .knob' }
         : { sel: '#track-lamp-percussion' }),

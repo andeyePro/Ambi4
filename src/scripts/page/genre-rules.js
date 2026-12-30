@@ -156,9 +156,13 @@ export function createGenreRules(page) {
 
   // The bass's Walk and what its walked chords do (walking-bass.js).
   const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips']);
+  // The melody's blue notes and bars left free, and the most of each.
+  const MELODY_FEEL = Object.freeze({ blueNotes: 1, restBars: 3 });
+  const STABS_MAX = 4;
+  const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL) });
   // The Line-up row keys the Rules form models; everything else in a row
   // is carried through it as `extra`.
-  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale', ...WALKING_FIELDS]);
+  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale', 'stabs', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL)]);
   // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
   // compiler's non-groove density tracks (the bass and the kit follow
   // their grooves; the pad has no event rate).
@@ -436,8 +440,10 @@ export function createGenreRules(page) {
           // Rebuild gaps: the track's share of the density. null is none
           // written — the dial shows 1, the compiler's own reading.
           densityScale: Number.isFinite(spec.densityScale) ? spec.densityScale : null,
-          // The walking bass; null is none written, which plays as 0.
-          ...(id === 'bass' ? Object.fromEntries(WALKING_FIELDS.map((key) => [key, Number.isFinite(spec[key]) ? spec[key] : null])) : {}),
+          // The bass's walk and the melody's feel; null is none written, which plays as 0.
+          ...Object.fromEntries((FEEL_KEYS[id] || []).map((key) => [key, Number.isFinite(spec[key]) ? spec[key] : null])),
+          // The pad's chord rhythm; an empty list holds each chord.
+          ...(id === 'pad' ? { stabs: Array.isArray(spec.stabs) ? spec.stabs.slice() : [] } : {}),
         }];
       })),
     };
@@ -905,6 +911,16 @@ export function createGenreRules(page) {
             hint: 'How often the bass walks: a note on every beat, stepping through the chord and arriving on the next one\u2019s root. 0 never, 100 every chord; between, each chord is walked or grooved by chance. A walked chord has every beat however low the Density. "more" below adds slides and skips. Steps you write in the bass grid play instead.',
           });
         }
+        if (id === 'melody') {
+          rulesSpanDial(dials, 'essence.perTrack.melody.blueNotes', spanOf(spec.blueNotes ?? 0), (pair) => { spec.blueNotes = pair[0]; }, {
+            label: 'Blue notes', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
+            hint: 'How often a phrase is sung in the blues scale of the key and stays in it while the chords change under it. At 0 the melody follows each chord.',
+          });
+          rulesSpanDial(dials, 'essence.perTrack.melody.restBars', spanOf(spec.restBars ?? 0), (pair) => { spec.restBars = Math.round(pair[0]); }, {
+            label: 'Leaves free', min: 0, max: MELODY_FEEL.restBars, step: 1, span: false, format: (v) => (v ? `${v} of 4 bars` : 'none'),
+            hint: 'How many bars at the end of every four the melody leaves for the rest of the band to answer in.',
+          });
+        }
         lineup.append(row);
       }
     }
@@ -916,6 +932,8 @@ export function createGenreRules(page) {
       const n = m.motifs.length;
       rulesFold(lineupMore, 'motifs', `Melody opening cells: ${n ? `${n}, one drawn per piece` : 'none \u2014 the melody draws its own'}`, renderOpeningCells);
       rulesFold(lineupMore, 'process', `Arp process: ${arpProcessWords(m.process)}`, renderArpProcess);
+      const stabs = m.perTrack.pad.stabs;
+      rulesFold(lineupMore, 'stabs', `Chord rhythm: ${stabs.length ? `the pad strikes its chords in ${stabs.length === 1 ? 'one bar' : `${stabs.length} bars, in turn`}` : 'none, so the pad holds each chord'}`, renderChordRhythm);
       rulesFold(lineupMore, 'walking', 'Walking bass: slides and skips, where Walk is above 0', renderWalkingBass);
     }
     // The mood, beside Save genre: where the picker groups the genre.
@@ -947,6 +965,23 @@ export function createGenreRules(page) {
     rulesSpanDial(parent, `essence.perTrack.bass.${key}`, spanOf(bass[key] ?? 0), (pair) => { bass[key] = pair[0]; }, {
       label, min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse, hint,
     });
+  }
+
+  /** The pad's chord rhythm: a row of steps for each bar, played in turn. */
+  function renderChordRhythm(box) {
+    const { stabs } = page.rulesModel.perTrack.pad;
+    stabs.forEach((mask, i) => {
+      const row = document.createElement('div');
+      row.className = 'rules-row rules-stab-row';
+      row.append(maskStrip(mask, `Chord rhythm, bar ${i + 1}`, (at) => { stabs[i] = toggleMaskAt(mask, at); }));
+      row.append(rulesButton('\u00d7', `Remove bar ${i + 1} of the chord rhythm`, () => { stabs.splice(i, 1); }, 'rules-mini-button rules-remove'));
+      box.append(row);
+    });
+    if (stabs.length < STABS_MAX) {
+      box.append(rulesButton('+ bar', 'Add a bar to the chord rhythm: the pad strikes the chord, short, on each step you press', () => {
+        stabs.push('x-------x-------');
+      }, 'secondary-button rules-add'));
+    }
   }
 
   /** What the walked chords do beyond a note a beat. */
@@ -1736,7 +1771,8 @@ export function createGenreRules(page) {
         if (Number.isFinite(spec.autoThreshold)) out.autoThreshold = spec.autoThreshold;
         if (Number.isFinite(spec.entersAt)) out.entersAt = spec.entersAt;
         if (Number.isFinite(spec.densityScale)) out.densityScale = spec.densityScale;
-        for (const key of id === 'bass' ? WALKING_FIELDS : []) if (Number.isFinite(spec[key])) out[key] = spec[key];
+        if (id === 'pad' && spec.stabs?.some((mask) => /x/i.test(mask))) out.stabs = spec.stabs.slice();
+        for (const key of FEEL_KEYS[id] || []) if (Number.isFinite(spec[key])) out[key] = spec[key];
         return [id, out];
       })),
       // Rebuild gaps (v0.0.317): the opening cells, the arp's process, the mood.
@@ -2105,8 +2141,10 @@ export function createGenreRules(page) {
       // otherwise the sound already built survives" rule as level/randomness.
       if (!sets('autoThreshold') && mine.autoThreshold !== undefined) track.autoThreshold = mine.autoThreshold;
       if (!sets('entersAt') && !landWholeLineUp && mine.entersAt !== undefined) track.entersAt = mine.entersAt;
-      for (const key of id === 'bass' ? WALKING_FIELDS : []) {
-        if (!sets(key) && !landWholeLineUp && mine[key] !== undefined) track[key] = mine[key];
+      for (const key of id === 'pad' ? ['stabs'] : FEEL_KEYS[id] || []) {
+        // Taken away in the row counts as a change: a chord rhythm has no "off" value.
+        const changed = fresh && canonicalJson(row[key] ?? null) !== canonicalJson(before[key] ?? null);
+        if (!changed && !landWholeLineUp && mine[key] !== undefined) track[key] = mine[key];
       }
       if (mine.mono !== undefined) track.mono = mine.mono;
     }

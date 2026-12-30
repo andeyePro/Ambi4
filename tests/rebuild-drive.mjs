@@ -46,6 +46,7 @@
 const GENRES = [
   ['synthwave', 'Synthdrive'],
   ['techno-tools', 'Machine Tools'],
+  ['blues', 'Blues'],
 ];
 const TRACKS = ['pad', 'arp', 'melody', 'bass', 'texture', 'percussion'];
 const WEIGHTED = [
@@ -99,6 +100,8 @@ function readRulesPanel(weightedIds) {
   out.chordsAs = document.getElementById('genre-rules-chords-as')?.value ?? null;
   out.progressions = q('#genre-rules-progressions-ui > .rules-row').map((row) => ({
     chords: q('select.rule-chip', row).map((s) => s.value),
+    // A chord as written is three choices: its flat or sharp, its numeral, its colour.
+    parts: q('.rule-written', row).map((chord) => ['.rule-accidental', '.rule-quality'].map((part) => chord.querySelector(part)?.value ?? null)),
     weight: row.querySelector('input.rules-weight')?.value ?? null,
   }));
   out.subs = q('#genre-rules-subs-ui > .rules-row').map((row) => q('select', row).map((s) => s.value));
@@ -112,6 +115,7 @@ function readRulesPanel(weightedIds) {
   });
   out.anchors = q('#genre-rules-anchors-ui > .rules-row').map((row) => mask(row.querySelector('.rule-strip')));
   out.cells = q('#genre-rules-cells-ui > .rules-row').map((row) => mask(row.querySelector('.rule-strip')));
+  out.stabs = q('#genre-rules-fold-stabs .rules-stab-row').map((row) => mask(row.querySelector('.rule-strip')));
   out.articulation = q('#genre-rules-fold-bassfeel .rules-articulation-row select').map((s) => s.value);
   out.hookWords = document.querySelector('#genre-rules-fold-hook .rules-hook-words')?.textContent || '';
   out.foldsClosed = q('#genre-rules .rule-more').filter((b) => !b.hidden && b.getAttribute('aria-expanded') !== 'true').map((b) => b.dataset.fold);
@@ -204,6 +208,15 @@ export default async function drive(page) {
     }
     if (track === 'percussion') await chooseKitTab(p, 'common');
     return { voice, voiceLabel, views };
+  }
+
+  /** The melody's Motif rule, as its row shows it. */
+  async function readMotif(p) {
+    await openEditor(p, 'melody');
+    return p.evaluate(() => {
+      const row = document.querySelector('.motif-rule-row');
+      return row ? { chance: row.querySelector('.vary-knob .knob-value')?.textContent ?? null, when: document.getElementById('motif-rule-when')?.value ?? null } : null;
+    });
   }
 
   /** Type `text` into the dial at `cellSel` the way a person does. */
@@ -311,6 +324,7 @@ export default async function drive(page) {
         fail(slug, `patches.${track}`, `the voice editor could not be read: ${String(err.message).split('\n')[0]}`);
       }
     }
+    const motifA = await readMotif(pa);
     await A.context.close();
 
     // ---------------- page B: enter it all from blank ----------------
@@ -388,6 +402,10 @@ export default async function drive(page) {
         }
         for (let ti = 0; ti < want[li].chords.length; ti++) {
           if (!(await selectIn(pb, `${chips} >> nth=${ti}`, want[li].chords[ti]))) fail(slug, `essence.chordLanguage.progressionGrammar[${li}]`, `chord "${want[li].chords[ti]}" is not offered`);
+          for (const [k, part] of ['.rule-accidental', '.rule-quality'].entries()) {
+            const chosen = want[li].parts[ti]?.[k] ?? null;
+            if (chosen !== null && !(await selectIn(pb, `${row} >> .rule-written >> nth=${ti} >> ${part}`, chosen))) fail(slug, `essence.chordLanguage.progressionGrammar[${li}]`, `"${chosen}" is not offered on chord ${ti + 1}`);
+          }
         }
         await fillNumber(pb, `${row} >> input.rules-weight`, want[li].weight);
       }
@@ -448,6 +466,15 @@ export default async function drive(page) {
       } else fail(slug, 'essence.grooveGrammar.syncopationCells', 'could not make the row count match');
     }
 
+    // The pad's chord rhythm (the line-up's "more").
+    {
+      const want = rulesA.stabs;
+      const rows = '#genre-rules-fold-stabs .rules-stab-row';
+      if (await matchRows(pb, rows, '#genre-rules-fold-stabs button.rules-add', 'button.rules-remove', want.length)) {
+        for (let i = 0; i < want.length; i++) await tapStrip(pb, `${rows} >> nth=${i} >> .rule-strip`, want[i]);
+      } else fail(slug, 'essence.instrumentation.perTrack.pad.stabs', 'could not make the row count match');
+    }
+
     // The bass's articulation (the cells' "more").
     {
       const want = rulesA.articulation;
@@ -468,6 +495,20 @@ export default async function drive(page) {
       if (now !== text && !(await typeDial(pb, sel, text))) fail(slug, field, 'its readout would not open for typing');
     }
 
+    // The loop's own rule is set where the panel says it is: the Chord editor.
+    if (/held as voiced/.test(rulesA.hookWords)) {
+      await closeRules(pb);
+      await pb.click('#tab-advanced');
+      const chance = pb.locator('#hook-rule-host [role="slider"]').first();
+      await chance.scrollIntoViewIfNeeded();
+      await chance.focus();
+      await pb.keyboard.press('Home');
+      await pb.keyboard.press('ArrowUp');
+      await settle(pb, 300);
+      await backToSimple(pb);
+      await openRules(pb);
+    }
+
     // Read the panel back BEFORE Apply: what did not take is named here.
     const rulesB = await pb.evaluate(readRulesPanel, WEIGHTED.map(([id]) => id));
     rulesB.dials = await pb.evaluate(readDialsIn, '#genre-rules');
@@ -481,6 +522,18 @@ export default async function drive(page) {
     const draftValue = await pb.evaluate(() => document.getElementById('genre-select').value);
     if (!/^g:u-/.test(draftValue)) fail(slug, 'apply', `Apply did not make a genre of your own (picker reads "${draftValue}")`);
     await closeRules(pb);
+
+    // The melody's Motif rule, where a genre has one.
+    if (motifA && motifA.chance !== (await readMotif(pb))?.chance) {
+      const chance = pb.locator('.motif-rule-row .vary-knob [role="slider"]').first();
+      await chance.scrollIntoViewIfNeeded();
+      await chance.focus();
+      await pb.keyboard.press('Home');
+      for (let i = 0; i < 21 && (await readMotif(pb)).chance !== motifA.chance; i++) await pb.keyboard.press('ArrowUp');
+      await selectIn(pb, '#motif-rule-when', motifA.when);
+      const now = await readMotif(pb);
+      if (JSON.stringify(now) !== JSON.stringify(motifA)) fail(slug, 'essence.instrumentation.perTrack.melody.motifRule', `A ${JSON.stringify(motifA)}, B ${JSON.stringify(now)}`);
+    }
 
     // The voices: each editor, every dial A showed.
     for (const track of TRACKS) {
@@ -566,6 +619,7 @@ export default async function drive(page) {
       ['fallbackLists.grooves', 'kit'],
       ['essence.grooveGrammar.anchorPatterns', 'anchors'],
       ['essence.grooveGrammar.syncopationCells', 'cells'],
+      ['essence.instrumentation.perTrack.pad.stabs', 'stabs'],
       ['essence.grooveGrammar.articulation', 'articulation'],
       ['essence.chordLanguage.hookRule', 'hookWords'],
     ];

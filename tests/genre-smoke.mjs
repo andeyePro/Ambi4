@@ -146,7 +146,7 @@ const {
   BASS_POCKET,
   DEFAULT_PARAMS,
   HARMONY_RHYTHMS,
-  HOOK_MAX_CHORDS,
+  HOOK_MAX_CHORDS, HOOK_MAX_WRITTEN,
   PERCUSSION_LANES,
   SCALES,
   SEQUENCER_STEP_COUNT,
@@ -178,7 +178,8 @@ const GENRES = readdirSync(GENRE_DIR)
 // list, and deleting the file breaks every share link and stored preset that
 // names one. All twelve files stay; four are simply never offered (see
 // HIDDEN_GENRES in index.astro).
-const GENRE_COUNT = 12;
+// Blues made it thirteen (27.0 beta 16).
+const GENRE_COUNT = 13;
 
 const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
@@ -637,8 +638,8 @@ test('every genre emits the loop it expanded, or none at all', () => {
       // the progression this compile used.
       const replay = seededRng(seed);
       for (let i = 0; i < 6; i++) replay();
-      const { degrees } = expandProgression(genre, replay, params.mode);
-      const playable = degrees.length && degrees.length <= HOOK_MAX_CHORDS;
+      const { degrees, asWritten } = expandProgression(genre, replay, params.mode);
+      const playable = degrees.length && degrees.length <= (asWritten ? HOOK_MAX_WRITTEN : HOOK_MAX_CHORDS);
       if (!playable) {
         assert.equal(params.harmony.seed, null,
           `${genre.slug} @${seed}: seeded a loop the hook cannot hold`);

@@ -172,6 +172,7 @@ node tests/genre-smoke.mjs         # genre compiler + every genre played
 node tests/listening-fixes-smoke.mjs  # hidden genres stay on their own instruments; one-chord presets hold one chord
 node tests/stop-tail-smoke.mjs       # Stop, Finish and Pause then Stop: nothing of the old piece is left to sound in the next
 node tests/tiny-dial-page.mjs        # on the built page: Undo from a tiny dial, a Recipe line's highlight let go
+node tests/blues-smoke.mjs  # blue notes, bars left free, a chord rhythm, and the Blues genre bar by bar
 node tests/walking-bass-smoke.mjs  # the walking bass: the line over thousands of seeds, and in the engine
 node tests/feel-smoke.mjs          # swung takes, triplets, slowdowns under a slur, the arp grid under Auto, Enters
 node tests/knobscope-smoke.mjs     # knob.js + scope.js
@@ -1301,6 +1302,12 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       last beat a semitone from the next root, Skips adds short notes between
       beats. Hover a bass note's step in its editor: it says it is the walking
       line. Walk back at 0 is the old bass.
+- [ ] Blues: choose it in the genre picker. Twelve bars, one chord a bar, all
+      sevenths; short chords on the first beat and after the second; a guitar
+      that plays two bars and leaves two. Surprise me on it again: some pieces go
+      to IV in the second bar, some stay on I. In Rules, the melody's Blue notes
+      at 0 makes it follow each chord, Leaves free at 0 fills the gaps, and
+      removing the rows of Chord rhythm (Line-up "more") makes the pad hold.
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
       loops (one at weight 0), a stand-in, a bass articulation and
       a pocket: "New genre" appears under User and plays only the

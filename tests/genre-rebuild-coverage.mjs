@@ -220,6 +220,8 @@ function unionGenre() {
   per.bass.grooveRule = { chance: 0.5, when: 'bar', order: 'weight', pool: [] };
   Object.assign(per.bass, { walking: 0.6, walkingSlide: 0.3, walkingSkips: 0.2 });
   per.melody.motif = { shape: 'arch', steps: [0, 1], beats: [0, 1], lengths: [1, 1] };
+  Object.assign(per.melody, { blueNotes: 0.5, restBars: 2 });
+  per.pad.stabs = ['x---x---'];
   per.melody.densityScale = 0.8;
   per.pad.voiceRule = { chance: 0.5, when: 'bar', order: 'weight', pool: [{ id: 'glass', weight: 1 }] };
   per.pad.autoThreshold = 0.4;

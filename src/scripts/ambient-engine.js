@@ -2942,6 +2942,22 @@ function sanitiseTabRule(value, base, tabs, nullableChance) {
  */
 export const MOTIF_SHAPES = Object.freeze(['rise', 'fall', 'arch', 'dip', 'own']);
 export const MOTIF_RULE_WHEN = Object.freeze(['phrase', 'section', 'piece']);
+/** The melody's own numbers, each with its most; absent for 0. `blueNotes`: the
+ * chance a phrase is sung in the blues scale of the key, whatever the chord.
+ * `restBars`: how many bars at the end of every four it leaves free. */
+export const MELODY_FEEL = Object.freeze({ blueNotes: 1, restBars: 3 });
+export const STABS_MAX = 4;
+/**
+ * The pad's chord rhythm: one to four bars of steps ("x-----x---------", a
+ * sixteenth each), played in turn, striking the chord short on each x. Null
+ * when no bar has a strike in it.
+ */
+export function cleanStabs(value) {
+  if (!Array.isArray(value)) return null;
+  const bars = value.filter((bar) => typeof bar === 'string' && bar.trim())
+    .slice(0, STABS_MAX).map((bar) => bar.trim().slice(0, 20).replace(/[^xX]/g, '-').toLowerCase());
+  return bars.some((bar) => bar.includes('x')) ? bars : null;
+}
 const MOTIF_RULE_ORDER = Object.freeze(['weight', 'turn']);
 const MOTIF_RULE_OPS = Object.freeze(['repeat', 'transpose', 'displace', 'invert', 'retrograde']);
 const MOTIF_NOTE_CAP = 16;
@@ -3134,6 +3150,19 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
         const amount = nullableNumber(partial, baseTrack, key, [0, 1]);
         if (amount > 0) track[key] = amount;
       }
+    }
+    // The melody's blue notes and the bars it leaves free, the pad's chord
+    // rhythm: sparse the same way, absent for none.
+    if (name === 'melody') {
+      for (const [key, top] of Object.entries(MELODY_FEEL)) {
+        const amount = nullableNumber(partial, baseTrack, key, [0, top]);
+        if (amount > 0) track[key] = top > 1 ? Math.round(amount) : amount;
+        if (!track[key]) delete track[key];
+      }
+    }
+    if (name === 'pad') {
+      const stabs = cleanStabs(partial && 'stabs' in partial ? partial.stabs : baseTrack.stabs);
+      if (stabs) track.stabs = stabs;
     }
     // v0.0.198: the auto ladder — owner ruling 2026-09-25, every such
     // decision is a visible, editable rule. Sparse: the KEY is omitted
@@ -4002,6 +4031,7 @@ function copyTrack(track) {
   if ('dissonance' in track) out.dissonance = copyRangeValue(track.dissonance);
   // The motif and its rule are objects inside the track: copied, never lent.
   if (track.motif) out.motif = cloneMotif(track.motif);
+  if (track.stabs) out.stabs = track.stabs.slice();
   if (track.motifRule) {
     out.motifRule = {
       ...track.motifRule,
@@ -4880,8 +4910,8 @@ const BASS_RANGE = Object.freeze({ low: 28, high: 55 });
 export const NOTE_SOURCES = Object.freeze({
   // the chord struck on its span / the half-bar re-attack / the energy octave
   // double of its top voice / silence floor / final bar / a repeat's replay
-  // striking again the chord its opening bar sits inside
-  pad: Object.freeze(['voicing', 'breath', 'double', 'cover', 'closing', 'restrike']),
+  // striking again the chord its opening bar sits inside / a chord rhythm's strike
+  pad: Object.freeze(['voicing', 'breath', 'double', 'cover', 'closing', 'restrike', 'stab']),
   // groove step by tone / the off-beat lean into the next chord / the root an
   // empty pattern still owes / a beat of a walked chord / its last beat, leading
   // into the next root / its short note before a beat / a hand-sequenced step /
@@ -7004,6 +7034,8 @@ export function createEngine(initialParams, options = {}) {
   let barChords = null;
   // The pad's plan for this bar's later chords (null: no pad, or resting).
   let barPadPlan = null;
+  // This bar's chord rhythm, { plan, beats }, or null when the pad holds its chords.
+  let barStabs = null;
 
   // Pad breathing (v11)
   let padSwellPhase = 0;       // position in the pad's four-bar dynamic contour
@@ -10420,7 +10452,7 @@ export function createEngine(initialParams, options = {}) {
     const first = queued.length ? queued[0].at : null;
     const struck = sounding.length ? sounding
       : queued.filter((n) => first !== null && n.at < first + JAM.NUDGE_SLACK * 2);
-    if (!struck.length && !target.written) return;
+    if (!struck.length && (!target.written || barStabs)) return;
     const spanEnd = latest && !barChords ? end + Math.max(0, chordBarsLeft) * r.bar.duration : end;
     const until = struck.length && !(latest && barChords)
       ? Math.max(...[...sounding, ...queued].map((n) => n.at + n.dur)) : spanEnd;
@@ -12132,6 +12164,29 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
+  /** The bar's strikes of the pad's chord rhythm, or null without one. */
+  function planStabs() {
+    const bars = params.tracks.pad.stabs;
+    if (!bars) return null;
+    return planFor('pad', undefined, () => {
+      const mask = bars[currentBarNumber % bars.length];
+      const beats = [...mask].map((hit, i) => (hit === 'x' ? i * 0.25 : -1)).filter((beat) => beat >= 0 && beat < bar.beats - 1e-9);
+      return { ...planPad(), beats };
+    });
+  }
+
+  /** The strikes that fall in this pulse: the chord at that beat, half a beat long or up to the next. */
+  function sendStabs(time, from, to) {
+    const { beats } = barStabs;
+    beats.forEach((beat, i) => {
+      if (beat < from - 1e-9 || beat >= to - 1e-9) return;
+      const until = Math.min(beat + 0.5, beats[i + 1] ?? bar.beats);
+      const start = swung(beat, 'pad');
+      const length = (swung(until, 'pad') - start) * bar.secPerBeat * 0.9;
+      withChordAt(beat, () => attackChord(time + (start - from) * bar.secPerBeat, length, barStabs, beat % 1 ? 0.85 : 1, 'stab'));
+    });
+  }
+
   function playChordVoicing(time, duration, plan, source = 'voicing', fromBeat = 0) {
     attackChord(time, duration, plan, 1, source);
     if (!plan.reattack) return;
@@ -12164,6 +12219,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function barWillSound(time) {
     if (lastNoteEnd > time + bar.duration * 0.25) return true;
+    if (barStabs?.beats.length) return true;
     if (melodyPlan.notes.length || texturePlan.length
       || (arpPlan && arpPlan.steps.length) || percussionPlan.length) return true;
     for (const plan of userPlans.values()) {
@@ -12180,6 +12236,7 @@ export function createEngine(initialParams, options = {}) {
   function coverCandidates() {
     return COVER_ORDER.filter((name) => params.tracks[name].state !== 'off'
       && currentBarNumber >= stageBarOf(name)
+      && !(name === 'melody' && params.tracks.melody.restBars) // asked for, too
       && !isManual(name));
   }
 
@@ -13140,13 +13197,33 @@ export function createEngine(initialParams, options = {}) {
    * out as a rising pair and a plunge. Moving the cell bodily keeps its
    * contour, which is the half of a motif an ear actually remembers.
    */
+  /** A melody note's pitch in octave 4: its step from the chord, or in the key's own blues scale. */
+  const melodyMidi = (note) => (note.blue ? scaleDegreeToMidi(note.degree, SCALES.blues, bar.rootPc, 4)
+    : scaleDegreeToMidi(chordAtBeat(note.beat).degree + note.degree, scaleAtBeat(note.beat), bar.rootPc, 4));
+
+  /** Whether the phrase this bar belongs to is sung in the blues scale. */
+  const phraseIsBlue = () => seededWalkDraw(bassSeed, `blue|${currentBarNumber - phraseBar}`)
+    < (params.tracks.melody.blueNotes ?? 0);
+
+  /** The step of the blues scale nearest `step` that belongs to `chord`: where a blue phrase ends. */
+  function nearestBlueTone(step, chord) {
+    const own = scaleOf(chord, bar.mode, bar.scale);
+    const tones = [0, 2, 4, 6].map((up) => (((scaleDegreeToMidi(chord.degree + up, own, bar.rootPc, 4)) % 12) + 12) % 12);
+    for (let away = 0; away < 6; away += 1) {
+      for (const at of [step - away, step + away]) {
+        if (tones.includes(((scaleDegreeToMidi(at, SCALES.blues, bar.rootPc, 4) % 12) + 12) % 12)) return at;
+      }
+    }
+    return step;
+  }
+
   function melodyOctave(plan) {
     if (!plan.notes.length) return 0;
     const centre = scaleDegreeToMidi(0, bar.scale, bar.rootPc, 4);
     let lo = Infinity;
     let hi = -Infinity;
     for (const note of plan.notes) {
-      const midi = scaleDegreeToMidi(chordAtBeat(note.beat).degree + note.degree, scaleAtBeat(note.beat), bar.rootPc, 4);
+      const midi = melodyMidi(note);
       if (midi < lo) lo = midi;
       if (midi > hi) hi = midi;
     }
@@ -13172,7 +13249,8 @@ export function createEngine(initialParams, options = {}) {
    */
   function planMelody(intensity) {
     if (isManual('melody')) return planMelodyManual();
-    if (!motif) return emptyMelodyPlan();
+    const lastSung = PHRASE_BARS - 1 - (params.tracks.melody.restBars ?? 0);
+    if (!motif || phraseBar > lastSung) return emptyMelodyPlan();
     const op = phraseOp();
     const spread = trackRandomness('melody');
     // v21 density thins or thickens the line the only two ways a motif can
@@ -13187,7 +13265,7 @@ export function createEngine(initialParams, options = {}) {
     // by that same draw: its notes used to draw from the piece's rng, so every
     // pad voicing after it changed too (Lofi's pad: 0.060 minor seconds a
     // strike without the extra bars, 0.093 with them).
-    if (phraseBar > 0 && phraseBar < PHRASE_BARS - 1) {
+    if (phraseBar > 0 && phraseBar < lastSung) {
       const roll = rng();
       const chance = clamp((0.1 + spread * 0.18) * (1 - intensity * 0.6) / Math.max(density, 0.05), 0, 1);
       if (spread > 0 && roll < chance * (1 - energyTopOpen(params.complexity))) return emptyMelodyPlan();
@@ -13201,7 +13279,8 @@ export function createEngine(initialParams, options = {}) {
   /** The bar planMelody decided to play: its development, ornaments and leans. */
   function planMelodyCell(op, intensity, spread, density) {
     const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
-    const scaleLength = scale().length;
+    const blue = phraseIsBlue();
+    const scaleLength = blue ? SCALES.blues.length : scale().length;
 
     const cell = developMotif(motif, op, { beatsPerBar: barBeats, scaleLength, rng });
     // A calm section shortens the cell from its tail rather than punching holes
@@ -13209,7 +13288,7 @@ export function createEngine(initialParams, options = {}) {
     const keep = intensity >= 0.5 || cell.beats.length <= 3
       ? cell.beats.length
       : cell.beats.length - 1;
-    const cadence = phraseBar === PHRASE_BARS - 1 || sectionEndsThisBar();
+    const cadence = phraseBar === PHRASE_BARS - 1 - (params.tracks.melody.restBars ?? 0) || sectionEndsThisBar();
     // At randomness 0 the bar is a hold: the cell is stated undecorated.
     const ornamentChance = spread > 0
       ? clamp(params.complexity * 0.3 * (0.4 + spread) * density, 0, 1) : 0;
@@ -13224,8 +13303,8 @@ export function createEngine(initialParams, options = {}) {
       const last = i === keep - 1;
       // A cadence lands on a chord tone: that is what makes an ending sound
       // like one, whether it ends a phrase or a section.
-      const degree = last && cadence
-        ? nearestChordTone(cell.steps[i], scaleLength, triadSteps(chordAtBeat(beat))) : cell.steps[i];
+      const degree = last && cadence && blue ? nearestBlueTone(cell.steps[i], chordAtBeat(beat))
+        : last && cadence ? nearestChordTone(cell.steps[i], scaleLength, triadSteps(chordAtBeat(beat))) : cell.steps[i];
       const room = i === 0 ? beat : beat - cell.beats[i - 1];
       if (i > 0 && room >= 0.5 && rng() < ornamentChance) {
         // A grace note leaning into the beat. Ornament, not motif: it decorates
@@ -13259,6 +13338,7 @@ export function createEngine(initialParams, options = {}) {
         source: last && cadence ? 'cadence' : stray ? 'lean' : 'motif',
       });
     }
+    if (blue) for (const note of notes) note.blue = true;
     return { motifDerived: notes.length > 0, notes, octave, op };
   }
 
@@ -13637,6 +13717,7 @@ export function createEngine(initialParams, options = {}) {
     chordBarsLeft = 0;
     barChords = null;
     barPadPlan = null;
+    barStabs = null;
     arpPlan = null;
     // The closing bar is pad and bass alone: a phase copy still owed from the
     // last bar is not sounded (it never started, so nothing is cut).
@@ -14198,6 +14279,7 @@ export function createEngine(initialParams, options = {}) {
     bar.scale = modeScale();
     barChords = frame.chords ?? null;
     barPadPlan = null;
+    barStabs = null;
     // A repeat coming round (2026-11-06 hunt): a chord struck in the loop's
     // last bar for several bars rang on over the re-struck opening — two
     // different chords at once. At the loop's start on every replay the old
@@ -14232,7 +14314,7 @@ export function createEngine(initialParams, options = {}) {
       chordStartBar = frame.carries ? lastChordBar : currentBarNumber;
       if (!frame.carries || frame.chords) lastChordBar = currentBarNumber;
       lastPadStrike = null;
-      if (isActive('pad')) {
+      if (isActive('pad') && !params.tracks.pad.stabs) {
         const plan = planFor('pad', undefined, planPad);
         // The no-two-consecutive-rests rule is enforced HERE rather than in the
         // plan, so a held pad whose frozen plan says "rest" breathes in and out
@@ -14254,6 +14336,7 @@ export function createEngine(initialParams, options = {}) {
       }
     }
     chordBarsLeft -= 1;
+    barStabs = isActive('pad') ? planStabs() : null;
 
     if (isActive('bass')) {
       scheduleBass(time, bar.duration, planFor('bass', undefined, planBass));
@@ -14316,6 +14399,7 @@ export function createEngine(initialParams, options = {}) {
     // Chord length in beats: a chord that starts inside this pulse is
     // announced, and voiced on the pad, here — at its own beat, ringing to
     // the next chord or the barline. The bar's first chord was beginBar's.
+    if (barStabs) sendStabs(time, from, to);
     if (barChords) {
       barChords.forEach((chord, i) => {
         if (i === 0 || chord.struck || chord.beat < from - 1e-9 || chord.beat >= to - 1e-9) return;
@@ -14386,9 +14470,7 @@ export function createEngine(initialParams, options = {}) {
           // register fold: folding a stated pitch would be the readout lying.
           midi = note.pinned;
         } else {
-          midi = scaleDegreeToMidi(
-            chordAtBeat(note.beat).degree + note.degree, scaleAtBeat(note.beat), bar.rootPc, 4,
-          ) + 12 * (melodyShift + (melodyPlan.octave ?? 0) + (note.octave ?? 0))
+          midi = melodyMidi(note) + 12 * (melodyShift + (melodyPlan.octave ?? 0) + (note.octave ?? 0))
             + (note.bend ?? 0);
           // The band is a last guard behind the bar's own transposition, and it
           // FOLDS by octaves rather than clamping: clamping would land the note
@@ -15315,6 +15397,7 @@ export function createEngine(initialParams, options = {}) {
       chordWritten = null;
       barChords = null;
       barPadPlan = null;
+    barStabs = null;
       pulseIndex = 0;
       barIndex = 0;
       currentBarNumber = 0;

@@ -366,6 +366,7 @@ test('nothing moves without it: stock genres compile the same with chordsAs scal
   const dir = new URL('../src/data/genres/', import.meta.url);
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     const stock = JSON.parse(readFileSync(new URL(file, dir), 'utf8'));
+    if (stock.essence.chordLanguage.chordsAs === 'written') continue;
     for (let s = 1; s <= 40; s += 1) {
       const a = compileGenre(stock, { rng: mulberry(s) });
       assert.deepEqual(compileGenre(applyGenreOverrides(stock, { chordsAs: 'scale' }), { rng: mulberry(s) }), a, file);

@@ -84,6 +84,11 @@ function trackFields(track) {
     rows.push({ path: 'tracks.bass.walkingSlide', label: 'Bass walk slide in', kind: 'number' });
     rows.push({ path: 'tracks.bass.walkingSkips', label: 'Bass walk skips', kind: 'number' });
   }
+  if (track === 'melody') {
+    rows.push({ path: 'tracks.melody.blueNotes', label: 'Melody blue notes', kind: 'number' });
+    rows.push({ path: 'tracks.melody.restBars', label: 'Melody bars left free', kind: 'number' });
+  }
+  if (track === 'pad') rows.push({ path: 'tracks.pad.stabs', label: 'Pad chord rhythm', kind: 'json' });
   for (const [field, words, kind] of DISSOLVED_ROWS) {
     rows.push({ path: `tracks.${track}.${field}`, label: `${label} ${words}`, kind });
   }

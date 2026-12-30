@@ -327,7 +327,10 @@ export function buildRecipeSheet(ctx) {
         if (t[key] > 0) add(name, pct(t[key]), ctx.walking(key));
       }
     }
+    if (id === 'pad' && t.stabs) add('Chord rhythm', t.stabs.join(' then '), ctx.stabs());
     if (id === 'melody') {
+      if (t.blueNotes > 0) add('Blue notes', pct(t.blueNotes), ctx.feel('blueNotes'));
+      if (t.restBars > 0) add('Leaves free', `${t.restBars} of every 4 bars`, ctx.feel('restBars'));
       const cell = rt.motif;
       add('Motif', cell ? `${MOTIF_SHAPES[cell.shape] || cell.shape} · ${cell.steps.join(' ')}, beats ${cell.beats.map(plain).join(' ')}, lengths ${cell.lengths.map(plain).join(' ')}`
         : 'drawn as it plays', inEditor('.rule[data-rule="motif"] .rule-now-value'), true);

@@ -2299,7 +2299,7 @@ into a change) is unchanged and still property-tested.
   if it fits, drops an octave if not, and stays on the root if neither does.
   The approach note, the silence-floor cover, the owed root and the closing
   root read the same folded root. A grid note with a pinned pitch is never
-  moved. Gated by `tests/bass-range-smoke.mjs` (12 genres × 12 roots).
+  moved. Gated by `tests/bass-range-smoke.mjs` (every genre × 12 roots).
 - **Internal pulse**: with no kit to lock to, the groove draws a stride through
   the bar's felt pulses and treats it exactly as it treats a kick — chance 1 on
   the grid, a (thinner) density draw off it. One code path, drums or not.
@@ -3720,6 +3720,29 @@ the engine says where it goes and `nextChordFrom` what it is heading for.
   new one from its root, on the beats they had.
 
 Gated by `tests/walking-bass-smoke.mjs` and `tests/walking-bass-page.mjs`.
+
+## Blue notes, bars left free and a chord rhythm
+
+Three sparse settings, absent for off (`null` or 0 clears one). A genre writes
+them in its `perTrack` row; in Rules they are the melody row's Blue notes and
+Leaves free, and Chord rhythm under the Line-up's "more". They are on the Recipe
+sheet and in the recipe, and a share link carrying one is stamped schema 9.
+
+- **`tracks.melody.blueNotes`** (0..1): the chance a phrase uses the blues scale
+  of the KEY, whatever chord is under it. The choice is made once a phrase, from
+  the piece's own seed. Such a phrase moves by steps of that scale and ends on
+  its note nearest the chord, a chord tone where there is one.
+- **`tracks.melody.restBars`** (0..3): bars with no melody at the end of every
+  four. The phrase's closing note moves to the last bar that is sung.
+- **`tracks.pad.stabs`**: one to four step masks (`x-----x---------`, a
+  character a sixteenth, up to 20), a bar each, in turn. The pad strikes the
+  chord sounding at that step, short, in place of holding it. Swing applies.
+
+The stock genre **Blues** is these three with written chords (the slow-change
+and quick-change twelve bars, equally likely), a walking bass and a swung kit.
+No melody is stored in it: the notes are drawn like any genre's.
+
+Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
 
 ## The kit's variant schedule and fills as rules
 

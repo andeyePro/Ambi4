@@ -176,6 +176,8 @@ import {
   SEQUENCER_STEP_COUNT,
   ENTERS_AT_RANGE,
   WALKING_FIELDS,
+  MELODY_FEEL,
+  cleanStabs,
   STRUCTURES,
   TIME_SIGNATURES,
   TRACK_ORDER,
@@ -1109,8 +1111,13 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
         const amount = numberOr(spec[key], undefined);
         if (amount !== undefined) clean[key] = clamp(amount, 0, 1);
       }
+      if (name === 'pad' && cleanStabs(spec.stabs)) clean.stabs = cleanStabs(spec.stabs);
       // The melody's motif rule and cell: the same sparse pass-through.
       if (name === 'melody') {
+        for (const [key, top] of Object.entries(MELODY_FEEL)) {
+          const amount = numberOr(spec[key], undefined);
+          if (amount !== undefined) clean[key] = clamp(amount, 0, top);
+        }
         if (spec.motifRule === null || isObject(spec.motifRule)) clean.motifRule = spec.motifRule;
         if (spec.motif === null || isObject(spec.motif)) clean.motif = spec.motif;
       }
@@ -1261,6 +1268,10 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
       if (name === 'bass' && spec.grooveRule !== undefined) track.grooveRule = spec.grooveRule;
       if (name === 'bass') {
         for (const key of WALKING_FIELDS) if (spec[key] !== undefined) track[key] = spec[key];
+      }
+      if (name === 'pad' && spec.stabs !== undefined) track.stabs = spec.stabs;
+      if (name === 'melody') {
+        for (const key of Object.keys(MELODY_FEEL)) if (spec[key] !== undefined) track[key] = spec[key];
       }
       if (name === 'melody' && spec.motifRule !== undefined) track.motifRule = spec.motifRule;
       if (name === 'melody' && spec.motif !== undefined) track.motif = spec.motif;

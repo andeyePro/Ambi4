@@ -42,6 +42,9 @@ Before 27.1:
 - Q4: whether editing one step keeps that step or takes over the whole line. The
   whole line is what ships today.
 - No number yet: the name, and the legal read of the preset-submission terms.
+- [ ] `node tests/rebuild-drive.mjs` is red for Machine Tools: rebuilt by hand its
+      texture has no Plays-from-Energy value of its own (stock 0.36), and the arp
+      plays 1.3 notes a bar where the stock genre plays 2.1. The same on beta 15.
 - [ ] `tests/rebuild-drive.mjs` does not enter a song form by hand yet. It must
   before a genre ships with one.
 
