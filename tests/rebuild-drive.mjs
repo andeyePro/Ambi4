@@ -96,6 +96,7 @@ function readRulesPanel(weightedIds) {
     return [row.dataset.track, { state: selects[0]?.value ?? null, voices: q('.rules-voice', row).map((v) => [v.querySelector('select').value, v.querySelector('input.rules-weight')?.value ?? null]),
       when: row.querySelector('select.rules-voice-when')?.value ?? null }];
   }));
+  out.chordsAs = document.getElementById('genre-rules-chords-as')?.value ?? null;
   out.progressions = q('#genre-rules-progressions-ui > .rules-row').map((row) => ({
     chords: q('select.rule-chip', row).map((s) => s.value),
     weight: row.querySelector('input.rules-weight')?.value ?? null,
@@ -365,6 +366,9 @@ export default async function drive(page) {
       } else fail(slug, `essence.instrumentation.perTrack.${track}.voice`, 'could not make the voice count match');
     }
 
+    // How the chords are read first: the chips depend on it.
+    if (!(await selectIn(pb, '#genre-rules-chords-as', rulesA.chordsAs))) fail(slug, 'essence.chordLanguage.chordsAs', `"${rulesA.chordsAs}" is not offered`);
+
     // Progressions: clear the blank one, then write each row chord by chord.
     {
       const want = rulesA.progressions;
@@ -556,6 +560,7 @@ export default async function drive(page) {
     const pairs = [
       ['essence.chordLanguage.modeNumerals', 'standIns'],
       ['essence.instrumentation.perTrack.*.state/voice', 'lineup'],
+      ['essence.chordLanguage.chordsAs', 'chordsAs'],
       ['essence.chordLanguage.progressionGrammar', 'progressions'],
       ['essence.chordLanguage.substitutionRules', 'subs'],
       ['fallbackLists.grooves', 'kit'],
@@ -652,6 +657,7 @@ async function verdict() {
     const kit = Array.isArray(g.fallbackLists?.grooves) && g.fallbackLists.grooves.length > 0;
     if (kit && e.grooveGrammar) delete e.grooveGrammar.anchorPatterns;
     if (e.chordLanguage) {
+      if (e.chordLanguage.chordsAs === 'scale') delete e.chordLanguage.chordsAs; // absent means the same
       e.chordLanguage.harmonicRhythm = rows(e.chordLanguage.harmonicRhythm);
       e.chordLanguage.progressionGrammar = rows(e.chordLanguage.progressionGrammar);
       if (isObj(e.chordLanguage.modeNumerals) && !Object.keys(e.chordLanguage.modeNumerals).length) delete e.chordLanguage.modeNumerals;

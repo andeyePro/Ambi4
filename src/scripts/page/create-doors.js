@@ -12,7 +12,7 @@ export function createCreateDoors(page) {
     isPercussiveTrack, pitchName, voiceSetOf, laneSlotsForBeats, OPT_GRID_TRACKS, PUBLIC_GENRES, genreBySlug,
     MOODS, moodOf, DEFAULTS, rangeMid, clamp, engine, engineCaps, compileGenreParams, persistSettings,
     releaseLinkHold, timeSignatureSelect, chordLengthSelect, activateTab, syncTrackStateUI, revealFoldFor,
-    describe, infoButton, PROGRESSION_MAX, currentScale, progressionSeedSlots, NUMERALS, slotToNumeral,
+    describe, infoButton, progressionMax, progressionIsWritten, currentScale, progressionSeedSlots, NUMERALS, slotToNumeral,
     commitProgression, parseNoteNameToMidi, trackStepBeats, stepsPerBarFor, pulseStartsFor, openEditors,
     renderVoiceEditor, startPlayback, clearGenreTag, playAlongTrack, captureButton, playAlongTarget,
     canCapture, captureState, playAlongOpen, setPlayAlongUI, adoptEngineSequencers, endCapture, setPlayAlong,
@@ -731,6 +731,15 @@ export function createCreateDoors(page) {
     return null;
   }
 
+  /** Each chord's own scale when the loop is written; null for the scale's chords. */
+  function chordScalesNow() {
+    const { mode, harmony } = engine.getParams();
+    const seed = harmony?.seed;
+    const own = page.engineModule?.chordScale;
+    if (!own || !progressionIsWritten() || !Array.isArray(seed) || !seed.length) return null;
+    return seed.map((slot) => own(mode, slot.root, slot.quality, slot.degree));
+  }
+
   async function writeTypedWords() {
     const raw = (wordsText?.value || '').trim();
     if (!raw) return;
@@ -804,11 +813,13 @@ export function createCreateDoors(page) {
       if (!chords) return 0;
       return chords[bar % chords.length];
     };
-    const midiFor = (degree, step) => (
-      page.engineModule && typeof page.engineModule.scaleDegreeToMidi === 'function'
-        ? page.engineModule.scaleDegreeToMidi(degree + step, scale, rootPc, 4)
-        : 60 + rootPc + scale[((degree + step) % scale.length + scale.length) % scale.length]
-    );
+    const ownScales = chordScalesNow();
+    const midiFor = (bar, degree, step) => {
+      const steps = ownScales ? ownScales[bar % ownScales.length] : scale;
+      return page.engineModule && typeof page.engineModule.scaleDegreeToMidi === 'function'
+        ? page.engineModule.scaleDegreeToMidi(degree + step, steps, rootPc, 4)
+        : 60 + rootPc + steps[((degree + step) % steps.length + steps.length) % steps.length];
+    };
 
     const blank = () => ({
       on: false, prob: 1, vmin: 0.6, vmax: 0.8,
@@ -829,11 +840,11 @@ export function createCreateDoors(page) {
       const degree = degreeAt(syllable.bar);
       let midi;
       if (syllable.stressed) {
-        midi = midiFor(degree, CHORD_TONES[toneAt % CHORD_TONES.length]);
+        midi = midiFor(syllable.bar, degree, CHORD_TONES[toneAt % CHORD_TONES.length]);
         toneAt += 1;
       } else {
         // Between the chord tone just used and the next one: a passing note.
-        midi = midiFor(degree, CHORD_TONES[toneAt % CHORD_TONES.length] + 1);
+        midi = midiFor(syllable.bar, degree, CHORD_TONES[toneAt % CHORD_TONES.length] + 1);
       }
       steps[syllable.slot] = {
         ...blank(),
@@ -947,7 +958,8 @@ export function createCreateDoors(page) {
       say(`${label}'s notes all sit outside the ${page.settings.root} ${page.settings.mode} scale, so no chord can claim them — check the Root and Scale first.`);
       return;
     }
-    commitProgression(derived.numerals.join(' '));
+    // Fitted from the scale's own chords, so stored as them whatever was there.
+    commitProgression(derived.numerals.join(' '), { fromScale: true });
     const padSwitched = startPadForChords();
     say(`Chords fitted to ${label}'s tune: ${derived.numerals.join(' – ')}.`
       + (padSwitched ? ' The pad is switched on to play them.' : '')
@@ -998,7 +1010,9 @@ export function createCreateDoors(page) {
     }
     const target = composeTarget(tuneTrackSelect);
     const label = page.TRACK_LABELS[target] || target;
-    const scale = (page.engineModule && page.engineModule.SCALES && page.engineModule.SCALES[page.settings.mode])
+    const chordScales = chordScalesNow();
+    const scale = (chordScales && page.engineModule.writtenBase(page.settings.mode))
+      || (page.engineModule && page.engineModule.SCALES && page.engineModule.SCALES[page.settings.mode])
       || [0, 2, 4, 5, 7, 9, 11];
     const rootPc = page.engineModule && typeof page.engineModule.pitchClass === 'function'
       ? (page.engineModule.pitchClass(page.settings.root) ?? 0)
@@ -1043,6 +1057,7 @@ export function createCreateDoors(page) {
     tuneSeed += 1;
     const tune = mod.tuneFromChords({
       chords,
+      chordScales,
       scale,
       rootPc,
       barsPerChord,
@@ -1286,15 +1301,19 @@ export function createCreateDoors(page) {
   function writeTypedChords() {
     const raw = (chordsText?.value || '').trim();
     if (!raw) return;
-    const typed = raw.split(/[\s,]+/).filter(Boolean).slice(0, PROGRESSION_MAX);
-    commitProgression(raw);
+    const typed = raw.split(/[\s,]+/).filter(Boolean).slice(0, progressionMax());
+    const refusal = commitProgression(raw);
+    if (refusal) {
+      if (guidedTip) guidedTip.textContent = `Those chords were not written. ${refusal}`;
+      return;
+    }
     const seed = page.settings.harmony && Array.isArray(page.settings.harmony.seed) ? page.settings.harmony.seed : null;
     // The engine takes a loop whole or not at all (a numeral the scale
     // has no chord for refuses it), and commitProgression re-reads what
     // it kept — so a refusal is said, never reported as written.
     const kept = (progressionSeedSlots() || []).map((slot) => slot.degree).join(' ');
     const asked = typed.map((t) => {
-      const match = /^([ivIV]+)/.exec(t);
+      const match = /^[b#\u266d\u266f]?([ivIV]+)/.exec(t);
       return match ? NUMERALS.indexOf(match[1].toLowerCase()) : -1;
     }).join(' ');
     if (!seed || !seed.length || kept !== asked) {
@@ -1319,7 +1338,7 @@ export function createCreateDoors(page) {
       writeTypedChords();
     }
   });
-  describe(chordsWrite, 'Writes the typed chords as the piece\u2019s chord loop in order, each as long as Chord length says, switches the pad on to play them and starts the piece if nothing is playing. Roman numerals of the current scale: I is the home chord, lower case is minor, 7 or 9 adds colour.');
+  describe(chordsWrite, 'Writes the typed chords as the piece\u2019s chord loop in order, each as long as Chord length says, switches the pad on to play them and starts the piece if nothing is playing. Roman numerals of the current scale: I is the home chord, lower case is minor, 7 or 9 adds colour. Where Rules says chords are as written, each sounds as its symbol says: bII7, VI7b9, iim7b5.');
   describe(document.getElementById('compose-chords'), 'Opens the chord editor, where every chord is a chip you can hear, change, widen or remove.');
 
           composeChords?.addEventListener('click', () => {

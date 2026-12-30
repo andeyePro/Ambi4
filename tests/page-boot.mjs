@@ -4950,6 +4950,13 @@ try {
       if (b) b.click();
       return Boolean(b);
     };
+    // The blank genre's chords are as written, where no stand-in applies.
+    {
+      const as = doc.getElementById('genre-rules-chords-as');
+      if (as?.value !== 'written') failures.push(`rebuild rule: the blank genre reads its chords ${JSON.stringify(as?.value)}, not as written`);
+      as.value = 'scale';
+      as.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
     if (!clickButton('Add a progression')) failures.push('rebuild rule: no + progression');
     for (let c = 0; c < 4; c++) {
       const chip = progRows()[1] && progRows()[1].querySelectorAll('select.rule-chip')[c];
@@ -5070,6 +5077,7 @@ try {
         walk(carried, '');
       }
       if (JSON.stringify(cl.progressionGrammar) !== JSON.stringify([{ value: 'I IV V I', weight: 0 }, 'vi vi vi vi'])) failures.push(`rebuild rule: the stored loops are ${JSON.stringify(cl.progressionGrammar)}, not the two rows with their weights`);
+      if (cl.chordsAs !== 'scale') failures.push(`rebuild rule: the stored reading of the chords is ${JSON.stringify(cl.chordsAs)}`);
       if (JSON.stringify(cl.modeNumerals) !== JSON.stringify({ ionian: { vi: 'ii' } })) failures.push(`rebuild rule: the stored stand-ins are ${JSON.stringify(cl.modeNumerals)}`);
       if (JSON.stringify(gg.articulation) !== '["holdOne"]') failures.push(`rebuild rule: the stored articulation is ${JSON.stringify(gg.articulation)}`);
       if (JSON.stringify(gg.pocketMs) !== '[10,10]') failures.push(`rebuild rule: the stored pocket is ${JSON.stringify(gg.pocketMs)}`);

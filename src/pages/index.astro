@@ -784,6 +784,13 @@ const VOICES: Record<string, [string, string][]> = {
                process, behind the Line-up's own "more". -->
           <div id="genre-rules-lineup-more" class="rules-more-slot"></div>
           <span class="genre-rules-label" id="genre-rules-progressions-label">Chord progressions — each piece's loop is one row, drawn by its weight; click a chord to change it</span>
+          <div class="rules-row rules-chords-as">
+            <select id="genre-rules-chords-as" class="rule-choice" aria-label="Chords: from the scale or as written">
+              <option value="scale">Chords: from the scale</option>
+              <option value="written">Chords: as written</option>
+            </select>
+            <span id="genre-rules-chords-as-info"></span>
+          </div>
           <div id="genre-rules-progressions-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-progressions-label"></div>
           <div id="genre-rules-progressions-more" class="rules-more-slot"></div>
           <span class="genre-rules-label" id="genre-rules-subs-label">Substitutions — sometimes swap one chord for another, at the odds you set</span>
@@ -3181,7 +3188,11 @@ const VOICES: Record<string, [string, string][]> = {
     // And 6 — a link carrying a track's Enters (27.0 beta 5). An older build
     // drops the bar and brings the track in on its staged turn, in silence.
     const SHARE_SCHEMA_ENTERS = 6;
-    const SHARE_SCHEMA_LATEST = 6;
+    // 7: a link whose chords are written ("bII7" as its symbol says). An older
+    // build keeps each chord's degree and drops the rest, so it would play the
+    // scale's own chords and say nothing.
+    const SHARE_SCHEMA_WRITTEN = 7;
+    const SHARE_SCHEMA_LATEST = 7;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
     const SHARE_VERSION_KEY = 'v';
@@ -3240,6 +3251,10 @@ const VOICES: Record<string, [string, string][]> = {
       // share handler's own catch turned into a link that silently never
       // arrived on the clipboard. page-boot caught it.
       const defaults = engineDefaults || null;
+      const written = (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.quality === 'string'))
+        || params.genreRules?.chordsAs === 'written'
+        || carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.chordsAs === 'written';
+      if (written) return SHARE_SCHEMA_WRITTEN;
       const routed = Array.isArray(params.routing) && params.routing.length > 0;
       const sampled = isPlainObject(params.sampling) && Object.keys(params.sampling).length > 0;
       const lfoSet = !!(defaults && defaults.lfo1 && isPlainObject(params.lfo1)
@@ -3250,7 +3265,7 @@ const VOICES: Record<string, [string, string][]> = {
       // change rates) is a genreRules key a pre-178 build reads past — the
       // link would play with only the chord rules — so it carries the stamp.
       const essenceRuled = isPlainObject(params.genreRules)
-        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
+        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'chordsAs', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
       const driven = (typeof params.drive === 'number' && params.drive > 0)
         || (isPlainObject(params.tracks) && Object.values(params.tracks)
           .some((t) => isPlainObject(t) && typeof t.drive === 'number' && t.drive > 0));
@@ -6593,8 +6608,8 @@ const VOICES: Record<string, [string, string][]> = {
           parseNoteNameToMidi, PATCH_SECTIONS, patchChanges, patchFieldName, pctFormat, pctParse,
           PERC_BUILTIN_LANES, PERC_LANE_KINDS, PERC_MAX_LANES, PERC_NEW_LANE_KIND, persistable,
           persistHidden, persistKey, persistSettings, pitchName, plainFormat, playAlongOpen,
-          playAlongTarget, playAlongTrack, POWER_SCALED_TRACKS, presetName, PROGRESSION_MAX,
-          progressionSeedSlots, PUBLIC_GENRES, pulseStartsFor, randomSeed, rangeMid, readShape,
+          playAlongTarget, playAlongTrack, POWER_SCALED_TRACKS, presetName, progressionIsWritten,
+          progressionMax, progressionSeedSlots, PUBLIC_GENRES, pulseStartsFor, randomSeed, rangeMid, readShape,
           recipePopover, recordCleanGenreKit, refreshGrooveUi, refreshVoiceSelect,
           refreshWalkBays, registerExtras, registerGenreTable, registryRowHint, releaseInfoDock,
           releaseLinkHold, rememberFocus, renderTutorial, renderVoiceEditor,
@@ -9112,7 +9127,7 @@ const VOICES: Record<string, [string, string][]> = {
         '',
         'Chords are written as numbers of the scale, in roman numerals — the same way the built-in styles are written. I is the home chord, IV and V are the two it leans on most.',
         '',
-        'Every chord is the scale\u2019s own: whether it sounds major or minor comes from the scale, not from how you write it, so i and I are the same chord. A plain numeral is a step narrower than Complexity plays it, a 7 is as played, and a 9 a step wider.',
+        'Unless the genre\u2019s Rules say its chords are as written, every chord is the scale\u2019s own: whether it sounds major or minor comes from the scale, not from how you write it, so i and I are the same chord. A plain numeral is a step narrower than Complexity plays it, a 7 is as played, and a 9 a step wider.',
         '',
         'Each scale has one tense, unstable chord, the diminished one (vii in a major key). A chord you write is played as written, that one included; when the app writes or changes the loop itself, or you pick another scale under a genre\u2019s or preset\u2019s own loop, it steps round it. And a ninth that would sit a semitone above the chord\u2019s root is left out, so a wide chord never grinds against the bass.',
         '',
@@ -9120,10 +9135,20 @@ const VOICES: Record<string, [string, string][]> = {
         '',
         'A loop written in a scale with more notes than the one you pick (a VII, say, in a five-note scale) is parked rather than lost: the cards are put away and the app writes its own loop until you pick a scale that has those chords, when yours comes back.',
         '',
+        'As written (Genre rules, Chords), a chord is what its symbol says, in the scale or not: a capital numeral is a major chord, a small one minor, b or # before the numeral moves the root a semitone, and the ending names the colour \u2014 bII7, VI7b9, iim7b5, V7sus4. Numerals then count the major scale whatever the mode, the arrows move a chord by a semitone, the menu beside them picks its quality, Complexity does not widen it, and a loop may hold sixteen chords. The other tracks follow each chord\u2019s own notes.',
+        '',
         'Voicing, under the cards, is how the loop is played. Now is each chord\u2019s lowest note (root position or turned over once or twice) and how wide it is. Chance is how likely the loop is to change each time round, each section or once a piece: Hold keeps it exactly, Auto lets Reprise decide. Pool is the voicings a change may pick from; empty, the loop changes its own way.',
       ].join('\n');
 
       const PROGRESSION_MAX = 8;
+      const isWritten = (slot) => Boolean(engineModule && engineModule.isWrittenSlot(slot));
+      /** Whether the loop is chords as written: the stored one says, else the genre in play. */
+      function progressionIsWritten() {
+        const seed = settings.harmony && settings.harmony.seed;
+        if (Array.isArray(seed) && seed.length) return isWritten(seed[0]);
+        return (settings.genreRules?.chordsAs ?? currentGenre()?.essence?.chordLanguage?.chordsAs) === 'written';
+      }
+      const progressionMax = () => (progressionIsWritten() ? engineModule.HOOK_MAX_WRITTEN : PROGRESSION_MAX);
       const progressionControl = document.getElementById('control-progression');
       const progressionRow = document.getElementById('progression-row');
       const progressionChords = document.getElementById('progression-chords');
@@ -9173,7 +9198,8 @@ const VOICES: Record<string, [string, string][]> = {
        * be teaching the wrong sound.
        */
       function slotMidis(slot) {
-        const scale = currentScale();
+        const written = isWritten(slot);
+        const scale = written ? engineModule.chordScale(settings.mode, slot.root, slot.quality, slot.degree) : currentScale();
         const voice = engineModule && engineModule.voiceHookChord;
         const toMidi = engineModule && engineModule.scaleDegreeToMidi;
         const pc = engineModule && engineModule.pitchClass;
@@ -9182,7 +9208,8 @@ const VOICES: Record<string, [string, string][]> = {
           extension: slot.extension,
           inversion: slot.inversion || 0,
           scaleLength: scale.length,
-        }).slice(0, 4);
+          quality: written ? slot.quality : null,
+        }).slice(0, written ? Infinity : 4);
         const rootPc = pc(settings.root) ?? 0;
         const midis = [];
         let previous = -Infinity;
@@ -9196,9 +9223,13 @@ const VOICES: Record<string, [string, string][]> = {
       }
 
       /** The chord's honest name, from the semitones it actually contains. */
-      function slotChordName(midis) {
+      function slotChordName(midis, slot) {
         const name = engineModule && engineModule.nameChord;
         if (!name || !midis.length) return '';
+        if (isWritten(slot) && !slot.extension) {
+          const rootPc = (engineModule.pitchClass(settings.root) ?? 0) + slot.root;
+          return engineModule.nameWrittenChord(rootPc, slot.quality).replace(/^([A-G])#/, '$1♯');
+        }
         // The engine spells accidentals with an ASCII #, which is right for a
         // wire format and wrong beside a note list that uses ♯. One spelling
         // on screen.
@@ -9296,6 +9327,7 @@ const VOICES: Record<string, [string, string][]> = {
         const scale = currentScale();
         const length = scale ? scale.length : 7;
         return seed.filter((entry) => {
+          if (isWritten(entry)) return false;
           if (entry && typeof entry === 'object') return Math.round(entry.degree ?? 0) >= length;
           const match = /^([ivIV]+)/.exec(String(entry).trim());
           return match ? NUMERALS.indexOf(match[1].toLowerCase()) >= length : false;
@@ -9310,6 +9342,8 @@ const VOICES: Record<string, [string, string][]> = {
       function loopSlots(seed, length = 7) {
         if (!Array.isArray(seed) || !seed.length) return null;
         return seed.map((entry) => {
+          // A written chord's colour is its symbol's: only a set voicing nudges it.
+          if (isWritten(entry)) return { degree: entry.degree, extension: 0, root: entry.root, quality: entry.quality };
           if (entry && typeof entry === 'object') {
             return {
               degree: clamp(Math.round(entry.degree ?? 0), 0, length - 1),
@@ -9329,7 +9363,8 @@ const VOICES: Record<string, [string, string][]> = {
 
       /** Write a whole loop of slots back, in the form the engine stores. */
       function commitSlots(slots) {
-        commitProgression(slots.map(slotToNumeral).join(' '));
+        if (slots.length && isWritten(slots[0])) commitSeed(slots.map(engineModule.writtenSlot));
+        else commitProgression(slots.map(slotToNumeral).join(' '));
       }
 
       /** The stored loop as display text, or '' when the app is choosing. */
@@ -9345,39 +9380,35 @@ const VOICES: Record<string, [string, string][]> = {
       function slotToNumeral(slot) {
         if (typeof slot === 'string') return slot;
         if (!slot || typeof slot !== 'object') return 'i';
+        if (isWritten(slot)) return engineModule.writtenSymbol(slot);
         const base = NUMERALS[clamp(Math.round(slot.degree ?? 0), 0, 6)];
         const ext = Math.round(slot.extension ?? 0);
         return ext >= 1 ? `${base}9` : ext === 0 ? `${base}7` : base;
       }
 
-      function commitProgression(text) {
+      /**
+       * Write the typed loop. Returns why not, in words, for a loop of written
+       * chords that cannot be read. `fromScale`: these are the scale's own
+       * chords, whatever loop was there.
+       */
+      function commitProgression(text, { fromScale = false } = {}) {
         const typed = String(text || '').trim().split(/[\s,]+/).filter(Boolean);
-        const tokens = typed.slice(0, PROGRESSION_MAX);
-        const seed = tokens.length ? tokens : null;
-        settings.harmony = { ...settings.harmony, seed };
-        engine.setParams({ harmony: { seed } });
-        persistSettings();
-        // Re-read from the engine rather than trusting the typing: the seed law
-        // silently keeps the stored loop for anything the current scale cannot
-        // play, and a control that showed the rejected text would be lying.
-        try {
-          const live = engine.getParams()?.harmony?.seed;
-          settings.harmony.seed = Array.isArray(live) && live.length ? live : null;
-        } catch {}
-        // "Chord loop as voiced": a set voicing keeps its inversions and
-        // takes the colour the loop now names, so a widened chip is heard as
-        // widened rather than overruled by an older voicing.
-        if (Array.isArray(settings.harmony.voicing) && Array.isArray(settings.harmony.seed)) {
-          const own = progressionSeedSlots() || [];
-          const voicing = own.map((slot, i) => ({
-            inversion: settings.harmony.voicing[i] ? settings.harmony.voicing[i].inversion : 0,
-            extension: slot.extension,
-          }));
-          settings.harmony.voicing = voicing;
-          engine.setParams({ harmony: { voicing } });
-          persistSettings();
+        if (typed.length && !fromScale && progressionIsWritten()) {
+          const max = progressionMax();
+          const fault = typed.map(engineModule.writtenChordFault).find(Boolean);
+          if (fault) {
+            renderProgression();
+            if (progressionHint) progressionHint.textContent = `The loop was kept as it was. ${fault}`;
+            return fault;
+          }
+          commitSeed(typed.slice(0, max).map((token) => engineModule.writtenSlot(engineModule.parseWrittenChord(token))));
+          if (typed.length > max && progressionHint) {
+            progressionHint.textContent = `A loop is up to ${max} chords, so only the first ${max} were kept.`;
+          }
+          return null;
         }
-        renderProgression();
+        const tokens = typed.slice(0, PROGRESSION_MAX);
+        commitSeed(tokens.length ? tokens : null);
         // The seed law refuses a loop WHOLE when any chord in it is not one
         // the scale has, and the box above snaps back to the loop that is
         // playing — which, with nothing said, looked like the typing was
@@ -9402,6 +9433,36 @@ const VOICES: Record<string, [string, string][]> = {
               `A loop is up to ${PROGRESSION_MAX} chords, so only the first ${PROGRESSION_MAX} were kept.`;
           }
         }
+        return null;
+      }
+
+      /** Store a loop, hand it to the engine and draw what the engine kept. */
+      function commitSeed(seed) {
+        settings.harmony = { ...settings.harmony, seed };
+        engine.setParams({ harmony: { seed } });
+        persistSettings();
+        // Re-read from the engine rather than trusting the typing: the seed law
+        // silently keeps the stored loop for anything the current scale cannot
+        // play, and a control that showed the rejected text would be lying.
+        try {
+          const live = engine.getParams()?.harmony?.seed;
+          settings.harmony.seed = Array.isArray(live) && live.length ? live : null;
+        } catch {}
+        // "Chord loop as voiced": a set voicing keeps its inversions and
+        // takes the colour the loop now names, so a widened chip is heard as
+        // widened rather than overruled by an older voicing.
+        if (Array.isArray(settings.harmony.voicing) && Array.isArray(settings.harmony.seed)) {
+          const own = progressionSeedSlots() || [];
+          const voicing = own.map((slot, i) => ({
+            inversion: settings.harmony.voicing[i] ? settings.harmony.voicing[i].inversion : 0,
+            // A written symbol does not say the nudge, so the voicing keeps it.
+            extension: isWritten(slot) ? (settings.harmony.voicing[i]?.extension ?? 0) : slot.extension,
+          }));
+          settings.harmony.voicing = voicing;
+          engine.setParams({ harmony: { voicing } });
+          persistSettings();
+        }
+        renderProgression();
       }
 
       /**
@@ -9437,7 +9498,7 @@ const VOICES: Record<string, [string, string][]> = {
           numeral.textContent = slotToNumeral(slot);
           const named = document.createElement('span');
           named.className = 'chord-chip-name';
-          named.textContent = slotChordName(midis);
+          named.textContent = slotChordName(midis, slot);
           const notes = document.createElement('span');
           notes.className = 'chord-chip-notes';
           notes.textContent = midis.map(pitchName).join(' ');
@@ -9445,7 +9506,7 @@ const VOICES: Record<string, [string, string][]> = {
           hear.setAttribute(
             'aria-label',
             `Hear chord ${index + 1} of ${slots.length}: ${slotToNumeral(slot)}, ` +
-            `${slotChordName(midis)}, the notes ${midis.map(pitchName).join(', ')}`
+            `${slotChordName(midis, slot)}, the notes ${midis.map(pitchName).join(', ')}`
           );
           hear.addEventListener('click', () => playChord(slotMidis(slot), chip));
           chip.append(hear);
@@ -9456,10 +9517,15 @@ const VOICES: Record<string, [string, string][]> = {
           // Up and down move the chord through the scale. Wrapping rather than
           // stopping: a loop of degrees has no top or bottom, and a button
           // that goes dead at the ends reads as broken.
+          // A written chord moves by a semitone, keeping its quality.
+          const written = isWritten(slot);
+          const stepped = (s, delta) => {
+            const root = (s.root + delta + 12) % 12;
+            return { ...s, root, degree: engineModule.usualDegree(root) };
+          };
           const stepDegree = (delta) => {
-            const next = slots.map((s, i) => (i === index
-              ? { ...s, degree: ((s.degree + delta) % scale.length + scale.length) % scale.length }
-              : s));
+            const next = slots.map((s, i) => (i !== index ? s : written ? stepped(s, delta)
+              : { ...s, degree: ((s.degree + delta) % scale.length + scale.length) % scale.length }));
             commitSlots(next);
             const chipsAfter = progressionChords.querySelectorAll('.chord-chip');
             playChord(slotMidis(next[index]), chipsAfter[index] || null);
@@ -9469,7 +9535,7 @@ const VOICES: Record<string, [string, string][]> = {
             button.type = 'button';
             button.className = 'chord-chip-step';
             button.textContent = glyph;
-            button.setAttribute('aria-label', `Move chord ${index + 1} one step ${what} the scale`);
+            button.setAttribute('aria-label', `Move chord ${index + 1} one ${written ? `semitone ${what}` : `step ${what} the scale`}`);
             button.addEventListener('click', () => stepDegree(delta));
             tools.append(button);
           }
@@ -9519,7 +9585,24 @@ const VOICES: Record<string, [string, string][]> = {
                 'That chord is now set ' + COLOURS[((at === -1 ? 1 : at) + 1) % COLOURS.length][1] + ', but it sounds the same here: how wide chords actually get is decided by Complexity, and at this Complexity the step lands on the same notes. Move Complexity to hear the difference.';
             }
           });
-          tools.append(colour);
+          if (written) {
+            const quality = document.createElement('select');
+            quality.className = 'chord-chip-colour';
+            quality.setAttribute('aria-label', `Chord ${index + 1}: its quality`);
+            for (const [id, kind] of Object.entries(engineModule.CHORD_QUALITIES)) {
+              const option = document.createElement('option');
+              option.value = id;
+              option.textContent = kind.name === '' ? 'major' : kind.name === 'm' ? 'minor' : kind.name;
+              quality.append(option);
+            }
+            quality.value = slot.quality;
+            quality.addEventListener('change', () => {
+              const next = slots.map((s, i) => (i === index ? { ...s, quality: quality.value } : s));
+              commitSlots(next);
+              playChord(slotMidis(next[index]), progressionChords.querySelectorAll('.chord-chip')[index] || null);
+            });
+            tools.append(quality);
+          } else tools.append(colour);
 
           // Removing a chord is deliberately last and deliberately quiet.
           const drop = document.createElement('button');
@@ -9542,7 +9625,7 @@ const VOICES: Record<string, [string, string][]> = {
         add.type = 'button';
         add.className = 'secondary-button chord-chip-add';
         add.textContent = 'Add a chord';
-        add.disabled = slots.length >= PROGRESSION_MAX;
+        add.disabled = slots.length >= progressionMax();
         // A new chord copies the last one rather than arriving as the tonic:
         // it is the note you were just listening to, so what you hear when it
         // appears is what you were already hearing.
@@ -9628,7 +9711,10 @@ const VOICES: Record<string, [string, string][]> = {
           // so what is usually in this box on arrival is the app's own choice
           // being shown for the first time — which is the point of the control —
           // and calling that "your loop" would be a small lie on every load.
-          progressionHint.textContent = text
+          progressionHint.textContent = progressionIsWritten()
+            ? (text ? 'The loop being played, as written: each chord sounds as its symbol says, whatever the scale. Edit it, or hand it back to the app.'
+              : 'The app is writing its own loop. Type chords as written, something like iim7 V7b9 Imaj7, to set one yourself.')
+            : text
             ? 'The loop being played. Edit it, or hand it back to the app. Written as scale numbers, so changing the scale re-colours it rather than moving it.'
             : 'The app is writing its own loop. Type something like i VI III VII to set one yourself.';
         }
@@ -14847,6 +14933,7 @@ const VOICES: Record<string, [string, string][]> = {
           timeSignatures: [{ value: '4/4', weight: 1 }],
           modes: [{ value: 'ionian', weight: 1 }],
           chordLanguage: {
+            chordsAs: 'written',
             progressionGrammar: ['I IV V I'],
             substitutionRules: [],
             harmonicRhythm: [{ value: 2, weight: 1 }],
@@ -20873,6 +20960,24 @@ const VOICES: Record<string, [string, string][]> = {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 6px;
+    }
+    /* The choice of how chords are read, and a written chord's three parts. */
+    .rule-choice,
+    .rule-part {
+      min-height: 1.625rem;
+      padding: 2px 4px;
+      font-size: 0.8rem;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      max-width: 100%;
+    }
+    .rules-chords-as { margin-bottom: 6px; }
+    .rule-written {
+      display: inline-flex;
+      gap: 1px;
+      margin-right: 4px;
     }
     .rules-mini-button {
       min-width: 1.625rem;

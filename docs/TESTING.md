@@ -1274,7 +1274,15 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       that plays changes, the panel opens titled "a new genre, from blank",
       holding one I IV V I loop, ionian, 4/4, one kit pattern, the bass even
       with no pocket. With No genre picked the Rules button is there too.
-- [ ] Enter two loops (one at weight 0), a stand-in, a bass articulation and
+- [ ] Chords as written: above the progressions choose "Chords: as written".
+      Each chord becomes three menus (accidental, numeral, colour). Set ii 7,
+      flat II 7, I maj7, VI 7b9: it plays as you go, and the chord cards read Dm7
+      C#7 Cmaj7 A7b9 (in C), bass, melody and arp moving with them. An arrow on
+      a card moves it a semitone. Back at "from the scale", bII7 is refused in
+      words. Gated by `tests/chords-as-written-smoke.mjs` and
+      `tests/chords-as-written-page.mjs`.
+- [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
+      loops (one at weight 0), a stand-in, a bass articulation and
       a pocket: "New genre" appears under User and plays only the
       weighted loop, with the stand-in's chord. Save genre with a name:
       the draft becomes the named genre, Next keeps every rule.
