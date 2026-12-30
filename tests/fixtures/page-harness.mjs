@@ -8,7 +8,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { JSDOM } from '../lib/jsdom.mjs';
+import { JSDOM } from 'jsdom';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const distDir = join(repoRoot, 'dist');
@@ -187,8 +187,8 @@ export async function boot(url, label, seed) {
   const booted = await waitUntil(() => {
     const el = win.document.getElementById('generator-app');
     const un = win.document.getElementById('generator-unavailable');
-    return (Boolean(el) && el.dataset.parts === 'ready' && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
-  }, 30000);
+    return (Boolean(el) && !el.hidden && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
+  }, 10000);
   const reasons = [];
   const app = win.document.getElementById('generator-app');
   const un = win.document.getElementById('generator-unavailable');
@@ -219,10 +219,4 @@ export const seedWith = (stored) => (win) => {
 export function encodePayload(payload) {
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/** Press Done in Rules, which plays any change at once, and open Rules again. */
-export function applyRules(doc) {
-  doc.getElementById('genre-rules-done').click();
-  if (doc.getElementById('genre-rules').hidden) doc.getElementById('genre-rules-toggle').click();
 }

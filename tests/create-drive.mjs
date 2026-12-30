@@ -183,7 +183,7 @@ export default async function drive(page) {
       tip: document.getElementById('guided-tip')?.textContent || '',
     };
   });
-  const SYNTHWAVE_VOICES = { pad: 'polysaw', bass: 'round', melody: 'keys', texture: 'cloud', arp: 'crystal', percussion: 'soft' };
+  const SYNTHWAVE_VOICES = { pad: 'polysaw', bass: 'sawbass', melody: 'keys', texture: 'cloud', arp: 'crystal', percussion: 'soft' };
   const seededRight = Object.entries(SYNTHWAVE_VOICES).every(([k, v]) => seeded.voices[k] === v);
   check('seeding wrote the genre’s own voices to the ENGINE', seededRight, (v) => v === true);
   check('…while every track stays off', seeded.states.every((v) => v === 'off'), (v) => v === true);

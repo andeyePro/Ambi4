@@ -11,7 +11,6 @@
  */
 import assert from 'node:assert/strict';
 import { followDegree, scoreDegrees, degreeTones } from '../src/scripts/chord-follow.js';
-import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // Minimal AudioContext mock — the same thin shape voice-rule-smoke.mjs uses:
 // enough surface for the engine's graph, no node-graph assertions here since
@@ -127,7 +126,6 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
-const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { TIME_SIGNATURES, SCALES } = engineModule;
 
@@ -142,11 +140,11 @@ function barSeconds(params) {
   const beats = (TIME_SIGNATURES[params.timeSignature] || TIME_SIGNATURES['4/4']).beats || 4;
   return (60 / (params.bpm || 90)) * beats;
 }
-async function advance(seconds, { step = 0.5 } = {}) {
+async function advance(seconds, { step = 0.5, sleep = 6 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await handTicker.tick();
+    await new Promise((resolve) => setTimeout(resolve, sleep));
   }
 }
 async function hiddenTab(fn) {
@@ -267,7 +265,7 @@ async function chords(bars, at = () => {}, extra = {}) {
   for (let t = 0; t < bars * BAR; t += step) {
     at(engine, liveContexts[0].currentTime);
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await handTicker.tick();
+    await new Promise((resolve) => setTimeout(resolve, 2));
   }
   engine.stop();
   return out;

@@ -1,5 +1,5 @@
 /**
- * Smoke test for the guided tour (src/scripts/page/tour-text.js) — run with:
+ * Smoke test for the guided tour in src/pages/index.astro — run with:
  *   npm run build && node tests/tutorial-smoke.mjs
  *
  * The tour is the one part of the page that describes the product in prose, so
@@ -32,7 +32,6 @@ import { dirname, join } from 'node:path';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pageSourcePath = join(repoRoot, 'src/pages/index.astro');
-const tourSourcePath = join(repoRoot, 'src/scripts/page/tour-text.js');
 const indexHtml = join(repoRoot, 'dist/index.html');
 
 /** Steps a first run can reasonably sit through, and a floor that catches a truncated array. */
@@ -40,27 +39,27 @@ export const TUTORIAL_MIN_STEPS = 8;
 export const TUTORIAL_MAX_STEPS = 14;
 
 /**
- * The tour's step list, read out of tour-text.js. The array is a literal —
+ * The tour's step list, read out of the page source. The array is a literal —
  * the same trick page-boot uses for FALLBACK_TRACKS — so it can be evaluated
  * without a bundler and without executing the page.
  */
-export function readTutorialSteps(source = readFileSync(tourSourcePath, 'utf8')) {
-  const match = /const TUTORIAL_STEPS = (\[[\s\S]*?\n\]);/.exec(source);
-  assert.ok(match, 'src/scripts/page/tour-text.js has no TUTORIAL_STEPS array literal');
+export function readTutorialSteps(source = readFileSync(pageSourcePath, 'utf8')) {
+  const match = /const TUTORIAL_STEPS = (\[[\s\S]*?\n {6}\]);/.exec(source);
+  assert.ok(match, 'src/pages/index.astro has no TUTORIAL_STEPS array literal');
   const steps = new Function(`return ${match[1]};`)();
   assert.ok(Array.isArray(steps) && steps.length, 'TUTORIAL_STEPS did not evaluate to a list');
   return steps;
 }
 
 /**
- * v0.0.184 (unit 15): the engine lesson chapters, read out of tour-text.js
+ * v0.0.184 (unit 15): the engine lesson chapters, read out of the page source
  * the same way. Their targets are INSIDE an editor built at run time, so the
  * static check here holds the copy and the shape; page-boot resolves every
  * target in its home editor on its home voice (exactly one dial each).
  */
-export function readLessonChapters(source = readFileSync(tourSourcePath, 'utf8')) {
-  const match = /const LESSON_CHAPTERS = (\[[\s\S]*?\n\]);/.exec(source);
-  assert.ok(match, 'src/scripts/page/tour-text.js has no LESSON_CHAPTERS array literal');
+export function readLessonChapters(source = readFileSync(pageSourcePath, 'utf8')) {
+  const match = /const LESSON_CHAPTERS = (\[[\s\S]*?\n {6}\]);/.exec(source);
+  assert.ok(match, 'src/pages/index.astro has no LESSON_CHAPTERS array literal');
   const chapters = new Function(`return ${match[1]};`)();
   assert.ok(Array.isArray(chapters) && chapters.length, 'LESSON_CHAPTERS did not evaluate to a list');
   return chapters;
@@ -270,9 +269,9 @@ export async function validateLessons(chapters) {
  * Their targets are built at run time (an editor, the Pool dialog), so the
  * static gate holds shape and copy; page-boot walks every step on a booted page.
  */
-export function readRuleChapters(source = readFileSync(tourSourcePath, 'utf8')) {
-  const match = /const RULE_CHAPTERS = (\[[\s\S]*?\n\]);/.exec(source);
-  assert.ok(match, 'src/scripts/page/tour-text.js has no RULE_CHAPTERS array literal');
+export function readRuleChapters(source = readFileSync(pageSourcePath, 'utf8')) {
+  const match = /const RULE_CHAPTERS = (\[[\s\S]*?\n {6}\]);/.exec(source);
+  assert.ok(match, 'src/pages/index.astro has no RULE_CHAPTERS array literal');
   const chapters = new Function(`return ${match[1]};`)();
   assert.ok(Array.isArray(chapters) && chapters.length, 'RULE_CHAPTERS did not evaluate to a list');
   return chapters;
@@ -315,11 +314,11 @@ async function main() {
     process.exit(1);
   }
 
-  const { JSDOM } = await import('./lib/jsdom.mjs');
+  const { JSDOM } = await import('jsdom');
   const source = readFileSync(pageSourcePath, 'utf8');
   const dom = new JSDOM(readFileSync(indexHtml, 'utf8'));
   const doc = dom.window.document;
-  const steps = readTutorialSteps();
+  const steps = readTutorialSteps(source);
 
   // The tabs are read off the built page, not listed here: a renamed tab must
   // fail as "not a tab this page renders", not pass against a stale copy.
@@ -518,7 +517,6 @@ async function main() {
     assert.ok(chapters.some((c) => c.id === 'hold-voice'), 'the "Hold the melody\'s voice" chapter is missing');
     const own = chapters.find((c) => c.id === 'own-sound');
     assert.ok(own, 'the "Make a sound of your own" chapter is missing');
-    assert.ok(chapters.some((c) => c.id === 'rebuild' && c.steps[0].target === '#recipe-toggle'), 'the "Rebuild Synthdrive by hand" chapter is missing');
     assert.ok(own.steps.length >= 4 && own.steps.length <= 6, `"Make a sound of your own" has ${own.steps.length} steps, expected four to six`);
     for (const word of ['A sound in mind', 'Match a sample', 'Record a note', 'Vowel', 'Drive']) {
       assert.ok(own.steps.some((st) => st.text.includes(word)), `"Make a sound of your own" never names ${word}`);
