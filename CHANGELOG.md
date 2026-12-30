@@ -2,6 +2,12 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 12: Jam plays the chord you play**
+  - Jam and Follow my chords are one switch, Jam. Play any chord, in the key or not: the app names it at once and the whole band moves to it on the next beat.
+  - Hold the chord or let go. After two bars with nothing played or held, the band goes back to its own chords.
+  - Under **more**: what Jam listens for, matching how busily you play, and following your tempo or key.
+  - Chord names are spelled with flats where a musician would write them.
+
 - [x] **27.0 beta 11: chords as written**
   - A genre's Rules has **Chords: from the scale / as written**. As written, a chord sounds as its symbol says, in the key or not: VI7, bII7, V7b9, iim7b5. You choose each one's flat or sharp, numeral and colour.
   - Bass, melody, arp, texture and added tracks follow the chord's own notes while it sounds.

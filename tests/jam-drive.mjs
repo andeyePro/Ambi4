@@ -156,7 +156,7 @@ export default async function drive(page) {
     return {
       events: window.__jd.jam.slice(j).map((x) => ({ following: x.following, degree: x.degree, name: x.name, bar: x.bar, time: x.time })),
       struck: Math.max(...window.__jd.on.slice(-3).map((n) => n.at)),
-      beat: 60 / e.getResolved().globals.bpm,
+      beat: 60 / e.getParams().bpm,
       state: e.getJam(),
       resolved: e.getResolved?.()?.jam || null,
       status: document.getElementById('jam-status').textContent,
@@ -167,6 +167,10 @@ export default async function drive(page) {
   check('engine: getJam follows degree 1 (ii) named Dm…',
     { following: following.state.following, degree: following.state.degree, name: following.state.name },
     (v) => v.following === true && v.degree === 1 && /^Dm/.test(v.name || ''));
+  check('the Jam button looks on while it is on', await page.evaluate(() => {
+    const css = (id) => getComputedStyle(document.getElementById(id)).borderColor;
+    return css('play-along-jam') === css('play-along-toggle');
+  }), true);
   check('status line: "The band is on D minor"', following.status, 'The band is on D minor');
   check('…on the next beat: at most one beat and the scheduling margin after the chord',
     followEvent ? +(followEvent.time - following.struck).toFixed(3) : null,
