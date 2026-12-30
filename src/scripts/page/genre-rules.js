@@ -1601,6 +1601,7 @@ export function createGenreRules(page) {
   }
 
   let landWholeLineUp = false;
+  /** Apply the panel. Returns why not, in words, when the rules cannot be applied. */
   function applyGenreRules() {
     const genre = currentGenre();
     const errorEl = document.getElementById('genre-rules-error');
@@ -1614,15 +1615,16 @@ export function createGenreRules(page) {
     const error = validateGenreRules(form);
     if (error) {
       say(error);
-      return;
+      return error;
     }
     // Rebuild rule: Apply on the blank genre makes it a genre of your own
     // in draft — New genre, under User, kept this visit until Save genre
     // names it. Built from the blank genre and the panel, nothing else.
     if (!genre) {
       if (page.USER_GENRES.filter((g) => !g.draft).length >= USER_GENRE_CAP) {
-        say(`This device holds ${USER_GENRE_CAP} genres of your own already — forget one to make room.`);
-        return;
+        const full = `This device holds ${USER_GENRE_CAP} genres of your own already — forget one to make room.`;
+        say(full);
+        return full;
       }
       const draft = genreWithOverrides(BLANK_GENRE, diffRuleOverrides(BLANK_GENRE, form).overrides);
       draft.slug = `${USER_GENRE_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -1648,8 +1650,9 @@ export function createGenreRules(page) {
     const seed = Number.isFinite(page.settings.origin?.seed) ? page.settings.origin.seed : randomSeed();
     const compiled = compileGenreParams(edited, seed);
     if (!compiled) {
-      say('These rules could not make a piece, so nothing was changed.');
-      return;
+      const why = 'These rules could not make a piece, so nothing was changed.';
+      say(why);
+      return why;
     }
     const next = settingsFromGenre(compiled, genre.slug);
     // v0.0.149 — HIS 124, and he was right that the two editors collide:
@@ -1766,7 +1769,7 @@ export function createGenreRules(page) {
    * while it is sounding.
    */
   function saveAsMyGenre() {
-    const genre = currentGenre();
+    let genre = currentGenre();
     const errorEl = document.getElementById('genre-rules-error');
     const say = (text) => {
       if (!errorEl) return;
@@ -1789,7 +1792,7 @@ export function createGenreRules(page) {
     // picker (2026-11-06 hunt); presets already refuse a repeated name.
     // A genre a link brought (transient) is not one of your own yet: saving
     // it under its own name is what replaces it, below (2026-11-06 review).
-    if (page.USER_GENRES.some((g) => !(g.transient && g.slug === genre.slug)
+    if (page.USER_GENRES.some((g) => !(g.transient && g.slug === genre?.slug)
       && String(g.name || '').toLowerCase() === name.toLowerCase())) {
       say(`You already have a genre called "${name}" — choose another name, or forget that one first.`);
       nameInput?.focus();
@@ -1797,11 +1800,12 @@ export function createGenreRules(page) {
     }
     // v0.0.190: what you keep must be what is playing. An edit not yet
     // applied would save a genre whose draw at this seed is not the piece
-    // you hear, so Apply first.
+    // you hear, so Save applies it first.
     // Rebuild rule: the blank genre plays nothing until it is applied.
     if (page.rulesModelDirty || !genre) {
-      say('Apply your changes first, so the genre you keep is the one you are hearing.');
-      return;
+      if (applyGenreRules()) return;
+      genre = currentGenre();
+      if (page.rulesModelDirty || !genre) return;
     }
     const form = readGenreRulesForm();
     const error = validateGenreRules(form);

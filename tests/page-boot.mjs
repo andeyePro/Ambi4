@@ -4726,16 +4726,11 @@ try {
             saveButton.click();
             const errorEl = doc.getElementById('genre-rules-error');
             if (!errorEl || errorEl.hidden) failures.push('Save with no name did not ask for one');
-            // v0.0.190 (review #5): an unapplied edit is refused — what you keep
-            // must be what is playing.
+            // v0.0.190 (review #5): what you keep must be what is playing, so
+            // Save applies an unapplied edit itself (27.0 beta 8).
             const metreSelect = doc.querySelector('#genre-rules-metres-ui .rules-row select');
             if (metreSelect) {
               metreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
-              nameInput.value = 'Night pads';
-              saveButton.click();
-              if (!errorEl || errorEl.hidden || !/Apply your changes first/.test(errorEl.textContent)) failures.push(`Save as my genre with an unapplied edit was not refused (${JSON.stringify(errorEl && errorEl.textContent)})`);
-              doc.getElementById('genre-rules-apply').click();
-              await new Promise((r) => setTimeout(r, 120));
             }
             nameInput.value = 'Night pads';
             saveButton.click();

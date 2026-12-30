@@ -1205,6 +1205,13 @@ The three engine sections (v0.0.175–177)
       defaults are the literals the voices always used.
 
 The Rules panel holds the whole essence (v0.0.178–179)
+- [ ] Open Rules, change Tempo and press outside the panel: it closes and the
+      piece is re-drawn at the new tempo. Undo brings the old one back. Open it,
+      change nothing and close it: nothing is re-drawn.
+- [ ] Apply is in view at the panel's foot wherever you scroll.
+- [ ] Give a track two voices, set both weights to 0 and close the panel: a
+      line under the dials says why it was not applied, and Rules opens on the
+      same two voices.
 - [ ] Pick Synthwave, open Rules: it now leads with Tempo and Swing as spread
       dials (drag sideways to widen the draw span; click the readout and type
       "84-104"), then Time signatures, Modes and Chord changes as weighted

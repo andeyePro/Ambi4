@@ -2,6 +2,11 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 8: closing Rules applies your changes, and Apply is always in view**
+  - Closing the panel, by its button, Escape or a press outside, applies what you changed. Undo takes it back. Rules that cannot be applied are kept: the page says why, and Rules opens on them again.
+  - Apply stays at the foot of the panel however far you scroll, for hearing a change with the panel open.
+  - Save genre applies pending changes first instead of asking you to.
+
 - [x] **27.0 beta 7: choose the voices each track may play, dials side by side in Rules, and a mellower bass for Synthdrive**
   - **Voices** (Rules, Line-up): each track lists the voices it may play. + voice adds one, a number sets how often it is drawn against the others, the percentage beside it is the odds, and a menu says whether it is drawn each piece, section or bar. With one voice, it says whether the track always plays it or slips to others now and then, as an unedited pad does. Save genre keeps the list (`genre-voice-pools-page`).
   - **Layout**: the dials in Rules stand side by side, and short rows share a line. At 1280 wide the panel is 2,600 px tall instead of 5,676 (`genre-rules-layout-drive`).

@@ -109,11 +109,53 @@ choose(row('bass').querySelector('.rules-voice-when'), 'only');
 apply();
 await waitUntil(() => rule('bass'));
 
+// Closing the panel applies it: by its button, by Escape, and by a press outside.
+const panel = doc.getElementById('genre-rules');
+const bpm = () => engine.getParams().bpm;
+const setTempo = (value) => {
+  const cell = doc.querySelector('#genre-rules-tempo-ui .rules-dial[data-field="essence.bpm"]');
+  cell.querySelector('.knob-value').click();
+  const box = cell.querySelector('.knob-value-edit');
+  box.value = value;
+  box.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+};
+const closers = {
+  'the Rules button': () => toggle.click(),
+  Escape: () => panel.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  'a press outside': () => doc.body.dispatchEvent(new win.Event('pointerdown', { bubbles: true })),
+};
+let tempo = 150;
+for (const [how, close] of Object.entries(closers)) {
+  tempo += 5;
+  setTempo(`${tempo}-${tempo}`);
+  close();
+  await waitUntil(() => bpm() === tempo);
+  same([panel.hidden, bpm()], [true, tempo], `closing by ${how} with the tempo changed`);
+  toggle.click();
+  await waitUntil(() => !panel.hidden && row('bass'));
+}
+// Rules that cannot be applied are kept, and the panel opens on them again.
+add('bass');
+for (const pill of pills('bass')) type(pill.querySelector('input'), '0');
+toggle.click();
+same([panel.hidden, rule('bass')], [true, subOnly], 'closing on rules that cannot be applied');
+if (!/not applied yet/.test(doc.body.textContent)) failures.push('closing on rules that cannot be applied said nothing');
+toggle.click();
+same(shown('bass').map((p) => p[1]), ['0', '0'], 'the refused rules on opening again');
+if (!/at least one voice/.test(error())) failures.push(`opening on refused rules shows ${JSON.stringify(error())} for why`);
+pills('bass')[1].querySelector('.rules-remove').click();
+toggle.click();
+same(toggle.textContent, 'Rules · edited', 'the button after putting it right and closing');
+toggle.click();
+await waitUntil(() => row('bass'));
+
 // Saved as a genre of your own, the pool is the genre's: Next keeps it.
 doc.getElementById('genre-rules-name').value = 'Pools';
+setTempo('170-170'); // not applied: Save does it
 doc.getElementById('genre-rules-save').click();
 await waitUntil(() => String(engine.getParams().genre).startsWith('u-'));
 same(shown('pad').map((p) => p[0]), ['polysaw', 'strings'], "the saved genre's pad voices");
+same(bpm(), 170, 'the tempo typed just before Save genre');
 {
   // Picking the genre again is a new draw, by the same road as Next.
   const mine = engine.getParams().genre;
