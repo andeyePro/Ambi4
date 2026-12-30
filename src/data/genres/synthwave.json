@@ -49,7 +49,7 @@
         "pad": { "state": "on", "voice": "polysaw", "level": 0.55, "randomness": 0.15 },
         "arp": { "state": "on", "voice": "crystal", "level": 0.4, "randomness": { "min": 0.15, "max": 0.35 } },
         "melody": { "state": "auto", "voice": "keys", "level": 0.35, "randomness": 0.25 },
-        "bass": { "state": "on", "voice": "sawbass", "level": 0.68, "randomness": 0.1 },
+        "bass": { "state": "on", "voice": "round", "level": 0.36, "randomness": 0.1 },
         "texture": { "state": "auto", "voice": "cloud", "level": { "min": 0.12, "max": 0.24 }, "randomness": 0.25 },
         "percussion": { "state": "on", "voice": "soft", "level": 0.5, "randomness": 0.15 }
       },
@@ -64,9 +64,7 @@
           }
         },
         "bass": {
-          "sawbass": {
-            "source": { "shape1": 2, "mix": 0.35, "detune": 9, "fold": 0.08 },
-            "filter": { "type": "lowpass", "cutoff": 620, "q": 1.9, "envAmount": 0.8 },
+          "round": {
             "adsr": { "attack": 0.008, "decay": 0.16, "sustain": 0.55, "release": 0.18 },
             "sends": { "reverb": 0.06, "delay": 0.05 }
           }
