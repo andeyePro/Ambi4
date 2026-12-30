@@ -42,6 +42,8 @@ Before 27.1:
 - Q4: whether editing one step keeps that step or takes over the whole line. The
   whole line is what ships today.
 - No number yet: the name, and the legal read of the preset-submission terms.
+- [ ] `tests/rebuild-drive.mjs` does not enter a song form by hand yet. It must
+  before a genre ships with one.
 
 Can wait:
 

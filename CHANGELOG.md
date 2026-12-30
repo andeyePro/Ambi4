@@ -2,6 +2,13 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 13: song forms, chord rules and a walking bass**
+  - With chords as written, a genre's Rules can take its chords from **a song form**: parts with bars, played in an order you set. **Start from a 12-bar blues** and **Start from a 32-bar AABA** fill one in to change.
+  - Six dials say how often each rule changes the chords: a visit to IV, a dominant leading in, a minor ii before it, a tritone swap, a passing diminished chord, a climb. The form keeps its bars. New chords are made every time round, every section or once a piece.
+  - The chords being played are listed as names, and **Make new chords** draws again.
+  - The bass's Rules have **Walk**: how often it walks, a note a beat, into the next chord. Slide in and Skips are under more. At 0 the bass is as before.
+  - The chord rules follow Steedman (1984) and Rohrmeier (2020); see CONTRIBUTING.md.
+
 - [x] **27.0 beta 12: Jam plays the chord you play**
   - Jam and Follow my chords are one switch, Jam. Play any chord, in the key or not: the app names it at once and the whole band moves to it on the next beat.
   - Hold the chord or let go. After two bars with nothing played or held, the band goes back to its own chords.

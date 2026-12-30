@@ -82,7 +82,11 @@ export default async function drive(page) {
     e.on('bar', (b) => log.bars.push({ bar: b.bar, time: b.time, beats: b.beatsPerBar }));
     e.on('jam', (j) => log.jam.push({ ...j, status: null, at: e.now() }));
     e.on('chord', (c) => log.chords.push({ name: c.name, midis: c.midis, bar: c.bar, time: c.time }));
-    e.on('note', (n) => { if (Number.isFinite(n.midi)) log.notes.push({ track: n.track, midi: n.midi, time: n.time }); });
+    e.on('note', (n) => { if (Number.isFinite(n.midi)) log.notes.push({ track: n.track, midi: n.midi, time: n.time, source: n.source }); });
+    // What was heard from `t0`: a note already queued there when Jam moved its
+    // track is taken back before it sounds, though its event has gone out.
+    window.__heard = (t0) => log.notes.filter((n, i) => n.time >= t0 - 1e-6 && /pad|bass/i.test(n.track)
+      && (n.source === 'jam' || !log.notes.some((m, k) => k > i && m.source === 'jam' && m.track === n.track && m.time <= n.time + 1e-3 && m.time >= t0 - 1e-3)));
   });
 
   // ---- 2. Pin genre, key and scale (a fresh visit draws a RANDOM genre). --
@@ -183,7 +187,7 @@ export default async function drive(page) {
   const band = await page.evaluate((t0) => {
     const log = window.__jd;
     const chords = log.chords.filter((c) => c.time >= t0 - 1e-6).slice(0, 3);
-    const pitched = log.notes.filter((n) => n.time >= t0 - 1e-6 && /pad|bass/i.test(n.track));
+    const pitched = window.__heard(t0);
     const pcs = {};
     for (const n of pitched) (pcs[n.track] ||= new Set()).add(((n.midi % 12) + 12) % 12);
     return { t0, chords, pcs: Object.fromEntries(Object.entries(pcs).map(([k, v]) => [k, [...v].sort((a, b) => a - b)])) };
@@ -243,7 +247,7 @@ export default async function drive(page) {
   await waitBars(1).catch(() => {});
   const tapped = await page.evaluate((j) => {
     const landed = window.__jd.jam.slice(j).find((e) => e.following) || null;
-    const pcs = new Set(window.__jd.notes.filter((n) => landed && n.time >= landed.time - 1e-6 && /pad|bass/i.test(n.track)).map((n) => n.midi % 12));
+    const pcs = new Set((landed ? window.__heard(landed.time) : []).map((n) => n.midi % 12));
     return { name: landed?.name ?? null, pcs: [...pcs].sort((a, b) => a - b), status: document.getElementById('jam-status').textContent };
   }, jamAtTap);
   check('a tapped chord outside the key: the band is on Fm7', [tapped.name, tapped.status], ['Fm7', 'The band is on F minor 7']);
