@@ -55,11 +55,6 @@ DOM, no AudioContext, no clock. They are not wired yet. Suites:
   follow off meanwhile), `reset()` to the key the band kept.
 - Hysteresis lives in the module: four sounding bars at least 6 % outside the
   key, held for two bar lines, and a candidate that fits 95 % and leaves out
-  a third or less of what the current key leaves out. The tonic is weighed
-  by its triad (tonic fully, third and fifth half each), so an F major line
-  that rests on C reads as F major, not C mixolydian: F and A outweigh E and
-  G. Equal readings go to the plainer key (fewer accidentals against major or
-  minor on its tonic), so C D Eb F G Bb is C minor, not C dorian. Limit: a
-  line that sits on one note for half of every bar is heard as centred there;
-  a line in F that holds C on beat 3 of every bar and never plays E reads as
-  C dorian.
+  a third or less of what the current key leaves out. Known limit: the tonic
+  is the note the line rests on, so a line that cadences on its fifth can be
+  read as the mixolydian of that fifth.

@@ -2,8 +2,8 @@
  * Energy-dial measurement suite — run with:
  *   node tests/energy-measure.mjs
  *
- * The four tests the psychologist consult asks for (section D of
- * the consult notes of 2026-07-28, kept privately), run against the same
+ * The four tests the psychologist consult asks for in section D of
+ * docs-private/psychologist-consult-2026-07-28.md, run against the same
  * minimal AudioContext mock the other engine suites use:
  *
  *   D1  monotonicity and step size across the Energy sweep — and tempo NOT
@@ -64,9 +64,9 @@
  *
  * ── The clock ─────────────────────────────────────────────────────────────
  *
- * The scheduler is ticked by hand, once per step of the mock clock, so nothing
- * depends on how busy the machine is. Any test that needs N bars waits for the
- * BARS (advanceUntil), never for the seconds. D1 and D3 run on the fast hidden-tab
+ * The mock clock races the engine's real setInterval scheduler, so a loaded
+ * box loses bars to it. Any test that needs N bars waits for the BARS
+ * (advanceUntil), never for the seconds. D1 and D3 run on the fast hidden-tab
  * clock (lookahead 2.5 s, 0.5 s jumps); D2 must not, because a 2.5 s lookahead
  * would swamp the very latency it is measuring.
  *
@@ -78,7 +78,6 @@
  */
 
 import assert from 'node:assert/strict';
-import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock. Thin, like genre-smoke's — with one addition:
@@ -206,7 +205,6 @@ const {
   ENERGY_COMPLEXITY_KNOTS,
   complexityFromEnergy,
 } = await import('../src/scripts/energy-map.js');
-const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const {
   autoActiveTracks,
@@ -891,8 +889,7 @@ function outputGain(ctx) {
 // octave doubles, section intensity) and ASSERTS the last axis, filter
 // openness: every track's lowpass tone ceiling is untouched up to
 // complexity 0.85 (so the default Energy and every shipped preset and genre
-// is bit-identical) and fully open at the top, reached by glide, never step;
-// below complexity 0.15 (Energy 9 %) it closes (2026-12-18).
+// is bit-identical) and fully open at the top, reached by glide, never step.
 // Red on v0.0.313: no ceiling opened with Energy (the pad's sat at most
 // 5.2 kHz at Energy 1).
 // --------------------------------------------------------------------------
@@ -937,23 +934,13 @@ async function ladderAt(energy) {
 test('D5: the Energy ladder at 0 / default / max — and at max every LPF is open',
   () => hiddenTab(async () => {
     const { energyToneCeiling, ENERGY_TONE_OPEN_FROM, ENERGY_TONE_OPEN_HZ } = engineModule;
-    // 2026-12-18: below the calm floor the ceiling CLOSES ("less energy brings
-    // in less", tests/energy-clauses-smoke.mjs A); the identity window is the
-    // stretch every shipped config sits in.
-    const closeBelow = engineModule.ENERGY_TONE_CLOSE_BELOW ?? 0;
     assert.equal(typeof energyToneCeiling, 'function',
       'the engine exports no energyToneCeiling: Energy has no filter axis (owner item 80, "LPFs would likely be open")');
 
     // Identity up to the threshold, bit for bit, for every ceiling a track
     // can have: the default Energy and every shipped config is unchanged.
-    for (let k = 0; k <= 100; k++) {
-      const c = k / 100;
-      if (c > ENERGY_TONE_OPEN_FROM + 1e-9) break;
+    for (let c = 0; c <= ENERGY_TONE_OPEN_FROM + 1e-9; c += 0.01) {
       for (const hz of [300, 2200, 4000, 5200, 6500, 9000, 12000, 15600]) {
-        if (c < closeBelow) {
-          assert.ok(energyToneCeiling(hz, c) < hz, `the ceiling did not close below the calm floor: ${hz} Hz at complexity ${c.toFixed(2)}`);
-          continue;
-        }
         assert.equal(energyToneCeiling(hz, c), hz, `the ceiling moved below the threshold: ${hz} Hz at complexity ${c.toFixed(2)}`);
       }
     }
@@ -1041,30 +1028,31 @@ const WINDOW_START = 6;
 const WINDOW_END = 14;
 
 /** Clock settings: FAST needs the hidden-tab lookahead, SLOW does not. */
-const FAST = { step: 0.5 };
-const SLOW = { step: 0.08 };
+const FAST = { step: 0.5, sleep: 6 };
+const SLOW = { step: 0.08, sleep: 8 };
 
 /** Measurements go to stdout whether the test passes or fails — that is the point. */
 const report = (line) => console.log(line);
 
-async function advance(seconds, { step = 0.08 } = {}) {
+async function advance(seconds, { step = 0.08, sleep = 15 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await handTicker.tick();
+    await new Promise((resolve) => setTimeout(resolve, sleep));
   }
 }
 
 /**
- * Advance until `ready()` holds, up to a `seconds` budget, one scheduler pass
- * per clock step (tests/fixtures/hand-ticker.mjs).
+ * Advance until `ready()` holds, up to a `seconds` budget. The scheduler is a
+ * real timer racing a mock clock, so a busy machine buys fewer bars per mock
+ * second — anything needing N bars waits for the bars, not the seconds.
  */
-async function advanceUntil(ready, seconds, { step = 0.08 } = {}) {
+async function advanceUntil(ready, seconds, { step = 0.08, sleep = 15 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     if (ready()) return true;
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await handTicker.tick();
+    await new Promise((resolve) => setTimeout(resolve, sleep));
   }
   return ready();
 }
