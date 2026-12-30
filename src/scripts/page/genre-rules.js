@@ -2330,6 +2330,30 @@ export function createGenreRules(page) {
     page.rulesModelDirty = false;
     syncGenreUI();
     { const note = visitOnlyNote('genre'); sayUnderDials(again ? `Saved your changes to "${name}".${note}` : `Saved: "${name}" is in the picker under User, and Next draws fresh pieces from it.${note}`, note ? 9000 : undefined, note ? { hold: true } : undefined); }
+    askToKeep();
+  }
+
+  /**
+   * "Remember on this device" still unanswered: the genre just saved lasts
+   * only as long as the tab, and the open panel can cover the question. It
+   * moves in under Save genre until it is answered or the panel closes.
+   */
+  function askToKeep() {
+    const slot = document.getElementById('consent-slot');
+    const panel = document.getElementById('genre-rules');
+    const row = panel?.querySelector('.rules-save-row');
+    if (!slot?.querySelector('button') || !row || panel.hidden || panel.contains(slot)) return;
+    const home = document.createComment('consent-slot');
+    slot.replaceWith(home);
+    row.after(slot);
+    slot.scrollIntoView?.({ block: 'center' });
+    const watch = new MutationObserver(() => {
+      if (!panel.hidden && slot.querySelector('button')) return;
+      watch.disconnect();
+      home.replaceWith(slot);
+    });
+    watch.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+    watch.observe(slot, { childList: true, subtree: true });
   }
 
   return { buildRulesModel, renderRulesUI, applyGenreRules, saveAsMyGenre };

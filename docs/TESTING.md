@@ -1251,6 +1251,8 @@ A genre of your own (v0.0.180–181)
       playing did not change.
 - [ ] Rules shows its name in the name box. Change a rule and Save genre: the change
       is saved into it, with no second entry in the picker. Another name makes one.
+- [ ] On a first visit, before answering the question about remembering things: Save
+      genre brings it in under the button. Save on this device keeps the genre.
 - [ ] Next draws a fresh piece from it — with your ruled pad still Off, your
       ruled tempo still 200. Favourite it: it joins the mood groups.
 - [ ] Reload (consent granted): it is still in the picker and still draws.

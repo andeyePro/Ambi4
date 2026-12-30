@@ -57,7 +57,7 @@ const html = readFileSync(new URL('index.html', dist), 'utf8');
   const GLOBALS = new Set(['undefined', 'NaN', 'Infinity', 'arguments', 'window', 'document', 'navigator', 'console', 'URL', 'Blob',
     'File', 'Event', 'CustomEvent', 'Element', 'HTMLElement', 'Node', 'AudioContext', 'OfflineAudioContext', 'MediaRecorder', 'CSS',
     'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'queueMicrotask',
-    'structuredClone', 'performance', 'getComputedStyle', 'matchMedia', 'location', 'history', 'alert', 'confirm',
+    'structuredClone', 'performance', 'getComputedStyle', 'matchMedia', 'MutationObserver', 'location', 'history', 'alert', 'confirm',
     ...Object.getOwnPropertyNames(globalThis)]);
   for (const file of PART_FILES) {
     const ast = parse(partSource(file), { sourceType: 'module' });

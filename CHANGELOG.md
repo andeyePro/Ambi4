@@ -2,6 +2,9 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 15: the question about keeping your genre can be answered**
+  - On a first visit, Save genre in Rules now shows "Remember your settings and presets on this device?" right below it. The open panel could cover the question, and a genre saved without an answer went when the tab closed.
+
 - [x] **27.0 beta 14: save changes to a genre of your own**
   - Rules shows a saved genre's name in the name box, and Save genre keeps your changes in it. Type another name to make a second genre.
 
