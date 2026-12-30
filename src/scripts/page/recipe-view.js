@@ -142,6 +142,9 @@ export function createRecipeView(page) {
       enters: (track) => (rulesReach && TRACK_IDS_BUILTIN.includes(track)
         ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.${track}.entersAt"] .knob` }
         : { sel: `#track-lamp-${track}` }),
+      walking: (field) => (rulesReach
+        ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.bass.${field}"] .knob` }
+        : { sel: '#track-lamp-bass' }),
       kitDensity: () => (rulesReach
         ? { rules: true, sel: '#genre-rules [data-field="essence.densityBias"] .knob' }
         : { sel: '#track-lamp-percussion' }),
@@ -186,6 +189,8 @@ export function createRecipeView(page) {
     if (!shown(el) && go.fallback) el = root.querySelector(go.fallback);
     if (!el) return false;
     revealFoldFor(el);
+    // A fold of the Rules panel, by the button in its head.
+    if (el.closest('.rules-fold')?.hidden) el.closest('.rules-fold').previousElementSibling.querySelector('.rule-more').click();
     // The editor's own "more" folds the list of what moves each spread.
     if (el.closest('.ve-more-box')?.hidden) document.getElementById(`ve-more-${go.track}`)?.click();
     const layer = el.closest('.rule-layer');

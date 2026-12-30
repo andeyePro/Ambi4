@@ -308,6 +308,11 @@ export function buildRecipeSheet(ctx) {
       add('Groove chance', `${chanceText(g.chance)}, ${WHEN_WORDS[g.when]}`, inEditor('.rule[data-rule="groove"] .rule-chance-slot .knob'));
       add('Groove pool', poolText(g.pool, g.order, grooveText, { empty: 'empty, the groove holds' }), inEditor('#groove-rule-pool'));
     }
+    if (id === 'bass') {
+      for (const [key, name] of [['walking', 'Walk'], ['walkingSlide', 'Walk slide in'], ['walkingSkips', 'Walk skips']]) {
+        if (t[key] > 0) add(name, pct(t[key]), ctx.walking(key));
+      }
+    }
     if (id === 'melody') {
       const cell = rt.motif;
       add('Motif', cell ? `${MOTIF_SHAPES[cell.shape] || cell.shape} · ${cell.steps.join(' ')}, beats ${cell.beats.map(plain).join(' ')}, lengths ${cell.lengths.map(plain).join(' ')}`

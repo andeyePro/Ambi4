@@ -46,6 +46,9 @@
  *   instrumentation.perTrack.<track>   { state, voice, level, randomness,
  *                                      autoThreshold, entersAt (bars),
  *                                      voiceRule, grooveRule (bass),
+ *                                      walking, walkingSlide, walkingSkips
+ *                                      (bass, 0..1; Line-up row's Walk dial and
+ *                                      "more": Walking bass),
  *                                      motifRule, motif (melody),
  *                                      variantRule, fillRule (percussion) }
  *   instrumentation.reverbTail         seconds
@@ -96,6 +99,9 @@ export const PANEL_FIELDS = Object.freeze([
   // The per-track RULES (Now / Chance / Pool), each set in its own editor.
   'essence.instrumentation.perTrack.*.voiceRule',
   'essence.instrumentation.perTrack.*.grooveRule',
+  'essence.instrumentation.perTrack.*.walking',
+  'essence.instrumentation.perTrack.*.walkingSlide',
+  'essence.instrumentation.perTrack.*.walkingSkips',
   'essence.instrumentation.perTrack.*.motifRule',
   'essence.instrumentation.perTrack.*.motif',
   'essence.instrumentation.perTrack.*.variantRule',

@@ -46,6 +46,8 @@ import { createKeyFollower, KEY_MODES } from './jam-key.js';
 import {
   CHORD_QUALITIES, chordWords, isWrittenSlot, usualDegree, writtenName, writtenScaleSteps, writtenStack,
 } from './written-chords.js';
+import { WALKING_FIELDS, walkLine, walkOpening } from './walking-bass.js';
+export { WALKING_FIELDS };
 export {
   CHORD_QUALITIES, WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, isWrittenSlot, parseWrittenChord, splitWrittenChord,
   usualDegree, writtenChordFault, writtenSlot, writtenSymbol,
@@ -3110,6 +3112,11 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
         partial && 'grooveRule' in partial ? partial.grooveRule : undefined, baseTrack.grooveRule
       );
       if (groove) track.grooveRule = groove;
+      // The walking bass: sparse numbers, 0 and null both off.
+      for (const key of WALKING_FIELDS) {
+        const amount = nullableNumber(partial, baseTrack, key, [0, 1]);
+        if (amount > 0) track[key] = amount;
+      }
     }
     // v0.0.198: the auto ladder — owner ruling 2026-09-25, every such
     // decision is a visible, editable rule. Sparse: the KEY is omitted
@@ -4855,8 +4862,11 @@ export const NOTE_SOURCES = Object.freeze({
   // striking again the chord its opening bar sits inside
   pad: Object.freeze(['voicing', 'breath', 'double', 'cover', 'closing', 'restrike']),
   // groove step by tone / the off-beat lean into the next chord / the root an
-  // empty pattern still owes / a hand-sequenced step / floor / final bar
-  bass: Object.freeze(['groove-root', 'groove-fifth', 'groove-octave', 'approach', 'owed-root', 'step', 'cover', 'closing']),
+  // empty pattern still owes / a beat of a walked chord / its last beat, leading
+  // into the next root / its short note before a beat / a hand-sequenced step /
+  // floor / final bar
+  bass: Object.freeze(['groove-root', 'groove-fifth', 'groove-octave', 'approach', 'owed-root',
+    'walk', 'walk-in', 'walk-skip', 'step', 'cover', 'closing']),
   // a cell note as developed / one a dissonance draw leant off it / a grace
   // note / the phrase-ending chord tone / a hand-sequenced step / floor
   melody: Object.freeze(['motif', 'lean', 'grace', 'cadence', 'step', 'cover']),
@@ -4869,6 +4879,11 @@ export const NOTE_SOURCES = Object.freeze({
   user: Object.freeze(['step']),
   live: Object.freeze(['live']),
 });
+
+/** What a walked note is played at: every beat alike, 2 and 4 of 4/4 a little up. */
+const BASS_WALK_VELOCITIES = Object.freeze({ beat: 0.72, lift: 0.79, skip: 0.42 });
+/** How much of its beat a walked note holds, by feel: clear of the next unless Held. */
+const BASS_WALK_GATES = Object.freeze({ staccato: 0.5, mixed: 0.85, held: 0.98 });
 
 /** The turnaround: which bar of a section may carry a fill, and how often. */
 const BASS_FILL_CYCLE = 8;
@@ -7022,10 +7037,19 @@ export function createEngine(initialParams, options = {}) {
   // note: a bass-only change re-shuffled the whole piece from that bar on
   // (TODO, 2026-12-15).
   let bassRng = null;
+  let bassSeed = 0;
   function bassStream() {
-    if (!bassRng) bassRng = seededStream(Math.floor(rng() * 4294967296));
+    if (!bassRng) {
+      bassSeed = Math.floor(rng() * 4294967296);
+      bassRng = seededStream(bassSeed);
+    }
     return bassRng;
   }
+  // A walked line draws nothing from that stream: each of its choices is a pure
+  // function of the seed and of where it is, so Walk never moves the groove.
+  const walkHash = (...where) => hashWalkKey(`${bassSeed}|${where.join('|')}`);
+  let chordStartBar = 0; // the bar the chord sounding began in
+  let bassRerolls = 0;   // times the bass has been re-rolled
   let grooveSectionMoment = false;
   let groovePiecePending = true;
   // The line's lay-back: ONE constant every bass note of the section shares
@@ -8218,6 +8242,7 @@ export function createEngine(initialParams, options = {}) {
           bassGrooveBar = 0;
           bassGrooveOpLast = 'state';
           bassPocket = null;
+          bassRerolls += 1;
           // v0.0.203: a re-roll lets go of the live choice — a held rule's Now
           // still rules the redraw (Chance 0 means yours), nothing else does.
           grooveChoice = null;
@@ -10135,7 +10160,7 @@ export function createEngine(initialParams, options = {}) {
     else for (const x of liveNotes) if (x.track === e.track && !x.fromHands && x.when === e.time) entry = x;
     jamLog.push({
       track: e.track, midi: e.midi, at: e.time, dur: e.duration, vel: e.velocity, pan: Number(e.pan) || 0,
-      pinned: e.pinned === true, entry, handle: entry ? entry.handle : null,
+      pinned: e.pinned === true, source: e.source, entry, handle: entry ? entry.handle : null,
     });
     if (jamLog.length > JAM.MAX_LOG) {
       const now = ctx ? ctx.currentTime : 0;
@@ -10297,6 +10322,19 @@ export function createEngine(initialParams, options = {}) {
       const was = bassFifth(old, steps);
       return foldIntoRange(midi + shift + (above !== 0 && above === was ? fifth - was : 0), BASS_RANGE.low, BASS_RANGE.high);
     };
+    // The rest of the bar being scheduled is still waiting for its pulses
+    // (bassQueue), so it moves where it waits. A note due before `from` keeps
+    // the chord it was planned on, as one already sent would.
+    const waiting = r.time !== currentBarTime || r.bar !== bar ? [] : bassQueue.map((entry) => ({
+      entry,
+      due: nextPulseTime + (bar.starts[entry.pulse] + entry.offset - bar.starts[pulseIndex]) * bar.secPerBeat + entry.nudge,
+    })).filter(({ entry, due }) => !(due < from - JAM.NUDGE_SLACK || entry.note.pinned));
+    const walked = rewalk(r, from, target, [
+      ...queued.map((note) => ({ note, at: note.at })),
+      ...waiting.map(({ entry, due }) => ({ note: entry.note, at: due })),
+    ]);
+    const moved = (note, time) => (walked.has(note) ? { midi: walked.get(note), source: note.source }
+      : { midi: fit(note.midi, time), source: 'jam' });
     jamInBar(r, () => {
       for (const n of sounding) {
         if (queuedOnly) break;
@@ -10306,19 +10344,10 @@ export function createEngine(initialParams, options = {}) {
         }
       }
       for (const n of queued) {
-        playNote('bass', { midi: n.pinned ? n.midi : fit(n.midi, n.at), when: n.at, duration: n.dur, velocity: n.vel, source: 'jam' });
+        playNote('bass', { ...(n.pinned ? { midi: n.midi, source: 'jam' } : moved(n, n.at)), when: n.at, duration: n.dur, velocity: n.vel });
       }
     });
-    // The rest of the bar being scheduled is still waiting for its pulses
-    // (bassQueue), so it moves where it waits. A note due before `from` keeps
-    // the chord it was planned on, as one already sent would.
-    if (r.time === currentBarTime && r.bar === bar) {
-      for (const entry of bassQueue) {
-        const due = nextPulseTime + (bar.starts[entry.pulse] + entry.offset - bar.starts[pulseIndex]) * bar.secPerBeat + entry.nudge;
-        if (due < from - JAM.NUDGE_SLACK || entry.note.pinned) continue;
-        entry.note = { ...entry.note, midi: fit(entry.note.midi, due), source: 'jam' };
-      }
-    }
+    for (const { entry, due } of waiting) entry.note = { ...entry.note, ...moved(entry.note, due) };
     r.bassDegree = target.degree;
     r.bassWritten = target.written;
   }
@@ -12413,6 +12442,13 @@ export function createEngine(initialParams, options = {}) {
     return {
       manual: false,
       op,
+      // Where a walked line is drawn from (walkedEvents). At Variation 0 the
+      // same chord is walked the same way each time.
+      walk: {
+        from: chordStartBar,
+        line: `${bassRerolls}|${trackRandomness('bass') > 0 ? chordStartBar : 'same'}`,
+        pocket,
+      },
       steps: shape.steps.map((step) => ({
         beat: step.beat,
         tone: step.tone,
@@ -12459,8 +12495,150 @@ export function createEngine(initialParams, options = {}) {
    * its fifth past G3: 501 of 7,819 bass notes across the stock genres × 12
    * roots, tests/bass-range-smoke.mjs.
    */
-  function bassRoot(chord, rootPc) {
-    return foldIntoRange(scaleDegreeToMidi(chord.degree, scaleOf(chord), rootPc, 2), BASS_RANGE.low, BASS_RANGE.high);
+  function bassRoot(chord, rootPc, steps = scaleOf(chord)) {
+    return foldIntoRange(scaleDegreeToMidi(chord.degree, steps, rootPc, 2), BASS_RANGE.low, BASS_RANGE.high);
+  }
+
+  // -- the walking bass (walking-bass.js decides the pitches) -------------------
+
+  /**
+   * What follows the chord in force at `beat` of this bar, and when:
+   * `{ beat, chord }`, the beat counted from this bar's downbeat. `beat` is null
+   * while the same chord goes on past the barline; `chord` is null when the next
+   * one cannot be known (Jam, a loop about to be replaced).
+   */
+  function nextChordFrom(beat) {
+    const inBar = barChords?.find((chord) => chord.beat > beat + 1e-9);
+    if (inBar) return { beat: inBar.beat, chord: inBar };
+    const turns = loopRegion && currentBarNumber === loopRegion.end - 1;
+    if (chordBarsLeft > 0 && !turns) return { beat: null, chord: chordAtBeat(beat) };
+    let chord = null;
+    if (jamChord === null) {
+      // A repeat's last bar goes back to its first; the end of a loop to the
+      // loop's own first chord, which no variation of it ever changes.
+      if (turns) chord = loopCapture.get(loopRegion.start)?.harmony ?? null;
+      else if (hook && !hookFresh && hookIndex === hook.degrees.length - 1 && seedKey(playingSeed()) === hookSeedKey) {
+        chord = { degree: hook.degrees[0], written: hook.written ? hook.written[0] : null };
+      } else chord = nextChordAhead();
+    }
+    return { beat: bar.beats, chord };
+  }
+
+  /** `chord` as walking-bass.js reads it, in the bar `shape` ({ mode, scale, rootPc }). */
+  function walkChord(chord, shape = bar) {
+    const steps = scaleOf(chord, shape.mode, shape.scale);
+    const root = bassRoot(chord, shape.rootPc, steps);
+    const fifth = bassFifth(chord, steps);
+    const pcOf = (n) => ((n % 12) + 12) % 12;
+    const third = scaleDegreeToMidi(chord.degree + triadSteps(chord)[1], steps, shape.rootPc);
+    return {
+      root,
+      fifth,
+      scale: steps.map((step) => pcOf(step + shape.rootPc)),
+      tones: [pcOf(root), pcOf(third), ...(fifth ? [pcOf(root + fifth)] : [])],
+    };
+  }
+
+  /**
+   * This bar's walked notes as scheduleBass's own events, and the beats they
+   * replace: `{ events, covers(beat) }`, or null when nothing is walked. Each
+   * chord is walked or grooved whole, by Walk's chance.
+   */
+  function walkedEvents(at) {
+    // Settled once for a bar inside a repeat, like the rest of its material.
+    const rule = once('bassWalk', () => {
+      const { walking = 0, walkingSlide = 0, walkingSkips = 0 } = params.tracks.bass;
+      return walking > 0 ? {
+        chance: walking,
+        slide: walkingSlide,
+        skips: walkingSkips,
+        // On a chord of the player's every bar opens on its root.
+        barsIn: jamChord === null ? currentBarNumber - chordStartBar : 0,
+        ahead: nextChordFrom(bar.beats),
+      } : null;
+    });
+    if (!rule) return null;
+    const spans = (barChords ?? [chordAtBeat(0)]).map((chord, i, all) => ({
+      chord, from: chord.beat, to: all[i + 1]?.beat ?? bar.beats, last: i === all.length - 1,
+    })).filter(({ from }) => rule.chance >= 1
+      || seededWalkDraw(bassSeed, `walking|${at.from}|${from}`) < rule.chance);
+    if (!spans.length) return null;
+    // A feel or note-length pattern the groove rule names is the walk's too; one
+    // the groove merely drew is not.
+    const grooveRule = grooveRuleFor();
+    const says = (field) => (grooveRule && [grooveRule.now, ...grooveRule.pool].some((choice) => choice?.[field])
+      ? grooveChoice?.[field] : undefined);
+    const gate = BASS_WALK_GATES[says('feel')] ?? BASS_WALK_GATES.mixed;
+    const lengths = BASS_ARTICULATIONS[says('articulation')] ?? BASS_ARTICULATIONS.even;
+    const fourFour = bar.pulses.length === 4 && bar.pulses.every((pulse) => pulse === 1);
+    const events = [];
+    for (const { chord, from, to, last } of spans) {
+      const beats = [from, ...bar.starts.filter((start) => start > from + 0.2 && start < to - 0.2)];
+      const over = walkChord(chord);
+      const barsIn = from === 0 ? rule.barsIn : 0;
+      const opening = (n) => walkOpening({ seed: walkHash('opening', at.line, n), chord: over, barsIn: n, ...BASS_RANGE });
+      const next = last ? rule.ahead : nextChordFrom(from);
+      // Where nobody can know the next chord the line comes back to this one.
+      const into = next.beat !== null && next.chord ? walkChord(next.chord) : over;
+      const where = walkHash('line', at.line, barsIn, from);
+      const walked = walkLine({
+        seed: where,
+        count: beats.length,
+        start: opening(barsIn),
+        target: next.beat === null ? opening(jamChord === null ? barsIn + 1 : 0) : into.root,
+        chord: over,
+        targetFifth: into.fifth,
+        arrives: next.beat !== null,
+        slide: rule.slide,
+        skips: rule.skips,
+        ...BASS_RANGE,
+      });
+      const jitter = seededStream(where);
+      const add = (beat, midi, source, level, held) => events.push({
+        beat, midi, source, gate: held, nudge: at.pocket,
+        velocity: clamp(level * velocityJitter('bass', jitter) * bassCalmScale(params.complexity), 0.05, 1),
+      });
+      beats.forEach((beat, i) => {
+        const pulse = pulseAtBeat(beat);
+        add(beat, walked.line[i], walked.leads && i === beats.length - 1 ? 'walk-in' : 'walk',
+          fourFour && pulse % 2 === 1 ? BASS_WALK_VELOCITIES.lift : BASS_WALK_VELOCITIES.beat,
+          gate * lengths[pulse % lengths.length]);
+      });
+      // An eighth before its beat, where swing plays the off-beat late.
+      for (const { before, midi } of walked.skips) {
+        const beat = beats[before] ?? to;
+        add(beat - Math.min(0.5, (beat - beats[before - 1]) / 2), midi, 'walk-skip', BASS_WALK_VELOCITIES.skip, 0.6);
+      }
+    }
+    events.sort((a, b) => a.beat - b.beat);
+    return { events, covers: (beat) => spans.some(({ from, to }) => beat >= from - 1e-9 && beat < to - 1e-9) };
+  }
+
+  const isWalkedNote = (note) => typeof note.source === 'string' && note.source.startsWith('walk');
+
+  /**
+   * Jam has moved the chord under a line already planned: the walked notes of
+   * `moving` (`[{ note, at }]`) walk the new one from its root, on the beats and
+   * at the levels they had. Returns each note's new pitch, by note.
+   */
+  function rewalk(r, from, target, moving) {
+    const notes = moving.filter(({ note }) => isWalkedNote(note) && !note.pinned).sort((a, b) => a.at - b.at);
+    const beats = notes.filter(({ note }) => note.source !== 'walk-skip');
+    const pitches = new Map();
+    if (!notes.length) return pitches;
+    const chord = walkChord(target, r.bar);
+    const { line, skips } = walkLine({
+      seed: walkHash('jam', r.number, Math.round((from - r.time) / r.spb)),
+      count: Math.max(1, beats.length), start: chord.root, target: chord.root, chord, targetFifth: chord.fifth, skips: 1, ...BASS_RANGE,
+    });
+    beats.forEach(({ note }, i) => pitches.set(note, line[i]));
+    for (const { note, at } of notes) {
+      if (pitches.has(note)) continue;
+      const before = beats.filter((beat) => beat.at < at).length;
+      // Before the first beat moved it is a note of the new chord, off its root.
+      pitches.set(note, skips.find((skip) => skip.before === Math.max(1, before))?.midi ?? chord.root);
+    }
+    return pitches;
   }
 
   /**
@@ -12586,7 +12764,7 @@ export function createEngine(initialParams, options = {}) {
     }
 
     const midiOf = (tone, tones) => (tone === 'fifth' ? tones.fifth : tone === 'octave' ? tones.octave : tones.root);
-    const events = plan.steps.map((step) => ({ ...step, midi: midiOf(step.tone, tonesAt(step.beat)) }));
+    let events = plan.steps.map((step) => ({ ...step, midi: midiOf(step.tone, tonesAt(step.beat)) }));
 
     // The approach: on a bar that turns to a new chord, the last off-beat note
     // leans towards where the harmony is going — the chord tone available here
@@ -12640,6 +12818,13 @@ export function createEngine(initialParams, options = {}) {
       last.approach = true;
     }
 
+    // The chords that are walked take the place of the groove under them.
+    const walked = plan.walk ? walkedEvents(plan.walk) : null;
+    if (walked) {
+      events = [...events.filter((event) => !walked.covers(event.beat)), ...walked.events]
+        .sort((a, b) => a.beat - b.beat);
+    }
+
     // A held step slurs into the next one on a mono track; anything shorter
     // stops where its gate says and leaves the gap the groove asked for.
     const legato = params.tracks.bass.mono ? 1.02 : 0.95;
@@ -12661,7 +12846,7 @@ export function createEngine(initialParams, options = {}) {
       }, {
         midi: event.midi,
         velocity: event.velocity,
-        source: event.approach ? 'approach' : `groove-${event.tone === 'fifth' || event.tone === 'octave' ? event.tone : 'root'}`,
+        source: event.source ?? (event.approach ? 'approach' : `groove-${event.tone === 'fifth' || event.tone === 'octave' ? event.tone : 'root'}`),
       });
     });
     if (!events.length && barChords) {
@@ -13894,6 +14079,7 @@ export function createEngine(initialParams, options = {}) {
     }
     if (frame.fresh) {
       chordBarsLeft = frame.span;
+      chordStartBar = currentBarNumber;
       lastPadStrike = null;
       if (isActive('pad')) {
         const plan = planFor('pad', undefined, planPad);
@@ -15019,6 +15205,8 @@ export function createEngine(initialParams, options = {}) {
       bassGrooveBar = 0;
       bassGrooveOpLast = 'state';
       bassPocket = null;
+      bassRerolls = 0;
+      chordStartBar = 0;
       grooveChoice = null;
       grooveOpening = null;
       grooveNowPending = true;

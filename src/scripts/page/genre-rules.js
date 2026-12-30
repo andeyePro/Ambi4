@@ -148,9 +148,11 @@ export function createGenreRules(page) {
     return list;
   }
 
+  // The bass's Walk and what its walked chords do (walking-bass.js).
+  const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips']);
   // The Line-up row keys the Rules form models; everything else in a row
   // is carried through it as `extra`.
-  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale']);
+  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale', ...WALKING_FIELDS]);
   // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
   // compiler's non-groove density tracks (the bass and the kit follow
   // their grooves; the pad has no event rate).
@@ -425,6 +427,8 @@ export function createGenreRules(page) {
           // Rebuild gaps: the track's share of the density. null is none
           // written — the dial shows 1, the compiler's own reading.
           densityScale: Number.isFinite(spec.densityScale) ? spec.densityScale : null,
+          // The walking bass; null is none written, which plays as 0.
+          ...(id === 'bass' ? Object.fromEntries(WALKING_FIELDS.map((key) => [key, Number.isFinite(spec[key]) ? spec[key] : null])) : {}),
         }];
       })),
     };
@@ -886,6 +890,12 @@ export function createGenreRules(page) {
             hint: 'This track\u2019s share of the Density: 1 is as busy as the Density says, 0.5 half as busy, 2 twice. Only the arp, the melody and the texture take a share \u2014 the bass and the kit follow their grooves, and the pad has no rhythm of its own.',
           });
         }
+        if (id === 'bass') {
+          walkingDial(dials, 'walking', {
+            label: 'Walk',
+            hint: 'How often the bass walks: a note on every beat, stepping through the chord and arriving on the next one\u2019s root. 0 never, 100 every chord; between, each chord is walked or grooved by chance. A walked chord has every beat however low the Density. "more" below adds slides and skips. Steps you write in the bass grid play instead.',
+          });
+        }
         lineup.append(row);
       }
     }
@@ -897,6 +907,7 @@ export function createGenreRules(page) {
       const n = m.motifs.length;
       rulesFold(lineupMore, 'motifs', `Melody opening cells: ${n ? `${n}, one drawn per piece` : 'none \u2014 the melody draws its own'}`, renderOpeningCells);
       rulesFold(lineupMore, 'process', `Arp process: ${arpProcessWords(m.process)}`, renderArpProcess);
+      rulesFold(lineupMore, 'walking', 'Walking bass: slides and skips, where Walk is above 0', renderWalkingBass);
     }
     // The mood, beside Save genre: where the picker groups the genre.
     const mood = document.getElementById('genre-rules-mood');
@@ -919,6 +930,29 @@ export function createGenreRules(page) {
         describe(mood, 'Where the genre picker groups this genre among your favourites: Calm, Groove, Drive or Other. It does not change the sound. Save genre keeps it.');
       }
     }
+  }
+
+  /** One of the walking bass's dials: a plain chance, unset shown as 0. */
+  function walkingDial(parent, key, { label, hint }) {
+    const bass = page.rulesModel.perTrack.bass;
+    rulesSpanDial(parent, `essence.perTrack.bass.${key}`, spanOf(bass[key] ?? 0), (pair) => { bass[key] = pair[0]; }, {
+      label, min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse, hint,
+    });
+  }
+
+  /** What the walked chords do beyond a note a beat. */
+  function renderWalkingBass(box) {
+    const dials = document.createElement('div');
+    dials.className = 'rules-dials';
+    box.append(dials);
+    walkingDial(dials, 'walkingSlide', {
+      label: 'Slide in',
+      hint: 'How often a walked chord\u2019s last beat is a semitone away from the next root. Otherwise it comes from a step of the scale, or from that root\u2019s fifth. Heard only where the bass walks.',
+    });
+    walkingDial(dials, 'walkingSkips', {
+      label: 'Skips',
+      hint: 'How often a walked beat gains a short, quiet note just before it, swung as far as the Swing says. Heard only where the bass walks.',
+    });
   }
 
   /** The arp's process, in words. */
@@ -1462,6 +1496,7 @@ export function createGenreRules(page) {
         if (Number.isFinite(spec.autoThreshold)) out.autoThreshold = spec.autoThreshold;
         if (Number.isFinite(spec.entersAt)) out.entersAt = spec.entersAt;
         if (Number.isFinite(spec.densityScale)) out.densityScale = spec.densityScale;
+        for (const key of id === 'bass' ? WALKING_FIELDS : []) if (Number.isFinite(spec[key])) out[key] = spec[key];
         return [id, out];
       })),
       // Rebuild gaps (v0.0.317): the opening cells, the arp's process, the mood.
@@ -1822,6 +1857,9 @@ export function createGenreRules(page) {
       // otherwise the sound already built survives" rule as level/randomness.
       if (!sets('autoThreshold') && mine.autoThreshold !== undefined) track.autoThreshold = mine.autoThreshold;
       if (!sets('entersAt') && !landWholeLineUp && mine.entersAt !== undefined) track.entersAt = mine.entersAt;
+      for (const key of id === 'bass' ? WALKING_FIELDS : []) {
+        if (!sets(key) && !landWholeLineUp && mine[key] !== undefined) track[key] = mine[key];
+      }
       if (mine.mono !== undefined) track.mono = mine.mono;
     }
     // Patches are the sound outright: carried over whole, and a patch for a

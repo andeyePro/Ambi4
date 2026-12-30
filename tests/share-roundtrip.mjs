@@ -492,6 +492,8 @@ const variants = [
   // Enters: a build before it drops the bar and brings the track in on its
   // staged turn, in silence.
   { want: 6, label: 'one track\'s Enters alone', edit: (p) => { p.tracks.percussion.entersAt = 9; } },
+  // Walk: likewise, an older build plays the groove in its place.
+  { want: 7, label: 'the bass\'s Walk alone', edit: (p) => { p.tracks.bass.walking = 0.6; } },
   { want: 6, label: 'Polish (Glue and Tone) on', edit: (p) => { p.polish = { glue: 0.4, tone: -0.3 }; } },
   // 2026-10-30 (bug hunt): a user track arrives WHOLE in a diff; at its
   // default dials an older build plays it the same, so it is not stamp 5.

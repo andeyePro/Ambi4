@@ -57,6 +57,7 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `fallbackLists.progressions[]` | retired (v0.0.317): folded into the grammar rows' weights, no longer read | – |
 | `fallbackLists.motifs[]`, `perTrack.*.densityScale` | the melody's opening cells; a track's share of the density | yes — Line-up "more", Opening cells; the Line-up row's Share (v0.0.317) |
 | `perTrack.*.entersAt` | the bars before a track may enter (27.0 beta 5) | yes — the Line-up row's Enters |
+| `perTrack.bass.walking`, `walkingSlide`, `walkingSkips` | how often the bass walks a chord, slides into the next, adds a short note | yes — the bass row's Walk; Line-up "more", Walking bass |
 | `defiance[]` | retired (v0.0.317): the "defy me" dials nothing ever moved | – |
 | name, slug, cluster, one-liner | identity | cluster yes (Mood, beside Save genre; v0.0.317) |
 

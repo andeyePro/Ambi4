@@ -768,10 +768,10 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-arc-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-arc-label"></div>
           <span class="genre-rules-label" id="genre-rules-colour-label">Colour, dissonance, density, hall</span>
           <div id="genre-rules-colour-ui" class="rules-dials" role="group" aria-labelledby="genre-rules-colour-label"></div>
-          <span class="genre-rules-label" id="genre-rules-lineup-label">Line-up — each track's part: whether it plays, which voices it may play and how often each, how loud, how much it varies; "more" holds the melody's opening cells and the arp's process</span>
+          <span class="genre-rules-label" id="genre-rules-lineup-label">Line-up — each track's part: whether it plays, which voices it may play and how often each, how loud, how much it varies; "more" holds the melody's opening cells, the arp's process and the walking bass</span>
           <div id="genre-rules-lineup-ui" class="rules-rows rules-lineup" role="group" aria-labelledby="genre-rules-lineup-label"></div>
-          <!-- Rebuild gaps (v0.0.317): the melody's opening cells and the arp's
-               process, behind the Line-up's own "more". -->
+          <!-- Rebuild gaps (v0.0.317): the melody's opening cells, the arp's
+               process and the walking bass, behind the Line-up's own "more". -->
           <div id="genre-rules-lineup-more" class="rules-more-slot"></div>
           <span class="genre-rules-label" id="genre-rules-progressions-label">Chord progressions — each piece's loop is one row, drawn by its weight; click a chord to change it</span>
           <div class="rules-row rules-chords-as">
@@ -1819,6 +1819,7 @@ const VOICES: Record<string, [string, string][]> = {
       voiceWander: 'Voice chance', macroPatch: 'Follows Randomness', passingNotes: 'Passing notes',
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
+      walking: 'Walk', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
       driftShape: 'Spread shape', driftBars: 'Spread length', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
     const PATCH_FIELD_NAMES = {
@@ -3180,6 +3181,9 @@ const VOICES: Record<string, [string, string][]> = {
     // build keeps each chord's degree and drops the rest, so it would play the
     // scale's own chords and say nothing.
     const SHARE_SCHEMA_WRITTEN = 7;
+    // Also 7: a link carrying a walking bass. An older build drops it and plays
+    // the groove, in silence.
+    const SHARE_SCHEMA_WALKING = 7;
     const SHARE_SCHEMA_LATEST = 7;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
@@ -3269,7 +3273,6 @@ const VOICES: Record<string, [string, string][]> = {
       const polished = isPlainObject(params.polish)
         && ((typeof params.polish.glue === 'number' && params.polish.glue > 0)
           || (typeof params.polish.tone === 'number' && params.polish.tone !== 0));
-      if (polished) return SHARE_SCHEMA_POLISHED;
       // v0.0.275: the spread stamp reads what the link CARRIES, not what the
       // settings hold. A compact link names an origin the receiver rebuilds
       // with its own compiler and presets — an older build rebuilds a
@@ -3304,7 +3307,11 @@ const VOICES: Record<string, [string, string][]> = {
       // track, or in a genre of the sender's own), not one a stock genre draws
       // at the other end.
       const ownGenre = compact && isPlainObject(carried[SHARE_GENRE_KEY]) ? carried[SHARE_GENRE_KEY] : null;
-      const enters = [spreadTracks, ownGenre?.essence?.instrumentation?.perTrack]
+      const carriedTracks = [spreadTracks, ownGenre?.essence?.instrumentation?.perTrack];
+      if (carriedTracks.some((tracks) => isPlainObject(tracks?.bass)
+        && ['walking', 'walkingSlide', 'walkingSkips'].some((key) => tracks.bass[key] > 0))) return SHARE_SCHEMA_WALKING;
+      if (polished) return SHARE_SCHEMA_POLISHED;
+      const enters = carriedTracks
         .some((tracks) => Object.values(isPlainObject(tracks) ? tracks : {}).some((t) => isPlainObject(t) && typeof t.entersAt === 'number'));
       if (enters) return SHARE_SCHEMA_ENTERS;
       const stepRuled = isPlainObject(params.stepRule) && Object.keys(params.stepRule).length > 0;
@@ -5320,7 +5327,7 @@ const VOICES: Record<string, [string, string][]> = {
             for (const key of ['voiceRule', 'voiceWeights', 'grooveRule', 'variantRule', 'fillRule']) {
               if (!isPlainObject(t[key])) t[key] = null;
             }
-            for (const key of ['autoThreshold', 'entersAt', 'walkSeed']) {
+            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips'] : [])]) {
               if (typeof t[key] !== 'number') t[key] = null;
             }
             if (!Array.isArray(t.walkHold)) t.walkHold = null;
@@ -14138,7 +14145,7 @@ const VOICES: Record<string, [string, string][]> = {
       }
       {
         const slot = document.getElementById('genre-rules-info');
-        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Each change plays as you make it: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove every rule in a section and the app decides that part itself. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). In the Line-up, Voices lists every voice a track may play: + voice adds one, the number is how often it is drawn against the others (the percentage beside it is the odds), and the menu after them says whether it is drawn each piece, each section or each bar. With one voice, the menu says whether the track always plays it or slips to others now and then. Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, your first change makes it a New genre of your own, and Save genre keeps it.');
+        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Each change plays as you make it: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove every rule in a section and the app decides that part itself. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). In the Line-up, Voices lists every voice a track may play: + voice adds one, the number is how often it is drawn against the others (the percentage beside it is the odds), and the menu after them says whether it is drawn each piece, each section or each bar. With one voice, the menu says whether the track always plays it or slips to others now and then. Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Walk, on the bass row, is how often it walks: a note a beat, stepping into each new chord. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, your first change makes it a New genre of your own, and Save genre keeps it.');
       }
       {
         const slot = document.getElementById('genre-rules-save-info');

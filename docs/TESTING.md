@@ -172,6 +172,7 @@ node tests/genre-smoke.mjs         # genre compiler + every genre played
 node tests/listening-fixes-smoke.mjs  # hidden genres stay on their own instruments; one-chord presets hold one chord
 node tests/stop-tail-smoke.mjs       # Stop, Finish and Pause then Stop: nothing of the old piece is left to sound in the next
 node tests/tiny-dial-page.mjs        # on the built page: Undo from a tiny dial, a Recipe line's highlight let go
+node tests/walking-bass-smoke.mjs  # the walking bass: the line over thousands of seeds, and in the engine
 node tests/feel-smoke.mjs          # swung takes, triplets, slowdowns under a slur, the arp grid under Auto, Enters
 node tests/knobscope-smoke.mjs     # knob.js + scope.js
 node tests/visualiser-smoke.mjs    # piano roll
@@ -1281,6 +1282,12 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       a card moves it a semitone. Back at "from the scale", bII7 is refused in
       words. Gated by `tests/chords-as-written-smoke.mjs` and
       `tests/chords-as-written-page.mjs`.
+- [ ] Walking bass: on any genre, Rules, the bass's Line-up row, turn Walk to
+      100. From the next bar the bass plays every beat and steps into each new
+      chord. "More" under the Line-up, Walking bass: Slide in at 100 makes every
+      last beat a semitone from the next root, Skips adds short notes between
+      beats. Hover a bass note's step in its editor: it says it is the walking
+      line. Walk back at 0 is the old bass.
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
       loops (one at weight 0), a stand-in, a bass articulation and
       a pocket: "New genre" appears under User and plays only the

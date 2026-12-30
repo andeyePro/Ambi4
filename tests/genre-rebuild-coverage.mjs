@@ -217,6 +217,7 @@ function unionGenre() {
   const u = GENRES.reduce((acc, g) => merge(acc, structuredClone(g)), {});
   const per = u.essence.instrumentation.perTrack;
   per.bass.grooveRule = { chance: 0.5, when: 'bar', order: 'weight', pool: [] };
+  Object.assign(per.bass, { walking: 0.6, walkingSlide: 0.3, walkingSkips: 0.2 });
   per.melody.motif = { shape: 'arch', steps: [0, 1], beats: [0, 1], lengths: [1, 1] };
   per.melody.densityScale = 0.8;
   per.pad.voiceRule = { chance: 0.5, when: 'bar', order: 'weight', pool: [{ id: 'glass', weight: 1 }] };
