@@ -42,6 +42,13 @@ import { followDegree, harmoniseMelody, lineTexture } from './chord-follow.js';
 import { createTempoFollower, TEMPO as JAM_TEMPO } from './jam-tempo.js';
 import { createKeyFollower, KEY_MODES } from './jam-key.js';
 import {
+  CHORD_QUALITIES, isWrittenSlot, usualDegree, writtenScaleSteps, writtenStack,
+} from './written-chords.js';
+export {
+  CHORD_QUALITIES, WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, isWrittenSlot, parseWrittenChord, splitWrittenChord,
+  usualDegree, writtenChordFault, writtenSlot, writtenSymbol,
+} from './written-chords.js';
+import {
   VARY_ASPECTS as LEGACY_VARY_ASPECTS, MACRO_DIALS, DIAL_DOMAIN, DIAL_WALK_KEY,
   PAN_SPREAD as DIAL_PAN_SPREAD, TIMING_SPREAD as DIAL_TIMING_SPREAD,
   foldLegacyVary, foldPartialDissolved, cleanMacroPatch, spreadOf, spreadDialsFor,
@@ -107,6 +114,46 @@ export const SCALES = Object.freeze({
   diminished: [0, 2, 3, 5, 6, 8, 9, 11],
   chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 });
+
+/**
+ * The seven-note scale a mode of any other size plays in while its loop is
+ * written (chordScale): a written chord needs a step for each of its tones, so
+ * a pentatonic takes the diatonic scale it is part of, blues the dorian its
+ * sixth comes from, and the rest their nearest seven notes.
+ */
+const WRITTEN_PARENTS = Object.freeze({
+  majorPentatonic: SCALES.ionian,
+  minorPentatonic: SCALES.aeolian,
+  blues: SCALES.dorian,
+  wholeTone: Object.freeze([0, 2, 4, 6, 7, 9, 10]),
+  diminished: Object.freeze([0, 2, 3, 5, 6, 8, 11]),
+  chromatic: SCALES.ionian,
+});
+
+/** The seven notes a written loop's chords are drawn over in `mode`. */
+export function writtenBase(mode) {
+  return WRITTEN_PARENTS[mode] ?? SCALES[mode] ?? SCALES.ionian;
+}
+
+const writtenScales = new Map();
+/**
+ * The scale every track reads while a chord written as `root` (semitones above
+ * the tonic) and `quality` sounds in `mode`: seven steps from the tonic's own,
+ * the chord's tones on degree d, d+2, d+4 ... and the mode's notes between
+ * them (written-chords.js writtenScaleSteps). ionian, 9, '7' is
+ * [1, 2, 4, 5, 7, 9, 11]. `degree` is the numeral's step, the usual one when
+ * it is not given. Null for a quality this build does not know.
+ */
+export function chordScale(mode, root, quality, degree = usualDegree(root)) {
+  if (!isWrittenSlot({ degree, root, quality })) return null;
+  const key = `${mode}|${degree}|${root}|${quality}`;
+  let steps = writtenScales.get(key);
+  if (!steps) {
+    steps = Object.freeze(writtenScaleSteps(writtenBase(mode), root, quality, degree));
+    writtenScales.set(key, steps);
+  }
+  return steps;
+}
 
 /**
  * Pulse lengths per bar, measured in quarter notes. Compound and additive
@@ -1924,6 +1971,12 @@ function harmonyBeats(value) {
  * ninth asks for one step more than the piece is playing, a seventh for
  * exactly it, and a plain triad for one step less. That is what makes a
  * written symbol sound like the symbol it is at any complexity.
+ *
+ * A slot may also say its chord AS WRITTEN: `{ degree, extension, root,
+ * quality }`, root in semitones above the tonic and quality one of
+ * CHORD_QUALITIES. The symbol is then the whole of it: chordScale gives the
+ * notes, Complexity does not widen it and the mode does not recolour it.
+ * `degree` and `extension` are what a build without written chords plays.
  */
 const SEED_NUMERALS = Object.freeze({ i: 0, ii: 1, iii: 2, iv: 3, v: 4, vi: 5, vii: 6 });
 const SEED_TOKEN = /^([ivIV]+)(.*)$/;
@@ -1943,17 +1996,24 @@ function seedSlot(value, scaleLength) {
   }
   if (!value || typeof value !== 'object') return null;
   const degree = typeof value.degree === 'number' ? value.degree : Number(value.degree);
-  if (!Number.isInteger(degree) || degree < 0 || degree >= scaleLength) return null;
+  // A written chord brings its own seven steps, so any mode can play it.
+  const written = isWrittenSlot(value);
+  if (!Number.isInteger(degree) || degree < 0 || (degree >= scaleLength && !written)) return null;
   const extension = typeof value.extension === 'number' ? value.extension : Number(value.extension);
   return {
     degree,
     extension: Number.isFinite(extension) ? clamp(Math.round(extension), -1, 1) : 0,
+    ...(written ? { root: value.root, quality: value.quality } : {}),
   };
 }
 
+/** Whether a loop's chords are written (all of them: seedWithin sees to that). */
+const seedIsWritten = (seed) => Array.isArray(seed) && seed.length > 0 && isWrittenSlot(seed[0]);
+
 /**
- * A whole seed or nothing: one to HOOK_MAX_CHORDS slots, every one of them a
- * degree the CURRENT mode actually has. A partly-usable seed is refused rather
+ * A whole seed or nothing: one to HOOK_MAX_CHORDS slots (HOOK_MAX_WRITTEN when
+ * the chords are written), every one of them a degree the CURRENT mode
+ * actually has. A partly-usable seed is refused rather
  * than repaired — half a progression is not the progression the caller asked
  * for, and the walk the engine would fill the rest with is nobody's.
  */
@@ -1978,11 +2038,18 @@ function keptHookSeed(value) {
 export function playableHookSeed(seed, mode) {
   if (!Array.isArray(seed) || !seed.length) return null;
   const scaleLength = (SCALES[mode] ?? SCALES[DEFAULT_PARAMS.mode]).length;
-  return seed.every((slot) => slot && slot.degree < scaleLength) ? seed : null;
+  return seed.every((slot) => slot && (slot.degree < scaleLength || isWrittenSlot(slot))) ? seed : null;
 }
 
 function seedWithin(value, scaleLength) {
-  if (!Array.isArray(value) || !value.length || value.length > HOOK_MAX_CHORDS) return undefined;
+  if (!Array.isArray(value) || !value.length || value.length > HOOK_MAX_WRITTEN) return undefined;
+  // A loop is written whole or not at all: one chord without its written half
+  // and the rest are read as scale degrees too.
+  if (!value.every(isWrittenSlot)) {
+    if (value.length > HOOK_MAX_CHORDS) return undefined;
+    value = value.map((entry) => (entry && typeof entry === 'object'
+      ? { degree: entry.degree, extension: entry.extension } : entry));
+  }
   const slots = [];
   for (const entry of value) {
     const slot = seedSlot(entry, scaleLength);
@@ -2020,7 +2087,7 @@ const HOOK_RULE_POOL_CAP = 16;
 
 /** One voicing list, or undefined when it is not one (the caller keeps the stored). */
 function sanitiseHookVoicing(value) {
-  if (!Array.isArray(value) || !value.length || value.length > HOOK_MAX_CHORDS) return undefined;
+  if (!Array.isArray(value) || !value.length || value.length > HOOK_MAX_WRITTEN) return undefined;
   const out = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
@@ -4087,6 +4154,7 @@ export function generateProgression(scaleLength, complexity = 0.5, rng = Math.ra
 //   degrees     the chord roots, as scale degrees (mode-correct by construction)
 //   inversions  0–2, how many chord tones are rotated an octave up (voicing)
 //   extensions  -1/0/+1, a colour nudge on top of the piece's complexity
+//   written     only on a written loop: each slot's `{ degree, root, quality }`
 
 /**
  * The memory both the hook and the melody's motif are built on. It keeps a
@@ -4154,6 +4222,8 @@ export function createVariantBank({ size = 6, clone = (variant) => variant } = {
 
 export const HOOK_MIN_CHORDS = 4;
 export const HOOK_MAX_CHORDS = 8;
+/** A loop of written chords may be a whole form: twelve bars at a chord a bar. */
+export const HOOK_MAX_WRITTEN = 16;
 
 const HOOK_BANK_SIZE = 6;         // ear-worms kept; the least salient is dropped
 const HOOK_RECALL_MIN = 4;        // loop passes between recalls, at repetition 1
@@ -4183,6 +4253,16 @@ export function buildHook({
   scaleLength = 5, complexity = 0.5, repetition = 0.5, seed = null, rng = Math.random, scale = null,
 } = {}) {
   if (Array.isArray(seed) && seed.length) {
+    if (seedIsWritten(seed)) {
+      const written = seed.slice(0, HOOK_MAX_WRITTEN);
+      return {
+        degrees: written.map((slot) => slot.degree),
+        inversions: written.map(() => 0),
+        // The quality says how wide the chord is; only a hand-set voicing nudges it.
+        extensions: written.map(() => 0),
+        written: written.map(({ degree, root, quality }) => ({ degree, root, quality })),
+      };
+    }
     const slots = seed.slice(0, HOOK_MAX_CHORDS);
     return {
       degrees: slots.map((slot) => ((slot.degree % scaleLength) + scaleLength) % scaleLength),
@@ -4207,13 +4287,18 @@ export function cloneHook(variant) {
     degrees: [...variant.degrees],
     inversions: [...variant.inversions],
     extensions: [...variant.extensions],
+    ...(variant.written ? { written: [...variant.written] } : {}),
   };
 }
+
+const sameWritten = (a, b) => (a && b
+  ? a.degree === b.degree && a.root === b.root && a.quality === b.quality : !a && !b);
 
 /** A variant's identity — what the bank de-duplicates on. */
 export function hookKey(variant) {
   return variant.degrees
-    .map((degree, i) => `${degree}.${variant.inversions[i]}.${variant.extensions[i]}`)
+    .map((degree, i) => `${degree}.${variant.inversions[i]}.${variant.extensions[i]}${
+      variant.written ? `.${variant.written[i].root}.${variant.written[i].quality}` : ''}`)
     .join('|');
 }
 
@@ -4238,15 +4323,28 @@ export function hookEnergy(variant) {
  * colour are fair game. Every mutation is audible: each branch changes the
  * slot it lands on. Given the `scale`, a substitution never lands on a
  * diminished chord (consonantDegree) — the same draws, a different target.
+ *
+ * A written loop is never walked out of what was written: its substitution is
+ * another of the chords in `loop` (the loop as established), diminished or
+ * not, and its colour is the symbol's, so that branch re-voices instead.
  */
 export function mutateHook(variant, {
-  scaleLength = 5, complexity = 0.5, rng = Math.random, scale = null,
+  scaleLength = 5, complexity = 0.5, rng = Math.random, scale = null, loop = null,
 } = {}) {
   const next = cloneHook(variant);
   const slot = Math.floor(rng() * next.degrees.length) % next.degrees.length;
   const roll = rng();
   if (roll < 0.35 || (slot === 0 && roll < 0.85)) {
     next.inversions[slot] = (next.inversions[slot] + 1) % 3;
+  } else if (next.written) {
+    const others = roll < 0.85
+      ? (loop?.written ?? variant.written).filter((chord) => !sameWritten(chord, next.written[slot])) : [];
+    if (others.length) {
+      next.written[slot] = pick(others, rng);
+      next.degrees[slot] = next.written[slot].degree;
+    } else {
+      next.inversions[slot] = (next.inversions[slot] + 1) % 3;
+    }
   } else if (roll < 0.85) {
     next.degrees[slot] = nextHookDegree(next.degrees[slot], scaleLength, complexity, rng, scale);
   } else {
@@ -4266,12 +4364,17 @@ export function mutateHook(variant, {
  * tonic, aeolian's v, ionian's iii, dorian's ii). Rotated up an inversion it
  * would sound against the bass, which plays the root. The chord keeps its
  * seventh, so the colour still rises with Energy.
+ *
+ * A written chord (`quality`) is its own stack, whatever the colour, in the
+ * seven steps of its own `scale` (chordScale).
  */
 export function voiceHookChord(degree, colourAmount = 0.5, {
-  inversion = 0, extension = 0, scaleLength = 5, scale = null,
+  inversion = 0, extension = 0, scaleLength = 5, scale = null, quality = null,
 } = {}) {
-  let stack = buildChord(degree, clamp(colourAmount + extension * 0.3, 0, 1));
-  if (Array.isArray(scale) && stack.length > 4) {
+  const written = quality !== null && Object.hasOwn(CHORD_QUALITIES, quality);
+  let stack = written ? writtenStack(quality, extension).map((step) => degree + step)
+    : buildChord(degree, clamp(colourAmount + extension * 0.3, 0, 1));
+  if (Array.isArray(scale) && stack.length > 4 && !written) {
     const semis = (d) => scaleDegreeToMidi(d, scale, 0, 0);
     if ((((semis(stack[4]) - semis(stack[0])) % 12) + 12) % 12 === 1) stack = stack.slice(0, 4);
   }
@@ -4331,6 +4434,11 @@ export function nameChord(rootPc, semitones) {
   return quality.startsWith('sus')
     ? `${root}${extension}${quality}${tail}`
     : `${root}${quality}${extension}${tail}`;
+}
+
+/** The name of a chord as it was written: nameWrittenChord(9, '7b9') is "A7b9". */
+export function nameWrittenChord(rootPc, quality) {
+  return `${NOTE_NAMES[((Math.round(rootPc) % 12) + 12) % 12]}${CHORD_QUALITIES[quality]?.name ?? ''}`;
 }
 
 /**
@@ -4490,11 +4598,11 @@ export function motifKey(motif) {
 }
 
 /** The chord tone nearest a scale degree, in any octave. Where a phrase lands. */
-export function nearestChordTone(degree, scaleLength = 5) {
+export function nearestChordTone(degree, scaleLength = 5, tones = [0, 2, 4]) {
   let best = 0;
   let distance = Infinity;
   for (let octave = -2; octave <= 2; octave++) {
-    for (const tone of [0, 2, 4]) {
+    for (const tone of tones) {
       const candidate = tone + octave * scaleLength;
       const away = Math.abs(candidate - degree);
       // A tie resolves towards the home octave: a cadence has two equally near
@@ -6754,6 +6862,7 @@ export function createEngine(initialParams, options = {}) {
   let chordDegree = 0;
   let chordInversion = 0;
   let chordExtension = 0;
+  let chordWritten = null;    // { degree, root, quality } while the chord sounding is a written one
   let chordBarsLeft = 0;
   // Follow my chords (setChordFollow): the degree the listener's held keys
   // ask for, or null. Runtime only — never a param, so it is never saved,
@@ -6998,7 +7107,15 @@ export function createEngine(initialParams, options = {}) {
   const retiring = new Map();       // track → its chain, still ringing out
 
   const listeners = new Map();
-  const scale = () => SCALES[params.mode];
+  /** Whether the loop playing (or about to be established) is written chords. */
+  const loopWritten = () => (hook ? Boolean(hook.written) : seedIsWritten(playingSeed()));
+  /** The scale the piece's degrees count, whatever chord is sounding. */
+  const modeScale = () => (loopWritten() ? writtenBase(params.mode) : SCALES[params.mode]);
+  /** The scale of `chord` (`{ written }`): its own when written, else the mode's. */
+  const scaleOf = (chord, mode = params.mode, base = modeScale()) => (chord.written
+    ? chordScale(mode, chord.written.root, chord.written.quality, chord.written.degree) : base);
+  /** The scale of the chord sounding now. Same length as modeScale, always. */
+  const scale = () => scaleOf({ written: chordWritten });
 
   // -- events ----------------------------------------------------------------
 
@@ -9297,7 +9414,7 @@ export function createEngine(initialParams, options = {}) {
     return noteRoleNow(midi);
   }
   function noteRoleNow(midi) {
-    const key = `${chordDegree}|${params.mode}|${params.root}|${chordInversion}|${chordExtension}|${colour().toFixed(3)}`;
+    const key = `${chordDegree}|${params.mode}|${params.root}|${chordInversion}|${chordExtension}|${chordWritten ? `${chordWritten.root}${chordWritten.quality}` : ''}|${colour().toFixed(3)}`;
     if (!roleFrame || roleFrame.key !== key) {
       const root = ((scaleDegreeToMidi(chordDegree, scale(), pitchClass(params.root), 3) % 12) + 12) % 12;
       const keyPc = pitchClass(params.root);
@@ -9305,13 +9422,14 @@ export function createEngine(initialParams, options = {}) {
         key,
         root,
         chord: new Set(chordMidis(3, 7).map((m) => ((m % 12) + 12) % 12)),
-        scale: new Set(scale().map((step) => (step + keyPc) % 12)),
+        scale: new Set(scale().map((step) => (step + keyPc + 12) % 12)),
       };
     }
     const pc = ((Math.round(midi) % 12) + 12) % 12;
     const interval = (pc - roleFrame.root + 12) % 12;
+    // A written 7#9 has both thirds: the lower one is its ninth.
     const role = roleFrame.chord.has(pc)
-      ? ROLE_BY_INTERVAL[interval]
+      ? (interval === 3 && chordWritten?.quality === '7#9' ? 'ninth' : ROLE_BY_INTERVAL[interval])
       : roleFrame.scale.has(pc) ? 'passing' : 'outside';
     return { role, interval };
   }
@@ -9999,6 +10117,16 @@ export function createEngine(initialParams, options = {}) {
   /** The degree rec `r`'s pad plays, and its bass (which may have moved on). */
   const jamPadDegree = (r) => (r === jamRecs[jamRecs.length - 1] ? chordDegree : (r.degree ?? chordDegree));
   const jamBassDegree = (r) => r.bassDegree ?? jamPadDegree(r);
+  // The same two, for a chord written outside the key: which one it is, or
+  // null once the bar is on a chord of the player's (always the scale's own).
+  const jamPadWritten = (r) => (r === jamRecs[jamRecs.length - 1] || r.degree === null ? chordWritten : r.written);
+  const jamBassWritten = (r) => (r.bassDegree === null ? jamPadWritten(r) : r.bassWritten);
+  /** The bass of `r` stays on the chord it is on while the pad moves. */
+  const jamKeepBass = (r) => {
+    if (r.bassDegree !== null) return;
+    r.bassWritten = jamBassWritten(r);
+    r.bassDegree = jamBassDegree(r);
+  };
   const jamGrace = (r) => r.spb * JAM.LATE_GRACE_BEATS;
 
   /**
@@ -10088,9 +10216,10 @@ export function createEngine(initialParams, options = {}) {
    */
   function jamMoveBass(r, from, degree, queuedOnly = false) {
     const len = r.bar.scale.length;
-    const old = jamBassDegree(r);
     const rootOf = (d) => (r.bar.rootPc + r.bar.scale[((d % len) + len) % len]) % 12;
-    let shift = (((rootOf(degree) - rootOf(old)) % 12) + 12) % 12;
+    const written = jamBassWritten(r);
+    const old = written ? r.bar.rootPc + written.root : rootOf(jamBassDegree(r));
+    let shift = (((rootOf(degree) - old) % 12) + 12) % 12;
     if (shift > 6) shift -= 12;
     const { sounding, queued } = jamClear('bass', from, jamRecEnd(r), JAM.BASS_RELEASE, queuedOnly);
     const fit = (midi) => {
@@ -10122,6 +10251,7 @@ export function createEngine(initialParams, options = {}) {
       }
     }
     r.bassDegree = ((degree % len) + len) % len;
+    r.bassWritten = null;
   }
 
   /**
@@ -10136,16 +10266,21 @@ export function createEngine(initialParams, options = {}) {
     const struck = sounding.length ? sounding
       : queued.filter((n) => first !== null && n.at < first + JAM.NUDGE_SLACK * 2);
     const deg = ((degree % len) + len) % len;
-    if (r.bassDegree === null) r.bassDegree = jamBassDegree(r);
+    jamKeepBass(r);
     r.degree = deg;
-    if (r === jamRecs[jamRecs.length - 1]) chordDegree = deg;
+    r.written = null;
+    if (r === jamRecs[jamRecs.length - 1]) {
+      chordDegree = deg;
+      chordWritten = null;
+    }
     if (!struck.length) return;
     const until = Math.max(...[...sounding, ...queued].map((n) => n.at + n.dur));
     const vel = struck.reduce((sum, n) => sum + n.vel, 0) / struck.length;
-    const saved = chordDegree;
+    const saved = [chordDegree, chordWritten];
     chordDegree = deg;
+    chordWritten = null;
     let midis;
-    try { midis = chordMidis(3, clamp(struck.length, 2, 5)); } finally { chordDegree = saved; }
+    try { midis = chordMidis(3, clamp(struck.length, 2, 5)); } finally { [chordDegree, chordWritten] = saved; }
     jamInBar(r, () => {
       midis.forEach((midi, i) => {
         const spread = midis.length > 1 ? (i / (midis.length - 1) - 0.5) * 0.5 : 0;
@@ -10215,7 +10350,7 @@ export function createEngine(initialParams, options = {}) {
         const deg = ((followDegree(fresh, { ...key, current: jamBassDegree(here) }) % len) + len) % len;
         let moved = false;
         for (const r of live) {
-          if (jamBassDegree(r) === deg) continue;
+          if (jamBassDegree(r) === deg && !jamBassWritten(r)) continue;
           jamMoveBass(r, Math.max(at, r.time), deg);
           moved = true;
         }
@@ -10268,7 +10403,7 @@ export function createEngine(initialParams, options = {}) {
       // the bass note sounding is left to finish. Otherwise the decision
       // stands until the next barline.
       if (listen === 'melody' && from > r.time + 1e-6) {
-        if (jamBassDegree(r) !== deg && isActive('bass')) jamMoveBass(r, from, deg, true);
+        if ((jamBassDegree(r) !== deg || jamBassWritten(r)) && isActive('bass')) jamMoveBass(r, from, deg, true);
         continue;
       }
       // A bar already sounding changes chord once at most: a line of notes
@@ -10278,13 +10413,17 @@ export function createEngine(initialParams, options = {}) {
         if (r.lateMoved) continue;
         r.lateMoved = true;
       }
-      if (jamBassDegree(r) !== deg && isActive('bass')) jamMoveBass(r, from, deg);
-      if (jamPadDegree(r) !== deg) {
+      if ((jamBassDegree(r) !== deg || jamBassWritten(r)) && isActive('bass')) jamMoveBass(r, from, deg);
+      if (jamPadDegree(r) !== deg || jamPadWritten(r)) {
         if (isActive('pad')) jamMovePad(r, from, deg);
         else {
-          if (r.bassDegree === null) r.bassDegree = jamBassDegree(r);
+          jamKeepBass(r);
           r.degree = deg;
-          if (r === latest) chordDegree = deg;
+          r.written = null;
+          if (r === latest) {
+            chordDegree = deg;
+            chordWritten = null;
+          }
         }
       }
     }
@@ -10477,11 +10616,14 @@ export function createEngine(initialParams, options = {}) {
     // played is kept for the late re-hearing (jamLate), as is this barline's
     // own state before it decides, so a re-run starts where this one did.
     const recBefore = jamRecs[jamRecs.length - 1];
-    if (recBefore) recBefore.degree = chordDegree;
+    if (recBefore) {
+      recBefore.degree = chordDegree;
+      recBefore.written = chordWritten;
+    }
     jamRecs.push({
       time, bar, barDur, spb: bar.secPerBeat,
       decidedAt: ctx ? ctx.currentTime : time,
-      lateSeen: -Infinity, lateMoved: false, degree: null, bassDegree: null,
+      lateSeen: -Infinity, lateMoved: false, degree: null, written: null, bassDegree: null, bassWritten: null,
       pre: {
         chord: jamChord, name: jamName, heardAs: jamHeardAs, flip: jamHeardFlip,
         namePending: jamNamePending, nameRun: jamNameRun,
@@ -10493,7 +10635,7 @@ export function createEngine(initialParams, options = {}) {
     // way a key change ends it: released over PAD_RELEASE.
     const n = bar.scale.length;
     if (jamChord !== null && chordFollow === null && chordBarsLeft > 0
-      && ((jamChord % n) + n) % n !== chordDegree) {
+      && (((jamChord % n) + n) % n !== chordDegree || chordWritten)) {
       chordBarsLeft = 0;
       releaseSoundingPad(time);
     }
@@ -10776,7 +10918,7 @@ export function createEngine(initialParams, options = {}) {
 
   /** A seed's identity, so a changed one can be spotted at a pass boundary. */
   const seedKey = (seed) => (seed
-    ? seed.map((slot) => `${slot.degree}.${slot.extension}`).join('|')
+    ? seed.map((slot) => `${slot.degree}.${slot.extension}${slot.quality ? `.${slot.root}.${slot.quality}` : ''}`).join('|')
     : '');
 
   /** A voicing's identity, so a changed Now can be spotted at a pass boundary. */
@@ -10808,13 +10950,15 @@ export function createEngine(initialParams, options = {}) {
 
   /** Establish the loop and arm the first recall cycle. */
   function establishHook() {
+    const written = seedIsWritten(playingSeed());
+    const walked = written ? writtenBase(params.mode) : SCALES[params.mode];
     hook = buildHook({
-      scaleLength: scale().length,
+      scaleLength: walked.length,
       complexity: params.complexity,
       repetition: params.repetition,
       seed: playingSeed(),
       rng,
-      scale: scale(),
+      scale: walked,
     });
     hookSeedKey = seedKey(playingSeed());
     // The Now is part of establishment: no draw, so a piece that sets one
@@ -10874,10 +11018,11 @@ export function createEngine(initialParams, options = {}) {
       return;
     }
     hook = mutateHook(hook, {
-      scaleLength: scale().length,
+      scaleLength: modeScale().length,
       complexity: params.complexity,
       rng,
-      scale: scale(),
+      scale: modeScale(),
+      loop: hookBase,
     });
     hookStable = 0;
   }
@@ -10994,10 +11139,11 @@ export function createEngine(initialParams, options = {}) {
     }
     if (rng() < hookMutationChance()) {
       hook = mutateHook(hook, {
-        scaleLength: scale().length,
+        scaleLength: modeScale().length,
         complexity: params.complexity,
         rng,
-        scale: scale(),
+        scale: modeScale(),
+        loop: hookBase,
       });
       hookStable = 0;
       return;
@@ -11055,6 +11201,19 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /**
+   * A followed degree counts the mode's own notes. Under a written loop a mode
+   * of another size plays in seven (writtenBase), so it becomes the step there
+   * that is nearest its note.
+   */
+  function followedStep(degree, n) {
+    const own = SCALES[params.mode];
+    if (own.length === n) return ((degree % n) + n) % n;
+    const pc = own[((degree % own.length) + own.length) % own.length];
+    const base = modeScale();
+    return base.reduce((best, step, i) => (Math.abs(step - pc) < Math.abs(base[best] - pc) ? i : best), 0);
+  }
+
+  /**
    * Advance to the next chord of the hook and publish it as the harmonic frame
    * every track reads. A held track re-derives its frozen plan against whatever
    * this supplies, which is how hold keeps following the harmony (ruling 5).
@@ -11070,21 +11229,29 @@ export function createEngine(initialParams, options = {}) {
         completeHookPass(intensity);
       }
     }
-    const n = scale().length;
+    const n = modeScale().length;
     // The slot degree is taken modulo the CURRENT scale: a mode change mid-piece
     // shortens the scale under a loop that was written in a longer one.
     chordDegree = ((hook.degrees[hookIndex] % n) + n) % n;
     chordInversion = hook.inversions[hookIndex];
     chordExtension = hook.extensions[hookIndex];
+    chordWritten = hook.written ? hook.written[hookIndex] : null;
     // Follow my chords: the held keys name the degree; the hook keeps its own
     // clock underneath (it advanced above, drawing exactly what it would
     // have), so letting go carries the progression on from where it is now,
     // not from where the hands took it. Inversion and colour stay the slot's.
     // Read only here, which is only ever a chord boundary: a follow lands at
     // the next one and never cuts a chord that is already sounding.
-    if (chordFollow !== null) chordDegree = ((chordFollow % n) + n) % n;
+    // The chord followed is the scale's own, whatever the loop has written.
+    if (chordFollow !== null) {
+      chordDegree = followedStep(chordFollow, n);
+      chordWritten = null;
+    }
     // Jam: the player's chord, under the same law (an explicit follow wins).
-    else if (jamChord !== null) chordDegree = ((jamChord % n) + n) % n;
+    else if (jamChord !== null) {
+      chordDegree = ((jamChord % n) + n) % n;
+      chordWritten = null;
+    }
   }
 
   // -- the melody's motif ----------------------------------------------------
@@ -11251,7 +11418,8 @@ export function createEngine(initialParams, options = {}) {
     if (!midis.length) return;
     const rootMidi = scaleDegreeToMidi(chordDegree, scale(), pitchClass(params.root), 3);
     const event = {
-      name: nameChord(rootMidi % 12, midis.map((midi) => midi - rootMidi)),
+      name: chordWritten && chordExtension === 0 ? nameWrittenChord(rootMidi % 12, chordWritten.quality)
+        : nameChord(rootMidi % 12, midis.map((midi) => midi - rootMidi)),
       midis,
       bar: barNumber,
       time,
@@ -11279,15 +11447,25 @@ export function createEngine(initialParams, options = {}) {
 
   /**
    * THE seam every pitched reader goes through to ask "which chord is this
-   * note on?" — { beat, degree, inversion, extension } for the chord in force
+   * note on?" — { beat, degree, inversion, extension, written } for the chord in force
    * at `beat` of the current bar. Without harmony.beats it is the bar's one
    * chord at every beat, so a caller switched onto it changes nothing.
    */
   function chordAtBeat(beat) {
     return chordSegmentAt(beat) ?? {
-      beat: 0, degree: chordDegree, inversion: chordInversion, extension: chordExtension,
+      beat: 0, degree: chordDegree, inversion: chordInversion, extension: chordExtension, written: chordWritten,
     };
   }
+
+  /** The scale a note at `beat` of this bar is read in: its chord's own when written. */
+  const scaleAtBeat = (beat) => scaleOf(chordAtBeat(beat), bar.mode, bar.scale);
+
+  /** A chord's triad as steps above its root: a suspended chord has a fourth for its third. */
+  const triadSteps = (chord) => (chord.written && !(2 in CHORD_QUALITIES[chord.written.quality].tones)
+    ? [0, 3, 4] : [0, 2, 4]);
+  /** A root/third/fifth note's scale degree over `chord`, on its fourth where it has no third. */
+  const chordToneOver = (chord, degree) => chord.degree + degree
+    + (((degree % 7) + 7) % 7 === 2 && triadSteps(chord)[1] === 3 ? 1 : 0);
 
   /**
    * Run `fn` with the chord state set to the chord in force at `beat`, then
@@ -11298,14 +11476,15 @@ export function createEngine(initialParams, options = {}) {
   function withChordAt(beat, fn) {
     const chord = chordSegmentAt(beat);
     if (!chord) return fn();
-    const saved = [chordDegree, chordInversion, chordExtension];
+    const saved = [chordDegree, chordInversion, chordExtension, chordWritten];
+    chordWritten = chord.written ?? null;
     chordDegree = chord.degree;
     chordInversion = chord.inversion;
     chordExtension = chord.extension;
     try {
       return fn();
     } finally {
-      [chordDegree, chordInversion, chordExtension] = saved;
+      [chordDegree, chordInversion, chordExtension, chordWritten] = saved;
     }
   }
 
@@ -11320,14 +11499,19 @@ export function createEngine(initialParams, options = {}) {
     return swungSpan(beat, (next ? next.beat : bar.beats) - beat, track);
   }
 
-  /** The current chord, voiced upward from `baseOctave` with no crossings. */
+  /**
+   * The current chord, voiced upward from `baseOctave` with no crossings. A
+   * written chord sounds every note of its symbol: `maxNotes` thins only the
+   * stacks Complexity builds.
+   */
   function chordMidis(baseOctave, maxNotes) {
     const degrees = voiceHookChord(chordDegree, colour(), {
       inversion: chordInversion,
       extension: chordExtension,
       scaleLength: scale().length,
       scale: scale(),
-    }).slice(0, maxNotes);
+      quality: chordWritten ? chordWritten.quality : null,
+    }).slice(0, chordWritten ? Infinity : maxNotes);
     const midis = [];
     let previous = -Infinity;
     for (const degree of degrees) {
@@ -11504,7 +11688,7 @@ export function createEngine(initialParams, options = {}) {
       return;
     }
     const octave = track === 'texture' ? 6 : track === 'bass' ? 2 : 4;
-    const midi = track === 'bass' ? bassRoot(chordDegree, rootPc)
+    const midi = track === 'bass' ? bassRoot({ degree: chordDegree, written: chordWritten }, rootPc)
       : scaleDegreeToMidi(chordDegree, scale(), rootPc, octave);
     const length = bar.duration * (track === 'texture' ? 1.5 : 0.9);
     playNote(track, {
@@ -11907,18 +12091,18 @@ export function createEngine(initialParams, options = {}) {
     if (chordFollow !== null || jamChord !== null) return null;
     const at = hookIndex + 1;
     if (at >= hook.degrees.length) return null;
-    const n = scale().length;
-    return ((hook.degrees[at] % n) + n) % n;
+    const n = modeScale().length;
+    return { degree: ((hook.degrees[at] % n) + n) % n, written: hook.written ? hook.written[at] : null };
   }
 
   /**
-   * A chord degree's bass root: octave 2, FOLDED into BASS_RANGE (open question
+   * A chord's bass root: octave 2, FOLDED into BASS_RANGE (open question
    * 54). Unfolded, a high degree in a high key — B's V, F#3 — put the root and
    * its fifth past G3: 501 of 7,819 bass notes across the stock genres × 12
    * roots, tests/bass-range-smoke.mjs.
    */
-  function bassRoot(degree, rootPc) {
-    return foldIntoRange(scaleDegreeToMidi(degree, scale(), rootPc, 2), BASS_RANGE.low, BASS_RANGE.high);
+  function bassRoot(chord, rootPc) {
+    return foldIntoRange(scaleDegreeToMidi(chord.degree, scaleOf(chord), rootPc, 2), BASS_RANGE.low, BASS_RANGE.high);
   }
 
   /**
@@ -11989,9 +12173,12 @@ export function createEngine(initialParams, options = {}) {
     // the octave: a bass at Dissonance 0 never plays a note outside the mode.
     const inMode = (midi) => {
       const pc = ((midi - rootPc) % 12 + 12) % 12;
-      return scale().some((step) => ((step % 12) + 12) % 12 === pc);
+      return modeScale().some((step) => ((step % 12) + 12) % 12 === pc);
     };
     const fifthAbove = (beat, root, octave) => {
+      // A written chord says its own fifth: perfect, flat or sharp.
+      const { written } = chordAtBeat(beat);
+      if (written) return root + CHORD_QUALITIES[written.quality].tones[4];
       if (inMode(root + 7)) return root + 7;
       const chord = new Set(withChordAt(beat, () => chordMidis(3, 7)).map((m) => ((m % 12) + 12) % 12));
       for (const alt of [root + 6, root + 8]) {
@@ -12003,7 +12190,7 @@ export function createEngine(initialParams, options = {}) {
     // fifth that would pass the top of the range is taken an octave down —
     // the same pitch class, below the root. A pinned grid pitch is never moved.
     const tonesAt = (beat) => {
-      const root = bassRoot(chordAtBeat(beat).degree, rootPc);
+      const root = bassRoot(chordAtBeat(beat), rootPc);
       const octave = root + 12 <= BASS_RANGE.high ? root + 12
         : root - 12 >= BASS_RANGE.low ? root - 12 : root;
       const fifth = fifthAbove(beat, root, octave);
@@ -12048,8 +12235,8 @@ export function createEngine(initialParams, options = {}) {
     // pattern was already going to play rather than adding one, so the section
     // keeps its rhythm, and it only ever takes an off-beat, so every felt pulse
     // still voices the root.
-    const nearestTo = (event, degree) => {
-      const to = bassRoot(degree, rootPc);
+    const nearestTo = (event, chord) => {
+      const to = bassRoot(chord, rootPc);
       const tones = tonesAt(event.beat);
       const options = [tones.root, tones.fifth, tones.octave];
       return options.reduce(
@@ -12065,13 +12252,13 @@ export function createEngine(initialParams, options = {}) {
       for (let i = 1; i < barChords.length; i++) {
         const from = barChords[i - 1];
         const into = barChords[i];
-        if (into.degree === from.degree) continue;
+        if (into.degree === from.degree && sameWritten(into.written, from.written)) continue;
         let lead = null;
         for (const event of events) {
           if (event.beat < into.beat - 1e-9) lead = event;
         }
         if (lead && lead.beat >= from.beat - 1e-9 && !isStrongBeat(lead.beat)) {
-          lead.midi = nearestTo(lead, into.degree);
+          lead.midi = nearestTo(lead, into);
           lead.approach = true;
         }
       }
@@ -12082,7 +12269,8 @@ export function createEngine(initialParams, options = {}) {
     // walk into — the one the loop above already leant it towards — and
     // re-aiming it at the next bar's chord would skip a chord.
     const changeAhead = Boolean(barChords && last) && barChords.some((chord) => chord.beat > last.beat + 1e-9
-      && chord.degree !== chordAtBeat(last.beat).degree);
+      && (chord.degree !== chordAtBeat(last.beat).degree
+        || !sameWritten(chord.written, chordAtBeat(last.beat).written)));
     // Captured with the bar (2026-11-06 hunt): on a repeat's replay the hook
     // position is frozen, so reading the chord ahead afresh leaned the bass's
     // approach note at the wrong chord (7 of 90 replays differed).
@@ -12199,7 +12387,7 @@ export function createEngine(initialParams, options = {}) {
     // phrase, or of a section, lands on a chord tone.
     const last = notes[notes.length - 1];
     if (last && last.pinned == null && (phraseBar === PHRASE_BARS - 1 || sectionEndsThisBar())) {
-      last.degree = nearestChordTone(last.degree, scale().length);
+      last.degree = nearestChordTone(last.degree, scale().length, triadSteps(chordAtBeat(last.beat)));
       last.octave = 0;
       last.source = 'cadence';
     }
@@ -12280,7 +12468,7 @@ export function createEngine(initialParams, options = {}) {
     let lo = Infinity;
     let hi = -Infinity;
     for (const note of plan.notes) {
-      const midi = scaleDegreeToMidi(chordAtBeat(note.beat).degree + note.degree, bar.scale, bar.rootPc, 4);
+      const midi = scaleDegreeToMidi(chordAtBeat(note.beat).degree + note.degree, scaleAtBeat(note.beat), bar.rootPc, 4);
       if (midi < lo) lo = midi;
       if (midi > hi) hi = midi;
     }
@@ -12358,7 +12546,8 @@ export function createEngine(initialParams, options = {}) {
       const last = i === keep - 1;
       // A cadence lands on a chord tone: that is what makes an ending sound
       // like one, whether it ends a phrase or a section.
-      const degree = last && cadence ? nearestChordTone(cell.steps[i], scaleLength) : cell.steps[i];
+      const degree = last && cadence
+        ? nearestChordTone(cell.steps[i], scaleLength, triadSteps(chordAtBeat(beat))) : cell.steps[i];
       const room = i === 0 ? beat : beat - cell.beats[i - 1];
       if (i > 0 && room >= 0.5 && rng() < ornamentChance) {
         // A grace note leaning into the beat. Ornament, not motif: it decorates
@@ -12746,11 +12935,24 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /**
+   * The tonic a written loop comes home to: major or minor as its own chord on
+   * the tonic is (a blues in I7 ends on I), else as the mode's third is. Null
+   * for a loop of the scale's chords.
+   */
+  function closingChord() {
+    if (!loopWritten()) return null;
+    const home = (hookBase ?? hook)?.written?.find((chord) => chord.root === 0);
+    const third = (home && CHORD_QUALITIES[home.quality].tones[2]) ?? modeScale()[2];
+    return { degree: 0, root: 0, quality: third === 3 ? 'm' : 'maj' };
+  }
+
+  /**
    * The closing bar: a root-position tonic triad on the pad and the tonic in
    * the bass, sustained under the outro fade. Every other track is silent from
    * here — the ending resolves, it does not keep decorating.
    */
   function scheduleClosingBar(time) {
+    chordWritten = closingChord();
     chordDegree = 0;
     chordInversion = 0;
     chordExtension = 0;
@@ -12790,7 +12992,7 @@ export function createEngine(initialParams, options = {}) {
     }
     if (isActive('bass')) {
       playNote('bass', {
-        midi: bassRoot(0, rootPc),
+        midi: bassRoot({ degree: 0, written: chordWritten }, rootPc),
         when: time,
         duration: hold,
         velocity: 0.75,
@@ -13068,7 +13270,8 @@ export function createEngine(initialParams, options = {}) {
       // instead of the live params, which is what actually quantises root and
       // mode changes to bar boundaries. Tempo is the deliberate exception —
       // tick() re-reads it per pulse so a bpm change lands on the next beat.
-      scale: SCALES[params.mode],
+      scale: modeScale(),
+      mode: params.mode,
       rootPc: pitchClass(params.root),
       // Swing is read here and nowhere else, so a change of feel lands on a
       // barline like every other timing decision. v21 snapshots the per-track
@@ -13249,13 +13452,16 @@ export function createEngine(initialParams, options = {}) {
         const chords = [];
         for (let beat = 0; beat < bar.beats - 1e-6; beat += beatsLength) {
           advanceHarmony(intensity);
-          chords.push({ beat, degree: chordDegree, inversion: chordInversion, extension: chordExtension });
+          chords.push({
+            beat, degree: chordDegree, inversion: chordInversion, extension: chordExtension, written: chordWritten,
+          });
         }
         return {
           fresh,
           degree: chords[0].degree,
           inversion: chords[0].inversion,
           extension: chords[0].extension,
+          written: chords[0].written,
           // The bar is the span: every bar under harmony.beats starts fresh.
           span: 1,
           chords,
@@ -13267,6 +13473,7 @@ export function createEngine(initialParams, options = {}) {
         degree: chordDegree,
         inversion: chordInversion,
         extension: chordExtension,
+        written: chordWritten,
         // Read only where a span actually begins, so a bar mid-chord costs
         // nothing — and, under 'auto', draws no randomness either.
         span: fresh ? chordSpanBars() : 0,
@@ -13278,6 +13485,9 @@ export function createEngine(initialParams, options = {}) {
     chordDegree = frame.degree;
     chordInversion = frame.inversion;
     chordExtension = frame.extension;
+    chordWritten = frame.written;
+    // The loop may have just become a written one, or stopped being one.
+    bar.scale = modeScale();
     barChords = frame.chords ?? null;
     barPadPlan = null;
     // A repeat coming round (2026-11-06 hunt): a chord struck in the loop's
@@ -13302,7 +13512,8 @@ export function createEngine(initialParams, options = {}) {
         let carried = 0;
         for (let b = loopRegion.start; b < loopRegion.end; b += 1) {
           const harmony = loopCapture.get(b)?.harmony;
-          if (!harmony || harmony.fresh || harmony.degree !== frame.degree) break;
+          if (!harmony || harmony.fresh || harmony.degree !== frame.degree
+            || !sameWritten(harmony.written, frame.written)) break;
           carried += 1;
         }
         if (carried > 0) playChordVoicing(time, bar.duration * carried, padCarry, 'restrike');
@@ -13466,7 +13677,7 @@ export function createEngine(initialParams, options = {}) {
           midi = note.pinned;
         } else {
           midi = scaleDegreeToMidi(
-            chordAtBeat(note.beat).degree + note.degree, bar.scale, bar.rootPc, 4,
+            chordAtBeat(note.beat).degree + note.degree, scaleAtBeat(note.beat), bar.rootPc, 4,
           ) + 12 * (melodyShift + (melodyPlan.octave ?? 0) + (note.octave ?? 0))
             + (note.bend ?? 0);
           // The band is a last guard behind the bar's own transposition, and it
@@ -13521,7 +13732,7 @@ export function createEngine(initialParams, options = {}) {
           // tone under the step in the texture's own high band.
           let midi = event.pinned;
           if (midi == null) {
-            midi = scaleDegreeToMidi(chordAtBeat(event.beat).degree + event.degree, bar.scale, bar.rootPc, 6);
+            midi = scaleDegreeToMidi(chordToneOver(chordAtBeat(event.beat), event.degree), scaleAtBeat(event.beat), bar.rootPc, 6);
             while (midi > 100) midi -= 12;
             while (midi < 79) midi += 12;
             midi = foldIntoRange(midi + 12 * (event.octave ?? 0) + (event.bend ?? 0), 67, 108);
@@ -13536,7 +13747,7 @@ export function createEngine(initialParams, options = {}) {
           });
           continue;
         }
-        let midi = scaleDegreeToMidi(event.degree, bar.scale, bar.rootPc, 6);
+        let midi = scaleDegreeToMidi(event.degree, scaleAtBeat(from + event.offset), bar.rootPc, 6);
         while (midi > 100) midi -= 12;
         while (midi < 79) midi += 12;
         // Folded, not clamped: an octave wander off the top of the
@@ -13686,7 +13897,7 @@ export function createEngine(initialParams, options = {}) {
         if (note.beat < from || note.beat >= to) continue;
         // Folded into range by octaves, not clamped — see foldIntoRange.
         const midi = note.pinned != null ? note.pinned : foldIntoRange(
-          scaleDegreeToMidi(chordAtBeat(note.beat).degree + note.degree, bar.scale, bar.rootPc, USER_TRACK_OCTAVE)
+          scaleDegreeToMidi(chordToneOver(chordAtBeat(note.beat), note.degree), scaleAtBeat(note.beat), bar.rootPc, USER_TRACK_OCTAVE)
             + 12 * (note.octave ?? 0) + (note.bend ?? 0),
           24, 108,
         );
@@ -14387,6 +14598,7 @@ export function createEngine(initialParams, options = {}) {
 
       isRunning = true;
       chordBarsLeft = 0;
+      chordWritten = null;
       barChords = null;
       barPadPlan = null;
       pulseIndex = 0;
@@ -14783,7 +14995,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function establishedVoicing() {
     const variant = hookBase
-      ?? (playingSeed() ? buildHook({ seed: playingSeed(), scaleLength: scale().length }) : null);
+      ?? (playingSeed() ? buildHook({ seed: playingSeed(), scaleLength: modeScale().length }) : null);
     if (!variant) return null;
     return variant.degrees.map((_, i) => ({ inversion: variant.inversions[i], extension: variant.extensions[i] }));
   }
@@ -14879,6 +15091,7 @@ export function createEngine(initialParams, options = {}) {
         index: hookIndex,
         degrees: [...hook.degrees],
         voicing: hook.degrees.map((_, i) => ({ inversion: hook.inversions[i], extension: hook.extensions[i] })),
+        ...(hook.written ? { written: hook.written.map((chord) => ({ ...chord })) } : {}),
       } : null,
       arpPhase: resolvedArpPhase(),
       arpAdditive: resolvedArpAdditive(),

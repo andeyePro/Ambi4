@@ -38,6 +38,7 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `essence.modes` (weighted) | scale draw | no |
 | `chordLanguage.progressionGrammar[]` | chord loops; a row is a string (weight 1) or `{ value, weight }` (v0.0.317) | **yes** (Rules panel, v0.0.161) |
 | `chordLanguage.substitutionRules[]` | chord swaps with odds | **yes** (Rules panel) |
+| `chordLanguage.chordsAs` | chords from the scale, or as written | **yes** (Rules panel) |
 | `chordLanguage.extensionBias` | chord colour → complexity | no |
 | `chordLanguage.harmonicRhythm` (weighted) | bars per chord | no |
 | `grooveGrammar.anchorPatterns[]` | kit or density guidance | **yes** (Rules panel) |

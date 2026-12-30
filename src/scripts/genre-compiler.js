@@ -51,6 +51,13 @@
  *                                  a numeral the map does not name that lands
  *                                  on the mode's diminished chord is steered
  *                                  a third down (v0.0.319; no draw — steerNumeral)
+ *   chordLanguage.chordsAs       → how the grammar is read (no draw). 'scale',
+ *                                  or absent: every chord stacked from the
+ *                                  drawn mode, as all of the above. 'written':
+ *                                  every symbol sounds as it says
+ *                                  (written-chords.js); each seed slot carries
+ *                                  its root and quality, and modeNumerals and
+ *                                  the diminished steer do not apply
  *   chordLanguage.hookRule       → params.harmony.hookRule (v0.0.316; pass-
  *                                  through, no draw — the engine sanitises it)
  *   grooveGrammar                → the kit grid and the bass's params — below
@@ -170,7 +177,9 @@ import {
   consonantDegree,
   diminishedDegree,
   ladderEnergy,
+  parseWrittenChord,
   resolveStructure,
+  writtenSlot,
   sanitiseParams,
   sectionAtBar,
   sequencerStepsPerBar,
@@ -350,11 +359,15 @@ function seedPool(grammar) {
  * new age's "this chord must never survive"). One consequence is deliberate
  * and left alone: bossa's `V7 → V13` now fires on its `v7`, which is the rule
  * its director wrote.
+ *
+ * As written, case and accidental are part of the chord (VI7 is not vi7), so
+ * `from` must name the same chord.
  */
-function substituteToken(token, rules, rng) {
+function substituteToken(token, rules, rng, written = false) {
+  const plain = (text) => (written ? parseWrittenChord(text)?.token ?? String(text) : String(text).toLowerCase());
   for (const rule of rules) {
     if (!isObject(rule) || typeof rule.from !== 'string' || typeof rule.to !== 'string') continue;
-    if (rule.from.toLowerCase() !== String(token).toLowerCase()) continue;
+    if (plain(rule.from) !== plain(token)) continue;
     if (rng() < numberOr(rule.prob, 0)) return rule.to;
   }
   return token;
@@ -421,13 +434,13 @@ function steerNumeral(token, scale, map, written = token) {
  * (modeNumerals) and else to the chord a third below; every other slot is
  * returned as it was. `moved` lists `{ from, to }` degrees, one per chord
  * changed. A loop the mode has no degrees for is parked by the engine and is
- * returned whole.
+ * returned whole, and so is a loop of written chords, which no mode recolours.
  */
 export function loopInMode(seed, mode, genreJson = null) {
   const scale = SCALES[mode];
   const slots = Array.isArray(seed) ? seed : [];
   const moved = [];
-  if (!scale || slots.some((slot) => !isObject(slot) || !(slot.degree < scale.length))) return { seed: slots, moved };
+  if (!scale || slots.some((slot) => !isObject(slot) || slot.quality !== undefined || !(slot.degree < scale.length))) return { seed: slots, moved };
   const language = isObject(genreJson) && isObject(genreJson.essence) ? genreJson.essence.chordLanguage : null;
   const map = isObject(language) && isObject(language.modeNumerals) ? language.modeNumerals[mode] : null;
   const out = slots.map((slot) => {
@@ -456,7 +469,8 @@ export function loopInMode(seed, mode, genreJson = null) {
  * the gate a new genre cannot ship past: a stock genre answers its own modes,
  * the steer is for the ones a person adds. Not thrown at compile: a person's
  * Rules-panel override (a mode, a loop) is theirs to make, and the page reads
- * a compile that throws as "this genre will not play".
+ * a compile that throws as "this genre will not play". Empty too for a genre
+ * whose chords are as written: a diminished chord there is one asked for.
  */
 export function genreChordFaults(genreJson) {
   const genre = isObject(genreJson) ? genreJson : {};
@@ -476,6 +490,7 @@ export function genreChordFaults(genreJson) {
     return [...out, token];
   };
   const faults = [];
+  if (language.chordsAs === 'written') return faults;
   const modes = new Set();
   for (const entry of Array.isArray(essence.modes) ? essence.modes : []) {
     const weight = numberOr(isObject(entry) ? entry.weight : 1, 1);
@@ -549,7 +564,8 @@ export function diminishedChordWords(genreJson) {
  * deterministic under `rng`; `compileGenre` calls it as draw 7, and hands the
  * parsed symbols on to the engine as `harmony.seed`. Given the drawn `mode`,
  * the genre's modeNumerals for it are applied, and a numeral they do not name
- * that lands on the mode's diminished chord is steered off it (no draw).
+ * that lands on the mode's diminished chord is steered off it (no draw). With
+ * `chordsAs: 'written'` neither happens, and each chord has a root and quality.
  */
 export function expandProgression(genreJson, rng = Math.random, mode = null) {
   const genre = isObject(genreJson) ? genreJson : {};
@@ -561,10 +577,12 @@ export function expandProgression(genreJson, rng = Math.random, mode = null) {
   const numerals = isObject(language.modeNumerals) && typeof mode === 'string'
     ? language.modeNumerals[mode] : null;
   const scale = typeof mode === 'string' ? SCALES[mode] : null;
-  const tokens = String(seed).split(/\s+/).filter(Boolean)
-    .map((token) => substituteToken(token, rules, rng))
-    .map((written) => steerNumeral(modeNumeral(written, numerals), scale, numerals, written).token);
-  const chords = tokens.map(parseChordToken).filter(Boolean);
+  const asWritten = language.chordsAs === 'written';
+  const drawn = String(seed).split(/\s+/).filter(Boolean)
+    .map((token) => substituteToken(token, rules, rng, asWritten));
+  const tokens = asWritten ? drawn
+    : drawn.map((written) => steerNumeral(modeNumeral(written, numerals), scale, numerals, written).token);
+  const chords = tokens.map(asWritten ? parseWrittenChord : parseChordToken).filter(Boolean);
   const colour = chords.length
     ? chords.reduce((sum, chord) => sum + chordColour(chord.suffix), 0) / chords.length
     : chordColour('');
@@ -572,6 +590,7 @@ export function expandProgression(genreJson, rng = Math.random, mode = null) {
     seed,
     tokens,
     chords,
+    asWritten,
     degrees: chords.map((chord) => chord.degree),
     colour: round3(colour),
   };
@@ -905,6 +924,8 @@ export const ESSENCE_CHOICES = Object.freeze({
   // unit 11 (v0.0.179): the structure draw, and the track states a genre may set.
   energyArc: Object.freeze(STRUCTURES.filter((s) => s !== 'custom')),
   trackStates: Object.freeze([...TRACK_STATES]),
+  // How the chord grammar is read: from the drawn mode, or as the symbols say.
+  chordsAs: Object.freeze(['scale', 'written']),
 });
 
 /** A number or a `{ min, max }` span, cleaned inside `[lo, hi]`; undefined when neither. */
@@ -971,6 +992,10 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
   if (Array.isArray(over.progressionGrammar)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     essence.chordLanguage.progressionGrammar = over.progressionGrammar;
+  }
+  if (ESSENCE_CHOICES.chordsAs.includes(over.chordsAs)) {
+    essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
+    essence.chordLanguage.chordsAs = over.chordsAs;
   }
   if (Array.isArray(over.substitutionRules)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
@@ -1127,7 +1152,9 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   const scaleLength = (SCALES[mode] ?? SCALES.ionian).length;
   partial.harmony = {
     rhythm: rhythm ?? 'auto',
-    seed: progression.chords.map((chord) => foldChordToken(chord, scaleLength)),
+    // Any mode can play a written chord, so none is folded.
+    seed: progression.chords.map((chord) => (progression.asWritten
+      ? writtenSlot(chord) : foldChordToken(chord, scaleLength))),
   };
   // v0.0.316: a genre may say how its loop MOVES. Without a rule the hook's
   // own mutation can walk any slot onto any degree, which is how Lofi Beats'

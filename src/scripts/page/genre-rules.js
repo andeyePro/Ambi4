@@ -4,12 +4,15 @@
  * page is usable; `page` is what the page lends it.
  */
 import { entersText } from '../energy-map.js';
+import {
+  WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, parseWrittenChord, splitWrittenChord, writtenChordFault,
+} from '../written-chords.js';
 
 export function createGenreRules(page) {
   // Never reassigned on the page, so taken once. What the page can reassign is
   // read as page.<name> each time.
   const {
-    isPlainObject, BLANK_GENRE, TRACK_IDS_BUILTIN, clamp, CHORD_NUMERALS, describe, sayUnderDials, ruleLevel,
+    infoButton, isPlainObject, BLANK_GENRE, TRACK_IDS_BUILTIN, clamp, CHORD_NUMERALS, describe, sayUnderDials, ruleLevel,
     NUMERAL_CHOICES, voiceSetOf, VOICE_LABELS, MOODS, OTHER_MOOD, pctFormat, pctParse, arpPhaseFormat,
     arpAdditiveFormat, MOTIF_SHAPE_WORDS, ARP_PHASE_MAX, ARP_ADDITIVE_MAX, ARP_ADDITIVE_MODES, arpPhaseHint,
     arpAdditiveHint, ARP_PHASE_REFUSED, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT, USER_GENRE_PREFIX,
@@ -68,6 +71,7 @@ export function createGenreRules(page) {
       progressionGrammar: Array.isArray(rules.progressionGrammar)
         ? progressionRows(rules.progressionGrammar)
         : progressionRows(essence.chordLanguage?.progressionGrammar),
+      chordsAs: chordsAsOf(rules.chordsAs ?? essence.chordLanguage?.chordsAs),
       modeNumerals: isPlainObject(rules.modeNumerals) ? rules.modeNumerals
         : (isPlainObject(essence.chordLanguage?.modeNumerals) ? essence.chordLanguage.modeNumerals : {}),
       articulation: pick(rules.articulation, essence.grooveGrammar?.articulation),
@@ -101,6 +105,10 @@ export function createGenreRules(page) {
       })),
     };
   }
+  /** How a genre's chords are read: absent, or anything else, is from the scale. */
+  const chordsAsOf = (value) => (value === 'written' ? 'written' : 'scale');
+  /** The most chords one written progression holds: the engine's own bound. */
+  const writtenMax = () => page.engineModule?.HOOK_MAX_WRITTEN ?? 16;
   const numberOrNull = (v) => (Number.isFinite(Number(v)) && v !== null && v !== undefined ? Number(v) : null);
 
   /** A number or `{min,max}` as the model's `[lo, hi]`; null when absent. */
@@ -339,6 +347,7 @@ export function createGenreRules(page) {
     const rules = effectiveGenreRules(genre);
     page.rulesModel = {
       blank: genre === BLANK_GENRE,
+      chordsAs: rules.chordsAs,
       progressionGrammar: rules.progressionGrammar
         .map((row) => ({ chords: row.value.split(/\s+/).filter(Boolean), weight: clamp(row.weight, 0, 10) }))
         .filter((row) => row.chords.length),
@@ -606,6 +615,12 @@ export function createGenreRules(page) {
   /** The mode stand-ins, one row per (mode, numeral): "in aeolian, II plays as iv". */
   function renderStandIns(box) {
     const m = page.rulesModel;
+    if (m.chordsAs === 'written') {
+      const unused = document.createElement('p');
+      unused.className = 'hint rules-standins-unused';
+      unused.textContent = 'Not used while chords are as written: every mode plays the same chords.';
+      box.append(unused);
+    }
     m.modeNumerals.forEach((entry, i) => {
       const row = document.createElement('div');
       row.className = 'rules-row rules-standin-row';
@@ -719,6 +734,7 @@ export function createGenreRules(page) {
         essence: {
           modes: (m.modes || []).map((r) => ({ value: r.value, weight: r.weight })),
           chordLanguage: {
+            chordsAs: m.chordsAs,
             progressionGrammar: (m.progressionGrammar || [])
               .filter((row) => row.chords.length)
               .map((row) => ({ value: row.chords.join(' '), weight: row.weight })),
@@ -1072,6 +1088,72 @@ export function createGenreRules(page) {
     return select;
   }
 
+  const ACCIDENTAL_WORDS = { '': 'no accidental', b: 'flat', '#': 'sharp' };
+  /**
+   * A chord as written, chosen in its three parts: accidental, numeral (whose
+   * case is major or minor) and colour. A combination that is not a chord stays
+   * as chosen and the check says why. The numeral keeps the plain chip's class,
+   * value and remove entry.
+   */
+  function writtenChip(value, title, onChange, removable) {
+    const parts = splitWrittenChord(value);
+    // Nothing to take apart ("H7", from a file): the plain chip shows it whole.
+    if (!parts) return chordChip(value, title, onChange, removable);
+    const { accidental, numeral, minor, suffix } = parts;
+    const box = document.createElement('span');
+    box.className = 'rule-written';
+    const part = (className, name, now, options, write) => {
+      const select = document.createElement('select');
+      select.className = className;
+      describe(select, `${title}: ${name}`);
+      select.setAttribute('aria-label', `${title}: ${name}`);
+      for (const [v, text] of options) {
+        const opt = document.createElement('option');
+        opt.value = v;
+        opt.textContent = text;
+        select.append(opt);
+      }
+      select.value = now;
+      select.addEventListener('change', () => {
+        page.rulesModelDirty = true;
+        onChange(write(select.value));
+        renderRulesUI();
+      });
+      box.append(select);
+    };
+    part('rule-part rule-accidental', 'flat or sharp', accidental, WRITTEN_ACCIDENTALS
+      .map((v) => [v, v === 'b' ? '\u266d' : v === '#' ? '\u266f' : '\u266e']), (v) => v + numeral + suffix);
+    part('rule-chip', 'numeral, capitals major and small letters minor', numeral, [
+      ...(removable ? [['__remove', '\u00d7 remove']] : []), ...NUMERAL_CHOICES.map((n) => [n, n]),
+    ], (v) => (v === '__remove' ? null : accidental + v + suffix));
+    const plays = (v) => parseWrittenChord(numeral + v);
+    part('rule-part rule-quality', 'colour', suffix, WRITTEN_SUFFIXES
+      .concat(WRITTEN_SUFFIXES.includes(suffix) ? [] : [suffix])
+      .filter((v) => v === suffix || plays(v))
+      .map((v) => [v, v || (minor ? 'minor' : 'major')]), (v) => accidental + numeral + v);
+    for (const opt of box.querySelectorAll('.rule-accidental option')) {
+      opt.setAttribute('aria-label', ACCIDENTAL_WORDS[opt.value]);
+    }
+    return box;
+  }
+
+  /** How the chords are read: from the scale, or as written. */
+  function renderChordsAs() {
+    const select = document.getElementById('genre-rules-chords-as');
+    if (!select) return;
+    select.value = page.rulesModel.chordsAs;
+    if (select.dataset.bound) return;
+    select.dataset.bound = '1';
+    const slot = document.getElementById('genre-rules-chords-as-info');
+    if (slot) infoButton(slot, 'how chords are read', 'From the scale: a numeral is a step of the scale in play, and the scale decides whether it sounds major or minor. VI7 in a major key is a minor chord, and the same loop changes colour with the mode. As written: each chord sounds as its symbol says, in the key or out of it, and the bass, melody, arp and other tracks follow its notes. Pick each chord in three parts: a flat or sharp if it has one, the numeral (capital for a major chord, small for a minor one; they count the major scale whatever the mode, so \u266dVI is always eight semitones above the home note), and its colour. The modes\u2019 stand-ins and the swap for a diminished chord do not apply, Energy does not widen the chords, and a progression may hold sixteen. Changing this does not rewrite your progressions, so check them after.');
+    describe(select, 'From the scale: a numeral is a step of the scale, which decides major or minor. As written: a chord sounds as its symbol says, so bII7 and VI7b9 play outside the key.');
+    select.addEventListener('change', () => {
+      page.rulesModelDirty = true;
+      page.rulesModel.chordsAs = chordsAsOf(select.value);
+      renderRulesUI();
+    });
+  }
+
   const maskHitAt = (mask, i) => /[xX]/.test(mask[i]);
   const toggleMaskAt = (mask, i) =>
     mask.slice(0, i) + (maskHitAt(mask, i) ? '-' : 'x') + mask.slice(i + 1);
@@ -1125,6 +1207,8 @@ export function createGenreRules(page) {
     if (!page.rulesModel) return;
     const m = page.rulesModel;
     renderEssenceRules();
+    renderChordsAs();
+    const chip = m.chordsAs === 'written' ? writtenChip : chordChip;
 
     const prog = document.getElementById('genre-rules-progressions-ui');
     if (prog) {
@@ -1134,7 +1218,7 @@ export function createGenreRules(page) {
         const row = document.createElement('div');
         row.className = 'rules-row';
         line.forEach((token, ti) => {
-          row.append(chordChip(token, `Chord ${ti + 1} of progression ${li + 1}`, (next) => {
+          row.append(chip(token, `Chord ${ti + 1} of progression ${li + 1}`, (next) => {
             if (next === null) line.splice(ti, 1);
             else line[ti] = next;
             if (!line.length) m.progressionGrammar.splice(li, 1);
@@ -1186,7 +1270,7 @@ export function createGenreRules(page) {
       m.substitutionRules.forEach((rule, ri) => {
         const row = document.createElement('div');
         row.className = 'rules-row';
-        row.append(chordChip(rule.from, `Rule ${ri + 1}: the chord that may be swapped`, (v) => {
+        row.append(chip(rule.from, `Rule ${ri + 1}: the chord that may be swapped`, (v) => {
           if (v) rule.from = v;
         }, false));
         const arrow = document.createElement('span');
@@ -1194,7 +1278,7 @@ export function createGenreRules(page) {
         arrow.textContent = '→';
         arrow.setAttribute('aria-hidden', 'true');
         row.append(arrow);
-        row.append(chordChip(rule.to, `Rule ${ri + 1}: what it becomes`, (v) => {
+        row.append(chip(rule.to, `Rule ${ri + 1}: what it becomes`, (v) => {
           if (v) rule.to = v;
         }, false));
         const prob = document.createElement('select');
@@ -1349,6 +1433,7 @@ export function createGenreRules(page) {
       standIns[entry.mode][entry.from] = entry.to;
     }
     return {
+      chordsAs: chordsAsOf(m.chordsAs),
       modeNumerals: standIns,
       standInRows: (m.modeNumerals || []).map((entry) => ({ ...entry })),
       articulation: [...(m.articulation || [])],
@@ -1459,7 +1544,16 @@ export function createGenreRules(page) {
     }
     for (const entry of form.progressionGrammar) {
       const line = isPlainObject(entry) ? entry.value : entry;
-      for (const token of line.split(/\s+/)) {
+      const chords = line.split(/\s+/);
+      if (form.chordsAs === 'written') {
+        const fault = chords.map((token) => writtenChordFault(token)).find(Boolean);
+        if (fault) return fault;
+        if (chords.length > writtenMax()) return `A progression holds up to ${writtenMax()} chords; "${line}" has ${chords.length}.`;
+      }
+      for (const token of form.chordsAs === 'written' ? [] : chords) {
+        if (!page.genreCompiler.parseChordToken(token) && parseWrittenChord(token)) {
+          return `"${token}" is not one of the scale's own chords \u2014 choose "Chords: as written" to play it.`;
+        }
         if (!page.genreCompiler.parseChordToken(token)) {
           return `Chord line not understood — "${token}" in "${line}" is not a roman-numeral chord.`;
         }
@@ -1518,7 +1612,10 @@ export function createGenreRules(page) {
       }
     }
     for (const rule of form.substitutionRules || []) {
-      if (!page.genreCompiler.parseChordToken(rule.from) || !page.genreCompiler.parseChordToken(rule.to)) {
+      if (form.chordsAs === 'written') {
+        const fault = writtenChordFault(rule.from) || writtenChordFault(rule.to);
+        if (fault) return `Substitution ${rule.from} \u2192 ${rule.to}: ${fault}`;
+      } else if (!page.genreCompiler.parseChordToken(rule.from) || !page.genreCompiler.parseChordToken(rule.to)) {
         return `Substitution not understood — "${rule.from} → ${rule.to}" must both be roman-numeral chords.`;
       }
       if (!Number.isFinite(rule.prob) || rule.prob < 0 || rule.prob > 1) {
@@ -1572,6 +1669,7 @@ export function createGenreRules(page) {
     if (asRows(form.progressionGrammar) !== asRows(own.chordLanguage?.progressionGrammar)) {
       overrides.progressionGrammar = form.progressionGrammar;
     }
+    if (form.chordsAs !== chordsAsOf(own.chordLanguage?.chordsAs)) overrides.chordsAs = form.chordsAs;
     if (canonicalJson(form.modeNumerals) !== canonicalJson(isPlainObject(own.chordLanguage?.modeNumerals) ? own.chordLanguage.modeNumerals : {})) {
       overrides.modeNumerals = form.modeNumerals;
     }

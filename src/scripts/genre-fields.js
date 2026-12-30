@@ -33,6 +33,9 @@
  *   chordLanguage.substitutionRules    [{ from, to, prob }]
  *   chordLanguage.modeNumerals         { <mode>: { <numeral>: <numeral> } }
  *                                      e.g. { "aeolian": { "II": "VII" } }
+ *   chordLanguage.chordsAs             'scale' (or absent): chords stacked from
+ *                                      the mode; 'written': as each symbol says
+ *                                      ("bII7", "VI7b9"), rows and substitutions
  *   chordLanguage.extensionBias        number 0..1
  *   chordLanguage.hookRule             { chance, when, order, pool: [...] } (engine-sanitised)
  *   grooveGrammar.anchorPatterns,
@@ -76,6 +79,7 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.chordLanguage.progressionGrammar',
   'essence.chordLanguage.substitutionRules',
   'essence.chordLanguage.modeNumerals',
+  'essence.chordLanguage.chordsAs',
   'essence.chordLanguage.extensionBias',
   'essence.chordLanguage.harmonicRhythm',
   'essence.chordLanguage.hookRule',

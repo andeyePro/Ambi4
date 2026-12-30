@@ -18,6 +18,7 @@
  */
 
 import { energyFromComplexity, entersText } from './energy-map.js';
+import { isWrittenSlot, writtenSymbol } from './written-chords.js';
 
 /** Params (dotted, `*` is one key) the sheet leaves out, and why. */
 export const RECIPE_SHEET_OMITS = Object.freeze([
@@ -109,6 +110,7 @@ function poolText(pool, order, name, words) {
 
 const numeral = (slot) => {
   if (typeof slot === 'string') return slot;
+  if (isWrittenSlot(slot)) return writtenSymbol(slot);
   const base = NUMERALS[clamp(Math.round(slot.degree ?? 0), 0, 6)];
   const ext = Math.round(slot.extension ?? 0);
   return ext >= 1 ? `${base}9` : ext === 0 ? `${base}7` : base;
@@ -243,7 +245,8 @@ export function buildRecipeSheet(ctx) {
   const h = p.harmony;
   section('chords', 'Chords');
   const playing = ctx.hook && ctx.hook.degrees.length
-    ? ctx.hook.degrees.map((degree, i) => numeral({ degree, extension: ctx.hook.voicing[i].extension })).join(' ') : '';
+    ? ctx.hook.degrees.map((degree, i) => numeral(ctx.hook.written ? ctx.hook.written[i]
+      : { degree, extension: ctx.hook.voicing[i].extension })).join(' ') : '';
   add('Chords', h.seed && h.seed.length ? h.seed.map(numeral).join(' ')
     : `the app is choosing${playing ? `; now ${playing}` : ''}`, { sel: '.progression-input' }, true);
   const voicing = r.harmony && r.harmony.voicing;

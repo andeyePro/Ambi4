@@ -34,7 +34,8 @@ tests/genre-half-dim-smoke.mjs` refuses a genre that can play a diminished
 chord: numerals are mode-relative, so a loop written for one mode can land on
 another mode's diminished degree. Drop the mode, rewrite the loop, or name a
 stand-in for that mode in `chordLanguage.modeNumerals` (`{ "lydian": { "IV":
-"II" } }`). Ears check the rest. A genre must be
+"II" } }`). A genre that needs chords outside its key sets
+`chordLanguage.chordsAs` to `"written"`: every symbol then sounds as it says. Ears check the rest. A genre must be
 levelled with the rest: its per-track Levels (the Rules panel's Level dials)
 also set how loud it plays, and `tests/genre-measure-drive.mjs` fails a genre
 whose median sits more than 4 dB from the two public genres', so switching

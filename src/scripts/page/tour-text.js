@@ -55,7 +55,7 @@ export const TUTORIAL_STEPS = [
   {
     tab: 'advanced',
     target: '#control-progression',
-    text: 'Chords is the loop the piece keeps returning to. Press a chord\'s card to hear it; its notes are printed on it. The arrows move a chord through the scale; the button beside them steps it narrower or wider than Complexity plays it. Leave the box empty and the app writes the loop itself, or on Create, Write → Chords fits one to your tune. Voicing, under the cards, sets each chord\'s lowest note and width, and how often the loop changes: Hold keeps it exactly.',
+    text: 'Chords is the loop the piece keeps returning to. Press a chord\'s card to hear it; its notes are on it. The arrows move a chord through the scale (written ones, by semitones); the button beside them steps it narrower or wider than Complexity plays it. Left empty, the app writes it, or on Create, Write → Chords fits one to your tune. Voicing, under the cards, sets each chord\'s lowest note and width, and how often the loop changes: Hold keeps it exactly.',
   },
   {
     tab: 'advanced',

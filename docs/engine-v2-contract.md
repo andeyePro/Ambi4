@@ -2363,7 +2363,7 @@ src/data/genres/[slug].json, one file per genre:
     progressions: a degree string (weight 1) or { value, weight }],
     substitutionRules: [...], extensionBias,
     harmonicRhythm: [...], modeNumerals?: { mode: { numeral: numeral } },
-    hookRule? },
+    chordsAs?: 'scale' | 'written' ("Chords as written", below), hookRule? },
     grooveGrammar: { anchorPatterns: [...], syncopationCells: [...],
     articulation: [...], pocketMs: [lo, hi] },
     instrumentation: { perTrack: { state, voice, level, randomness,
@@ -3767,6 +3767,69 @@ Back to Auto; a Variant with its own chance hides the By weight / In turn and
 weight controls it supersedes; Blank slate holds the first tab with no fills;
 Next keeps a held Variant and a fill set to Off). Gated by
 `tests/kit-rule-smoke.mjs` and page-boot.
+## Chords as written
+
+Module ownership: `src/scripts/written-chords.js` (pure: the symbols, the
+quality table, the scale arithmetic), the engine (what a slot may hold, and
+playing it), the compiler (`chordLanguage.chordsAs`), and the page (the Rules
+chips and the chord editor).
+
+By default every chord is stacked from the piece's mode, so in C ionian "VI7" is
+Am7. A genre whose `essence.chordLanguage.chordsAs` is `'written'` means what
+its symbols say: VI7 is A7, bII7 is Db7, V7b9 has its flat ninth. Absent or
+`'scale'` is the old reading, byte for byte.
+
+- **The symbol**: an optional b or # (or ♭ ♯), a numeral and a suffix. The
+  numeral counts the MAJOR scale in every mode, so bVI is always eight semitones
+  above the tonic. Upper case has a major third, lower case a minor one.
+  Suffixes: none, 6, 7, maj7 (M7), 9, maj9, 13, 7b9, 7#9, 7b5, 7#5, m7b5 (ø7),
+  dim7 (o7), sus4, 7sus4. `parseWrittenChord` reads one, `writtenChordFault` says
+  in words why one cannot be read (a lower-case 7#9 is refused: its #9 is its own
+  minor third), `writtenSymbol` writes one back. In a loop an unknown suffix is
+  refused, never flattened.
+- **The param**: `harmony.seed` slots are `{ degree, extension, root, quality }`.
+  `root` is 0-11 semitones above the tonic, `quality` an id in
+  `CHORD_QUALITIES`; `degree` (0-6) must be the numeral `root` lies on, or a
+  semitone from it. A slot whose root or quality is not usable keeps its degree
+  alone, and a loop is written whole or not at all. Up to `HOOK_MAX_WRITTEN` (16)
+  slots, against 8 for the scale's chords, so `harmony.voicing` takes 16 too. Any
+  mode can play a written loop, so none is refused or parked. `degree` and
+  `extension` are what a build without this plays: the scale's own chord there,
+  with the link stamped schema 7 so that build says it is older.
+- **The chord's scale**: `chordScale(mode, root, quality, degree)` is seven
+  strictly ascending steps inside an octave, indexed from the tonic's step like
+  any mode: the chord's tones on degree d, d+2, d+4, d+6 (its ninth on d+1, its
+  sixth or thirteenth on d+5, a sus4 on d+3), and the mode's notes between them,
+  each moved to the nearest free semitone only where a chord tone has taken it.
+  VI7 in ionian is [1, 2, 4, 5, 7, 9, 11]. Steps may lie below 0 or above 11.
+  Degree arithmetic is unchanged everywhere; only the list it indexes differs. A
+  mode without seven notes plays a written loop in its parent (`writtenBase`):
+  major pentatonic in ionian, minor pentatonic in aeolian, blues in dorian,
+  whole tone in the lydian dominant, the octatonic in seven of its notes.
+- **Playing it**: pad, bass, melody, arp, texture and added tracks read the scale
+  of the chord at their own beat (`scaleAtBeat`), chord length in beats included.
+  The pad and arp sound every tone of the symbol: Complexity does not widen it
+  and a hand-set voicing's +1 / -1 adds or drops one tone. The bass's fifth is
+  the symbol's own. A cadence over a suspended chord rests on the fourth. The
+  closing chord is a tonic triad, major or minor as the loop's own chord on the
+  tonic is.
+- **The loop's changes**: a mutation that would walk the mode picks another chord
+  of the loop as established; the diminished steer and the stand-ins
+  (`modeNumerals`) do not apply. Follow my chords and Jam put the band on the
+  scale's own chord, as ever. `getResolved().hook.written` lists the chords
+  sounding.
+- **The page**: Rules has "Chords: from the scale / as written" above the
+  progressions; written chords and substitutions are chosen in three parts
+  (accidental, numeral, colour). The chord editor reads and writes the same
+  symbols while the loop is written. The override is `genreRules.chordsAs`. New
+  genre, from blank, starts as written. Its I IV V I is the same notes either way
+  while Complexity is low enough for triads (it compiles there); turned up, the
+  scale's chords widen to sevenths and the written ones stay triads.
+
+Gated by `tests/chords-as-written-smoke.mjs` (every symbol in every mode, then
+the notes the engine publishes) and `tests/chords-as-written-page.mjs` (the
+chips, the editor, Save genre and a share link, read at the engine).
+
 ## The chord loop as voiced (Reconstructible Ambi4)
 
 Module ownership: **the engine** (`sanitiseHarmony` → `harmony.voicing` and
@@ -3775,7 +3838,7 @@ clears, an unusable value keeps the stored one — so every stored piece reads
 back byte-equal and `tests/audio-reference.mjs` does not move); a genre may ship a rule as `chordLanguage.hookRule`, which the compiler
 passes through as `harmony.hookRule` — Lofi Beats does, v0.0.316). NOW is
 `harmony.voicing`: per hook slot `{ inversion: 0–2, extension: -1/0/+1 }`,
-one to eight slots; it is laid onto the loop when the hook is established
+one to eight slots (sixteen for a written loop); it is laid onto the loop when the hook is established
 (no draw, so a piece that sets one consumes the same randomness as one that
 does not) and a changed one is adopted at the next pass boundary — that
 pass's one change, never mid-loop; a slot past its end keeps the loop's own,
