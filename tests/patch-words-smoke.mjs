@@ -52,8 +52,8 @@ test('every stock voice gets a sentence, and every number in it is a patch value
       voices += 1;
     }
   }
-  // 36, plus the two plucked strings, plus Pulse bass and Sync lead.
-  assert.equal(voices, 40, `${voices} voices described, not 40`);
+  // 36, the two plucked strings, Pulse bass and Sync lead, and the band's four.
+  assert.equal(voices, 44, `${voices} voices described, not 44`);
 });
 
 test('the engine class opens the sentence in its own words', () => {

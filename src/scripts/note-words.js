@@ -13,6 +13,8 @@ export const SOURCE_WORDS = Object.freeze({
   voicing: 'the chord struck as it begins',
   breath: 'the chord re-struck halfway through the bar',
   closing: 'the closing chord of the final bar',
+  restrike: 'the chord struck again as a repeat comes round mid-chord',
+  stab: 'the chord struck on a step of its rhythm',
   // the safety floor, on every track that has one
   cover: 'a note added so the track is never silent',
   // bass
@@ -21,6 +23,9 @@ export const SOURCE_WORDS = Object.freeze({
   'groove-octave': 'the bass groove playing the root an octave up',
   approach: 'leaning into the next chord',
   'owed-root': 'the root an emptied bass pattern still plays',
+  walk: 'a beat of the walking bass line',
+  'walk-in': 'the walking line leading into the next root',
+  'walk-skip': 'a short note of the walking line, just before a beat',
   // melody
   motif: 'from the motif',
   lean: 'a dissonant lean off the motif’s note',
@@ -30,7 +35,7 @@ export const SOURCE_WORDS = Object.freeze({
   figure: 'a step of the arpeggio figure',
   phase: 'the phased copy of the figure',
   cell: 'a slot of the additive cell',
-  double: 'an octave double beside a lead note',
+  double: 'an octave double at high Energy, beside a note it copies',
   // texture
   drift: 'a drifting texture note',
   // hand-sequenced / hand-played

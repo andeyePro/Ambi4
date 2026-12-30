@@ -174,7 +174,7 @@ async function run(bars, at = () => {}, extra = {}) {
   const notes = [];
   const jams = [];
   const jamOf = () => (typeof engine.getJam === 'function' ? engine.getJam() : null);
-  engine.on('chord', (e) => chords.push({ bar: e.bar, time: e.time, degree: engine.getChordFollow().degree, jam: jamOf() }));
+  engine.on('chord', (e) => chords.push({ bar: e.bar, time: e.time, degree: 'CDEFGAB'.indexOf(e.name[0]), jam: jamOf() }));
   engine.on('note', (e) => { if (!e.live && (e.track === 'pad' || e.track === 'bass')) notes.push(e); });
   engine.on('jam', (e) => jams.push(e));
   await engine.start();
@@ -366,18 +366,17 @@ test("Jam on listening 'chords' to a struck chord is the chords law exactly", as
   assert.equal(sig(b), sig(a));
 });
 
-test("'auto' does not flap: one chordal bar in a line stays melody, two in a row switch", async () => {
+test("'auto': a chord struck in the middle of a line is followed at once; two bars of the line are a line again", async () => {
   const lineBar = [[62, 0, 1.9], [65, 2, 0.9], [69, 3, 0.9]];
   const chordBar = [[55, 0, 3.9], [71, 0, 3.9], [74, 0, 3.9]]; // G B D, struck together
-  const flap = await run(7, wind(bars(1, lineBar, chordBar, lineBar, lineBar)));
-  const heard = flap.jams.filter((e) => e.following);
-  assert.ok(heard.length >= 1 && heard.every((e) => e.listen === 'melody'),
-    `a single chordal bar flipped the texture: ${flap.jams.map((e) => e.listen)}`);
-  // Chords for two bars in a row after a line: switched, on the second.
-  const chordBar2 = [[57, 0.5, 3.4], [72, 0.5, 3.4], [76, 0.5, 3.4]]; // A C E
-  const switched = await run(7, wind(bars(1, lineBar, chordBar, chordBar2)));
-  const last = switched.jams.filter((e) => e.following).pop();
-  assert.equal(last?.listen, 'chords', `two chordal bars did not switch: ${switched.jams.map((e) => `${e.bar}:${e.listen}`)}`);
+  // Another chord, since the band only speaks when it moves.
+  const elsewhere = [[69, 0, 1.9], [72, 2, 0.9], [76, 3, 0.9]];
+  const heard = (await run(8, wind(bars(1, lineBar, chordBar, lineBar, lineBar, elsewhere)))).jams.filter((e) => e.following);
+  assert.deepEqual(heard.map((e) => e.listen).filter((l, i, all) => l !== all[i - 1]), ['melody', 'chords', 'melody']);
+  assert.equal(heard.find((e) => e.listen === 'chords').name, 'G');
+  // Two notes overlapping are the line's own legato, not a chord.
+  const legato = (await run(6, wind(bars(1, lineBar, [[67, 0, 2.2], [71, 2, 2]], lineBar)))).jams.filter((e) => e.following);
+  assert.ok(legato.length && legato.every((e) => e.listen === 'melody'), `a legato line was heard as ${legato.map((e) => e.listen)}`);
 });
 
 test('a line over a held drone is a melody over a pedal, the drone heard as the root', async () => {
@@ -514,8 +513,7 @@ test('the band returns two bars after the player stops SOUNDING, not two bars af
   assert.equal(byBar(jam.chords, 7).jam.following, false, 'the band did not return after two silent bars');
 });
 
-test('a seventh that comes and goes is not re-announced every bar; one held two bars is', async () => {
-  // Dm, Dm7, Dm, Dm7 bar by bar: one announcement.
+test('a seventh played is a chord of its own, named each time it is played; the same chord again is not', async () => {
   const dm = [50, 65, 69];
   const dm7 = [50, 65, 69, 72];
   const strike = (plan) => {
@@ -530,10 +528,10 @@ test('a seventh that comes and goes is not re-announced every bar; one held two 
   };
   const flicker = await run(6, strike([[dm, 1], [dm7, 2], [dm, 3], [dm7, 4]]));
   const named = flicker.jams.filter((e) => e.following).map((e) => e.name);
-  assert.deepEqual(named, ['Dm'], `the name flickered: ${named}`);
+  assert.deepEqual(named, ['Dm', 'Dm7', 'Dm', 'Dm7']);
   const held = await run(6, strike([[dm, 1], [dm7, 2], [dm7, 3], [dm7, 4]]));
   const namedHeld = held.jams.filter((e) => e.following).map((e) => e.name);
-  assert.deepEqual(namedHeld, ['Dm', 'Dm7'], `a seventh held two bars was not announced: ${namedHeld}`);
+  assert.deepEqual(namedHeld, ['Dm', 'Dm7'], `the same chord was announced again: ${namedHeld}`);
 });
 
 test('after a tempo change the window is the elapsed bar, not the new bar length', async () => {

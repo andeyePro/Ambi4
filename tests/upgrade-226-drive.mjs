@@ -130,11 +130,12 @@ export default async function drive(page) {
     await settle(1500);
   };
   const params = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__ambi4Engine.getParams())));
-  const version = () => page.evaluate(() => (document.body.innerText.match(/v0\.0\.\d+/) || [''])[0]);
+  const version = () => page.evaluate(() => (document.body.innerText.match(/v0\.0\.\d+|Ambi4 \d+\.\d+(\.\d+)?( beta \d+)?/i) || [''])[0]);
   const nudge = async (scope, label, key, times) => {
     const knob = page.locator(`${scope} .knob[aria-label="${label}"]`).first();
     await knob.scrollIntoViewIfNeeded();
-    await knob.focus();
+    // In the page's own world: the old build's .knob is the slider, this one's hands focus to it.
+    await knob.evaluate((k) => k.focus());
     for (let i = 0; i < times; i++) { await page.keyboard.press(key); await settle(60); }
     await settle(300);
   };

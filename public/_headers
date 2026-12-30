@@ -1,0 +1,4 @@
+# Everything in /_astro/ is named after its own contents, so a copy never goes
+# stale: a return visit asks for none of it again.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
