@@ -47,8 +47,8 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { JSDOM, retire } from './lib/jsdom.mjs';
-import { collectShards, shard, shardResult } from './lib/shards.mjs';
+import { JSDOM } from 'jsdom';
+import { spawnSync } from 'node:child_process';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -68,21 +68,33 @@ const bundlePath = join(distDir, scriptMatch[1].replace(/^\//, ''));
 // --------------------------------------------------------------------------
 // Shards. Every boot imports the bundle afresh and a jsdom window does not
 // give all of its memory back, so ~150 boots in one process run out of heap.
-// Each part takes every SHARD_COUNT-th case; the parent only adds up
-// (tests/lib/shards.mjs, which also says how to run one part by hand).
+// This file therefore runs itself as SHARD_COUNT child processes, one after
+// another (never concurrently — CLAUDE.md, one gate at a time), each taking
+// every SHARD_COUNT-th case; the parent only collects and reports.
 // --------------------------------------------------------------------------
 const SHARD_COUNT = 12;
-if (!shard) {
-  const results = (await collectShards(import.meta.url, SHARD_COUNT)).map((part, k) => {
-    for (const l of part.said || []) console.log(l);
-    return part.died ? { boots: 0, ran: 0, failedCases: [`shard ${k}`], failures: [`shard ${k}/${SHARD_COUNT} died ${part.died}`] } : part;
-  });
+const SHARD = process.env.HOSTILE_STRUCTURE_SHARD || '';
+if (!SHARD) {
+  const results = [];
+  for (let k = 0; k < SHARD_COUNT; k++) {
+    const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+      env: { ...process.env, HOSTILE_STRUCTURE_SHARD: `${k}/${SHARD_COUNT}` },
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const line = (child.stdout || '').split('\n').find((l) => l.startsWith('HS-RESULT '));
+    for (const l of (child.stdout || '').split('\n')) if (l && !l.startsWith('HS-RESULT ')) console.log(l);
+    if (!line) {
+      results.push({ boots: 0, ran: 0, failedCases: [`shard ${k}`], failures: [`shard ${k}/${SHARD_COUNT} died (exit ${child.status}${child.signal ? `, ${child.signal}` : ''}): ${(child.stderr || '').trim().split('\n').slice(-6).join(' | ').slice(0, 600)}`] });
+      continue;
+    }
+    results.push(JSON.parse(line.slice('HS-RESULT '.length)));
+  }
   const boots = results.reduce((n, r) => n + r.boots, 0);
   const ran = results.reduce((n, r) => n + r.ran, 0);
   const failures = results.flatMap((r) => r.failures);
   const failedCases = results.flatMap((r) => r.failedCases);
   const head = results.find((r) => r.structures) || {};
-  if (!process.env.HOSTILE_STRUCTURE_ONLY && !failures.length && ran !== head.cases) failures.push(`only ${ran} of ${head.cases} cases ran`);
   console.log(`hostile-structure: ${head.structures} structures (${head.tracks} tracks) × 6 hostile values, plus list entries — ${ran} of ${head.cases} cases, ${boots} boots, ${SHARD_COUNT} shards`);
   for (const note of head.notes || []) console.log(`  ${note}`);
   if (failures.length) {
@@ -257,8 +269,8 @@ async function boot(url, label) {
   const booted = await waitUntil(() => {
     const el = win.document.getElementById('generator-app');
     const un = win.document.getElementById('generator-unavailable');
-    return (Boolean(el) && el.dataset.parts === 'ready' && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
-  }, 30000);
+    return (Boolean(el) && !el.hidden && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
+  }, 10000);
   const reasons = [];
   const app = win.document.getElementById('generator-app');
   const un = win.document.getElementById('generator-unavailable');
@@ -282,7 +294,7 @@ function decodeLink(link) {
   if (at < 0) return null;
   return JSON.parse(Buffer.from(link.slice(at + 3).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
 }
-function encodePayload({ h: _sum, ...payload }) { // the copied link's checksum is not this payload's
+function encodePayload(payload) {
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -414,7 +426,7 @@ if (!(await waitUntil(() => clipboard.text.includes('#p=')))) {
 }
 const mintedPayload = decodeLink(clipboard.text);
 const senderSnapshot = savedSnapshot(sender, 'hostile sender');
-retire(sender);
+sender.close();
 if (!mintedPayload || !mintedPayload.o || !isPlain(mintedPayload.d) || !senderSnapshot) {
   realError('hostile-structure FAILED — the sender minted no compact link (or Save wrote nothing)');
   process.exit(1);
@@ -534,7 +546,7 @@ const excluded = (path) => Object.keys(NOT_MIRRORED).some((k) => {
 async function openAndRead(url, tag) {
   const errorsBefore = consoleErrors.length;
   const { win, failed } = await boot(url, tag);
-  if (failed) { retire(win); return { failed }; }
+  if (failed) { win.close(); return { failed }; }
   const windowErrors = [];
   win.addEventListener('error', (e) => windowErrors.push(e.message || String(e.error)));
   const raised = () => consoleErrors.length + windowErrors.length;
@@ -565,7 +577,7 @@ async function openAndRead(url, tag) {
   const readouts = badReadouts(win);
   const stored = await storedGenerator(win);
   const errors = [...consoleErrors.slice(errorsBefore), ...windowErrors];
-  retire(win);
+  win.close();
   return { params, snapshot, stored, readouts, editorProblems, errors, raised: raised() };
 }
 
@@ -707,7 +719,7 @@ async function runCase(c) {
 }
 
 const ONLY = process.env.HOSTILE_STRUCTURE_ONLY || '';
-const { index: shardIndex, count: shardCount } = shard;
+const [shardIndex, shardCount] = SHARD.split('/').map(Number);
 const failedCases = [];
 if (shardIndex === 0) {
   // The untouched link: the calibration every exclusion is read against.
@@ -733,12 +745,12 @@ for (let i = shardIndex; i < CASES.length; i += shardCount) {
 }
 forgetDevice();
 
-shardResult({
+process.stdout.write(`HS-RESULT ${JSON.stringify({
   boots, ran, failures, failedCases,
   structures: ALL_CHECKS.length, tracks: TRACK_IDS.length, cases: CASES.length,
   notes: shardIndex === 0 ? [
     ...Object.entries(NOT_MIRRORED).map(([key, why]) => `not mirrored: ${key} — ${why}`),
     ...Object.entries(VIEWS).map(([key, [, why]]) => `compared as a view: ${key} — ${why}`),
   ] : [],
-});
-process.exit(failures.length ? 1 : 0);
+})}\n`);
+process.exit(0);

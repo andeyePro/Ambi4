@@ -5,7 +5,3 @@
 ^.*colourToken: '--[a-z-]+',?.*$
 ^.*'--custom-drone-colour'.*$
 ^.*USER_TRACK_BY_ID.*colourToken.*$
-# False positive: a dial's address read as a source (param.@global.complexity) is
-# not an email. Matches only a line whose every "@" is "@global", so a real
-# address on the same line still fires.
-^[^@]*(@global[.:"'`, )][^@]*)+$

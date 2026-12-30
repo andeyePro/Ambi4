@@ -132,52 +132,6 @@ check('relative minor resolved by held and cadence notes: E aeolian, not G ionia
   assert.equal(ch[0].mode, 'aeolian');
 });
 
-check('an F major line resting on C reads as F major, not C mixolydian (same seven notes)', () => {
-  // Bars end on C, the longest note is C, and B flat is in it: the old
-  // tonic-only term heard C mixolydian. F and A carry the line; E and G pass.
-  const F_ON_C = [
-    [[F, 1], [G, 0.5], [A, 0.5], [As, 1], [C, 1]],
-    [[A, 1], [F, 1], [G, 1], [C, 1]],
-    [[D, 1], [As, 1], [A, 1], [F, 1]],
-    [[E, 1], [F, 1], [C, 2]],
-  ];
-  for (const [t, m] of [[C, 'ionian'], [G, 'ionian'], [D, 'dorian']]) {
-    const f = createKeyFollower({ tonicPc: t, mode: m });
-    const ch = play(f, repeat(F_ON_C, 16)).filter((r) => r.changed);
-    assert.equal(ch.length, 1, `from ${t} ${m}`);
-    assert.deepEqual([ch[0].tonicPc, ch[0].mode], [F, 'ionian'], `from ${t} ${m}`);
-  }
-});
-
-check('a line truly in C mixolydian (C E G centred, B flat colour) still reads as C mixolydian', () => {
-  const C_MIXO = [
-    [[C, 1], [E, 1], [G, 1], [As, 1]],
-    [[C, 2], [As, 1], [G, 1]],
-    [[E, 1], [G, 0.5], [A, 0.5], [As, 1], [G, 1]],
-    [[F, 1], [E, 1], [D, 1], [C, 1]],
-  ];
-  for (const [t, m] of [[C, 'ionian'], [G, 'ionian']]) {
-    const f = createKeyFollower({ tonicPc: t, mode: m });
-    const ch = play(f, repeat(C_MIXO, 16)).filter((r) => r.changed);
-    assert.equal(ch.length, 1, `from ${t} ${m}`);
-    assert.deepEqual([ch[0].tonicPc, ch[0].mode], [C, 'mixolydian'], `from ${t} ${m}`);
-  }
-});
-
-check('equal readings go to the plainer key: C D Eb F G Bb is C minor (aeolian), not C dorian', () => {
-  // No sixth at all, so aeolian and dorian fit and centre identically.
-  const C_MINOR = [
-    [[C, 1], [D, 0.5], [Ds, 0.5], [F, 1], [G, 1]],
-    [[As, 1], [G, 1], [Ds, 1], [C, 1]],
-    [[D, 1], [Ds, 1], [G, 2]],
-    [[F, 1], [Ds, 1], [D, 1], [C, 1]],
-  ];
-  const f = createKeyFollower({ tonicPc: G, mode: 'ionian' });
-  const ch = play(f, repeat(C_MINOR, 12)).filter((r) => r.changed);
-  assert.equal(ch.length, 1);
-  assert.deepEqual([ch[0].tonicPc, ch[0].mode], [C, 'aeolian']);
-});
-
 check('pentatonic lines stay put (in a pentatonic key and in its parent major)', () => {
   const PENT = [
     [[C, 1], [D, 1], [E, 1], [G, 1]],

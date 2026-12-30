@@ -73,7 +73,7 @@ const LINEAR_TRACK = new Map([
   ['Octave wander', 'octaveWander'],
   ['Passing notes', 'passingNotes'],
 ]);
-const LOG_FIELDS = new Set(['filter.cutoff', 'filter.q', 'adsr.attack', 'adsr.decay', 'adsr.release', 'fm.ratio', 'fm.bite', 'source.bandCentre', 'filter.type']);
+const LOG_FIELDS = new Set(['filter.cutoff', 'adsr.attack', 'adsr.decay', 'adsr.release', 'fm.ratio', 'fm.bite', 'source.bandCentre', 'filter.type']);
 
 const SCOPES_BUILTIN = ['pad', 'bass', 'melody', 'texture', 'arp', 'percussion'];
 
@@ -94,7 +94,7 @@ export default async function drive(page) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${current}] console: ${m.text()}`); });
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
+  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(400);
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await page.waitForTimeout(200);
@@ -159,10 +159,10 @@ export default async function drive(page) {
         x: Math.round(r.left + r.width / 2),
         y: Math.round(r.top + r.width / 2),
         w: Math.round(r.width),
-        now: Number(k.querySelector('.knob-dial')?.getAttribute('aria-valuenow')),
-        min: Number(k.querySelector('.knob-dial')?.getAttribute('aria-valuemin')),
-        max: Number(k.querySelector('.knob-dial')?.getAttribute('aria-valuemax')),
-        valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '',
+        now: Number(k.getAttribute('aria-valuenow')),
+        min: Number(k.getAttribute('aria-valuemin')),
+        max: Number(k.getAttribute('aria-valuemax')),
+        valuetext: k.getAttribute('aria-valuetext') || '',
         text: k.querySelector('.knob-value')?.textContent?.trim() || '',
         spread: k.dataset.spread,
         field: k.closest('[data-field]')?.dataset.field || null,

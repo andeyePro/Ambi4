@@ -111,9 +111,6 @@ function archAt(t) {
  * Write a tune over a chord loop.
  *
  * @param chords       The loop as scale degrees (0 = I), one per chord.
- * @param chordScales  One scale per chord, as long as `scale`, for a loop whose
- *                     chords are as written (the engine's chordScale); a note
- *                     then takes its pitch from its own chord's.
  * @param scale        Semitone offsets from the root (the engine's SCALES entry).
  * @param rootPc       Pitch class of the key's root (0 = C).
  * @param bars         How many bars to write (1..8). Default: one pass of the loop.
@@ -137,7 +134,6 @@ function archAt(t) {
  */
 export function tuneFromChords({
   chords,
-  chordScales = null,
   scale,
   rootPc = 0,
   bars,
@@ -180,13 +176,12 @@ export function tuneFromChords({
 
   const rng = mulberry32(hashSeed([loop, scale, rootPc, barCount, slots, pulses, per, Math.round(seed) || 0,
     ...(starts ? [starts] : [])]));
-  const chordIndexAt = (bar, slot = 0) => {
-    if (!starts) return Math.floor(bar / per) % loop.length;
+  const chordAt = (bar, slot = 0) => {
+    if (!starts) return loop[Math.floor(bar / per) % loop.length];
     let seg = 0;
     while (seg + 1 < starts.length && starts[seg + 1] <= slot) seg += 1;
-    return (bar * starts.length + seg) % loop.length;
+    return loop[(bar * starts.length + seg) % loop.length];
   };
-  const chordAt = (bar, slot = 0) => loop[chordIndexAt(bar, slot)];
   const chordChange = (slot) => Boolean(starts && starts.includes(slot));
 
   // Every scale index whose pitch lies in the register, low to high.
@@ -197,10 +192,7 @@ export function tuneFromChords({
   }
   const loIdx = inRegister[0];
   const hiIdx = inRegister[inRegister.length - 1];
-  const midiOf = (i, { bar, slot }) => {
-    const own = chordScales?.[chordIndexAt(bar, slot)];
-    return indexToMidi(i, own?.length === n ? own : scale, rootPc);
-  };
+  const midiOf = (i) => indexToMidi(i, scale, rootPc);
 
   // ---- pass 1: the RHYTHM. Which slots start a note. Draws are made for every
   // decision whatever the density, so the rhythm is monotone in density.
@@ -314,7 +306,7 @@ export function tuneFromChords({
       role = towards ? 'passing' : 'neighbour';
     }
     if (i === finalStrong) role = 'cadence';
-    return { bar: o.bar, slot: o.slot, length: end - o.slot, midi: midiOf(idx[i], o), role };
+    return { bar: o.bar, slot: o.slot, length: end - o.slot, midi: midiOf(idx[i]), role };
   });
 
   return { notes, bars: barCount, slotsPerBar: slots, pulseSlots: pulses };

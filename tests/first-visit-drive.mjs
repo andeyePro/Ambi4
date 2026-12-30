@@ -116,23 +116,7 @@ export default async function drive(page) {
   });
   const params = (pg) => pg.evaluate(() => JSON.parse(JSON.stringify(window.__ambi4Engine.getParams())));
   const ambiKeys = (pg) => pg.evaluate(() => { try { return Object.keys(localStorage).filter((k) => k.startsWith('ambi4')).sort(); } catch { return 'unreadable'; } });
-  // fc-43 (2026-12-18): the one exception is prefs' storage probe, a
-  // throwaway 'ambi4:probe' written and removed at once to learn whether this
-  // browser keeps anything before asking. It counts only when its removal is
-  // NOT the very next Storage operation, or when it is still there: a probe
-  // that outlives its instant is a write like any other.
-  const ambiWrites = (pg) => pg.evaluate(() => {
-    const log = window.__storeWrites || [];
-    const out = [];
-    log.forEach((w, i) => {
-      if (w.op !== 'set' || !w.k.startsWith('ambi4')) return;
-      const next = log[i + 1];
-      if (w.k === 'ambi4:probe' && next && next.op === 'del' && next.k === w.k) return;
-      out.push(w.k);
-    });
-    try { if (localStorage.getItem('ambi4:probe') !== null) out.push('ambi4:probe (left behind)'); } catch {}
-    return out;
-  });
+  const ambiWrites = (pg) => pg.evaluate(() => (window.__storeWrites || []).filter((w) => w.op === 'set' && w.k.startsWith('ambi4')).map((w) => w.k));
   const cookie = (pg) => pg.evaluate(() => (document.cookie.split(';').map((s) => s.trim()).find((s) => s.startsWith('ambi4-consent=')) || '').slice('ambi4-consent='.length) || null);
   const cardShown = (pg) => pg.evaluate(() => {
     const slot = document.getElementById('consent-slot');
@@ -540,7 +524,7 @@ export default async function drive(page) {
     check('G: playing', await running(pg), true);
     await pg.waitForTimeout(1500);
     const playing = await params(pg);
-    const playLabel = () => pg.evaluate(() => ({ pressed: document.getElementById('toggle-play')?.getAttribute('data-on'), text: document.getElementById('toggle-play')?.textContent?.trim().slice(0, 20), label: document.getElementById('toggle-play')?.getAttribute('aria-label') }));
+    const playLabel = () => pg.evaluate(() => ({ pressed: document.getElementById('toggle-play')?.getAttribute('aria-pressed'), text: document.getElementById('toggle-play')?.textContent?.trim().slice(0, 20), label: document.getElementById('toggle-play')?.getAttribute('aria-label') }));
     const whilePlaying = await playLabel();
     await boot(pg);
     check('G: the reload boots', await booted(pg), true);
