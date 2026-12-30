@@ -1209,6 +1209,8 @@ The Rules panel holds the whole essence (v0.0.178–179)
       piece is re-drawn at the new tempo. Undo brings the old one back. Open it,
       change nothing and close it: nothing is re-drawn.
 - [ ] Apply is in view at the panel's foot wherever you scroll.
+- [ ] In a private window open `/#new-genre=Test`: Rules is open on a blank genre,
+      its name box says Test, and answering the cookie question leaves it open.
 - [ ] Give a track two voices, set both weights to 0 and close the panel: a
       line under the dials says why it was not applied, and Rules opens on the
       same two voices.

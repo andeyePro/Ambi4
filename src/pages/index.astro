@@ -3471,11 +3471,19 @@ const VOICES: Record<string, [string, string][]> = {
      * Spaces, line breaks and closing punctuation an app put round or into
      * the link are not part of it and are dropped.
      */
+    const NEW_GENRE_PARAM = 'new-genre';
+    let arrivedNewGenre = null; // the name such a link carries, '' for none
     function takeSharedParams() {
       try {
         const hash = String(location.hash || '').replace(/^#/, '');
         if (!hash) return null;
-        const raw = new URLSearchParams(hash).get(SHARE_PARAM);
+        const fields = new URLSearchParams(hash);
+        const raw = fields.get(SHARE_PARAM);
+        // `#new-genre` or `#new-genre=A name`: New genre, from blank, with
+        // Rules open and that name in the box.
+        if (raw === null && fields.has(NEW_GENRE_PARAM)) {
+          arrivedNewGenre = fields.get(NEW_GENRE_PARAM).replace(/\s+/g, ' ').trim().slice(0, 40);
+        }
         try {
           history.replaceState(null, '', location.pathname + location.search);
         } catch {}
@@ -4612,7 +4620,7 @@ const VOICES: Record<string, [string, string][]> = {
             sharedParams = null;
             routePreset = null;
           }
-        } else if (!saved && genreCompiler) {
+        } else if (!saved && genreCompiler && arrivedNewGenre === null) {
           // v26: a visit with NOTHING to restore opens on a genre rather than
           // on the bare defaults — the listener's own finding was that every
           // fresh load sounded the same piece. The draw is weighted (see
@@ -15497,6 +15505,15 @@ const VOICES: Record<string, [string, string][]> = {
       document.getElementById('genre-rules-apply')?.addEventListener('click', () => withRules((rules) => rules.applyGenreRules()));
       document.getElementById('genre-rules-save')?.addEventListener('click', () => withRules((rules) => rules.saveAsMyGenre()));
       document.getElementById('genre-rules-forget')?.addEventListener('click', forgetMyGenre);
+      if (arrivedNewGenre !== null) {
+        const name = arrivedNewGenre;
+        setTimeout(() => {
+          startNewGenre();
+          const box = document.getElementById('genre-rules-name');
+          if (box && name) box.value = name;
+          document.getElementById('genre-rules-toggle')?.scrollIntoView?.({ block: 'start' });
+        }, 0);
+      }
       document.getElementById('genre-rules-name')?.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
           event.preventDefault();
@@ -17453,6 +17470,8 @@ const VOICES: Record<string, [string, string][]> = {
           // closes this one, which is what "one at a time" means.
           if (popover.contains(event.target)) return;
           if (toggle && toggle.contains(event.target)) return;
+          // Answering the cookie question is not leaving the panel.
+          if (event.target instanceof Element && event.target.closest('#consent-slot')) return;
           const inSomePopover = event.target instanceof Element
             && event.target.closest('.popover');
           if (!inSomePopover && anchor.contains(event.target)) return;
@@ -17793,7 +17812,8 @@ const VOICES: Record<string, [string, string][]> = {
       // A link pasted into this tab's own address bar changes only the
       // fragment, which loads nothing: the page went on playing what it was.
       window.addEventListener('hashchange', () => {
-        if (!new URLSearchParams(String(location.hash).replace(/^#/, '')).has(SHARE_PARAM)) return;
+        const fields = new URLSearchParams(String(location.hash).replace(/^#/, ''));
+        if (!fields.has(SHARE_PARAM) && !fields.has(NEW_GENRE_PARAM)) return;
         flushPersistSettings();
         reloadPage();
       });
@@ -20495,8 +20515,17 @@ const VOICES: Record<string, [string, string][]> = {
       line-height: 1;
     }
 
+    @media (min-width: 35.01em) {
+      /* Wider than the column it hangs in, so centred on it: hung from either
+         edge it ran off the screen and took its foot with it. */
+      .genre-rules.popover {
+        width: min(56rem, calc(100vw - 32px));
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+      }
+    }
     .genre-rules {
-      width: min(35rem, calc(100vw - 32px));
       max-height: min(72vh, 40rem);
       overflow-y: auto;
     }

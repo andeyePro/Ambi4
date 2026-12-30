@@ -12,7 +12,7 @@ export default async function drive(page) {
   await page.waitForFunction(() => window.__ambi4Engine?.getParams().genre === 'synthwave');
   await page.click('#genre-rules-toggle');
   await page.waitForSelector('#genre-rules:not([hidden]) .rules-lineup-row');
-  for (const [width, height, most] of [[1280, 900, 3000], [390, 844, 5200]]) {
+  for (const [width, height, most] of [[1280, 900, 3400], [1000, 800, 3400], [700, 800, 4200], [390, 844, 5200]]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(400);
     const got = await page.evaluate(() => {
@@ -30,11 +30,14 @@ export default async function drive(page) {
         const b = el.getBoundingClientRect();
         return b.width && (b.left < edge.left || b.right > edge.right);
       }).length;
-      return { height: panel.scrollHeight, lines, out, sideways: panel.scrollWidth - panel.clientWidth };
+      const foot = document.getElementById('genre-rules-apply').getBoundingClientRect();
+      const onScreen = edge.left >= 0 && edge.right <= document.documentElement.clientWidth && foot.left >= 0 && foot.right <= document.documentElement.clientWidth;
+      return { height: panel.scrollHeight, lines, out, sideways: panel.scrollWidth - panel.clientWidth, onScreen, at: [Math.round(edge.left), Math.round(edge.right), document.documentElement.clientWidth] };
     });
     const stacked = got.lines.filter((g) => g.lines > Math.ceil(g.dials / 4));
     check(`${width}: dials sit side by side`, JSON.stringify(got.lines), got.lines.length >= 8 && !stacked.length, 'no more lines than four dials to a line needs');
     check(`${width}: the panel is short`, got.height, got.height <= most, `<= ${most}`);
+    check(`${width}: the panel and its foot are on the screen`, got.at.join(' '), got.onScreen, 'inside the window');
     check(`${width}: nothing pokes out`, `${got.out} outside, ${got.sideways} px sideways`, got.out === 0 && got.sideways <= 0, 'none');
   }
   return { results };

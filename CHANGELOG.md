@@ -2,6 +2,11 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 9: a link that opens a blank genre**
+  - `https://ambi4.work/#new-genre=A name` opens New genre, from blank, with Rules open and that name filled in. Leave out `=A name` for no name. Nothing already saved on the device is changed.
+  - Answering the cookie question no longer shuts an open panel.
+  - Rules stays on the screen: on a computer it ran off the right-hand edge and took Apply with it.
+
 - [x] **27.0 beta 8: closing Rules applies your changes, and Apply is always in view**
   - Closing the panel, by its button, Escape or a press outside, applies what you changed. Undo takes it back. Rules that cannot be applied are kept: the page says why, and Rules opens on them again.
   - Apply stays at the foot of the panel however far you scroll, for hearing a change with the panel open.
