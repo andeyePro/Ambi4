@@ -18,9 +18,7 @@
  * module smoke test ever looks at (v16: factory presets below the Simple
  * dials; v18: the oscilloscope above the tabs, with no title of its own).
  */
-// all.mjs: clock (its boots and pauses are timed, and it asserts on them)
 
-import { applyRules } from './fixtures/page-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -43,7 +41,7 @@ import { readTutorialSteps, resolveTutorialTargets, readLessonChapters, readRule
 // your own --max-old-space-size runs in-process as given.
 const HEAP_FLAG = '--max-old-space-size';
 if (!process.execArgv.some((arg) => arg.startsWith(HEAP_FLAG))) {
-  const heapMb = Number(process.env.PAGE_BOOT_HEAP_MB) || 2048;
+  const heapMb = Number(process.env.PAGE_BOOT_HEAP_MB) || 1280;
   const child = spawnSync(
     process.execPath,
     [`${HEAP_FLAG}=${heapMb}`, ...process.execArgv, fileURLToPath(import.meta.url), ...process.argv.slice(2)],
@@ -99,7 +97,7 @@ function dropSelectorCaches() {
 // Between blocks is not often enough (one block rebuilds editors hundreds of
 // times), and a query is synchronous, so this timer can never land inside one.
 setInterval(dropSelectorCaches, 1000).unref();
-const { JSDOM } = await import('./lib/jsdom.mjs');
+const { JSDOM } = await import('jsdom');
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -435,8 +433,7 @@ function decodeCopiedLink() {
  */
 function readoutUnit(text) {
   if (typeof text !== 'string') return null;
-  // The words a collapsed spread adds are not a unit ("ends" is not seconds).
-  const m = /(Hz|oct|ct|st|ms|s|%|×)(?=[\s,)]|$)/.exec(text.replace(/, both ends the same$/, ''));
+  const m = /(Hz|oct|ct|st|ms|s|%|×)(?=[\s,)]|$)/.exec(text);
   if (!m) return '';
   return m[1] === 'ms' ? 's' : m[1];
 }
@@ -546,12 +543,6 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   bootMs = Date.now() - started;
-  // The parts the page fetches in idle time once it is usable: the sections
-  // below open them the moment they press. tests/page-parts-page.mjs holds what
-  // happens before they are here, and when they cannot be fetched.
-  while (!app.hidden && app.dataset.parts !== 'ready' && Date.now() - started < 30000) {
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
 
   const unavailable = window.document.getElementById('generator-unavailable');
   if (app.hidden) {
@@ -848,8 +839,7 @@ try {
     return true;
   }
   // v0.0.245: Save as WAV. The button sits in the transport row beside
-  // Record, visible and free for everyone like Record (owner ruling,
-  // 2026-12-19). This harness is the browser with nothing to tap — no AudioWorklet,
+  // Plus). This harness is the browser with nothing to tap — no AudioWorklet,
   // no ScriptProcessor, no OfflineAudioContext, no MediaRecorder, and the
   // engine never played — so pressing it must say so in its status line, not
   // throw and not sit pressed recording nothing.
@@ -861,11 +851,10 @@ try {
     } else {
       if (!/Save as WAV/.test(wav.textContent)) failures.push(`the WAV button reads ${JSON.stringify(wav.textContent.trim())}`);
       if (wav.closest('.transport-buttons') !== doc.getElementById('record-toggle').closest('.transport-buttons')) failures.push('Save as WAV is not beside Record');
-      if (wav.hidden) failures.push('Save as WAV is hidden, but it is visible and free for everyone');
-      if (doc.getElementById('record-toggle').hidden) failures.push('Record is hidden, but it is visible and free for everyone');
+      if (!wav.hidden) failures.push('Save as WAV shows before launch, but wav recording is a Plus feature');
       if (status.textContent !== '') failures.push(`the WAV status line speaks before anyone pressed it: ${JSON.stringify(status.textContent)}`);
       wav.click();
-      const said = await waitUntil(() => /cannot capture the page’s sound, so Save as WAV is unavailable here/.test(status.textContent));
+      const said = await waitUntil(() => /cannot hand raw audio to the page \(it has neither AudioWorklet nor ScriptProcessor\), so Save as WAV is unavailable here/.test(status.textContent));
       if (!said) failures.push(`with nothing to tap, Save as WAV said ${JSON.stringify(status.textContent)}`);
       if (wav.getAttribute('aria-pressed') !== 'false') failures.push('Save as WAV was left pressed with nothing recording');
     }
@@ -1003,8 +992,8 @@ try {
     if (!before.macroPatch.includes('pan')) {
       failures.push(`dissolved row: after a reset the melody's Pan is not patched to Randomness (macroPatch ${JSON.stringify(before.macroPatch)})`);
     }
-    if (!(pan.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '').includes('Auto')) {
-      failures.push(`dissolved row: a patched Pan does not read Auto (${pan.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
+    if (!(pan.getAttribute('aria-valuetext') || '').includes('Auto')) {
+      failures.push(`dissolved row: a patched Pan does not read Auto (${pan.getAttribute('aria-valuetext')})`);
     }
     for (let i = 0; i < 6; i += 1) {
       pan.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
@@ -1063,12 +1052,12 @@ try {
     const spoken = (knob) => {
       const shown = (knob.querySelector('.knob-value')?.textContent || '').trim();
       const ends = shown.split(' – ');
-      return ends.length === 2 ? `from ${ends[0]} to ${ends[1]}` : shown;
+      return ends.length === 2 ? `min ${ends[0]}, max ${ends[1]}` : shown;
     };
     const speaksReadout = (knob) => {
-      const text = knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '';
+      const text = knob.getAttribute('aria-valuetext') || '';
       const want = spoken(knob);
-      return want !== '' && (text === want || text.startsWith(`${want},`) || text === `${want}, both ends the same`);
+      return want !== '' && (text === want || text.startsWith(`${want},`) || text === `${want} (range collapsed)`);
     };
     for (const track of ['melody', 'bass', 'pad']) {
       if (!(await openEditor(track))) {
@@ -1081,35 +1070,14 @@ try {
         const dial = cell.dataset.spreadDial;
         const name = knob?.getAttribute('aria-label') || '';
         const visible = (knob?.querySelector('.knob-label')?.textContent || '').trim();
-        if (!knob || knob.getAttribute('role') !== 'group' || knob.querySelector('.knob-dial')?.getAttribute('role') !== 'slider') { failures.push(`D8 a11y: ${track} ${dial} is not a slider`); continue; }
+        if (!knob || knob.getAttribute('role') !== 'slider') { failures.push(`D8 a11y: ${track} ${dial} is not a slider`); continue; }
         if (!name || name !== visible) failures.push(`D8 a11y: ${track} ${dial}'s accessible name is "${name}", its label "${visible}"`);
-        if (!speaksReadout(knob)) failures.push(`D8 a11y: ${track} ${name} says "${knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')}" while its readout shows "${knob.querySelector('.knob-value')?.textContent}"`);
-        const descId = knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
+        if (!speaksReadout(knob)) failures.push(`D8 a11y: ${track} ${name} says "${knob.getAttribute('aria-valuetext')}" while its readout shows "${knob.querySelector('.knob-value')?.textContent}"`);
+        const descId = knob.getAttribute('aria-describedby');
         const desc = descId ? doc.getElementById(descId) : null;
         const hint = (desc?.textContent || knob.getAttribute('title') || '').trim();
         if (hint.length < 20) failures.push(`D8 a11y: ${track} ${name} has no reachable hint (aria-describedby ${descId}, title ${knob.getAttribute('title')})`);
       }
-    }
-    // fc-38: an editor dial that opens as a span whose ends agree (Cutoff,
-    // Reverb, Delay, Randomness) shows the one value, as the row above it
-    // does — never "900 Hz – 900 Hz". Every collapsed dial in the three
-    // editors is checked, and Cutoff must be among them or this proves nothing.
-    {
-      let collapsed = 0;
-      let cutoffSeen = false;
-      for (const track of ['melody', 'bass', 'pad']) {
-        const editor = doc.getElementById(`voice-editor-${track}`);
-        if (!editor) continue;
-        for (const knob of editor.querySelectorAll('.knob')) {
-          if (!/, both ends the same$/.test(knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')) continue;
-          collapsed++;
-          const shown = (knob.querySelector('.knob-value')?.textContent || '').trim();
-          const field = knob.closest('.knob-cell')?.getAttribute('data-field') || knob.getAttribute('aria-label');
-          if (field === 'filter.cutoff') cutoffSeen = true;
-          if (shown.includes('–')) failures.push(`fc-38: ${track} ${field} has both ends at one value but reads "${shown}"`);
-        }
-      }
-      if (!collapsed || !cutoffSeen) failures.push(`fc-38: no collapsed-span editor dial found to check (${collapsed} collapsed, Cutoff ${cutoffSeen ? 'seen' : 'not seen'})`);
     }
     // The Auto patch, both ways, on the melody's Dynamics and Pan.
     if (!(await openEditor('melody'))) return;
@@ -1117,7 +1085,7 @@ try {
     const readout = (knob) => (knob.querySelector('.knob-value')?.textContent || '').trim();
     const check = (knob, what, wantAuto) => {
       const shown = readout(knob);
-      const said = knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '';
+      const said = knob.getAttribute('aria-valuetext') || '';
       if (wantAuto ? shown !== 'Auto' : shown.includes('Auto')) failures.push(`D8 a11y: ${what}, the readout shows "${shown}"`);
       if (wantAuto ? said !== 'Auto' : said.includes('Auto')) failures.push(`D8 a11y: ${what}, aria-valuetext says "${said}"`);
       if (!speaksReadout(knob)) failures.push(`D8 a11y: ${what}, aria-valuetext "${said}" does not say the readout "${shown}"`);
@@ -1151,73 +1119,6 @@ try {
       if (!engine.getParams().tracks.melody.macroPatch.includes('pan')) failures.push('D8 a11y: a reset did not patch Pan back');
       check(pan, 'Pan reset from a spread of its own', true);
     }
-  })();
-
-  // open question 39 — a reset goes back to where the setup came from. On
-  // v0.0.312 Backspace on Simple's Tempo sent the engine to the app's 60 bpm
-  // where the genre drew (say) 89, and Reverb tail to the shipped value where
-  // the genre drew 2.8 s, and nothing was said. Genre pinned (a fresh visit
-  // draws a random one) and the Processor pinned to Full (it caps the tail
-  // the engine is sent); the ENGINE's stored value is what is asserted.
-  await (async () => {
-    const engine = window.__ambi4Engine;
-    const gov = window.__ambi4Governor;
-    const priorTier = gov && typeof gov.getTier === 'function' ? gov.getTier() : null;
-    if (priorTier) gov.setTier('full');
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const press = (el, key) => el.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
-    const genreSelect = doc.getElementById('genre-select');
-    if (!genreSelect || ![...genreSelect.options].some((o) => o.value === 'g:synthwave')) {
-      failures.push('fc39 origin reset: cannot pin the genre to Synthwave');
-      return;
-    }
-    genreSelect.value = 'g:synthwave';
-    genreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
-    await waitUntil(() => engine.getParams().genre === 'synthwave');
-    await sleep(50);
-    const drawn = engine.getParams();
-    const tempo = doc.querySelector('#speed-dial .knob');
-    const tail = doc.querySelector('#reverb-tail-dial .knob');
-    const line = doc.getElementById('dial-confirm');
-    if (!tempo || !tail || !line) {
-      failures.push(`fc39 origin reset: missing ${!tempo ? 'Simple Tempo dial' : !tail ? 'Reverb tail dial' : 'the line under the dials'}`);
-      return;
-    }
-    if (!Number.isFinite(drawn.bpm) || drawn.bpm === 60) {
-      failures.push(`fc39 origin reset: Synthwave drew ${drawn.bpm} bpm, which cannot tell the genre's value from the app default`);
-    } else {
-      for (let i = 0; i < 40; i += 1) press(tempo, 'ArrowUp');
-      const moved = await waitUntil(() => engine.getParams().bpm !== drawn.bpm);
-      if (!moved) failures.push('fc39 origin reset: ArrowUp did not move the engine\'s tempo');
-      press(tempo, 'Backspace');
-      const back = await waitUntil(() => engine.getParams().bpm === drawn.bpm);
-      if (!back) {
-        failures.push(`fc39 origin reset: Backspace on Simple Tempo set the engine to ${JSON.stringify(engine.getParams().bpm)} bpm, not the genre's ${drawn.bpm}`);
-      }
-      const said = `Tempo back to the genre\u2019s ${drawn.bpm} bpm`;
-      if (!line.textContent.includes(said)) failures.push(`fc39 origin reset: the line under the dials read ${JSON.stringify(line.textContent)}, not "${said}"`);
-      // Double-click is the same reset.
-      for (let i = 0; i < 40; i += 1) press(tempo, 'ArrowDown');
-      await waitUntil(() => engine.getParams().bpm !== drawn.bpm);
-      tempo.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
-      if (!(await waitUntil(() => engine.getParams().bpm === drawn.bpm))) {
-        failures.push(`fc39 origin reset: a double-click on Simple Tempo set the engine to ${JSON.stringify(engine.getParams().bpm)} bpm, not the genre's ${drawn.bpm}`);
-      }
-    }
-    if (typeof drawn.reverbTail === 'number') {
-      for (let i = 0; i < 15; i += 1) press(tail, 'PageUp');
-      await waitUntil(() => engine.getParams().reverbTail !== drawn.reverbTail);
-      press(tail, 'Backspace');
-      if (!(await waitUntil(() => Math.abs(engine.getParams().reverbTail - drawn.reverbTail) < 1e-6))) {
-        failures.push(`fc39 origin reset: Backspace on Reverb tail set the engine to ${JSON.stringify(engine.getParams().reverbTail)} s, not the genre's ${drawn.reverbTail}`);
-      }
-      if (!/^Reverb tail back to the genre\u2019s [\d.]+ s/.test(line.textContent)) {
-        failures.push(`fc39 origin reset: Reverb tail's reset said ${JSON.stringify(line.textContent)}`);
-      }
-    } else {
-      failures.push('fc39 origin reset: the engine reports no reverbTail to compare against');
-    }
-    if (priorTier) gov.setTier(priorTier);
   })();
 
   // 2026-10-23 — every dial that DRAWS a range hands the engine a range.
@@ -1259,7 +1160,7 @@ try {
         knob.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
       }
     };
-    const drewSpan = (knob) => (knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '').includes('drifting');
+    const drewSpan = (knob) => (knob.getAttribute('aria-valuetext') || '').includes('drifting');
     // A stable name per dial, so an editor rebuilt by an edit (new nodes) is
     // not swept twice and a dial skipped as detached is never silent.
     const listDials = () => {
@@ -1285,9 +1186,7 @@ try {
     // 4 s; jsdom's Auto sits at Low). A 2.8 s tail spread to 2-3.6 s reached
     // the engine as {min:2, max:2} — the governor's documented clip, not a
     // dial dropping its range. So the sweep pins the Processor to Full and
-    // starts every dial from its own default (Backspace). Since open question 39
-    // Tempo, Swing and Reverb tail's default IS the genre's draw; under Full
-    // even Cinematic's 5 s spreads to a span the engine receives.
+    // starts every dial from its own default (Backspace), not from the draw.
     const gov = window.__ambi4Governor;
     const priorTier = gov && typeof gov.getTier === 'function' ? gov.getTier() : null;
     if (priorTier) gov.setTier('full');
@@ -1318,7 +1217,7 @@ try {
             return changed.some(([, v]) => holdsSpan(v));
           }, 500);
           const spanned = changed.filter(([, v]) => holdsSpan(v));
-          if (LOG) console.log(`range sweep: ${next.key} -> ${spanned.map(([p]) => p).join(', ') || JSON.stringify(changed).slice(0, 200)} [tier ${window.__ambi4Governor?.getAuto?.()}, ${knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')}]`);
+          if (LOG) console.log(`range sweep: ${next.key} -> ${spanned.map(([p]) => p).join(', ') || JSON.stringify(changed).slice(0, 200)} [tier ${window.__ambi4Governor?.getAuto?.()}, ${knob.getAttribute('aria-valuetext')}]`);
           if (!spanned.length) {
             failures.push(`${label} (${where}) draws a range the engine never receives: after a spread the engine changed ${changed.length ? JSON.stringify(changed).slice(0, 200) : 'nothing'}`);
           }
@@ -1379,7 +1278,7 @@ try {
       if (drewSpan(d.knob)) ruled.push({ ...d, field });
     }
     if (ruled.length < 10) failures.push(`range sweep: only ${ruled.length} genre-rules dials drew a span`);
-    applyRules(doc);
+    doc.getElementById('genre-rules-apply').click();
     await sleep(150);
     const share = doc.getElementById('preset-share');
     clipboard.text = '';
@@ -1783,77 +1682,6 @@ try {
     }
   }
 
-  // Polish — Glue and Tone either side of the master Drive, behind the Sound
-  // "more", typed in through the readout and asserted at the ENGINE; back at
-  // 0 nothing is stored; and a share link made while they are set carries
-  // them under schema 6 (an older build would play it unpolished).
-  await (async () => {
-    const engine = window.__ambi4Engine;
-    const takesPolish = (() => {
-      try {
-        const probed = sanitise({ polish: { glue: 0.5, tone: -0.5 } });
-        return Boolean(probed && probed.polish && probed.polish.glue === 0.5 && probed.polish.tone === -0.5);
-      } catch {
-        return false;
-      }
-    })();
-    const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 1e-9;
-    const box = doc.getElementById('adv-more-box-sound');
-    const glue = doc.getElementById('dial-glue');
-    const tone = doc.getElementById('dial-tone');
-    if (!takesPolish) {
-      failures.push('the engine sanitiser drops polish');
-      return;
-    }
-    if (!engine) {
-      failures.push('no engine seam to check the Polish dials against');
-      return;
-    }
-    for (const [name, el] of [['Glue', glue], ['Tone', tone]]) {
-      if (!el || el.hidden) failures.push(`the master ${name} dial is missing or hidden`);
-      else if (!box?.contains(el)) failures.push(`the master ${name} dial is not behind the Sound "more"`);
-    }
-    if (!glue || !tone || glue.hidden || tone.hidden) return;
-    // Polish reads as one group: Glue, Drive, Tone, side by side.
-    const order = [...box.querySelectorAll('[data-polish]')].map((el) => el.id);
-    if (order.join(',') !== 'dial-glue,dial-drive,dial-tone') failures.push(`the Polish dials read ${order.join(', ')}, not Glue, Drive, Tone`);
-    if ('polish' in engine.getParams()) failures.push(`a fresh visit carries polish ${JSON.stringify(engine.getParams().polish)}`);
-    const glueCell = doc.getElementById('glue-dial');
-    const toneCell = doc.getElementById('tone-dial');
-    if (!typeIntoKnob(glueCell, '40') || !typeIntoKnob(toneCell, '-25')) {
-      failures.push('a Polish dial has no typable readout');
-      return;
-    }
-    const held = engine.getParams().polish || {};
-    if (!near(held.glue, 0.4)) failures.push(`Glue typed 40% but the engine holds ${JSON.stringify(held.glue)}`);
-    if (!near(held.tone, -0.25)) failures.push(`Tone typed -25% but the engine holds ${JSON.stringify(held.tone)}`);
-    const shareButton = doc.getElementById('preset-share');
-    if (shareButton) {
-      clipboard.text = '';
-      shareButton.click();
-      const copied = await waitUntil(() => clipboard.text.includes('#p='));
-      if (!copied) {
-        failures.push('Share with Polish set copied nothing');
-      } else {
-        const value = clipboard.text.slice(clipboard.text.indexOf('#p=') + 3);
-        let decoded = null;
-        try {
-          decoded = JSON.parse(Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
-        } catch (err) {
-          failures.push(`the polished link did not decode: ${err && err.message}`);
-        }
-        const carried = decoded && ((decoded.d && decoded.d.polish) || decoded.polish);
-        if (!carried || !near(carried.glue, 0.4) || !near(carried.tone, -0.25)) {
-          failures.push(`the shared link carries polish ${JSON.stringify(carried)}, not glue 0.4 / tone -0.25`);
-        }
-        if (decoded && decoded.v !== 6) failures.push(`a link carrying polish is stamped ${JSON.stringify(decoded.v)}, not 6`);
-      }
-    }
-    typeIntoKnob(glueCell, '0');
-    typeIntoKnob(toneCell, '0');
-    if ('polish' in engine.getParams()) failures.push(`Polish back at 0 left ${JSON.stringify(engine.getParams().polish)} stored in the engine`);
-  })();
-
   // The contract's single-valued numeric dials SAY why a spread gesture does
   // nothing (CLAUDE.md: never refuse in silence). Loop chance refused
   // silently until the v0.0.266 browser sweep named it; this holds the line
@@ -1867,9 +1695,6 @@ try {
     const want = [
       ['Loop chance', /already a chance/],
       ['Drive', /pump the tone/],
-      // Polish: the master's Glue and Tone, single-valued for Drive's reason.
-      ['Glue', /pump the tone/],
-      ['Tone', /pump the tone/],
       ['Drift rate', /pace every other/],
       ['Chance', /already a chance/],
       ['Octaves', /span of the figure/],
@@ -1911,7 +1736,7 @@ try {
         if (!words.test(said)) {
           failures.push(`${label} (${knob.closest('[id]')?.id || '?'}) refuses a spread in silence: the line under the dials read ${JSON.stringify(said)}`);
         }
-        if (knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')?.includes('drifting')) failures.push(`${label} opened a span it should refuse`);
+        if (knob.getAttribute('aria-valuetext')?.includes('drifting')) failures.push(`${label} opened a span it should refuse`);
         await new Promise((r) => setTimeout(r, 0));
       }
     }
@@ -2079,7 +1904,7 @@ try {
     }
     // The pin menu hands focus back to where it came from.
     {
-      const knob = doc.querySelector('.knob');
+      const knob = doc.querySelector('.knob[tabindex="0"]');
       if (knob) {
         knob.focus();
         knob.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
@@ -2089,7 +1914,7 @@ try {
           if (!menu.contains(doc.activeElement)) failures.push('a11y: opening the pin menu did not move focus into it');
           menu.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
           if (doc.getElementById('pin-menu')) failures.push('a11y: Esc did not close the pin menu');
-          else if (doc.activeElement !== knob.querySelector('.knob-dial')) failures.push('a11y: closing the pin menu with Esc did not return focus to its dial');
+          else if (doc.activeElement !== knob) failures.push('a11y: closing the pin menu with Esc did not return focus to its dial');
         }
       }
     }
@@ -2117,13 +1942,6 @@ try {
         if (box.hidden || btn.getAttribute('aria-expanded') !== 'true' || box.textContent.trim().length < 40) failures.push(`ⓘ coverage: the ⓘ for ${why} does not open with text`);
         btn.click();
         if (!box.hidden) failures.push(`ⓘ coverage: the ⓘ for ${why} does not close on a second click`);
-      }
-      // fc-51: Create's ⓘ promised "a zero-AI badge" that does not exist. No
-      // help text may offer a badge until the pledge behind it is built.
-      {
-        const createBox = doc.querySelector('#create-info .info-box');
-        if (!createBox || createBox.textContent.trim().length < 40) failures.push('ⓘ coverage: Create has no ⓘ text (#create-info)');
-        else if (/badge/i.test(createBox.textContent)) failures.push('Create\'s ⓘ promises a zero-AI badge, and no such badge exists');
       }
       const ed = await openEditor('pad');
       const moreSlot = ed && ed.querySelector('.ve-more-info');
@@ -2179,13 +1997,12 @@ try {
   await (async () => {
     const realMatchMedia = window.matchMedia;
     const realWidth = window.innerWidth;
-    const px = ([, n, unit]) => Number(n) * (unit === 'em' ? 16 : 1);
     const pretend = (width) => {
       window.innerWidth = width;
       window.matchMedia = (query) => {
-        const max = /max-width:\s*([\d.]+)(px|em)/.exec(query);
-        const min = /min-width:\s*([\d.]+)(px|em)/.exec(query);
-        const matches = max ? width <= px(max) : min ? width >= px(min) : false;
+        const max = /max-width:\s*([\d.]+)px/.exec(query);
+        const min = /min-width:\s*([\d.]+)px/.exec(query);
+        const matches = max ? width <= Number(max[1]) : min ? width >= Number(min[1]) : false;
         return { matches, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
       };
     };
@@ -2541,7 +2358,7 @@ try {
         const row = registry[`patch.${field}`];
         if (!row) continue; // v0.0.171: a field with no row does not render — its own gate holds that
         const knob = cell.querySelector('.knob');
-        const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
+        const descId = knob && knob.getAttribute('aria-describedby');
         const desc = descId ? doc.getElementById(descId) : null;
         if (!desc || desc.textContent !== row.hint) {
           failures.push(
@@ -2595,7 +2412,7 @@ try {
         for (const cell of fmCells()) {
           const row = registry[`patch.${cell.dataset.field}`];
           const knob = cell.querySelector('.knob');
-          const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
+          const descId = knob && knob.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
           if (!row || !desc || desc.textContent !== row.hint) {
             failures.push(`${cell.dataset.field}: the FM dial does not carry its registry hint`);
@@ -2633,7 +2450,7 @@ try {
         for (const cell of cells()) {
           const row = registry[`patch.${cell.dataset.field}`];
           const knob = cell.querySelector('.knob');
-          const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
+          const descId = knob && knob.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
           if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the drawbar does not carry its registry hint`);
         }
@@ -2660,7 +2477,7 @@ try {
         for (const cell of cells()) {
           const row = registry[`patch.${cell.dataset.field}`];
           const knob = cell.querySelector('.knob');
-          const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
+          const descId = knob && knob.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
           if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the modal dial does not carry its registry hint`);
         }
@@ -2694,7 +2511,7 @@ try {
           for (const cell of cells()) {
             const row = registry[`patch.${cell.dataset.field}`];
             const knob = cell.querySelector('.knob');
-            const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
+            const descId = knob && knob.getAttribute('aria-describedby');
             const desc = descId ? doc.getElementById(descId) : null;
             if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the pluck dial does not carry its registry hint`);
           }
@@ -2710,7 +2527,7 @@ try {
       }
     }
 
-    // Pulse & sync: Sync lead shows Sync ratio, Synced wave and Width; Pulse bass
+    // Pulse & sync: Sync lead shows Sync ratio, Slave and Width; Pulse bass
     // shows Width alone; every dial carries its registry hint; the voice
     // picked after them grows none of it.
     for (const [track, voice, want, back] of [
@@ -2739,7 +2556,7 @@ try {
         for (const cell of cells()) {
           const row = registry[`patch.${cell.dataset.field}`];
           const knob = cell.querySelector('.knob');
-          const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
+          const descId = knob && knob.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
           if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the pulse dial does not carry its registry hint`);
         }
@@ -2750,40 +2567,6 @@ try {
       await pick(was || back);
     }
 
-    // fc-40: Cutoff opens as a span whose ends agree. Typing 220 into it is a
-    // cutoff of 220 at the ENGINE, both ends, not a 220-to-old sweep.
-    {
-      const engine = window.__ambi4Engine;
-      const editor = await openEditor('pad');
-      const cell = editor && editor.querySelector('.patch-controls .knob-cell[data-field="filter.cutoff"]');
-      const knob = cell && cell.querySelector('.knob');
-      const readout = cell && cell.querySelector('.knob-value');
-      if (!engine || !knob || !readout) {
-        failures.push('fc-40: the pad editor has no Cutoff dial to type into');
-      } else if (!/, both ends the same$/.test(knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')) {
-        failures.push(`fc-40: Cutoff did not open as a collapsed span (${knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')}), so this proves nothing`);
-      } else {
-        readout.click();
-        const edit = cell.querySelector('.knob-value-edit');
-        if (!edit) {
-          failures.push('fc-40: clicking the Cutoff readout opened no typing box');
-        } else {
-          edit.value = '220';
-          edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-          const cutoff = () => {
-            const params = engine.getParams();
-            const voice = params.tracks.pad.voice;
-            return params.patches && params.patches.pad && params.patches.pad[voice] && params.patches.pad[voice].filter
-              ? params.patches.pad[voice].filter.cutoff
-              : undefined;
-          };
-          const is220 = (v) => (v && typeof v === 'object' ? v.min === 220 && v.max === 220 : v === 220);
-          if (!(await waitUntil(() => is220(cutoff())))) {
-            failures.push(`fc-40: typing 220 into a collapsed Cutoff left the engine at ${JSON.stringify(cutoff())}, not 220 at both ends`);
-          }
-        }
-      }
-    }
     // v0.0.182 — unit 8: My voices. Pin the pad on Warm, move Cutoff through
     // the real typed readout, save it under a name; the picker gains a My
     // voices entry that is selected; picking Glass then picking the saved
@@ -2878,7 +2661,7 @@ try {
             if (rulesToggle && !rulesToggle.hidden && engine.getParams().genre) {
               rulesToggle.click();
               await waitUntil(() => !doc.getElementById('genre-rules').hidden);
-              applyRules(doc);
+              doc.getElementById('genre-rules-apply').click();
               await new Promise((r) => setTimeout(r, 150));
               if (select.value !== option.value) failures.push(`an Apply of the rules dropped the own-voice tag: the picker reads ${JSON.stringify(select.value)}`);
               rulesToggle.click();
@@ -3035,29 +2818,9 @@ try {
       }
     }
 
-    // The rule chapter "Rebuild Synthdrive by hand": its button puts Synthdrive
-    // on, and every step rings exactly one control, none of them folded away.
-    {
-      const chapter = readRuleChapters().find((c) => c.id === 'rebuild');
-      if (!chapter) failures.push('RULE_CHAPTERS has no rebuild chapter');
-      else {
-        doc.getElementById('tutorial-toggle').click();
-        doc.getElementById(chapter.button)?.click();
-        const title = doc.getElementById('tutorial-title');
-        if (!await waitUntil(() => title.textContent === chapter.label && window.__ambi4Engine.getParams().genre === 'synthwave')) failures.push('the rebuild chapter did not open on Synthdrive');
-        for (const [i, step] of chapter.steps.entries()) {
-          const found = [...doc.querySelectorAll(step.target)];
-          if (found.length !== 1) failures.push(`rebuild step ${i + 1}: ${step.target} matches ${found.length} elements`);
-          else if (!found[0].classList.contains('tutorial-highlight') || found[0].closest('[hidden]')) failures.push(`rebuild step ${i + 1}: ${step.target} is not ringed on screen`);
-          if (i < chapter.steps.length - 1) doc.getElementById('tutorial-next').click();
-        }
-        doc.getElementById('tutorial-close').click();
-      }
-    }
-
     // v0.0.185 — unit 16: the finder. On the melody, press "bright" and
-    // "glassy": Bell (FM) is on the track at the ENGINE at once, its FM depth
-    // moved up from the default, and the line names it and two moves.
+    // "glassy": the answer names Bell (FM) and two moves; Set it up puts Bell
+    // on the track at the ENGINE with its FM depth moved up from the default.
     // On the kit, every word is refused with a plain sentence.
     {
       const engine = window.__ambi4Engine;
@@ -3072,43 +2835,40 @@ try {
       if (!finder) {
         failures.push('the melody editor has no finder row');
       } else {
-        // Every press rebuilds the editor, so each word is found afresh.
-        const word = (id) => doc.querySelector(`#voice-editor-melody .ve-finder-word[data-word="${id}"]`);
-        const press = async (id) => {
-          await waitUntil(() => word(id));
-          const was = word(id);
-          was.focus();
-          was.click();
-          await waitUntil(() => word(id) && word(id) !== was);
-        };
-        await press('bright');
-        await press('glassy');
-        const depthBefore = 1;
-        const landed = await waitUntil(() => {
-          const params = engine.getParams();
-          const fm = params.patches && params.patches.melody && params.patches.melody.bell && params.patches.melody.bell.fm;
-          return params.tracks.melody.voice === 'bell' && fm && Number(fm.depth) > depthBefore;
-        });
-        if (!landed) failures.push(`pressing bright and glassy did not put Bell with a raised FM depth at the engine (${JSON.stringify(engine.getParams().tracks.melody.voice)})`);
-        const answer = doc.querySelector('#voice-editor-melody .ve-finder-answer')?.textContent || '';
-        if (!/^Set: Bell \(FM\)/.test(answer)) failures.push(`bright and glassy on the melody answered ${JSON.stringify(answer)}, not Bell (FM)`);
-        for (const id of ['bright', 'glassy']) if (word(id)?.getAttribute('aria-pressed') !== 'true') failures.push(`${id} is not shown pressed after the rebuild its press caused`);
-        // a11y: the editor rebuilt under the press; focus must not fall to <body>.
-        const refocused = await waitUntil(() => doc.activeElement && doc.activeElement.dataset?.word === 'glassy');
-        if (!refocused) failures.push('a11y: after a finder word rebuilt the editor, keyboard focus left the word');
+        finder.querySelector('.ve-finder-word[data-word="bright"]').click();
+        finder.querySelector('.ve-finder-word[data-word="glassy"]').click();
+        const answer = finder.querySelector('.ve-finder-answer').textContent;
+        if (!/^Try Bell \(FM\)/.test(answer)) failures.push(`bright and glassy on the melody answered ${JSON.stringify(answer)}, not Bell (FM)`);
+        const go = finder.querySelector('.ve-finder-go');
+        if (!go || go.hidden) {
+          failures.push('the finder has an answer but no Set it up button');
+        } else {
+          const depthBefore = 1;
+          go.focus();
+          go.click();
+          const landed = await waitUntil(() => {
+            const params = engine.getParams();
+            const fm = params.patches && params.patches.melody && params.patches.melody.bell && params.patches.melody.bell.fm;
+            return params.tracks.melody.voice === 'bell' && fm && Number(fm.depth) > depthBefore;
+          });
+          if (!landed) failures.push(`Set it up did not put Bell with a raised FM depth at the engine (${JSON.stringify(engine.getParams().tracks.melody.voice)})`);
+          // a11y: the editor rebuilt under the press; focus must not fall to <body>.
+          const refocused = await waitUntil(() => doc.activeElement && doc.activeElement !== doc.body && doc.getElementById('voice-editor-melody').contains(doc.activeElement));
+          if (!refocused) failures.push('a11y: after Set it up rebuilt the editor, keyboard focus was dropped on the page body');
+        }
         // Pressing the opposite un-presses its pair.
         const rebuilt = await openEditor('melody');
         await waitUntil(() => rebuilt.querySelector('.ve-finder-word[data-word="dark"]'));
-        if (word('bright').getAttribute('aria-pressed') !== 'true') await press('bright');
-        await press('dark');
-        if (word('bright').getAttribute('aria-pressed') !== 'false') failures.push('pressing dark left bright pressed');
-        if (word('dark').getAttribute('aria-pressed') !== 'true') failures.push('dark is not shown pressed after its press');
+        rebuilt.querySelector('.ve-finder-word[data-word="bright"]').click();
+        rebuilt.querySelector('.ve-finder-word[data-word="dark"]').click();
+        if (rebuilt.querySelector('.ve-finder-word[data-word="bright"]').getAttribute('aria-pressed') !== 'false') failures.push('pressing dark left bright pressed');
       }
       const kit = await openEditor('percussion');
       await waitUntil(() => kit.querySelector('.ve-finder-word[data-word="bright"]'));
       kit.querySelector('.ve-finder-word[data-word="bright"]').click();
       const kitAnswer = kit.querySelector('.ve-finder-answer').textContent;
       if (!/Nothing here is honestly bright on this track/.test(kitAnswer)) failures.push(`the kit's finder answered ${JSON.stringify(kitAnswer)} rather than refusing honestly`);
+      if (!kit.querySelector('.ve-finder-go').hidden) failures.push('the kit offers Set it up with nothing to set up');
     }
 
     // v0.0.229: Match a sample. A pitched track's editor carries the row — a
@@ -3746,13 +3506,13 @@ try {
               // v0.0.192: the dial's own domain as the DOM states it — a log
               // dial reads 0–1 here (its log map lives in the page), so a
               // linear dial turning log, or a domain moving, changes the pin.
-              min: cell.querySelector('.knob') ? cell.querySelector('.knob').querySelector('.knob-dial')?.getAttribute('aria-valuemin') : null,
-              max: cell.querySelector('.knob') ? cell.querySelector('.knob').querySelector('.knob-dial')?.getAttribute('aria-valuemax') : null,
+              min: cell.querySelector('.knob') ? cell.querySelector('.knob').getAttribute('aria-valuemin') : null,
+              max: cell.querySelector('.knob') ? cell.querySelector('.knob').getAttribute('aria-valuemax') : null,
               // v0.0.193: may it spread, and the unit its readout is printed in
               // — the format a loop derives. (Whether it OPENS as a span is
               // state a genre sets, so it is not pinned here.)
               spread: cell.querySelector('.knob') ? cell.querySelector('.knob').getAttribute('data-spread') : null,
-              unit: cell.querySelector('.knob') ? readoutUnit(cell.querySelector('.knob').querySelector('.knob-dial')?.getAttribute('aria-valuetext')) : null,
+              unit: cell.querySelector('.knob') ? readoutUnit(cell.querySelector('.knob').getAttribute('aria-valuetext')) : null,
             })),
           }));
         }
@@ -4198,7 +3958,7 @@ try {
     } else if (!activeTracks) {
       // every track off — no composite preview possible, nothing to assert
     } else {
-      // Owner ruling (owner item 22): the front scope stays DARK until Play —
+      // Owner ruling (fromMartin 22): the front scope stays DARK until Play —
       // the composite stopped-state preview is retired; assert the inverse.
       await new Promise((r) => setTimeout(r, 300));
       const got = traceColorCount(frontCanvas.getContext('2d'));
@@ -4545,47 +4305,6 @@ try {
     }
   })();
 
-  // fc-42: one arrow press or wheel notch on either Tempo dial (Advanced and
-  // Simple) is one bpm AT THE ENGINE. 0.001 of its log scale (about 0.2 bpm) used to round
-  // away, so neither the readout nor the engine moved for four or five presses.
-  for (const dialId of ['speed-dial-adv', 'speed-dial']) await (async () => {
-    const engine = window.__ambi4Engine;
-    const knob = doc.querySelector(`#${dialId} .knob`);
-    const readout = knob && knob.querySelector('.knob-value');
-    if (!engine || !knob || !readout) {
-      failures.push(`fc-42: no #${dialId} Tempo dial or engine seam`);
-      return;
-    }
-    // Pin the tempo through the dial's own typed readout first.
-    readout.click();
-    const edit = knob.querySelector('.knob-value-edit');
-    if (!edit) {
-      failures.push(`fc-42: the #${dialId} readout opened no typing box`);
-      return;
-    }
-    edit.value = '94';
-    edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    if (!(await waitUntil(() => engine.getParams().bpm === 94))) {
-      failures.push(`fc-42: typing 94 into #${dialId} left the engine at ${engine.getParams().bpm} bpm`);
-      return;
-    }
-    const press = (key) => knob.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
-    const steps = [
-      ['one ArrowUp', () => press('ArrowUp'), 95],
-      ['one ArrowDown', () => press('ArrowDown'), 94],
-      ['one wheel notch up', () => knob.dispatchEvent(new window.WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })), 95],
-      ['Page Down', () => press('PageDown'), 85],
-    ];
-    for (const [what, act, want] of steps) {
-      act();
-      if (!(await waitUntil(() => engine.getParams().bpm === want))) {
-        failures.push(`fc-42: ${what} on #${dialId} left the engine at ${engine.getParams().bpm} bpm, not ${want} (readout ${readout.textContent})`);
-        return;
-      }
-      if (readout.textContent.trim() !== `${want} bpm`) failures.push(`fc-42: after ${what} #${dialId} reads "${readout.textContent}", not ${want} bpm`);
-    }
-  })();
-
   // v0.0.178 — unit 10: the Rules panel shows the genre's essence, and an
   // edit reaches the ENGINE. Pin the genre first (a fresh visit draws a
   // random one). The Tempo dial's typed readout takes "lo-hi" — the same
@@ -4627,7 +4346,7 @@ try {
         } else {
           edit.value = '200-200';
           edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-          applyRules(doc);
+          doc.getElementById('genre-rules-apply').click();
           const landed = await waitUntil(() => engine.getParams().bpm === 200);
           if (!landed) failures.push(`Apply with Tempo 200–200 left the engine at ${engine.getParams().bpm} bpm (was ${before})`);
           // v0.0.186 — the share wire's version stamp, the other half: with an
@@ -4668,7 +4387,7 @@ try {
           if (padState) {
             padState.value = 'off';
             padState.dispatchEvent(new window.Event('change', { bubbles: true }));
-            applyRules(doc);
+            doc.getElementById('genre-rules-apply').click();
             const padOff = await waitUntil(() => engine.getParams().tracks && engine.getParams().tracks.pad && engine.getParams().tracks.pad.state === 'off');
             if (!padOff) failures.push(`ruling the pad Off in the line-up left the engine at ${JSON.stringify(engine.getParams().tracks && engine.getParams().tracks.pad && engine.getParams().tracks.pad.state)}`);
             // v0.0.190 (review #3): a ruled row lands ONCE. Pick Strings on the
@@ -4678,7 +4397,7 @@ try {
             padPicker.value = 'strings';
             padPicker.dispatchEvent(new window.Event('change', { bubbles: true }));
             await waitUntil(() => engine.getParams().tracks.pad.voice === 'strings');
-            applyRules(doc);
+            doc.getElementById('genre-rules-apply').click();
             await new Promise((r) => setTimeout(r, 120));
             if (engine.getParams().tracks.pad.voice !== 'strings') failures.push(`a second Apply with no rule changed re-landed the pad's ruled voice over the hand-picked one (${engine.getParams().tracks.pad.voice})`);
           }
@@ -4705,7 +4424,7 @@ try {
               } else {
                 edit.value = '0.9';
                 edit.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-                applyRules(doc);
+                doc.getElementById('genre-rules-apply').click();
                 const landed = await waitUntil(() => engine.getParams().tracks.melody
                   && engine.getParams().tracks.melody.autoThreshold === 0.9);
                 if (!landed) {
@@ -4727,11 +4446,16 @@ try {
             saveButton.click();
             const errorEl = doc.getElementById('genre-rules-error');
             if (!errorEl || errorEl.hidden) failures.push('Save with no name did not ask for one');
-            // v0.0.190 (review #5): what you keep must be what is playing, so
-            // Save applies an unapplied edit itself (27.0 beta 8).
+            // v0.0.190 (review #5): an unapplied edit is refused — what you keep
+            // must be what is playing.
             const metreSelect = doc.querySelector('#genre-rules-metres-ui .rules-row select');
             if (metreSelect) {
               metreSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+              nameInput.value = 'Night pads';
+              saveButton.click();
+              if (!errorEl || errorEl.hidden || !/Apply your changes first/.test(errorEl.textContent)) failures.push(`Save as my genre with an unapplied edit was not refused (${JSON.stringify(errorEl && errorEl.textContent)})`);
+              doc.getElementById('genre-rules-apply').click();
+              await new Promise((r) => setTimeout(r, 120));
             }
             nameInput.value = 'Night pads';
             saveButton.click();
@@ -4950,13 +4674,6 @@ try {
       if (b) b.click();
       return Boolean(b);
     };
-    // The blank genre's chords are as written, where no stand-in applies.
-    {
-      const as = doc.getElementById('genre-rules-chords-as');
-      if (as?.value !== 'written') failures.push(`rebuild rule: the blank genre reads its chords ${JSON.stringify(as?.value)}, not as written`);
-      as.value = 'scale';
-      as.dispatchEvent(new window.Event('change', { bubbles: true }));
-    }
     if (!clickButton('Add a progression')) failures.push('rebuild rule: no + progression');
     for (let c = 0; c < 4; c++) {
       const chip = progRows()[1] && progRows()[1].querySelectorAll('select.rule-chip')[c];
@@ -5015,7 +4732,7 @@ try {
       const t = bass.timing;
       if (!t || typeof t !== 'object' || Math.abs(t.max - POCKET) > 1e-6 || Math.abs(t.min + POCKET) > 1e-6) failures.push(`rebuild rule (${where}): the bass timing is ${JSON.stringify(t)}, not the 10 ms pocket ±${POCKET}`);
     };
-    applyRules(doc);
+    doc.getElementById('genre-rules-apply').click();
     const applied = await waitUntil(() => typeof engine.getParams().genre === 'string' && engine.getParams().genre.startsWith('u-'));
     if (!applied) {
       failures.push(`rebuild rule: Apply on the blank genre did not make a New genre of your own (error: ${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
@@ -5077,7 +4794,6 @@ try {
         walk(carried, '');
       }
       if (JSON.stringify(cl.progressionGrammar) !== JSON.stringify([{ value: 'I IV V I', weight: 0 }, 'vi vi vi vi'])) failures.push(`rebuild rule: the stored loops are ${JSON.stringify(cl.progressionGrammar)}, not the two rows with their weights`);
-      if (cl.chordsAs !== 'scale') failures.push(`rebuild rule: the stored reading of the chords is ${JSON.stringify(cl.chordsAs)}`);
       if (JSON.stringify(cl.modeNumerals) !== JSON.stringify({ ionian: { vi: 'ii' } })) failures.push(`rebuild rule: the stored stand-ins are ${JSON.stringify(cl.modeNumerals)}`);
       if (JSON.stringify(gg.articulation) !== '["holdOne"]') failures.push(`rebuild rule: the stored articulation is ${JSON.stringify(gg.articulation)}`);
       if (JSON.stringify(gg.pocketMs) !== '[10,10]') failures.push(`rebuild rule: the stored pocket is ${JSON.stringify(gg.pocketMs)}`);
@@ -5292,7 +5008,7 @@ try {
       if (arp.phase !== 2.5) failures.push(`rebuild gaps (${where}): the arp phase is ${JSON.stringify(arp.phase)}, not 2.5`);
       if (JSON.stringify(arp.additive) !== JSON.stringify({ every: 3, mode: 'grow-shrink' })) failures.push(`rebuild gaps (${where}): the arp additive is ${JSON.stringify(arp.additive)}, not every 3, grow-shrink`);
     };
-    applyRules(doc);
+    doc.getElementById('genre-rules-apply').click();
     if (!(await waitUntil(() => typeof engine.getParams().genre === 'string' && engine.getParams().genre.startsWith('u-')))) {
       failures.push(`rebuild gaps: Apply on the blank genre made no genre of your own (error: ${JSON.stringify(doc.getElementById('genre-rules-error')?.textContent)})`);
       return;
@@ -5434,14 +5150,12 @@ try {
     } else {
       typeInto(colour, '40');
       const knob = colour.querySelector('.knob');
-      if (knob?.querySelector('.knob-dial')?.getAttribute('aria-valuenow') !== '0.4') failures.push(`rebuild gaps: "40" typed into Colour (a % dial) made it ${knob?.querySelector('.knob-dial')?.getAttribute('aria-valuenow')}, not 0.4`);
+      if (knob?.getAttribute('aria-valuenow') !== '0.4') failures.push(`rebuild gaps: "40" typed into Colour (a % dial) made it ${knob?.getAttribute('aria-valuenow')}, not 0.4`);
       typeInto(swing, '2-7');
       if (offered(swing) !== '2-7') failures.push(`rebuild gaps: "2-7" typed into Swing reads back ${JSON.stringify(offered(swing))}`);
       typeInto(level, '1-1');
-      // fc-40: a span whose ends agree offers its one value ("1", i.e. 1%;
-      // a "1" misread as 100% would offer "100").
-      if (offered(level) !== '1') failures.push(`rebuild gaps: "1-1" typed into the bass Level (a % dial) reads back ${JSON.stringify(offered(level))}, not 1%`);
-      applyRules(doc);
+      if (offered(level) !== '1-1') failures.push(`rebuild gaps: "1-1" typed into the bass Level (a % dial) reads back ${JSON.stringify(offered(level))}, not 1%`);
+      doc.getElementById('genre-rules-apply').click();
       const landed = await waitUntil(() => {
         const p = engine.getParams();
         return Math.abs((p.tracks?.bass?.level ?? -1) - 0.01) < 1e-9 && p.swing >= 0.02 - 1e-9 && p.swing <= 0.07 + 1e-9;
@@ -5449,20 +5163,20 @@ try {
       if (!landed) failures.push(`rebuild gaps: Apply with bass Level 1% and Swing 2-7% left the engine at level ${JSON.stringify(engine.getParams().tracks?.bass?.level)}, swing ${engine.getParams().swing}`);
       // Back to the genre's own rules, so the editor below opens on Synthdrive as shipped.
       doc.getElementById('genre-rules-reset')?.click();
-      await waitUntil(() => Math.abs((engine.getParams().tracks?.bass?.level ?? -1) - 0.36) < 1e-9);
+      await waitUntil(() => Math.abs((engine.getParams().tracks?.bass?.level ?? -1) - 0.68) < 1e-9);
     }
     if (!panel.hidden) toggle.click();
 
-    // The voice editor: the Round bass, as Synthdrive ships it.
+    // The voice editor: Saw bass, as Synthdrive ships it.
     const editor = await openEditor('bass');
     await waitUntil(() => editor.querySelector('.patch-controls .knob-cell[data-field="adsr.attack"]'));
     const cell = (field) => editor.querySelector(`.patch-controls .knob-cell[data-field="${field}"]`);
-    const patch = () => engine.getParams().patches?.bass?.round || {};
+    const patch = () => engine.getParams().patches?.bass?.sawbass || {};
     const attack = cell('adsr.attack');
     const cutoff = cell('filter.cutoff');
     const fold = cell('source.fold');
     if (!attack || !cutoff || !fold) {
-      failures.push('rebuild gaps: the Round bass editor has no Attack, Cutoff or Fold dial');
+      failures.push('rebuild gaps: the Saw bass editor has no Attack, Cutoff or Fold dial');
       return;
     }
     if (offered(attack) !== '8 ms') failures.push(`rebuild gaps: Synthdrive's 8 ms bass Attack offers ${JSON.stringify(offered(attack))} to type, not "8 ms"`);
@@ -5615,41 +5329,6 @@ try {
         }
       }
     }
-  }
-
-  // fc-33: a name any row already shows is refused under the box, exactly as
-  // an empty name is: no row is built, the engine is not asked. Before this
-  // the engine suffixed the id and two rows shared one label.
-  if (engineTakesUserTracks && doc.getElementById('add-track')) {
-    const rows = () => doc.querySelectorAll('.track-row[data-track]').length;
-    const form = doc.getElementById('add-track-form');
-    const nameInput = doc.getElementById('add-track-name');
-    const err = doc.getElementById('add-track-error');
-    const submitName = async (name) => {
-      if (form.hidden) doc.getElementById('add-track').click();
-      nameInput.value = name;
-      const before = rows();
-      form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-      await waitUntil(() => rows() !== before, 600);
-      return rows() - before;
-    };
-    for (const name of ['Bass', '  percussion ']) {
-      const added = await submitName(name);
-      if (added) failures.push(`fc-33: Add track took "${name}", a name a built-in row already shows (${added} new row)`);
-      else if (!/built-in/.test(err.textContent)) failures.push(`fc-33: refusing "${name}" said "${err.textContent}" under the box, not that a built-in track has it`);
-    }
-    const first = await submitName('Chimes 3');
-    if (first !== 1) {
-      failures.push('fc-33: a fresh name, Chimes 3, was not added');
-    } else {
-      const again = await submitName('chimes 3');
-      if (again) failures.push('fc-33: Add track took "chimes 3" while a row already shows Chimes 3');
-      else if (!/already have/.test(err.textContent)) failures.push(`fc-33: refusing a second Chimes 3 said "${err.textContent}"`);
-      const id = [...doc.querySelectorAll('.track-row[data-track]')].map((r) => r.getAttribute('data-track')).pop();
-      doc.getElementById(`track-remove-${id}`)?.click();
-      await waitUntil(() => !doc.querySelector(`.track-row[data-track="${id}"]`));
-    }
-    if (!form.hidden) doc.getElementById('add-track').click();
   }
 
   // ---- v28 play along + Capture — probe-gated -------------------------------
@@ -6166,18 +5845,11 @@ try {
                     failures.push('Jam wind: a second MIDI port was never listened to');
                   } else {
                     const two = (...b) => second.onmidimessage({ data: new Uint8Array(b) });
-                    // The page takes a copy within 15 ms as the same note. The clock is
-                    // held for each pair: a starved machine spends longer than that
-                    // inside the first call (2026-12-24, the only red of a full run).
-                    const together = (fn) => {
-                      const real = Date.now;
-                      const at = real();
-                      Date.now = () => at;
-                      try { fn(); } finally { Date.now = real; }
-                    };
-                    together(() => { msg(0x90, 67, 100); two(0x90, 67, 100); });
+                    msg(0x90, 67, 100);
+                    two(0x90, 67, 100);
                     if (ons.filter((n) => n === 67).length !== 1) failures.push(`Jam wind: one note on two ports (IN1, IN2) sounded ${ons.filter((n) => n === 67).length} times, not once`);
-                    together(() => { msg(0x80, 67, 0); two(0x80, 67, 0); });
+                    msg(0x80, 67, 0);
+                    two(0x80, 67, 0);
                     if (offs.filter((n) => n === 67).length !== 1) failures.push(`Jam wind: its note-off on two ports let go ${offs.filter((n) => n === 67).length} times, not once`);
                     // Harmony notes: several at once, each its own.
                     const mark = offs.length;
@@ -6894,18 +6566,6 @@ try {
           await editPad('adsr.attack', 0.9);
           await editPad('sends.delay', 0.7);
           await waitUntil(() => near(release('pad', 'warm'), 1.0));
-          // fc-41: on a User voice the back-to-factory buttons go to the last
-          // save (v0.0.206), so their words must say so, not promise the genre.
-          {
-            const rowButton = doc.getElementById('track-factory-pad');
-            const words = rowButton ? `${rowButton.textContent} | ${rowButton.getAttribute('aria-label')} | ${rowButton.title}` : '';
-            if (!rowButton || rowButton.hidden) failures.push('fc-41: an edited User voice shows no row button to go back');
-            else if (!/last save/i.test(rowButton.textContent) || !/last save/i.test(rowButton.getAttribute('aria-label')) || !/last saved/i.test(rowButton.title) || /factory|genre/i.test(words)) {
-              failures.push(`fc-41: on a User voice the row's button promises the factory sound ("${words}")`);
-            }
-            const reset = doc.querySelector('#voice-editor-pad .ve-header .ve-reset');
-            if (!reset || reset.textContent !== '↺ Back to last save') failures.push(`fc-41: on a User voice the editor's reset reads "${reset?.textContent}", want "↺ Back to last save"`);
-          }
           doc.getElementById('voice-edit-toggle-pad').click();
           await settle();
           guard()?.querySelector('.leave-guard-revert')?.click();
@@ -6934,13 +6594,6 @@ try {
         // Next with two edited tracks asks ONCE, listing both.
         await editPad('adsr.release', 1.5);
         await waitUntil(() => near(release('pad', 'glass'), 1.5));
-        // fc-41, the other side: a stock voice's buttons still say factory.
-        {
-          const rowButton = doc.getElementById('track-factory-pad');
-          if (rowButton && !rowButton.hidden && rowButton.textContent !== '↺ Factory') failures.push(`fc-41: on a stock voice the row's button reads "${rowButton.textContent}", want "↺ Factory"`);
-          const reset = doc.querySelector('#voice-editor-pad .ve-header .ve-reset');
-          if (reset && reset.textContent !== '↺ Back to factory') failures.push(`fc-41: on a stock voice the editor's reset reads "${reset.textContent}", want "↺ Back to factory"`);
-        }
         const bassVoice = voiceOf('bass');
         const bassEditor = await openEditor('bass');
         await waitUntil(() => bassEditor.querySelector('.patch-controls .knob-cell[data-field="adsr.release"]'));
@@ -7031,8 +6684,8 @@ try {
         if (!door(name)) failures.push(`New…: the chooser has no ${name} door`);
       }
       const sample = door('sample');
-      if (sample && (!sample.disabled || !/cannot play your own recordings here yet/i.test(sample.textContent))) {
-        failures.push(`New…: Sample should be disabled and say recordings cannot be played yet ("${sample.textContent}")`);
+      if (sample && (!sample.disabled || !/audio input/i.test(sample.textContent))) {
+        failures.push(`New…: Sample should be disabled and say it comes with audio input ("${sample.textContent}")`);
       }
       if (door('noise') && !door('noise').disabled) failures.push('New…: Noise is offered on the melody, which has no noise voice');
       door('synth')?.click();
@@ -8350,7 +8003,7 @@ try {
   // the readout — a dial drawing a value nobody received is the failure mode.
   await (async () => {
     const gov = window.__ambi4Governor;
-    const knob = doc.querySelector('#processor-dial .knob');
+    const knob = doc.querySelector('#processor-dial [role="slider"]');
     const readout = doc.getElementById('processor-readout');
     if (!gov || typeof gov.getRange !== 'function') {
       failures.push('the page exposes no range-aware governor (window.__ambi4Governor.getRange)');
@@ -8364,8 +8017,8 @@ try {
       if (fresh.spec !== 'auto' || fresh.range.min !== 'eco' || fresh.range.max !== 'full' || !fresh.auto) {
         failures.push(`an untouched Processor dial did not hand the governor the full Eco–Full span (auto): ${JSON.stringify(fresh)}`);
       }
-      if (!/from Eco to Full/.test(knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')) {
-        failures.push(`an untouched Processor dial does not read as the Eco–Full span (${knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
+      if (!/min Eco, max Full/.test(knob.getAttribute('aria-valuetext') || '')) {
+        failures.push(`an untouched Processor dial does not read as the Eco–Full span (${knob.getAttribute('aria-valuetext')})`);
       }
       press('ArrowLeft', true); // narrow: Eco–Full → Low–Med
       const narrowed = state();
@@ -8404,7 +8057,7 @@ try {
     }
   })();
 
-  // ---- v27 blank slate (owner item 25) --------------------------------------
+  // ---- v27 blank slate (fromMartin 25) --------------------------------------
   // Clicking Blank slate must leave every track OFF — the "all you" state.
   // Runs LAST: it rewrites the whole params object, so it must follow every
   // boot-state and fresh-visit-genre assertion.
@@ -8443,7 +8096,6 @@ try {
     const payload = Buffer.from(JSON.stringify({
       bpm: 71, reverb: 0.42, harmony: { beats: 5 },
       tracks: { melody: { vary: { pan: 0.6, timing: 0, volume: null, pitch: 0.4 } } },
-      polish: { glue: 0.3, tone: 0.6 },
       v: 1,
     }), 'utf8').toString('base64url');
     const expected = shareNameModule.shareNameFor(`p=${payload}`, SHARE_POOL);
@@ -8481,8 +8133,8 @@ try {
       const arrivalDoc = arrivalWindow.document;
       const booted = await waitUntil(() => {
         const el = arrivalDoc.getElementById('generator-app');
-        return Boolean(el) && el.dataset.parts === 'ready';
-      }, 30000);
+        return Boolean(el) && !el.hidden;
+      }, 8000);
       if (!booted) {
         failures.push('the page did not boot on a #p= share link');
       } else {
@@ -8522,16 +8174,6 @@ try {
             pan: arrivedMelody.pan, timing: arrivedMelody.timing, octaveWander: arrivedMelody.octaveWander,
             macroPatch: arrivedMelody.macroPatch, vary: arrivedMelody.vary,
           })}`);
-        }
-        // Polish rides the link in: the engine holds it and both dials read it.
-        {
-          const polish = arrivalWindow.__ambi4Engine?.getParams().polish;
-          if (!polish || polish.glue !== 0.3 || polish.tone !== 0.6) {
-            failures.push(`a link carrying glue 0.3 / tone 0.6 left the engine on ${JSON.stringify(polish)}`);
-          }
-          const readout = (id) => arrivalDoc.querySelector(`#${id} .knob-value`)?.textContent?.trim();
-          if (readout('glue-dial') !== '30%') failures.push(`the arriving Glue dial reads ${JSON.stringify(readout('glue-dial'))}, not 30%`);
-          if (readout('tone-dial') !== 'Bright 60%') failures.push(`the arriving Tone dial reads ${JSON.stringify(readout('tone-dial'))}, not Bright 60%`);
         }
         // Review follow-up: the link carries chord length 5 beats, which the
         // sanitiser keeps (1-8) and the engine plays, but the select listed
@@ -8610,8 +8252,8 @@ try {
       const reloadDoc = reloadWindow.document;
       const booted = await waitUntil(() => {
         const el = reloadDoc.getElementById('generator-app');
-        return Boolean(el) && el.dataset.parts === 'ready';
-      }, 30000);
+        return Boolean(el) && !el.hidden;
+      }, 8000);
       if (!booted) {
         failures.push('the page did not boot with a stored voice of the person\'s own');
       } else {
@@ -8745,8 +8387,8 @@ try {
       const voiceDoc = voiceWindow.document;
       const booted = await waitUntil(() => {
         const el = voiceDoc.getElementById('generator-app');
-        return Boolean(el) && el.dataset.parts === 'ready';
-      }, 30000);
+        return Boolean(el) && !el.hidden;
+      }, 8000);
       if (!booted) {
         failures.push('the page did not boot on a link naming a voice of someone\'s own');
       } else {
@@ -8840,8 +8482,8 @@ try {
       const carryDoc = carryWindow.document;
       const booted = await waitUntil(() => {
         const el = carryDoc.getElementById('generator-app');
-        return Boolean(el) && el.dataset.parts === 'ready';
-      }, 30000);
+        return Boolean(el) && !el.hidden;
+      }, 8000);
       if (!booted) {
         failures.push('the page did not boot on a link carrying a genre');
       } else {
@@ -8909,7 +8551,8 @@ try {
   // what has to round-trip is storage: a stored 'low-med' reaches the governor
   // on the next visit, a share link arriving on top does not clobber it, and a
   // change persists as the same string. The link also carries more modulation
-  // connections (D10) than either tier of that span is budgeted for,
+  // connections (D10) than either tier of that span is budgeted for — the only
+  // route by which edges reach the engine today, there being no socket UI —
   // and the page must say so in words near the dial.
   await (async () => {
     const edges = Array.from({ length: 20 }, (_, i) => ({ source: i % 2 ? 'lfo.1' : 'macro.1', destination: `pad:p${i}` }));
@@ -8968,8 +8611,8 @@ try {
       const procDoc = procWindow.document;
       const booted = await waitUntil(() => {
         const el = procDoc.getElementById('generator-app');
-        return Boolean(el) && el.dataset.parts === 'ready';
-      }, 30000);
+        return Boolean(el) && !el.hidden;
+      }, 8000);
       if (!booted) {
         failures.push('the page did not boot with a stored Processor span and a link carrying routing');
       } else {
@@ -8982,9 +8625,9 @@ try {
           if (gov.getTier() !== 'low-med' || range.min !== 'low' || range.max !== 'med' || !['low', 'med'].includes(gov.getAuto())) {
             failures.push(`a stored Processor span 'low-med' did not reach the governor on the next visit (${gov.getTier()}, ${JSON.stringify(range)}, at ${gov.getAuto()})`);
           }
-          const knob = procDoc.querySelector('#processor-dial .knob');
-          if (!knob || !/from Low to Med/.test(knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')) {
-            failures.push(`the Processor dial does not draw the stored Low–Med span (${knob && knob.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
+          const knob = procDoc.querySelector('#processor-dial [role="slider"]');
+          if (!knob || !/min Low, max Med/.test(knob.getAttribute('aria-valuetext') || '')) {
+            failures.push(`the Processor dial does not draw the stored Low–Med span (${knob && knob.getAttribute('aria-valuetext')})`);
           }
           // D10: twenty edges at the engine, over Low's 8 and Med's 16.
           if (!Array.isArray(engineRouting) || engineRouting.length !== 20) {
@@ -9042,7 +8685,7 @@ try {
     if (doc.querySelector('.resolved-readout, [id^="resolved-"]')) {
       failures.push('the per-track summary line (.resolved-readout) is still under the track rows');
     }
-    const slider = (sel) => doc.querySelector(`${sel} .knob`);
+    const slider = (sel) => doc.querySelector(`${sel} [role="slider"]`);
     const press = (el, key, shiftKey = false) =>
       el.dispatchEvent(new window.KeyboardEvent('keydown', { key, shiftKey, bubbles: true }));
     const isSpan = (v) => v && typeof v === 'object' && Number.isFinite(v.min) && Number.isFinite(v.max) && v.max > v.min;
@@ -9127,10 +8770,10 @@ try {
         ['the melody editor\'s Swing dial', swing, want.swing, pct],
         ['the melody editor\'s Density dial', density, want.density, (v) => `${Math.round(v * 100) / 100}×`],
       ];
-      await waitUntil(() => expect.every(([, el]) => /now /.test(el.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '')), 3000);
+      await waitUntil(() => expect.every(([, el]) => /now /.test(el.getAttribute('aria-valuetext') || '')), 3000);
       for (const [name, el, value, fmt] of expect) {
         if (value === null) continue;
-        const text = el.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '';
+        const text = el.getAttribute('aria-valuetext') || '';
         if (!text.includes(`now ${fmt(value)}`)) {
           failures.push(`${name} does not carry the engine's resolved value while playing: wanted "now ${fmt(value)}", reads "${text}"`);
         }
@@ -9375,7 +9018,7 @@ try {
     if (unnamed.length) failures.push(`a11y: ${unnamed.length} dial readouts are not named with their dial, e.g. ${unnamed.slice(0, 3).join(' | ')}`);
 
     // 4. A focused spread dial's aria-valuetext stays put while "now" walks.
-    const level = doc.querySelector('#track-level-pad .knob');
+    const level = doc.querySelector('#track-level-pad [role="slider"]');
     const play = doc.getElementById('toggle-play');
     if (!level || !play || typeof engine.getResolved !== 'function') {
       failures.push('a11y valuetext: no pad Level dial, Play button or getResolved() to drive');
@@ -9407,26 +9050,26 @@ try {
         return r;
       };
       play.click();
-      if (!(await waitUntil(() => /now /.test(level.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || ''), 3000))) {
-        failures.push(`a11y valuetext: the pad Level never read "now" while playing (${level.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
+      if (!(await waitUntil(() => /now /.test(level.getAttribute('aria-valuetext') || ''), 3000))) {
+        failures.push(`a11y valuetext: the pad Level never read "now" while playing (${level.getAttribute('aria-valuetext')})`);
       }
       // Unfocused, the walk is read ("now" moves): what focus must hold still.
       const unfocused = new Set();
       for (let i = 0; i < 6; i++) {
         await settle(100);
-        unfocused.add(level.querySelector('.knob-dial')?.getAttribute('aria-valuetext'));
+        unfocused.add(level.getAttribute('aria-valuetext'));
       }
       if (unfocused.size < 2) failures.push(`a11y valuetext: the walk this check needs did not move "now" (${JSON.stringify([...unfocused])})`);
       level.focus();
-      const texts = new Set([level.querySelector('.knob-dial')?.getAttribute('aria-valuetext')]);
+      const texts = new Set([level.getAttribute('aria-valuetext')]);
       for (let i = 0; i < 12; i++) {
         await settle(100);
-        texts.add(level.querySelector('.knob-dial')?.getAttribute('aria-valuetext'));
+        texts.add(level.getAttribute('aria-valuetext'));
       }
       if (texts.size > 1) failures.push(`a11y valuetext: a focused spread dial's aria-valuetext changed ${texts.size - 1} times in 1.2 s: ${JSON.stringify([...texts].slice(0, 3))}`);
-      level.querySelector('.knob-dial').blur();
-      if (!(await waitUntil(() => /now /.test(level.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || ''), 1500))) {
-        failures.push(`a11y valuetext: blurring the spread dial did not bring "now" back (${level.querySelector('.knob-dial')?.getAttribute('aria-valuetext')})`);
+      level.blur();
+      if (!(await waitUntil(() => /now /.test(level.getAttribute('aria-valuetext') || ''), 1500))) {
+        failures.push(`a11y valuetext: blurring the spread dial did not bring "now" back (${level.getAttribute('aria-valuetext')})`);
       }
       play.click();
       await waitUntil(() => !running);

@@ -129,7 +129,7 @@ const visibleKnob = (page, scope, label, pick = null) =>
     if (!k) return null;
     k.scrollIntoView({ block: 'center' });
     const r = k.getBoundingClientRect();
-    return { label: k.getAttribute('aria-label'), index: at, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
+    return { label: k.getAttribute('aria-label'), index: at, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.getAttribute('aria-valuetext') };
   }, [scope, label || null, pick]);
 
 const openFoldFor = async (page, selector) => {
@@ -203,7 +203,7 @@ export default async function drive(bridgePage) {
       await page.goto('about:blank');
       const t0 = Date.now();
       await page.goto(url, { waitUntil: 'commit', timeout: 45000 });
-      await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 30000 });
+      await page.waitForSelector('#generator-app:not([hidden])', { timeout: 30000 });
       const tApp = Date.now() - t0;
       await page.waitForFunction(() => !!window.__ambi4Engine, null, { timeout: 30000 });
       const tEngine = Date.now() - t0;

@@ -14,9 +14,7 @@
  *    pad RELEASED, never cut;
  *  - a new chord struck mid-bar moves the bass on the next beat, the note it
  *    lets go of released; the pad waits for the barline; not when the band
- *    listens for a melody; in a hidden tab, where the next bar's bass is
- *    already booked, the moved bass sounds from that beat (it used to slur
- *    onto the booked note and stay silent until the barline);
+ *    listens for a melody;
  *  - Follow my tempo nudges the band's barlines toward a player who sits
  *    behind the beat, at most 20 ms a bar, never a jump; off, the grid stays.
  *
@@ -182,11 +180,11 @@ const triadOf = (d) => {
 };
 
 /** Run `bars` bars, calling at(engine, now) at every step. */
-async function run(bars, at = () => {}, { hidden = false, follow = false, listen = null, seed = 4242 } = {}) {
+async function run(bars, at = () => {}, { hidden = false, follow = false, listen = null } = {}) {
   liveContexts.length = 0;
   globalThis.document = { hidden };
   try {
-    const engine = engineModule.createEngine(PARAMS, { rng: seededRng(seed) });
+    const engine = engineModule.createEngine(PARAMS, { rng: seededRng(4242) });
     if (follow) engine.setJamTempo(true);
     if (listen) engine.setJamListen(listen);
     const notes = [];
@@ -267,26 +265,9 @@ async function pick(opts) {
 
 const chordTone = (tones) => (n) => tones.triad.has(pc(n.midi));
 
-/**
- * The "bass not cut" checks bite only when a bass note is SOUNDING at the
- * change: with seed 4242 every bass note had ended before the beat Jam moved
- * on, so they passed with Jam's bass release fade removed. BASS_SEED's groove
- * holds a bass note across beat 4 of bar 3 and across beat 2 of bar 4, the
- * two changes below; heldAcross() asserts it, so a groove that stops holding
- * there fails loudly instead of going quiet. Proved: with jamMoveBass's
- * JAM.BASS_RELEASE dropped from its jamClear call, both checks fail.
- */
-const BASS_SEED = 499;
-// Begun before Jam decides the change (DECIDE_AHEAD, 0.2 s, before it), so a
-// cut is a stop called after the note began, which is what cutAt() counts.
-const heldAcross = (r, at) => r.notes.filter((n) => n.track === 'bass'
-  && n.time < at - 0.25 && n.time + n.duration > at + 0.2
-  && n.sources.some((s) => typeof s.startedAt === 'number' && s.startedAt < at - 0.25));
-
 test('visible: a chord struck 50 ms before the barline moves pad and bass on the next beat, the old pad released', async () => {
-  const { reference, d, tones, L } = await pick({ seed: BASS_SEED });
-  assert.ok(heldAcross(reference, L + BEAT).length, 'no bass note held across the next beat: the cut check would be vacuous');
-  const jam = await run(6, player(triadOf(d), L - 0.05, L + 1.2), { seed: BASS_SEED });
+  const { reference, d, tones, L } = await pick({});
+  const jam = await run(6, player(triadOf(d), L - 0.05, L + 1.2));
   // The barline itself was decided before the chord arrived: it plays the reference.
   const padOnBar = heardIn(jam, 'pad', L - 0.05, L + 0.05);
   assert.ok(padOnBar.length >= 2, 'no pad struck at the barline');
@@ -324,20 +305,15 @@ test('hidden tab: a chord struck 150 ms before the barline lands ON it, though t
 
 for (const hidden of [false, true]) {
   test(`${hidden ? 'hidden' : 'visible'}: a chord changed mid-bar moves the bass on the next beat; the pad waits for the barline`, async () => {
-    const { reference, d, tones, L } = await pick({ hidden, seed: BASS_SEED });
-    // Struck just after the beat before one a bass note is held across, so
-    // the bass moves while that note is sounding (beat 3 or 4 of bar 3).
-    const beat = [L - 2 * BEAT, L - BEAT].find((t) => heldAcross(reference, t).length);
-    assert.ok(beat !== undefined, 'no bass note held across beat 3 or 4 of bar 3: the cut check would be vacuous');
-    const struck = beat - BEAT + 0.01;
-    const jam = await run(6, player(triadOf(d), struck, struck + 2.5), { hidden, seed: BASS_SEED });
+    const { reference, d, tones, L } = await pick({ hidden });
+    const struck = L - BAR + BEAT + 0.01; // just after beat 2 of bar 3
+    const jam = await run(6, player(triadOf(d), struck, struck + 2.5), { hidden });
     const before = (r) => heardIn(r, 'bass', L - BAR, struck).map((n) => [n.midi, +n.time.toFixed(4)]);
     assert.deepEqual(before(jam), before(reference), 'the bass moved before the chord was played');
     const told = jam.jams.find((e) => e.degree === d);
     assert.ok(told && told.bass === true, 'no jam event saying the bass moved');
     const change = told.time;
     assert.ok(change > struck && change <= struck + BEAT + 1e-6, `the bass moved at ${change}, not on the beat after ${struck}`);
-    assert.ok(Math.abs(change - beat) < 1e-6, `the bass moved at ${change}, not at ${beat}, where its note is held`);
     assert.ok(change < L - 1e-6, 'the bass waited for the barline');
     const moved = heardIn(jam, 'bass', change, L);
     assert.ok(moved.length >= 1, 'no bass between the next beat and the barline');

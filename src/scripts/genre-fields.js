@@ -33,9 +33,6 @@
  *   chordLanguage.substitutionRules    [{ from, to, prob }]
  *   chordLanguage.modeNumerals         { <mode>: { <numeral>: <numeral> } }
  *                                      e.g. { "aeolian": { "II": "VII" } }
- *   chordLanguage.chordsAs             'scale' (or absent): chords stacked from
- *                                      the mode; 'written': as each symbol says
- *                                      ("bII7", "VI7b9"), rows and substitutions
  *   chordLanguage.extensionBias        number 0..1
  *   chordLanguage.hookRule             { chance, when, order, pool: [...] } (engine-sanitised)
  *   grooveGrammar.anchorPatterns,
@@ -44,8 +41,7 @@
  *                                      only whether EVERY name is holdOne/longShort
  *   grooveGrammar.pocketMs             [lo, hi] milliseconds
  *   instrumentation.perTrack.<track>   { state, voice, level, randomness,
- *                                      autoThreshold, entersAt (bars),
- *                                      voiceRule, grooveRule (bass),
+ *                                      autoThreshold, voiceRule, grooveRule (bass),
  *                                      motifRule, motif (melody),
  *                                      variantRule, fillRule (percussion) }
  *   instrumentation.reverbTail         seconds
@@ -79,7 +75,6 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.chordLanguage.progressionGrammar',
   'essence.chordLanguage.substitutionRules',
   'essence.chordLanguage.modeNumerals',
-  'essence.chordLanguage.chordsAs',
   'essence.chordLanguage.extensionBias',
   'essence.chordLanguage.harmonicRhythm',
   'essence.chordLanguage.hookRule',
@@ -92,7 +87,6 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.level',
   'essence.instrumentation.perTrack.*.randomness',
   'essence.instrumentation.perTrack.*.autoThreshold',
-  'essence.instrumentation.perTrack.*.entersAt',
   // The per-track RULES (Now / Chance / Pool), each set in its own editor.
   'essence.instrumentation.perTrack.*.voiceRule',
   'essence.instrumentation.perTrack.*.grooveRule',
