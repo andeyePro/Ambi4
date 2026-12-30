@@ -16,10 +16,12 @@
  * reaches no destination is never run.
  */
 
-import { createWavWriter } from './wav-export.js';
+import { createWavWriter, withFadedEdges } from './wav-export.js';
 
 export const WAV_CHANNELS = 2;
 const CHUNK_FRAMES = 4096;
+/** Each end of a take fades over this, so it neither starts nor stops on a click. */
+export const WAV_EDGE_SECONDS = 0.01;
 
 // Every render quantum is posted as it is rendered, nothing held back: a
 // context suspended by a pause never answers a flush, so anything a worklet
@@ -88,11 +90,11 @@ export function wavCaptureProblem(node, g = globalThis) {
   const ctx = node && node.context;
   if (!ctx) {
     const any = typeof g.AudioWorkletNode === 'function' || typeof g.ScriptProcessorNode === 'function';
-    if (!any) return 'This browser cannot hand raw audio to the page (it has neither AudioWorklet nor ScriptProcessor), so Save as WAV is unavailable here.';
+    if (!any) return 'This browser cannot capture the page’s sound, so Save as WAV is unavailable here.';
     return 'Press Play first: Save as WAV captures the music as it plays.';
   }
   if (!hasWorklet(ctx, g) && !hasScriptProcessor(ctx)) {
-    return 'This browser cannot hand raw audio to the page (it has neither AudioWorklet nor ScriptProcessor), so Save as WAV is unavailable here.';
+    return 'This browser cannot capture the page’s sound, so Save as WAV is unavailable here.';
   }
   if (ctx.state !== 'running') return 'Press Play first: Save as WAV captures the music as it plays.';
   return null;
@@ -110,10 +112,11 @@ export async function startWavCapture(node, { maxSeconds = 600, onProgress, onFu
   if (problem) throw new Error(problem);
   const ctx = node.context;
   const sampleRate = Math.round(ctx.sampleRate);
-  const writer = createWavWriter({
-    sampleRate, channelCount: WAV_CHANNELS, maxFrames: Math.floor(maxSeconds * sampleRate),
+  const maxFrames = Math.floor(maxSeconds * sampleRate);
+  const writer = withFadedEdges(createWavWriter({
+    sampleRate, channelCount: WAV_CHANNELS, maxFrames,
     Blob: typeof g.Blob === 'function' ? g.Blob : null,
-  });
+  }), { edge: Math.round(WAV_EDGE_SECONDS * sampleRate), maxFrames });
   let fullSent = false;
   let stopped = false;
   const accept = (channels) => {
@@ -148,7 +151,7 @@ export async function startWavCapture(node, { maxSeconds = 600, onProgress, onFu
   if (!tap) {
     if (!hasScriptProcessor(ctx)) {
       try { mute.disconnect(); } catch { /* never connected further */ }
-      throw new Error('This browser refused the audio tap, so Save as WAV is unavailable here.');
+      throw new Error('This browser would not let the page capture its sound, so Save as WAV is unavailable here.');
     }
     tap = ctx.createScriptProcessor(CHUNK_FRAMES, WAV_CHANNELS, 1);
     try { tap.channelCountMode = 'explicit'; tap.channelInterpretation = 'speakers'; } catch { /* fixed on some engines */ }

@@ -179,14 +179,14 @@ const bufferOf = (...channels) => ({ numberOfChannels: channels.length, getChann
 
 test('with nothing to tap, the page gets words, not a throw', async () => {
   const none = {};
-  assert.match(wavCaptureProblem(null, none), /neither AudioWorklet nor ScriptProcessor/);
+  assert.match(wavCaptureProblem(null, none), /cannot capture the page’s sound/);
   assert.match(wavCaptureProblem(null, { ScriptProcessorNode: function () {} }), /Press Play first/);
   const { node } = fakeContext({ scriptProcessor: false });
-  assert.match(wavCaptureProblem(node, none), /neither AudioWorklet nor ScriptProcessor/);
+  assert.match(wavCaptureProblem(node, none), /cannot capture the page’s sound/);
   const paused = fakeContext({ state: 'suspended' });
   assert.match(wavCaptureProblem(paused.node, none), /Press Play first/);
   assert.equal(wavCaptureProblem(fakeContext().node, none), null);
-  await assert.rejects(startWavCapture(null, { g: none }), /neither AudioWorklet/);
+  await assert.rejects(startWavCapture(null, { g: none }), /cannot capture the page’s sound/);
 });
 
 test('the ScriptProcessor tap: mono in makes stereo out, the cap fires once, stop unhooks', async () => {
@@ -357,6 +357,46 @@ test('the worklet tap: a take stopped while the context is suspended keeps every
   ctx.state = 'suspended';
   const done = await cap.stop();
   assert.equal(done.frames, quanta * 128, `stopped while suspended: ${done.frames} of ${quanta * 128} frames kept`);
+});
+
+test('a take fades in and out: neither end of the file is a step, and its length is exact', async () => {
+  const { withFadedEdges } = await import('../src/scripts/wav-export.js');
+  for (const chunk of [128, 100, 4096]) {
+    const total = 9600;
+    const w = withFadedEdges(createWavWriter({ sampleRate: 48000, channelCount: 2 }), { edge: 480 });
+    for (let at = 0; at < total; at += chunk) {
+      const n = Math.min(chunk, total - at);
+      w.push([new Float32Array(n).fill(0.5), new Float32Array(n).fill(-0.5)]);
+    }
+    const { parts, frames } = w.finish();
+    assert.equal(frames, total);
+    const file = new Uint8Array(await new Blob(parts).arrayBuffer());
+    for (const [c, level] of [[0, 0.5], [1, -0.5]]) {
+      const x = parseWav(file).channels[c];
+      assert.ok(Math.abs(x[0]) < 1e-3 && Math.abs(x[total - 1]) < 1e-3, `ends ${x[0]}, ${x[total - 1]}`);
+      let step = 0;
+      for (let i = 1; i < total; i++) step = Math.max(step, Math.abs(x[i] - x[i - 1]));
+      assert.ok(step < 0.002, `largest step ${step}`);
+      assert.ok(x.subarray(480, total - 480).every((v) => Math.abs(v - level) < 1e-3), 'the middle is untouched');
+    }
+  }
+  const short = withFadedEdges(createWavWriter({ sampleRate: 48000, channelCount: 1 }), { edge: 480, maxFrames: 300 });
+  short.push([new Float32Array(1000).fill(0.5)]);
+  assert.ok(short.full);
+  assert.equal(short.finish().frames, 300, 'the cap still holds');
+});
+
+test('a capture fades its own edges', async () => {
+  const src = { onaudioprocess: null };
+  const ctx = { state: 'running', sampleRate: 48000, destination: {}, createGain: () => ({ gain: { value: 1 }, connect() {}, disconnect() {} }), createScriptProcessor: () => Object.assign(src, { connect() {}, disconnect() {} }) };
+  const node = { context: ctx, connect() {}, disconnect() {} };
+  const cap = await startWavCapture(node, { g: {} });
+  const data = new Float32Array(4096).fill(0.5);
+  src.onaudioprocess({ inputBuffer: { numberOfChannels: 2, getChannelData: () => data } });
+  const { parts, frames } = await cap.stop();
+  assert.equal(frames, 4096);
+  const x = parseWav(new Uint8Array(await new Blob(parts).arrayBuffer())).channels[0];
+  assert.ok(Math.abs(x[0]) < 1e-3 && Math.abs(x[4095]) < 1e-3, `the take starts at ${x[0]} and ends at ${x[4095]}`);
 });
 
 let failures = 0;

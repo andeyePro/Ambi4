@@ -21,11 +21,12 @@
  * listing every failure, iff at least one check failed, the same contract
  * tests/all.mjs expects of every suite it discovers.
  */
+// all.mjs: clock (the audio clock is the wall clock)
 
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { JSDOM } from 'jsdom';
+import { JSDOM } from './lib/jsdom.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -106,7 +107,7 @@ async function checkBlock(name, fn) {
 
 let scenarioCounter = 0;
 
-async function bootScenario(SPEED = 6) {
+async function bootScenario(SPEED = 3) { // 6 made a half-second stall three seconds of music: a resync
   scenarioCounter += 1;
   const oscLog = []; // { t, node, type, freq, buffer? }
   let clockStart = null;
@@ -265,7 +266,7 @@ async function bootScenario(SPEED = 6) {
   const doc = window.document;
   const app = doc.getElementById('generator-app');
   const bootStarted = Date.now();
-  while (app.hidden && Date.now() - bootStarted < 8000) await sleep(25);
+  while (app.dataset.parts !== 'ready' && Date.now() - bootStarted < 30000) await sleep(25);
   if (app.hidden) throw new Error(`page never booted (scenario ${scenarioCounter})`);
 
   const engine = window.__ambi4Engine;
@@ -698,9 +699,16 @@ async function checkStagedCountdown() {
 
     let firstBarText = '';
     let sawDuringFirstBar = false;
+    // What a screen reader is told, which must not count the bars down aloud.
+    const spoken = new Set();
+    const listen = () => {
+      const heard = statusEl.querySelector('.status-heard') || statusEl;
+      if (/enter/i.test(heard.textContent)) spoken.add(heard.textContent.trim());
+    };
     const pollStarted = Date.now();
     while (Ctx.last.currentTime < barSeconds && Date.now() - pollStarted < 6000) {
       const text = (statusEl.textContent || '');
+      listen();
       if (/enters in/i.test(text)) {
         sawDuringFirstBar = true;
         firstBarText = text;
@@ -716,12 +724,18 @@ async function checkStagedCountdown() {
         `#transport-status is currently wired only to the sleep/alarm timers`
     );
 
-    while (Ctx.last.currentTime < barSeconds * 3.2 && Date.now() - pollStarted < 14000) await sleep(30);
+    while (Ctx.last.currentTime < barSeconds * 3.2 && Date.now() - pollStarted < 14000) { listen(); await sleep(30); }
     const laterText = (statusEl.textContent || '').trim();
     record(
       '[7b] STAGED COUNTDOWN: the countdown stops being named once the staged bar has passed',
       !/enters in/i.test(laterText),
       `#transport-status still reads "enters in" after the staged bar has passed: "${laterText}"`
+    );
+
+    record(
+      '[7d] STAGED COUNTDOWN: a screen reader is told who is still to enter, once, with no bar count',
+      spoken.size === 1 && [...spoken][0].includes(padLabel) && !/\d/.test([...spoken][0]),
+      `the live line spoke ${JSON.stringify([...spoken])}`
     );
 
     const namesTheHandWrittenTrack = new RegExp(bassLabel, 'i').test(firstBarText) && /enters in/i.test(firstBarText);
