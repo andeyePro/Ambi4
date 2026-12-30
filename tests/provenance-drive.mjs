@@ -30,10 +30,10 @@ export default async function drive(page) {
   const first = await page.evaluate(() =>
     document.getElementById('preset-provenance')?.textContent || '');
   check('the panel says what this grew from before anything is touched',
-    /style exactly as the app compiled it|blank slate|no record of what it grew from/.test(first),
+    /style exactly as the app drew it|blank slate|does not say what it grew from/.test(first),
     (v) => v === true);
   check('and does not claim any of it is the listener\'s yet',
-    /nothing of yours in it yet|nothing changed yet|no record/.test(first), (v) => v === true);
+    /nothing of yours in it yet|nothing changed yet|does not say/.test(first), (v) => v === true);
 
   await page.selectOption('#root', 'F');
   await page.waitForTimeout(700);

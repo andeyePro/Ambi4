@@ -86,7 +86,7 @@ export default async function drive(page) {
   const afterSelect = await page.evaluate(() => window.__pa.on.length);
   check('keys in the track select still do not play', afterSelect === beforeSelect, (v) => v === true);
 
-  // v0.0.84 (his item 95): closing the popover must NOT disarm the keys.
+  // v0.0.84 (owner item 95): closing the popover must NOT disarm the keys.
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
   const closedState = await page.evaluate(() => ({
