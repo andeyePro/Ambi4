@@ -2381,7 +2381,9 @@ Rebuild gaps (v0.0.317): every field above that changes the sound has a Rules
 panel control (src/scripts/genre-fields.js PANEL_FIELDS; the gate is
 tests/genre-rebuild-coverage.mjs, over EVERY genre): a Line-up row's Share
 dial is `perTrack.*.densityScale` (arp, melody, texture — the tracks the
-compiler reads one for), the Line-up's "more" holds `fallbackLists.motifs`
+compiler reads one for), its Voices are `perTrack.*.voice` and, where a track
+may play more than one, `perTrack.*.voiceRule` (each voice's weight, and whether
+it is drawn each piece, section or bar), the Line-up's "more" holds `fallbackLists.motifs`
 (the melody's opening cells, each typed as its shape, steps, beats and
 lengths) and `essence.process` (the arp editor's Phase, Additive and Shape),
 and Mood beside Save genre is `cluster` (the picker's grouping; never
@@ -2723,7 +2725,7 @@ pad / arp / melody / bass / texture / percussion, then bass level:
 - minimalism — glass, marimba, keys, sub, sparkle, tick — 0.58
 - new-age — choir, crystal, flute, round, chimes, hand — 0.55
 - soul-groove — strings, muted, tines, fingered, wash, soft — 0.64
-- synthwave — polysaw, crystal, keys, sawbass, cloud, soft — 0.68
+- synthwave — polysaw, crystal, keys, round, cloud, soft — 0.36 (as loud as its Saw bass was at 0.68)
 - techno-tools — glass, crystal, pluck (off), acid, colour, tick — 0.66
 
 Binding rules, and `tests/genre-smoke.mjs` holds all three:
@@ -2736,7 +2738,7 @@ Binding rules, and `tests/genre-smoke.mjs` holds all three:
   techno-tools) sit at the top of the level band.
 
 Re-keyed with the voices they follow: synthwave's pad patch (`warm` →
-`polysaw`) and bass patch (`round` → `sawbass`), techno-tools' bass patch
+`polysaw`), techno-tools' bass patch
 (`sub` → `acid`), and the two `source.fold` defiance dials that point at them.
 
 ## UI follow-up (owner: `src/pages/index.astro`)

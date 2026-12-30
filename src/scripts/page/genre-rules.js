@@ -167,6 +167,174 @@ export function createGenreRules(page) {
     ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]]))
     : v));
 
+  /**
+   * A track's voices as the Line-up shows them: one weighted row per voice a
+   * piece may play, and when it is drawn. A file writes that as `voice` plus,
+   * where there is a choice, a `voiceRule` (docs/engine-v2-contract.md).
+   * A rule on Hold (Chance 0) plays only its pick, so only the pick is shown.
+   * `voicesEdited` stays false until a person touches the rows, and an
+   * untouched track is written back exactly as it was filed.
+   */
+  const VOICE_WHEN = Object.freeze([['piece', 'drawn each piece'], ['section', 'drawn each section'], ['bar', 'drawn each bar']]);
+  // One voice: a track with no rule still slips to another of its voices now
+  // and then (the engine's wander), so the panel says which of the two it is.
+  const VOICE_ALONE = Object.freeze([['only', 'always this one'], ['roam', 'others now and then']]);
+  function voiceChoicesOf(spec) {
+    const rule = isPlainObject(spec.voiceRule) && spec.voiceRule.chance !== 0 ? spec.voiceRule : null;
+    const pool = weightedRows((Array.isArray(rule?.pool) ? rule.pool : [])
+      .map((entry) => (isPlainObject(entry) ? { value: entry.id, weight: entry.weight ?? 1 } : entry)));
+    const plain = !rule || (rule.chance === 1 && rule.order !== 'turn');
+    return {
+      voices: pool.length ? pool : (typeof spec.voice === 'string' ? [{ value: spec.voice, weight: 1 }] : []),
+      // 'kept': a rule set finer than these rows can say (a part Chance, or
+      // In turn, both from the voice editor) keeps its own way of drawing.
+      voiceWhen: pool.length > 1 ? (plain ? (rule.when || 'bar') : 'kept') : isPlainObject(spec.voiceRule) ? 'only' : 'roam',
+      voicesEdited: false,
+    };
+  }
+  /** The rows back as the file's `voice` and `voiceRule`. */
+  function voiceChoicesBack(spec) {
+    if (!spec.voicesEdited) {
+      return {
+        ...(spec.voice ? { voice: spec.voice } : {}),
+        ...(isPlainObject(spec.voiceRule) ? { voiceRule: structuredClone(spec.voiceRule) } : {}),
+      };
+    }
+    // One voice alone has no weight on screen, so none to be 0.
+    const only = (id) => ({ voice: id, voiceRule: { chance: 1, when: 'piece', pool: [{ id, weight: 1 }], order: 'weight' } });
+    if (spec.voices.length === 1) return spec.voiceWhen === 'roam' ? { voice: spec.voices[0].value } : only(spec.voices[0].value);
+    const pool = [];
+    for (const row of spec.voices) {
+      if (row.weight > 0 && !pool.some((entry) => entry.id === row.value)) pool.push({ id: row.value, weight: row.weight });
+    }
+    if (!pool.length) return {};
+    const voice = pool.reduce((best, entry) => (entry.weight > best.weight ? entry : best)).id;
+    if (pool.length === 1) return only(voice);
+    const kept = spec.voiceWhen === 'kept' && isPlainObject(spec.voiceRule) ? spec.voiceRule : null;
+    return {
+      voice,
+      voiceRule: kept ? { ...structuredClone(kept), pool } : { chance: 1, when: spec.voiceWhen, pool, order: 'weight' },
+    };
+  }
+
+  /**
+   * The Line-up's Voices: which voices this track may play, how often each is
+   * drawn against the others, and when. The same row as every other weighted
+   * list on the panel (a choice, its weight, a \u00d7, and + to add), side by side.
+   */
+  function voiceRows(parent, id, spec) {
+    const track = page.TRACK_LABELS[id] || id;
+    const bank = VOICE_LABELS[voiceSetOf(id)] || {};
+    const labelOf = (vid) => bank[vid] || vid;
+    const touch = () => { page.rulesModelDirty = true; spec.voicesEdited = true; };
+    const box = document.createElement('div');
+    box.className = 'rules-voices';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', `${track}: voices`);
+    // A redraw replaces the select that asked for it: hand the focus on.
+    const refocus = (i) => document.querySelectorAll(`.rules-lineup-row[data-track="${id}"] .rules-voice-pick`)[i]?.focus();
+    const shares = [];
+    const showShares = () => {
+      const total = spec.voices.reduce((sum, row) => sum + row.weight, 0);
+      shares.forEach(({ pill, words }, i) => {
+        const share = total > 0 ? spec.voices[i].weight / total : 0;
+        pill.style.setProperty('--share', `${Math.round(share * 100)}%`);
+        words.textContent = `${Math.round(share * 100)}%`;
+      });
+    };
+    spec.voices.forEach((entry, i) => {
+      const pill = document.createElement('div');
+      pill.className = 'rules-voice';
+      pill.dataset.voice = entry.value;
+      const pick = document.createElement('select');
+      pick.className = 'rule-chip rules-voice-pick';
+      pick.setAttribute('aria-label', `${track}: voice ${i + 1}`);
+      for (const vid of [...new Set([...Object.keys(bank), entry.value])]) {
+        const opt = document.createElement('option');
+        opt.value = vid;
+        opt.textContent = labelOf(vid);
+        opt.selected = vid === entry.value;
+        // Once each: a second row of one voice would only be a heavier first.
+        opt.disabled = vid !== entry.value && spec.voices.some((row) => row.value === vid);
+        pick.append(opt);
+      }
+      pick.addEventListener('change', () => { touch(); entry.value = pick.value; renderRulesUI(); refocus(i); });
+      describe(pick, 'A voice this track may play in pieces drawn from these rules.');
+      pill.append(pick);
+      if (spec.voices.length > 1) {
+        const weight = document.createElement('input');
+        weight.type = 'number';
+        weight.className = 'rules-weight rules-voice-weight';
+        weight.min = '0';
+        weight.max = '10';
+        weight.step = 'any';
+        weight.value = String(entry.weight);
+        weight.setAttribute('aria-label', `${track}: how often ${labelOf(entry.value)}`);
+        weight.addEventListener('input', () => {
+          const typed = Number(weight.value);
+          if (weight.value === '' || !Number.isFinite(typed)) return;
+          touch();
+          entry.weight = clamp(typed, 0, 10);
+          showShares();
+        });
+        weight.addEventListener('change', () => { weight.value = String(entry.weight); });
+        describe(weight, 'How often this voice is drawn against the others: 0 never, 1 as often as another 1, 2 twice as often. The percentage beside it is the odds that makes.');
+        const words = document.createElement('span');
+        words.className = 'rules-voice-share';
+        pill.append(weight, words);
+        shares.push({ pill, words });
+      }
+      pill.append(rulesButton('\u00d7', `Remove ${labelOf(entry.value)} from the ${track} voices`, () => {
+        touch();
+        spec.voices.splice(i, 1);
+        if (spec.voices.length === 1) {
+          spec.voices[0].weight = 1;
+          spec.voiceWhen = 'only';
+        }
+      }, 'rules-mini-button rules-remove'));
+      box.append(pill);
+    });
+    showShares();
+    if (!spec.voices.length) {
+      const any = document.createElement('span');
+      any.className = 'rules-voice-share';
+      any.textContent = 'any voice';
+      describe(any, 'With no voice here the track keeps the voice it already has.');
+      box.append(any);
+    }
+    // The next voice not listed yet; one that only plays when asked for
+    // (page.isOptInVoice) is never the one offered first.
+    const unused = Object.keys(bank).filter((vid) => !spec.voices.some((row) => row.value === vid));
+    const spare = unused.find((vid) => !page.isOptInVoice(id, vid)) || unused[0];
+    if (spare) {
+      box.append(rulesButton('+ voice', `Add a voice the ${track} may play`, () => {
+        touch();
+        spec.voices.push({ value: spare, weight: 1 });
+        if (spec.voices.length === 1) spec.voiceWhen = 'only';
+        else if (spec.voices.length === 2) spec.voiceWhen = 'piece';
+      }, 'secondary-button rules-add rules-voice-add'));
+    }
+    if (spec.voices.length) {
+      const alone = spec.voices.length === 1;
+      const when = document.createElement('select');
+      when.className = 'rule-chip rules-voice-when';
+      when.setAttribute('aria-label', alone ? `${track}: this voice alone, or others too` : `${track}: when a voice is drawn`);
+      for (const [value, text] of alone ? VOICE_ALONE : [...(spec.voiceWhen === 'kept' ? [['kept', 'drawn as its voice editor says']] : []), ...VOICE_WHEN]) {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = text;
+        when.append(opt);
+      }
+      when.value = spec.voiceWhen;
+      when.addEventListener('change', () => { touch(); spec.voiceWhen = when.value; });
+      describe(when, alone
+        ? 'Always this one keeps the track to this voice. Others now and then lets it slip to another of its voices for a while, more often as Randomness goes up.'
+        : 'When the track draws its voice: once for each piece, again at every new section, or at every bar.');
+      box.append(when);
+    }
+    parent.append(box);
+  }
+
   function buildRulesModel(genre) {
     const rules = effectiveGenreRules(genre);
     page.rulesModel = {
@@ -232,6 +400,7 @@ export function createGenreRules(page) {
             .map(([key, value]) => [key, structuredClone(value)])),
           state: ['off', 'auto', 'on'].includes(spec.state) ? spec.state : null,
           voice: typeof spec.voice === 'string' ? spec.voice : null,
+          ...voiceChoicesOf(spec),
           level: spanOf(spec.level),
           randomness: spanOf(spec.randomness),
           // v0.0.195: a filed voice rule rides through the form untouched.
@@ -664,37 +833,15 @@ export function createGenreRules(page) {
         state.addEventListener('change', () => { page.rulesModelDirty = true; spec.state = state.value || null; });
         describe(state, 'Whether this track plays in pieces drawn from these rules: Off never, Auto when the app wants it, On always.');
         row.append(state);
-        const voice = document.createElement('select');
-        voice.className = 'rule-chip';
-        voice.setAttribute('aria-label', `${page.TRACK_LABELS[id] || id}: voice`);
-        const bank = VOICE_LABELS[voiceSetOf(id)] || {};
-        const none = document.createElement('option');
-        none.value = '';
-        none.textContent = 'any voice';
-        if (!spec.voice) none.selected = true;
-        voice.append(none);
-        for (const [vid, label] of Object.entries(bank)) {
-          const opt = document.createElement('option');
-          opt.value = vid;
-          opt.textContent = label;
-          if (spec.voice === vid) opt.selected = true;
-          voice.append(opt);
-        }
-        if (spec.voice && !bank[spec.voice]) {
-          const opt = document.createElement('option');
-          opt.value = spec.voice;
-          opt.textContent = spec.voice;
-          opt.selected = true;
-          voice.append(opt);
-        }
-        voice.addEventListener('change', () => { page.rulesModelDirty = true; spec.voice = voice.value || null; });
-        describe(voice, 'The voice this track plays in pieces drawn from these rules.');
-        row.append(voice);
-        rulesSpanDial(row, `essence.perTrack.${id}.level`, spec.level, (pair) => { spec.level = pair; }, {
+        voiceRows(row, id, spec);
+        const dials = document.createElement('div');
+        dials.className = 'rules-dials';
+        row.append(dials);
+        rulesSpanDial(dials, `essence.perTrack.${id}.level`, spec.level, (pair) => { spec.level = pair; }, {
           label: 'Level', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
           hint: 'How loud this track sits in the mix, drawn from inside the span. Together the levels also set how loud the genre plays: the stock genres are levelled to within a few decibels of each other.',
         });
-        rulesSpanDial(row, `essence.perTrack.${id}.randomness`, spec.randomness, (pair) => { spec.randomness = pair; }, {
+        rulesSpanDial(dials, `essence.perTrack.${id}.randomness`, spec.randomness, (pair) => { spec.randomness = pair; }, {
           label: 'Variation', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
           hint: 'How much this track re-rolls its own material, drawn from inside the span.',
         });
@@ -704,13 +851,13 @@ export function createGenreRules(page) {
         // override. open question 50: unset, the compiler may lower it for a
         // piece whose arc never climbs that high (the hint says so, and
         // the lamp shows the live value).
-        rulesSpanDial(row, `essence.perTrack.${id}.autoThreshold`, spanOf(spec.autoThreshold ?? autoThresholdFloor(id)), (pair) => { spec.autoThreshold = pair[0]; }, {
+        rulesSpanDial(dials, `essence.perTrack.${id}.autoThreshold`, spanOf(spec.autoThreshold ?? autoThresholdFloor(id)), (pair) => { spec.autoThreshold = pair[0]; }, {
           label: 'Joins at', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
           hint: 'The energy at which this track joins when it is on Auto: 0 is always, 1 is only at full energy. Left at its default, a piece that never builds this far brings the track in at its own peak instead (the lamp says where); set it, and it waits for exactly this.',
         });
         // 27.0 beta 5: the bars before the track may enter. No override shows
         // the staged turn every piece has (the pad first, the kit last).
-        rulesSpanDial(row, `essence.perTrack.${id}.entersAt`, spanOf(spec.entersAt ?? page.engineModule?.STAGE_BARS?.[id] ?? 0), (pair) => { spec.entersAt = pair[0]; }, {
+        rulesSpanDial(dials, `essence.perTrack.${id}.entersAt`, spanOf(spec.entersAt ?? page.engineModule?.STAGE_BARS?.[id] ?? 0), (pair) => { spec.entersAt = pair[0]; }, {
           label: 'Enters', min: 0, max: 16, step: 1, span: false, format: entersText,
           hint: 'How many bars into the piece this track may first sound: 0 is at once. Left alone, a piece opens on the pad and the others follow a bar apart, the kit last, after 5. A track on Auto also waits for its Joins at. Steps you write yourself on a track that is On start at once.',
         });
@@ -718,7 +865,7 @@ export function createGenreRules(page) {
         // above — only where the compiler reads one, so no dial here
         // claims a power it does not have.
         if (SHARE_TRACKS.includes(id)) {
-          rulesSpanDial(row, `essence.perTrack.${id}.densityScale`, spanOf(spec.densityScale ?? 1), (pair) => { spec.densityScale = pair[0]; }, {
+          rulesSpanDial(dials, `essence.perTrack.${id}.densityScale`, spanOf(spec.densityScale ?? 1), (pair) => { spec.densityScale = pair[0]; }, {
             label: 'Share', min: 0, max: 2, step: 0.01, span: false, format: (v) => `${Math.round(v * 100) / 100}\u00d7`,
             hint: 'This track\u2019s share of the Density: 1 is as busy as the Density says, 0.5 half as busy, 2 twice. Only the arp, the melody and the texture take a share \u2014 the bass and the kit follow their grooves, and the pad has no rhythm of its own.',
           });
@@ -1222,10 +1369,9 @@ export function createGenreRules(page) {
         const spec = (m.perTrack || {})[id] || {};
         const out = isPlainObject(spec.extra) ? structuredClone(spec.extra) : {};
         if (spec.state) out.state = spec.state;
-        if (spec.voice) out.voice = spec.voice;
+        Object.assign(out, voiceChoicesBack(spec));
         if (spec.level) out.level = spanBack(spec.level);
         if (spec.randomness) out.randomness = spanBack(spec.randomness);
-        if (isPlainObject(spec.voiceRule)) out.voiceRule = structuredClone(spec.voiceRule);
         if (isPlainObject(spec.motifRule)) out.motifRule = structuredClone(spec.motifRule);
         if (isPlainObject(spec.motif)) out.motif = structuredClone(spec.motif);
         if (Number.isFinite(spec.autoThreshold)) out.autoThreshold = spec.autoThreshold;
@@ -1303,6 +1449,12 @@ export function createGenreRules(page) {
       const rows = form[key] || [];
       if (rows.length && !rows.some((row) => row.weight > 0)) {
         return `At least one ${what} needs a weight above 0 (or remove them all to stop ruling it).`;
+      }
+    }
+    for (const id of TRACK_IDS_BUILTIN) {
+      const spec = page.rulesModel?.perTrack?.[id];
+      if (spec?.voicesEdited && spec.voices.length > 1 && !spec.voices.some((row) => row.weight > 0)) {
+        return `${page.TRACK_LABELS[id] || id}: at least one voice needs a weight above 0.`;
       }
     }
     for (const entry of form.progressionGrammar) {
@@ -1545,9 +1697,17 @@ export function createGenreRules(page) {
         : (own || {});
       const sets = (key) => fresh && row[key] !== undefined && canonicalJson(row[key]) !== canonicalJson(before[key]);
       if (sets('voice')) lineUpVoiced.add(id);
-      if (!sets('voice') && typeof mine.voice === 'string') {
+      // The voices are one choice: the pick and the pool it is drawn from
+      // land together, and an untouched row leaves both as you set them.
+      const setsVoices = landWholeLineUp || (fresh && (sets('voice')
+        || canonicalJson(row.voiceRule ?? null) !== canonicalJson(before.voiceRule ?? null)));
+      if (!(setsVoices && row?.voice !== undefined) && typeof mine.voice === 'string') {
         track.voice = mine.voice;
         if (isPlainObject(mine.userVoice)) track.userVoice = structuredClone(mine.userVoice);
+      }
+      if (!setsVoices) {
+        if (isPlainObject(mine.voiceRule)) track.voiceRule = structuredClone(mine.voiceRule);
+        else delete track.voiceRule;
       }
       if (!sets('state') && typeof mine.state === 'string') track.state = mine.state;
       if (!sets('level') && mine.level !== undefined) track.level = structuredClone(mine.level);

@@ -93,7 +93,8 @@ function readRulesPanel(weightedIds) {
   out.standIns = q('#genre-rules-fold-standins .rules-standin-row').map((row) => q('select', row).map((s) => s.value));
   out.lineup = Object.fromEntries(q('#genre-rules-lineup-ui .rules-lineup-row').map((row) => {
     const selects = q(':scope > select', row);
-    return [row.dataset.track, { state: selects[0]?.value ?? null, voice: selects[1]?.value ?? null }];
+    return [row.dataset.track, { state: selects[0]?.value ?? null, voices: q('.rules-voice', row).map((v) => [v.querySelector('select').value, v.querySelector('input.rules-weight')?.value ?? null]),
+      when: row.querySelector('select.rules-voice-when')?.value ?? null }];
   }));
   out.progressions = q('#genre-rules-progressions-ui > .rules-row').map((row) => ({
     chords: q('select.rule-chip', row).map((s) => s.value),
@@ -353,7 +354,15 @@ export default async function drive(page) {
       if (!want) { fail(slug, `essence.instrumentation.perTrack.${track}`, 'no line-up row in A'); continue; }
       const row = `#genre-rules-lineup-ui .rules-lineup-row[data-track="${track}"]`;
       if (!(await selectIn(pb, `${row} > select >> nth=0`, want.state))) fail(slug, `essence.instrumentation.perTrack.${track}.state`, `"${want.state}" is not offered`);
-      if (!(await selectIn(pb, `${row} > select >> nth=1`, want.voice))) fail(slug, `essence.instrumentation.perTrack.${track}.voice`, `"${want.voice}" is not offered`);
+      if (await matchRows(pb, `${row} .rules-voice`, `${row} button.rules-voice-add`, 'button.rules-remove', want.voices.length)) {
+        for (let i = 0; i < want.voices.length; i++) {
+          const [voice, weight] = want.voices[i];
+          const pill = `${row} .rules-voice >> nth=${i}`;
+          if (!(await selectIn(pb, `${pill} >> select`, voice))) fail(slug, `essence.instrumentation.perTrack.${track}.voice`, `"${voice}" is not offered`);
+          if (weight !== null) await fillNumber(pb, `${pill} >> input.rules-weight`, weight);
+        }
+        if (want.when && !(await selectIn(pb, `${row} select.rules-voice-when`, want.when))) fail(slug, `essence.instrumentation.perTrack.${track}.voiceRule`, `drawn "${want.when}" is not offered`);
+      } else fail(slug, `essence.instrumentation.perTrack.${track}.voice`, 'could not make the voice count match');
     }
 
     // Progressions: clear the blank one, then write each row chord by chord.

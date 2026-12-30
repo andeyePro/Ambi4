@@ -5445,20 +5445,20 @@ try {
       if (!landed) failures.push(`rebuild gaps: Apply with bass Level 1% and Swing 2-7% left the engine at level ${JSON.stringify(engine.getParams().tracks?.bass?.level)}, swing ${engine.getParams().swing}`);
       // Back to the genre's own rules, so the editor below opens on Synthdrive as shipped.
       doc.getElementById('genre-rules-reset')?.click();
-      await waitUntil(() => Math.abs((engine.getParams().tracks?.bass?.level ?? -1) - 0.68) < 1e-9);
+      await waitUntil(() => Math.abs((engine.getParams().tracks?.bass?.level ?? -1) - 0.36) < 1e-9);
     }
     if (!panel.hidden) toggle.click();
 
-    // The voice editor: Saw bass, as Synthdrive ships it.
+    // The voice editor: the Round bass, as Synthdrive ships it.
     const editor = await openEditor('bass');
     await waitUntil(() => editor.querySelector('.patch-controls .knob-cell[data-field="adsr.attack"]'));
     const cell = (field) => editor.querySelector(`.patch-controls .knob-cell[data-field="${field}"]`);
-    const patch = () => engine.getParams().patches?.bass?.sawbass || {};
+    const patch = () => engine.getParams().patches?.bass?.round || {};
     const attack = cell('adsr.attack');
     const cutoff = cell('filter.cutoff');
     const fold = cell('source.fold');
     if (!attack || !cutoff || !fold) {
-      failures.push('rebuild gaps: the Saw bass editor has no Attack, Cutoff or Fold dial');
+      failures.push('rebuild gaps: the Round bass editor has no Attack, Cutoff or Fold dial');
       return;
     }
     if (offered(attack) !== '8 ms') failures.push(`rebuild gaps: Synthdrive's 8 ms bass Attack offers ${JSON.stringify(offered(attack))} to type, not "8 ms"`);

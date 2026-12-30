@@ -1209,8 +1209,15 @@ The Rules panel holds the whole essence (v0.0.178–179)
       dials (drag sideways to widen the draw span; click the readout and type
       "84-104"), then Time signatures, Modes and Chord changes as weighted
       rows (value, weight, ×, +), then Shape (structures), Colour, Dissonance,
-      Density, Hall, and the Line-up (each track's Off/Auto/On, voice, level,
-      variation).
+      Density, Hall, and the Line-up (each track's Off/Auto/On, its voices,
+      and its dials side by side).
+- [ ] In the Line-up press + voice on the pad and pick a second voice: each
+      voice shows a weight and its odds, which add up to 100%. Set the first
+      to 3: the odds read 75% and 25%. Apply, then Next a few times: about
+      one piece in four opens on the second voice. Set "drawn each section"
+      and Apply: the pad may change voice at a new section. Remove one: the
+      weight goes and the menu reads "always this one". Set "others now and
+      then" and the pad may slip to a voice you did not list.
 - [ ] Set Tempo to 200–200 and Apply: the piece is at 200 bpm, the button reads
       "Rules · edited", nothing else about the piece changed (same dice).
       Back to the genre's rules: the genre's own tempo returns.

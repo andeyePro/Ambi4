@@ -243,7 +243,7 @@ export const RULE_CHAPTERS = [
       {
         target: '#voice-editor-melody .rule[data-rule="voice"] .rule-chance-slot',
         reveal: 'chance',
-        text: 'Chance is how often a redraw happens, and the dial reads Hold at the bottom. Drag Voice chance all the way down to Hold and the melody keeps the voice it has for good. Choose Next afterwards and the rule is still yours: Next keeps held rules and redraws the rest.',
+        text: 'Chance is how often a redraw happens, and the dial reads Hold at the bottom. Drag Voice chance all the way down to Hold and the melody keeps the voice it has for good. Choose Next afterwards and the rule is still yours: Next keeps held rules and redraws the rest. To choose the voices every piece of a genre may play, open Rules beside the genre and press + voice in its Line-up.',
       },
     ],
   },

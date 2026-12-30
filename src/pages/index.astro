@@ -778,7 +778,7 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-arc-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-arc-label"></div>
           <span class="genre-rules-label" id="genre-rules-colour-label">Colour, dissonance, density, hall</span>
           <div id="genre-rules-colour-ui" class="rules-dials" role="group" aria-labelledby="genre-rules-colour-label"></div>
-          <span class="genre-rules-label" id="genre-rules-lineup-label">Line-up — each track's part: whether it plays, which voice, how loud, how much it varies; "more" holds the melody's opening cells and the arp's process</span>
+          <span class="genre-rules-label" id="genre-rules-lineup-label">Line-up — each track's part: whether it plays, which voices it may play and how often each, how loud, how much it varies; "more" holds the melody's opening cells and the arp's process</span>
           <div id="genre-rules-lineup-ui" class="rules-rows rules-lineup" role="group" aria-labelledby="genre-rules-lineup-label"></div>
           <!-- Rebuild gaps (v0.0.317): the melody's opening cells and the arp's
                process, behind the Line-up's own "more". -->
@@ -14051,7 +14051,7 @@ const VOICES: Record<string, [string, string][]> = {
       }
       {
         const slot = document.getElementById('genre-rules-info');
-        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove every rule in a section and the app decides that part itself. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, Apply makes it a New genre of your own, and Save genre keeps it.');
+        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Change them and Apply: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove every rule in a section and the app decides that part itself. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). In the Line-up, Voices lists every voice a track may play: + voice adds one, the number is how often it is drawn against the others (the percentage beside it is the odds), and the menu after them says whether it is drawn each piece, each section or each bar. With one voice, the menu says whether the track always plays it or slips to others now and then. Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, Apply makes it a New genre of your own, and Save genre keeps it.');
       }
       {
         const slot = document.getElementById('genre-rules-save-info');
@@ -19124,7 +19124,9 @@ const VOICES: Record<string, [string, string][]> = {
        * values are laid back over the base: link-bases-0318.json, measured
        * against that build, the same for every seed. The rungs written by
        * reachAutoTracks, which came after it and move with the draw, are
-       * taken out. Fixed for good: nothing is ever added to that file.
+       * taken out. A value there never changes; a genre is added only when its
+       * own values first move away from that build's (Synthdrive's bass, 27.0
+       * beta 7), with the values that build had.
        */
       function linkBaseOf(kind, id, params, genre = null) {
         const out = structuredClone(params);
@@ -20545,6 +20547,26 @@ const VOICES: Record<string, [string, string][]> = {
       margin-bottom: 10px;
     }
 
+    /* A dial cell fills its line everywhere else (.knob-cell); here the dials
+       sit side by side, each as wide as its own words. */
+    .rules-dials > .rules-dial {
+      flex: 0 0 auto;
+      width: 5.5rem;
+    }
+    #genre-rules-tempo-ui > .rules-dial {
+      width: 7rem;
+    }
+    /* Four to a line on a phone. */
+    @media (max-width: 32.5em) {
+      .rules-dials:not(#genre-rules-tempo-ui) {
+        gap: 10px 0;
+      }
+      .rules-dials:not(#genre-rules-tempo-ui) > .rules-dial {
+        width: 25%;
+        min-width: 4.75rem;
+      }
+    }
+
     .rules-dial input[type='number'] {
       width: 4.5rem;
       margin-right: 6px;
@@ -20681,9 +20703,63 @@ const VOICES: Record<string, [string, string][]> = {
       min-width: 0;
     }
 
-    /* v0.0.179: the line-up rows — a name, two chips, two dials. */
+    /* The line-up: a track's name, whether it plays and its voices on one
+       line, its dials side by side under them. */
     .rules-lineup-row {
       align-items: center;
+      gap: 6px 8px;
+      padding: 8px 0 0;
+      border-top: 1px solid var(--border);
+    }
+    .rules-lineup-row > .rules-dials {
+      flex: 1 0 100%;
+      margin-bottom: 6px;
+    }
+    .rules-voices {
+      display: flex;
+      flex: 1 1 14rem;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    /* One voice a piece may draw. The line along its foot is its odds. */
+    .rules-voice {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 100%;
+      padding: 3px 3px 5px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: linear-gradient(var(--accent-warm), var(--accent-warm)) left bottom / var(--share, 100%) 3px no-repeat;
+    }
+    .rules-voice-pick {
+      min-width: 0;
+      max-width: 9rem;
+    }
+    .rules-voice-weight {
+      width: 3.25rem;
+    }
+    .rules-voice-share {
+      min-width: 2.25rem;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+    .rules-voice-add {
+      align-self: center;
+      margin-top: 0;
+    }
+    /* Short weighted rows (a choice, its weight, a ×) sit side by side. */
+    #genre-rules-metres-ui,
+    #genre-rules-modes-ui,
+    #genre-rules-rhythm-ui,
+    #genre-rules-arc-ui,
+    #genre-rules-subs-ui {
+      flex-flow: row wrap;
+      align-items: center;
+      gap: 6px 16px;
     }
 
     .rules-lineup-name {

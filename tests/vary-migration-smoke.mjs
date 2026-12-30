@@ -374,6 +374,9 @@ function sketchbookMigrated() {
  * genre:acid-jazz, bossa, deep-house, new-age, soul-groove, synthwave and
  * techno-tools: arp lengths only (1 % in the last two), plus the onset of
  * sketchbook's 5/4 pad breath, 0.03 beats later.
+ *
+ * 27.0 beta 7: genre:synthwave moved because its bass is Round at
+ * Level 36% where it was Saw bass at 68%.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'c2e218a3628fc59316bbcf2c79a98c285cf4f9b8988527aa49df2a596ac3aa37',
@@ -398,7 +401,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'genre:minimalism': 'b825797ea1365a9ca545de3dc6166561f3fdf4d65ea34eef00ec2d9d0aea021d',
   'genre:new-age': '49524e58e6128e2f3af4a50b183ca1c4de5d47ab55a27b3f62dc0d8fd85015ff',
   'genre:soul-groove': '2115edb6752c774a35dc858581abc1194a5078d0be14c7d51fe160fb25b1f264',
-  'genre:synthwave': 'e500f9803e692544cd226c67f1c06ecee524bdf9ebe664d5b355cc440a552021',
+  'genre:synthwave': 'a7eb917d91f31d8939fceea47c05024609b80eb38601b640b4ed89d44ebe275f',
   'genre:techno-tools': '3d13670af56a9d9023d3ba477407e5188a1e3a0a4ea846605959375d88e03a0e',
 });
 

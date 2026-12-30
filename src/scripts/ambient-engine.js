@@ -8634,6 +8634,15 @@ export function createEngine(initialParams, options = {}) {
         if (sectionVoice.delete(name)) changed = true;
         if (wanderedVoice.delete(name)) changed = true;
         if (ruleMoment(name, rule, 'section')) changed = true;
+        // A track just handed its rule (a genre loaded by Next, an edited
+        // pool) is a new piece as far as its voice goes. Next does not
+        // restart the clock, so bar 0 never comes round again and a
+        // once-per-piece rule was never drawn: every piece after the first
+        // played the same voice.
+        if (only) {
+          pieceDrawPending.delete(name);
+          if (ruleMoment(name, rule, 'piece')) changed = true;
+        }
         continue;
       }
       const weights = config && config.voiceWeights;

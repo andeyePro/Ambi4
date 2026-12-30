@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-30
+
+- [x] **27.0 beta 7: choose the voices each track may play, dials side by side in Rules, and a mellower bass for Synthdrive**
+  - **Voices** (Rules, Line-up): each track lists the voices it may play. + voice adds one, a number sets how often it is drawn against the others, the percentage beside it is the odds, and a menu says whether it is drawn each piece, section or bar. With one voice, it says whether the track always plays it or slips to others now and then, as an unedited pad does. Save genre keeps the list (`genre-voice-pools-page`).
+  - **Layout**: the dials in Rules stand side by side, and short rows share a line. At 1280 wide the panel is 2,600 px tall instead of 5,676 (`genre-rules-layout-drive`).
+  - **Synthdrive's bass** is Round, about as loud as the Saw bass it replaces and with 17 dB less above 400 Hz. Saw bass is one pick away in Rules or the bass's voice list, and links made on 0.0.318 keep it. Its frozen digest in `vary-migration-smoke` moved on purpose; its notes did not.
+  - **Next now draws a once-per-piece voice every time.** While playing, only the first piece drew one; every Next after it kept the same voice.
+
 ## 2026-12-24
 
 - [x] **27.0 beta 6: opens faster, never loses your work, and leaves nothing behind when it stops**

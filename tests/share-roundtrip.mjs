@@ -723,7 +723,14 @@ if (alteredPath) {
     }
     // …and unaltered, the pin-less link still arrives whole (old links keep working).
     const old = await receive(encodeLink(bare), 'pin-old-link');
-    compare('pin-less link on this build', untouchedSent, old.params);
+    // A link with no compiler stamp is v0.0.318's, and Synthdrive's bass has
+    // changed since (27.0 beta 7): there it was the Saw bass, and stays so.
+    const then = structuredClone(untouchedSent);
+    then.tracks.bass = { ...old.params.tracks.bass };
+    then.patches.bass = structuredClone(old.params.patches.bass);
+    compare('pin-less link on this build', then, old.params);
+    const oldBass = old.params.tracks.bass;
+    if (oldBass.voice !== 'sawbass' || oldBass.level !== 0.68) failures.push(`pin-less link: its bass is ${oldBass.voice} at ${oldBass.level}, not v0.0.318's Saw bass at 0.68`);
     if (verbose) console.log(`  pin control on the altered build: ${bit.join(', ')} drew differently`);
     if (!untouchedPayload?.k) failures.push('pins: an untouched compact link carries no k');
     if (typeof untouchedPayload?.c !== 'string') failures.push(`pins: an untouched compact link carries no compiler stamp c (got ${JSON.stringify(untouchedPayload?.c)})`);
