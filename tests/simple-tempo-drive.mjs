@@ -69,7 +69,7 @@ export default async function drive(page) {
     const simple = document.querySelector('#speed-dial .knob');
     const adv = document.querySelector('#speed-dial-adv .knob');
     return simple && adv
-      ? { s: simple.getAttribute('aria-valuetext'), a: adv.getAttribute('aria-valuetext') }
+      ? { s: simple.querySelector('.knob-dial')?.getAttribute('aria-valuetext'), a: adv.querySelector('.knob-dial')?.getAttribute('aria-valuetext') }
       : null;
   });
   check('both views read the same bpm', !!mirrored && mirrored.s === mirrored.a, (v) => v === true);
@@ -100,7 +100,7 @@ export default async function drive(page) {
     return page.evaluate((id) => {
       const k = document.getElementById(id)?.querySelector('.knob');
       return {
-        valuetext: k?.getAttribute('aria-valuetext') || '',
+        valuetext: k?.querySelector('.knob-dial')?.getAttribute('aria-valuetext') || '',
         confirm: document.getElementById('dial-confirm')?.textContent || '',
       };
     }, slotId);
