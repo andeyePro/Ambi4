@@ -47,6 +47,7 @@ import {
   CHORD_QUALITIES, chordWords, isWrittenSlot, usualDegree, writtenName, writtenScaleSteps, writtenSlot, writtenStack,
 } from './written-chords.js';
 import { WALKING_FIELDS, walkLine, walkOpening } from './walking-bass.js';
+import { scaleCentsOf } from './melody-scales.js';
 export { WALKING_FIELDS };
 export {
   CHORD_QUALITIES, WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, isWrittenSlot, parseWrittenChord, splitWrittenChord,
@@ -2942,10 +2943,9 @@ function sanitiseTabRule(value, base, tabs, nullableChance) {
  */
 export const MOTIF_SHAPES = Object.freeze(['rise', 'fall', 'arch', 'dip', 'own']);
 export const MOTIF_RULE_WHEN = Object.freeze(['phrase', 'section', 'piece']);
-/** The melody's own numbers, each with its most; absent for 0. `blueNotes`: the
- * chance a phrase is sung in the blues scale of the key, whatever the chord.
- * `restBars`: how many bars at the end of every four it leaves free. */
-export const MELODY_FEEL = Object.freeze({ blueNotes: 1, restBars: 3 });
+/** The melody's own numbers, each with its most; absent for 0. `restBars`: how
+ * many bars at the end of every four it leaves free. */
+export const MELODY_FEEL = Object.freeze({ restBars: 3 });
 export const STABS_MAX = 4;
 /**
  * The pad's chord rhythm: one to four bars of steps ("x-----x---------", a
@@ -3151,7 +3151,7 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
         if (amount > 0) track[key] = amount;
       }
     }
-    // The melody's blue notes and the bars it leaves free, the pad's chord
+    // The melody's own scale and the bars it leaves free, the pad's chord
     // rhythm: sparse the same way, absent for none.
     if (name === 'melody') {
       for (const [key, top] of Object.entries(MELODY_FEEL)) {
@@ -3159,6 +3159,9 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
         if (amount > 0) track[key] = top > 1 ? Math.round(amount) : amount;
         if (!track[key]) delete track[key];
       }
+      const asked = scaleCentsOf(partial);
+      const scaleCents = asked === undefined ? scaleCentsOf(baseTrack) : asked;
+      if (scaleCents) track.scaleCents = scaleCents;
     }
     if (name === 'pad') {
       const stabs = cleanStabs(partial && 'stabs' in partial ? partial.stabs : baseTrack.stabs);
@@ -6795,6 +6798,9 @@ function buildGraph(ctx, tracks = TRACK_ORDER, mixFor = floorMix, rng = Math.ran
 // ---------------------------------------------------------------------------
 
 let voicesPromise = null;
+/** engine-voices' prepareVoices, once it has loaded. */
+let prepareVoices = null;
+const PREPARE_WAIT_MS = 600;
 
 /**
  * The voice library, or the fallback set if it is unavailable. Cached across
@@ -6804,7 +6810,10 @@ let voicesPromise = null;
 function loadVoices() {
   if (!voicesPromise) {
     voicesPromise = import('./engine-voices.js')
-      .then((mod) => (mod && mod.VOICES && typeof mod.VOICES === 'object' ? mod.VOICES : FALLBACK_VOICES))
+      .then((mod) => {
+        prepareVoices = mod?.prepareVoices ?? null;
+        return mod && mod.VOICES && typeof mod.VOICES === 'object' ? mod.VOICES : FALLBACK_VOICES;
+      })
       .catch(() => FALLBACK_VOICES);
   }
   return voicesPromise;
@@ -13197,21 +13206,20 @@ export function createEngine(initialParams, options = {}) {
    * out as a rising pair and a plunge. Moving the cell bodily keeps its
    * contour, which is the half of a motif an ear actually remembers.
    */
-  /** A melody note's pitch in octave 4: its step from the chord, or in the key's own blues scale. */
-  const melodyMidi = (note) => (note.blue ? scaleDegreeToMidi(note.degree, SCALES.blues, bar.rootPc, 4)
+  /** The melody's own scale in semitones, or null where it follows the chords. */
+  const melodyScale = () => params.tracks.melody.scaleCents?.map((cents) => cents / 100) ?? null;
+
+  /** A melody note's pitch in octave 4: its step from the chord, or in the melody's own scale. */
+  const melodyMidi = (note) => (note.own ? scaleDegreeToMidi(note.degree, note.own, bar.rootPc, 4)
     : scaleDegreeToMidi(chordAtBeat(note.beat).degree + note.degree, scaleAtBeat(note.beat), bar.rootPc, 4));
 
-  /** Whether the phrase this bar belongs to is sung in the blues scale. */
-  const phraseIsBlue = () => seededWalkDraw(bassSeed, `blue|${currentBarNumber - phraseBar}`)
-    < (params.tracks.melody.blueNotes ?? 0);
-
-  /** The step of the blues scale nearest `step` that belongs to `chord`: where a blue phrase ends. */
-  function nearestBlueTone(step, chord) {
-    const own = scaleOf(chord, bar.mode, bar.scale);
-    const tones = [0, 2, 4, 6].map((up) => (((scaleDegreeToMidi(chord.degree + up, own, bar.rootPc, 4)) % 12) + 12) % 12);
-    for (let away = 0; away < 6; away += 1) {
+  /** The step of `scale` nearest `step` within a quarter tone of a note of `chord`: where such a phrase ends. */
+  function nearestToneIn(scale, step, chord) {
+    const tones = [0, 2, 4, 6].map((up) => scaleDegreeToMidi(chord.degree + up, scaleOf(chord, bar.mode, bar.scale), bar.rootPc, 4));
+    const apart = (a, b) => Math.abs(((((a - b) % 12) + 18) % 12) - 6);
+    for (let away = 0; away < scale.length; away += 1) {
       for (const at of [step - away, step + away]) {
-        if (tones.includes(((scaleDegreeToMidi(at, SCALES.blues, bar.rootPc, 4) % 12) + 12) % 12)) return at;
+        if (tones.some((tone) => apart(tone, scaleDegreeToMidi(at, scale, bar.rootPc, 4)) < 0.5)) return at;
       }
     }
     return step;
@@ -13279,8 +13287,8 @@ export function createEngine(initialParams, options = {}) {
   /** The bar planMelody decided to play: its development, ornaments and leans. */
   function planMelodyCell(op, intensity, spread, density) {
     const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
-    const blue = phraseIsBlue();
-    const scaleLength = blue ? SCALES.blues.length : scale().length;
+    const own = melodyScale();
+    const scaleLength = own ? own.length : scale().length;
 
     const cell = developMotif(motif, op, { beatsPerBar: barBeats, scaleLength, rng });
     // A calm section shortens the cell from its tail rather than punching holes
@@ -13303,7 +13311,7 @@ export function createEngine(initialParams, options = {}) {
       const last = i === keep - 1;
       // A cadence lands on a chord tone: that is what makes an ending sound
       // like one, whether it ends a phrase or a section.
-      const degree = last && cadence && blue ? nearestBlueTone(cell.steps[i], chordAtBeat(beat))
+      const degree = last && cadence && own ? nearestToneIn(own, cell.steps[i], chordAtBeat(beat))
         : last && cadence ? nearestChordTone(cell.steps[i], scaleLength, triadSteps(chordAtBeat(beat))) : cell.steps[i];
       const room = i === 0 ? beat : beat - cell.beats[i - 1];
       if (i > 0 && room >= 0.5 && rng() < ornamentChance) {
@@ -13338,7 +13346,7 @@ export function createEngine(initialParams, options = {}) {
         source: last && cadence ? 'cadence' : stray ? 'lean' : 'motif',
       });
     }
-    if (blue) for (const note of notes) note.blue = true;
+    if (own) for (const note of notes) note.own = own;
     return { motifDerived: notes.length > 0, notes, octave, op };
   }
 
@@ -15389,6 +15397,12 @@ export function createEngine(initialParams, options = {}) {
           if (isRunning || !ctx) return;
         }
       }
+      // A guitar's first note must be a guitar: its sound is ready before bar 1.
+      const loading = prepareVoices?.(ctx, params.tracks);
+      if (loading) {
+        await Promise.race([loading, new Promise((done) => { setTimeout(done, PREPARE_WAIT_MS); })]);
+        if (isRunning || !ctx) return;
+      }
       playOutputElement();
 
       isRunning = true;
@@ -15621,6 +15635,7 @@ export function createEngine(initialParams, options = {}) {
   function setParams(partial) {
     const tracksBefore = trackOrder();
     params = sanitiseParams(partial, params, tracksBefore);
+    if (ctx) prepareVoices?.(ctx, params.tracks);
     // A hand on the Tempo dial re-seeds Follow my tempo at the new bpm.
     if (!jamTempoSetting && jamFollowTempo && partial && partial.bpm !== undefined) resetJamTempo();
     // ...and a hand on the key or scale re-seeds Follow my key there.

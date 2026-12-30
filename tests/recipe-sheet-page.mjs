@@ -341,7 +341,7 @@ const SPARSE = {
   [`${T}.motif`]: { steps: [0, 2, 4], beats: [0, 1, 2], lengths: [1, 1, 2], shape: 'rise' },
   [`${T}.motifRule`]: { chance: 0.2, when: 'phrase', order: 'turn', pool: [{ id: 'invert', weight: 2 }] },
   'tracks.bass.grooveRule': { now: { feel: 'held', articulation: 'even', anchor: 'own', cells: ['push'] }, chance: 0.4, when: 'bar', order: 'turn', pool: [{ feel: 'staccato', weight: 2 }] },
-  'tracks.pad.stabs': ['x---x---'], 'tracks.melody.blueNotes': 0.6, 'tracks.melody.restBars': 2,
+  'tracks.pad.stabs': ['x---x---'], 'tracks.melody.scaleCents': [0, 350, 702], 'tracks.melody.restBars': 2,
   'tracks.bass.walking': 0.6, 'tracks.bass.walkingSlide': 0.3, 'tracks.bass.walkingSkips': 0.2,
   'tracks.percussion.variantRule': { chance: 0.3, when: 'section', order: 'turn', pool: [{ tab: 0, weight: 2 }] },
   'tracks.percussion.fillRule': { chance: 0.3, when: 'section', order: 'turn', pool: [{ tab: 0, weight: 2 }] },

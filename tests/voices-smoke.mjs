@@ -220,7 +220,8 @@ class MockAudioContext {
   }
 }
 
-const { VOICES, shapeWave, VOICE_CATEGORIES, STARTING_PATCHES } = await import('../src/scripts/engine-voices.js');
+const { VOICES, shapeWave, VOICE_CATEGORIES } = await import('../src/scripts/engine-voices.js');
+const { STARTING_PATCHES } = await import('../src/scripts/starting-patches.js');
 
 // --------------------------------------------------------------------------
 // Harness
@@ -414,16 +415,17 @@ const test = (name, fn) => tests.push([name, fn]);
 const EXPECTED = {
   pad: {
     warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw',
+    guitar: 'Electric guitar',
   },
   bass: {
     sub: 'Sub', round: 'Round', breath: 'Breath',
     fingered: 'Fingered', sawbass: 'Saw bass', acid: 'Squelch', upright: 'Upright',
-    pulse: 'Pulse bass',
+    pulse: 'Pulse bass', double: 'Double bass',
   },
   melody: {
     pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call',
     tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab',
-    string: 'Plucked string', sync: 'Sync lead',
+    string: 'Plucked string', sync: 'Sync lead', guitar: 'Electric guitar',
   },
   texture: {
     sparkle: 'Sparkle', grains: 'Grains', chimes: 'Chimes', wash: 'Wash',
@@ -435,6 +437,7 @@ const EXPECTED = {
   },
   percussion: {
     soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit',
+    acoustic: 'Acoustic kit',
   },
 };
 
@@ -511,6 +514,8 @@ test('percussion tails are short and pads are long', () => {
   }
   const held = { midi: 57, freq: null, kind: null, when: 0.5, duration: 8, velocity: 0.7, pan: 0 };
   for (const id of Object.keys(VOICES.pad)) {
+    // A guitar's strings are let go and stop; they do not fade like a pad.
+    if (VOICES.pad[id].category === 'plucked') continue;
     const { tail } = playAndCheck(`pad.${id}`, VOICES.pad[id], held, {});
     assert.ok(tail >= held.duration + 3,
       `pad.${id}: tail ${tail.toFixed(2)}s leaves no release`);
@@ -824,7 +829,7 @@ test('every voice publishes a complete, in-range default patch', () => {
       }
       if (defaults.pluck !== undefined) {
         assert.equal(VOICES[track][id].engineType, 'physical', `${where}: publishes pluck but is ${VOICES[track][id].engineType}`);
-        assert.deepEqual(Object.keys(defaults.pluck).sort(), ['brightness', 'damping', 'position'], `${where}.pluck: wrong fields`);
+        assert.deepEqual(Object.keys(defaults.pluck).filter((k) => !['drive', 'vibrato', 'bend'].includes(k)).sort(), ['brightness', 'damping', 'position'], `${where}.pluck: wrong fields`);
       }
       if (defaults.additive !== undefined) {
         // Glass is hybrid (partials plus an FM shimmer); stab is additive outright.
@@ -946,18 +951,21 @@ const rampAt = (events, time) => attackRamps(events).some((at) => Math.abs(at - 
  */
 const V2_ATTACK = {
   pad: {
+    guitar: 0.003,
     warm: 3.2, glass: 2.8, strings: 2.6, choir: 3.5,
     // v27: the one pad whose attack is a fraction of the note rather than
     // seconds of it — clamped at 1.4 for the 12 s note attackNote() plays.
     polysaw: 1.4,
   },
   bass: {
+    double: 0.003,
     sub: 0.12, round: 0.05, breath: 0.18,
     fingered: 0.008, sawbass: 0.012, acid: 0.006, upright: 0.012,
     // No v2 past: the pulse bass's envelope is its published one.
     pulse: 0.008,
   },
   melody: {
+    guitar: 0.003,
     pluck: 0.006, bell: 0.005, flute: 0.09, keys: 0.004, call: 0.006,
     tines: 0.005, nylon: 0.005, tape: 0.006, stab: 0.006,
     // No v2 past: the plucked string's own envelope is its published one.
@@ -973,7 +981,7 @@ const V2_ATTACK = {
     softPluck: 0.006, crystal: 0.003, marimba: 0.003, muted: 0.004, string: 0.003,
   },
   percussion: {
-    soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008,
+    soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008, acoustic: 0.002,
   },
 };
 
@@ -2914,7 +2922,7 @@ test('v18: every voice declares an engineType from the contract\'s six classes',
   // 21 at v18, plus v19's colour, cloud and the two readings of call, plus
   // v27's eleven signature voices, plus the two plucked strings, plus Pulse
   // bass and Sync lead.
-  assert.equal(declared, 40, `${declared} voices carry an engineType, not 40`);
+  assert.equal(declared, 44, `${declared} voices carry an engineType, not 44`);
 });
 
 // --------------------------------------------------------------------------
@@ -3289,14 +3297,14 @@ for (const [id, entry] of Object.entries(STARTING_PATCHES)) {
 // are the voice's wiring, on both branches.
 // --------------------------------------------------------------------------
 
-const STRINGS = [['melody', 'string'], ['arp', 'string']];
+const STRINGS = [['melody', 'string'], ['arp', 'string'], ['pad', 'guitar'], ['bass', 'double'], ['melody', 'guitar']];
 const PULSES = [['bass', 'pulse'], ['melody', 'sync']];
 const stringNote = { midi: 69, freq: null, kind: null, duration: 1, when: 0.5, velocity: 0.8, pan: 0 };
 const pluckPatch = (track, id, pluck) => ({
   ...VOICES[track][id].defaults, pluck: { ...VOICES[track][id].defaults.pluck, ...pluck },
 });
 
-test('pluck: only the two plucked strings publish the section, and they are opt-in', () => {
+test('pluck: only the strings publish the section, and they are opt-in', () => {
   for (const [track, bank] of Object.entries(VOICES)) {
     for (const [id, voice] of Object.entries(bank)) {
       const isString = STRINGS.some(([t, i]) => t === track && i === id);
@@ -3306,7 +3314,8 @@ test('pluck: only the two plucked strings publish the section, and they are opt-
       // the owner hates it, and the wander kept drawing it into pieces that
       // never named it). Nothing else is.
       const isStab = track === 'melody' && id === 'stab';
-      assert.equal(voice.optIn === true, isString || isPulse || isStab, `${track}.${id}: optIn`);
+      const isKit = track === 'percussion' && id === 'acoustic';
+      assert.equal(voice.optIn === true, isString || isPulse || isStab || isKit, `${track}.${id}: optIn`);
       if (voice.optIn !== undefined) assert.equal(voice.optIn, true, `${track}.${id}: optIn is true or absent`);
     }
   }

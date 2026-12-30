@@ -27,7 +27,7 @@ const modeGroups: [string, [string, string][]][] = [
     ['aeolian', 'Natural minor (Aeolian)'],
     ['majorPentatonic', 'Major pentatonic'],
     ['minorPentatonic', 'Minor pentatonic'],
-    ['blues', 'Blues'],
+    ['blues', '12-Bar Blues'],
     ['dorian', 'Dorian'],
     ['mixolydian', 'Mixolydian'],
     ['harmonicMinor', 'Harmonic minor'],
@@ -116,6 +116,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['strings', 'Strings'],
     ['choir', 'Choir'],
     ['polysaw', 'Poly saw'],
+    ['guitar', 'Electric guitar'],
   ],
   bass: [
     ['sub', 'Sub'],
@@ -125,6 +126,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['sawbass', 'Saw bass'],
     ['acid', 'Squelch'],
     ['upright', 'Upright'],
+    ['double', 'Double bass'],
     ['pulse', 'Pulse bass'],
   ],
   melody: [
@@ -138,6 +140,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['tape', 'Worn keys'],
     ['stab', 'Organ stab'],
     ['string', 'Plucked string'],
+    ['guitar', 'Electric guitar'],
     ['sync', 'Sync lead'],
   ],
   texture: [
@@ -161,6 +164,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['hand', 'Hand drum'],
     ['tick', 'Ticks'],
     ['dust', 'Worn kit'],
+    ['acoustic', 'Acoustic kit'],
   ],
 };
 ---
@@ -1599,7 +1603,7 @@ const VOICES: Record<string, [string, string][]> = {
     // the `pluck` section names its own model instead.
     const STRING_WORDS = {
       label: 'String',
-      words: 'A model of a plucked string: a burst of noise runs round a loop one period long, losing a little top each time, so it rings at its pitch and mellows as it dies.',
+      words: 'A model of a plucked string: every harmonic dies in its own time, the high ones first, so it rings at its pitch and mellows.',
     };
     const engineWordsFor = (engineId, voiceEntry) => (
       voiceEntry && isPlainObject(voiceEntry.defaults) && isPlainObject(voiceEntry.defaults.pluck)
@@ -1610,10 +1614,10 @@ const VOICES: Record<string, [string, string][]> = {
     // Voice ids → display names, mirroring the frontmatter's <option> labels
     // (the page never imports engine-voices.js just for names).
     const VOICE_LABELS = {
-      pad: { warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw' },
+      pad: { warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', guitar: 'Electric guitar' },
       arp: { softPluck: 'Soft pluck', crystal: 'Crystal', marimba: 'Marimba', muted: 'Muted comp', string: 'Plucked string' },
-      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', string: 'Plucked string', sync: 'Sync lead' },
-      bass: { sub: 'Sub', round: 'Round', breath: 'Breath', fingered: 'Fingered', sawbass: 'Saw bass', acid: 'Squelch', upright: 'Upright', pulse: 'Pulse bass' },
+      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', string: 'Plucked string', guitar: 'Electric guitar', sync: 'Sync lead' },
+      bass: { sub: 'Sub', round: 'Round', breath: 'Breath', fingered: 'Fingered', sawbass: 'Saw bass', acid: 'Squelch', upright: 'Upright', double: 'Double bass', pulse: 'Pulse bass' },
       texture: {
         sparkle: 'Sparkle',
         grains: 'Grains',
@@ -1623,7 +1627,7 @@ const VOICES: Record<string, [string, string][]> = {
         cloud: 'Grain cloud',
         call: 'Call',
       },
-      percussion: { soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit' },
+      percussion: { soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit', acoustic: 'Acoustic kit' },
     };
 
     // Transport controls hidden on the Simple tab. Deliberately EMPTY for this
@@ -1826,7 +1830,7 @@ const VOICES: Record<string, [string, string][]> = {
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
       walking: 'Walk', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
-      blueNotes: 'Blue notes', restBars: 'Leaves free', stabs: 'Chord rhythm',
+      scaleCents: 'Melody scale', restBars: 'Leaves free', stabs: 'Chord rhythm',
       driftShape: 'Spread shape', driftBars: 'Spread length', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
     const PATCH_FIELD_NAMES = {
@@ -1836,6 +1840,7 @@ const VOICES: Record<string, [string, string][]> = {
       'fm.ratio': 'Ratio', 'fm.depth': 'Depth', 'fm.bite': 'Bite',
       'additive.stretch': 'Stretch', 'modal.material': 'Material', 'modal.hardness': 'Hardness', 'modal.damping': 'Damping',
       'pluck.damping': 'Damping', 'pluck.brightness': 'Brightness', 'pluck.position': 'Position',
+      'pluck.drive': 'Drive', 'pluck.vibrato': 'Vibrato', 'pluck.bend': 'Bend',
       'pulse.width': 'Width', 'pulse.ratio': 'Sync ratio', 'pulse.slave': 'Synced wave',
     };
     /** A voice dial's name on screen, from its `section.field`. */
@@ -1946,7 +1951,7 @@ const VOICES: Record<string, [string, string][]> = {
      * — the second most musical of your set", where the only reservation was
      * that its bass is repetitive, which he then said may simply be the genre.
      * Every other genre drew a criticism in his listening notes, so every other
-     * genre is off the list until its own note is answered. Blues joined them
+     * genre is off the list until its own note is answered. 12-Bar Blues joined them
      * on 2026-12-30, made because the owner asked for it.
      */
     const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues']);
@@ -3268,7 +3273,7 @@ const VOICES: Record<string, [string, string][]> = {
         || (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.bars === 'number'));
       const own = carried?.[SHARE_GENRE_KEY]?.essence?.instrumentation?.perTrack;
       const sent = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.tracks : params.tracks;
-      if ([sent, own, params.genreRules?.perTrack].some((t) => t?.melody?.blueNotes > 0 || t?.melody?.restBars > 0
+      if ([sent, own, params.genreRules?.perTrack].some((t) => t?.melody?.scaleCents?.length > 0 || t?.melody?.restBars > 0
         || t?.pad?.stabs?.length > 0)) return SHARE_SCHEMA_FEEL;
       if (formed) return SHARE_SCHEMA_FORM;
       if (written) return SHARE_SCHEMA_WRITTEN;
@@ -5352,9 +5357,10 @@ const VOICES: Record<string, [string, string][]> = {
             for (const key of ['voiceRule', 'voiceWeights', 'grooveRule', 'variantRule', 'fillRule']) {
               if (!isPlainObject(t[key])) t[key] = null;
             }
-            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips'] : t === p.tracks.melody ? ['blueNotes', 'restBars'] : [])]) {
+            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips'] : t === p.tracks.melody ? ['restBars'] : [])]) {
               if (typeof t[key] !== 'number') t[key] = null;
             }
+            if (t === p.tracks.melody && !Array.isArray(t.scaleCents) && !(t.blueNotes > 0)) t.scaleCents = null;
             if (!Array.isArray(t.walkHold)) t.walkHold = null;
             if (t === p.tracks.pad && !Array.isArray(t.stabs)) t.stabs = null;
             // A spread's length has no null either: absent is the default.

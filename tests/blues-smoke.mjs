@@ -17,6 +17,7 @@ const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const pc = (n) => ((n % 12) + 12) % 12;
 
+import { cleanScaleCents, MELODY_SCALES } from '../src/scripts/melody-scales.js';
 const slot = (text) => { const c = parseWrittenChord(text); return { degree: c.degree, extension: 0, root: c.root, quality: c.quality }; };
 const off = { state: 'off' };
 const steady = { state: 'on', randomness: 0.3, dissonance: 0, timing: 0, octaveWander: 0, voiceWander: 0, entersAt: 0 };
@@ -34,11 +35,14 @@ async function barsOf(params, track, { bars = 16, seed = 1 } = {}) {
     .map((n) => ({ midi: n.midi, beat: +((n.time - time) / beat).toFixed(3), source: n.source, duration: n.duration / beat })));
 }
 
-test('Blue notes at 100: every melody note is in the key’s blues scale, over any chord; at 0 the line follows the chords', async () => {
+const PIANO = SCALES.blues.map((s) => s * 100);
+const SUNG = MELODY_SCALES.find((s) => s.id === 'sung-blues').cents;
+const centsOf = (midi) => Math.round(pc(midi) * 1000) / 10;
+test('A melody scale: every melody note is in it, over any chord; without one the line follows the chords', async () => {
   const blues = new Set(SCALES.blues);
   let strange = 0;
   for (const seed of [1, 2, 3, 4]) {
-    const blue = (await barsOf(piece({ melody: { ...steady, blueNotes: 1 } }), 'melody', { seed })).flat();
+    const blue = (await barsOf(piece({ melody: { ...steady, scaleCents: PIANO } }), 'melody', { seed })).flat();
     assert.ok(blue.length > 25, `${blue.length} notes`);
     for (const n of blue) assert.ok(blues.has(pc(n.midi)), `seed ${seed}: ${pc(n.midi)} at ${n.beat}`);
     strange += (await barsOf(piece({ melody: steady }), 'melody', { seed })).flat().filter((n) => !blues.has(pc(n.midi))).length;
@@ -46,11 +50,30 @@ test('Blue notes at 100: every melody note is in the key’s blues scale, over a
   assert.ok(strange > 20, `only ${strange} notes outside the blues scale without it`);
 });
 
-test('a blue phrase ends on a note of its chord', async () => {
+test('a scale between the keys is sung as written, and ends nearest a note of the chord', async () => {
+  for (const seed of [1, 2, 3]) {
+    const line = (await barsOf(piece({ melody: { ...steady, scaleCents: SUNG } }), 'melody', { seed })).flat();
+    assert.ok(line.length > 25);
+    for (const n of line) assert.ok(SUNG.some((c) => Math.abs(c - centsOf(n.midi)) < 0.2), `seed ${seed}: ${centsOf(n.midi)} cents`);
+    assert.ok(line.some((n) => centsOf(n.midi) % 100 > 10), 'nothing between the keys');
+  }
+});
+
+test('what a scale may be; the old Blue notes setting opens as the piano’s blues scale', () => {
+  assert.deepEqual(cleanScaleCents([702, 0, 1200, -5, 319.04, 319, 'x', NaN]), [0, 319, 702]);
+  assert.equal(cleanScaleCents([0]), null);
+  assert.equal(cleanScaleCents('0 319'), null);
+  assert.equal(cleanScaleCents(Array.from({ length: 60 }, (_, i) => i * 10)).length, 24);
+  for (const { cents } of MELODY_SCALES) assert.deepEqual(cleanScaleCents(cents), cents);
+  assert.deepEqual(sanitiseParams({ tracks: { melody: { blueNotes: 0.4 } } }).tracks.melody.scaleCents, PIANO);
+  assert.ok(!('scaleCents' in sanitiseParams({ tracks: { melody: { blueNotes: 0 } } }).tracks.melody));
+});
+
+test('a phrase in the blues scale ends on a note of its chord', async () => {
   const chords = [[0, 4, 7, 10], [5, 9, 0, 3], [2, 6, 9, 0], [7, 11, 2, 5]];
   let ends = 0;
   for (const seed of [1, 2, 3, 4, 5]) {
-    const bars = await barsOf(piece({ melody: { ...steady, blueNotes: 1 } }), 'melody', { seed });
+    const bars = await barsOf(piece({ melody: { ...steady, scaleCents: PIANO } }), 'melody', { seed });
     bars.forEach((notes, i) => notes.filter((n) => n.source === 'cadence').forEach((n) => {
       ends += 1;
       assert.ok(chords[i % 4].includes(pc(n.midi)), `seed ${seed}, bar ${i + 1}: ${pc(n.midi)}`);
@@ -90,22 +113,21 @@ test('what a chord rhythm may be, and each setting absent for none', () => {
   assert.deepEqual(cleanStabs(['X..x', '', 7, 'x'.repeat(40)]), ['x--x', 'x'.repeat(20)]);
   assert.equal(cleanStabs(['----']), null);
   assert.equal(cleanStabs(Array(9).fill('x---')).length, 4);
-  const p = sanitiseParams({ tracks: { melody: { blueNotes: 4, restBars: 2.4 }, pad: { stabs: ['x---'], blueNotes: 1 }, bass: { stabs: ['x---'] } } });
-  assert.deepEqual([p.tracks.melody.blueNotes, p.tracks.melody.restBars, p.tracks.pad.stabs], [1, 2, ['x---']]);
-  assert.ok(!('blueNotes' in p.tracks.pad) && !('stabs' in p.tracks.bass));
+  const p = sanitiseParams({ tracks: { melody: { scaleCents: SUNG, restBars: 2.4 }, pad: { stabs: ['x---'], scaleCents: SUNG }, bass: { stabs: ['x---'] } } });
+  assert.deepEqual([p.tracks.melody.scaleCents, p.tracks.melody.restBars, p.tracks.pad.stabs], [SUNG, 2, ['x---']]);
+  assert.ok(!('scaleCents' in p.tracks.pad) && !('stabs' in p.tracks.bass));
   const kept = sanitiseParams({ bpm: 90 }, p).tracks;
-  assert.deepEqual([kept.melody.blueNotes, kept.melody.restBars, kept.pad.stabs], [1, 2, ['x---']]);
-  const cleared = sanitiseParams({ tracks: { melody: { blueNotes: null, restBars: 0 }, pad: { stabs: null } } }, p).tracks;
-  assert.ok(!('blueNotes' in cleared.melody) && !('restBars' in cleared.melody) && !('stabs' in cleared.pad));
+  assert.deepEqual([kept.melody.scaleCents, kept.melody.restBars, kept.pad.stabs], [SUNG, 2, ['x---']]);
+  const cleared = sanitiseParams({ tracks: { melody: { scaleCents: null, restBars: 0 }, pad: { stabs: null } } }, p).tracks;
+  assert.ok(!('scaleCents' in cleared.melody) && !('restBars' in cleared.melody) && !('stabs' in cleared.pad));
 });
 
 const BLUES = JSON.parse(readFileSync(new URL('../src/data/genres/blues.json', import.meta.url), 'utf8'));
-test('Blues: twelve bars of sevenths, slow or quick to change, a swung band and a guitar that leaves room', async () => {
+test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung band and a sung scale', async () => {
   const forms = new Set();
   const [one, four, five] = [[0, 4, 7, 10], [5, 9, 0, 3], [7, 11, 2, 5]];
   const slow = [one, one, one, one, four, four, one, one, five, four, one, five];
   const quick = slow.map((chord, i) => (i === 1 ? four : chord));
-  const blue = new Set(SCALES.blues);
   for (let seed = 1; seed <= 6; seed += 1) {
     const params = { ...compileGenre(BLUES, { rng: mulberry(seed) }), root: 'C' };
     assert.ok(params.swing >= 0.6 && params.swing <= 0.72);
@@ -118,11 +140,14 @@ test('Blues: twelve bars of sevenths, slow or quick to change, a swung band and 
       const chord = form[i % 12];
       for (const n of inBar(i, 'pad')) assert.ok(chord.includes(pc(n.midi)), `seed ${seed} bar ${i + 1}: the chord has ${pc(n.midi)}`);
       assert.ok(inBar(i, 'bass').length >= 4, `seed ${seed} bar ${i + 1}: the bass walks`);
-      if (i % 4 > 1) assert.equal(inBar(i, 'melody').length, 0, `seed ${seed} bar ${i + 1}: the guitar leaves room`);
+    }
+    // The band stays the band: no track drifts to another voice.
+    for (const [track, voice] of Object.entries({ pad: 'guitar', bass: 'double', melody: 'guitar', percussion: 'acoustic' })) {
+      assert.deepEqual(params.tracks[track].voiceRule?.pool.map((v) => v.id), [voice], `${track} may leave its ${voice}`);
     }
     const tune = notes.filter((n) => n.track === 'melody');
     assert.ok(tune.length > 20);
-    const outside = tune.filter((n) => !blue.has(pc(n.midi))).length;
+    const outside = tune.filter((n) => !SUNG.some((c) => Math.abs(c - centsOf(n.midi)) < 0.2)).length;
     assert.ok(outside / tune.length < 0.1, `seed ${seed}: ${outside} of ${tune.length} off the blues scale`);
   }
   assert.equal(forms.size, 2, 'both forms are drawn');
@@ -130,10 +155,10 @@ test('Blues: twelve bars of sevenths, slow or quick to change, a swung band and 
 
 test('Rules: each setting reaches the compiled piece, and a row without them has none', () => {
   const row = { state: 'on', level: 0.4 };
-  const ruled = compileGenre(applyGenreOverrides(BLUES, { perTrack: { melody: { ...row, blueNotes: 0.3, restBars: 1 }, pad: { ...row, stabs: ['x---'] } } }), { rng: mulberry(1) }).tracks;
-  assert.deepEqual([ruled.melody.blueNotes, ruled.melody.restBars, ruled.pad.stabs], [0.3, 1, ['x---']]);
+  const ruled = compileGenre(applyGenreOverrides(BLUES, { perTrack: { melody: { ...row, scaleCents: SUNG, restBars: 1 }, pad: { ...row, stabs: ['x---'] } } }), { rng: mulberry(1) }).tracks;
+  assert.deepEqual([ruled.melody.scaleCents, ruled.melody.restBars, ruled.pad.stabs], [SUNG, 1, ['x---']]);
   const bare = compileGenre(applyGenreOverrides(BLUES, { perTrack: { melody: row, pad: row } }), { rng: mulberry(1) }).tracks;
-  assert.ok(!('blueNotes' in bare.melody) && !('restBars' in bare.melody) && !('stabs' in bare.pad));
+  assert.ok(!('scaleCents' in bare.melody) && !('restBars' in bare.melody) && !('stabs' in bare.pad));
 });
 
 let failed = 0;

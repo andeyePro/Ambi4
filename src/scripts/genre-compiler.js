@@ -194,6 +194,7 @@ import {
   sectionAtBar,
   sequencerStepsPerBar,
 } from './ambient-engine.js';
+import { scaleCentsOf } from './melody-scales.js';
 import { cleanChanges, makeChanges } from './chord-changes.js';
 import { complexityFromEnergy } from './energy-map.js';
 
@@ -1118,6 +1119,7 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
           const amount = numberOr(spec[key], undefined);
           if (amount !== undefined) clean[key] = clamp(amount, 0, top);
         }
+        if (scaleCentsOf(spec)) clean.scaleCents = scaleCentsOf(spec);
         if (spec.motifRule === null || isObject(spec.motifRule)) clean.motifRule = spec.motifRule;
         if (spec.motif === null || isObject(spec.motif)) clean.motif = spec.motif;
       }
@@ -1272,6 +1274,7 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
       if (name === 'pad' && spec.stabs !== undefined) track.stabs = spec.stabs;
       if (name === 'melody') {
         for (const key of Object.keys(MELODY_FEEL)) if (spec[key] !== undefined) track[key] = spec[key];
+        if (spec.scaleCents !== undefined) track.scaleCents = spec.scaleCents;
       }
       if (name === 'melody' && spec.motifRule !== undefined) track.motifRule = spec.motifRule;
       if (name === 'melody' && spec.motif !== undefined) track.motif = spec.motif;

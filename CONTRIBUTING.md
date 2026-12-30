@@ -43,7 +43,12 @@ M. J. Steedman's ("A Generative Grammar for Jazz Chord Sequences", Music
 Perception 2(1), 1984), with M. Rohrmeier's "The Syntax of Jazz Harmony" (Music
 Theory and Analysis 7(1), 2020, https://doi.org/10.11116/MTA.7.1.1) as the later
 account. Both are credited, not copied: no text or table of either is in this
-repository. Ears check the rest. A genre must be
+repository. The scale called "Blues, as sung" follows the pitches C. C. Cutting
+measured ("Microtonal Analysis of Blue Notes and the Blues Scale", Empirical
+Musicology Review, 2019). The electric guitars, the double bass and the acoustic
+kit were fitted to CC0 recordings: Karoryfer Samples' Meatbass and Black And
+Green Guitars, and Virtuosity Drums; no recording is in this repository. Ears
+check the rest. A genre must be
 levelled with the rest: its per-track Levels (the Rules panel's Level dials)
 also set how loud it plays, and `tests/genre-measure-drive.mjs` fails a genre
 whose median sits more than 4 dB from the two public genres', so switching

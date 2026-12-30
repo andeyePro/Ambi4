@@ -217,6 +217,10 @@ export const PARAM_REGISTRY = Object.freeze({
   'patch.pluck.damping': number(0, 1, { hint: 'How long the string rings: free and long at the left, muted at the right as if a palm rests on it.' }),
   'patch.pluck.brightness': number(0, 1, { hint: 'The tone of the string: dark and soft like a thumb at the left, bright and twangy like a pick at the right.' }),
   'patch.pluck.position': number(0.05, 0.5, { hint: 'Where the string is plucked: near the bridge at the left is thin and nasal, the middle at the right is round and hollow.' }),
+  // The Electric guitar's own three (modal-kernel.js), only where a voice publishes them.
+  'patch.pluck.drive': number(0, 1, { hint: 'How hard the amplifier is pushed: clean at the left, breaking up on hard notes in the middle, thick and singing at the right.' }),
+  'patch.pluck.vibrato': number(0, 1, { hint: 'How wide a held note is shaken by the finger: none at the left, wide at the right. Short notes have none.' }),
+  'patch.pluck.bend': number(0, 1, { hint: 'How often a note is pushed up to its pitch from just below, the way a guitarist bends a string: never at the left, always at the right.' }),
   // The Pulse & sync section (docs/synthesis-programme.md § 2, the "PWM,
   // hard sync" row): a band-limited oscillator on an AudioWorklet
   // (src/scripts/pulse-kernel.js). Read only by a voice whose defaults

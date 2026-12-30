@@ -2,6 +2,12 @@
 
 ## 2026-12-30
 
+- [x] **27.0 beta 17: 12-Bar Blues, with a band that sounds like one**
+  - Four new instruments for any piece: **Electric guitar** (chords and lead), **Double bass** and **Acoustic kit**. Each was fitted to recordings of the real instrument until it measured close to them: about 58% alike, where the voices the genre used before were 10 to 25%. The lead guitar has Drive, Vibrato and Bend dials.
+  - **Melody scale** (Rules, Line-up, more) takes the place of the Blue notes dial. The melody can follow the chords, use a named scale, or use one of your own typed in cents, with notes between the piano keys. **Blues, as sung** has the third, fifth and seventh that early blues singers were measured singing.
+  - The genre is now called **12-Bar Blues**. Its guitar no longer leaves two bars in four empty; Leaves free is still in Rules. Links to it still open.
+  - Its frozen sound digests moved on purpose. No other genre or preset changed.
+
 - [x] **27.0 beta 16: Blues**
   - A new genre, **Blues**: a twelve-bar blues with a shuffle beat, a walking bass, short seventh chords and a guitar that sings two bars and leaves two. Some pieces move to the IV chord in bar two, some wait until bar five.
   - Three new controls in Rules, for any genre. **Blue notes**: how often the melody uses the key's blues scale whatever the chord. **Leaves free**: how many of every four bars the melody rests. **Chord rhythm** (under more): the steps the pad strikes its chords on, up to four bars in turn.

@@ -18,6 +18,7 @@
  */
 
 import { energyFromComplexity, entersText } from './energy-map.js';
+import { scaleCentsWords } from './melody-scales.js';
 import { isWrittenSlot, writtenSymbol } from './written-chords.js';
 
 /** Params (dotted, `*` is one key) the sheet leaves out, and why. */
@@ -329,7 +330,7 @@ export function buildRecipeSheet(ctx) {
     }
     if (id === 'pad' && t.stabs) add('Chord rhythm', t.stabs.join(' then '), ctx.stabs());
     if (id === 'melody') {
-      if (t.blueNotes > 0) add('Blue notes', pct(t.blueNotes), ctx.feel('blueNotes'));
+      if (t.scaleCents) add('Melody scale', scaleCentsWords(t.scaleCents), ctx.melodyScale());
       if (t.restBars > 0) add('Leaves free', `${t.restBars} of every 4 bars`, ctx.feel('restBars'));
       const cell = rt.motif;
       add('Motif', cell ? `${MOTIF_SHAPES[cell.shape] || cell.shape} · ${cell.steps.join(' ')}, beats ${cell.beats.map(plain).join(' ')}, lengths ${cell.lengths.map(plain).join(' ')}`

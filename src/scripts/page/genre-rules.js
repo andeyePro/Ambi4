@@ -4,6 +4,7 @@
  * page is usable; `page` is what the page lends it.
  */
 import { entersText } from '../energy-map.js';
+import { cleanScaleCents, MELODY_SCALES, scaleCentsOf, scaleCentsWords } from '../melody-scales.js';
 import {
   WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, parseWrittenChord, splitWrittenChord, writtenChordFault,
 } from '../written-chords.js';
@@ -156,13 +157,13 @@ export function createGenreRules(page) {
 
   // The bass's Walk and what its walked chords do (walking-bass.js).
   const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips']);
-  // The melody's blue notes and bars left free, and the most of each.
-  const MELODY_FEEL = Object.freeze({ blueNotes: 1, restBars: 3 });
+  // The melody's bars left free, and the most of them.
+  const MELODY_FEEL = Object.freeze({ restBars: 3 });
   const STABS_MAX = 4;
   const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL) });
   // The Line-up row keys the Rules form models; everything else in a row
   // is carried through it as `extra`.
-  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale', 'stabs', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL)]);
+  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale', 'stabs', 'scaleCents', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL)]);
   // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
   // compiler's non-groove density tracks (the bass and the kit follow
   // their grooves; the pad has no event rate).
@@ -442,6 +443,8 @@ export function createGenreRules(page) {
           densityScale: Number.isFinite(spec.densityScale) ? spec.densityScale : null,
           // The bass's walk and the melody's feel; null is none written, which plays as 0.
           ...Object.fromEntries((FEEL_KEYS[id] || []).map((key) => [key, Number.isFinite(spec[key]) ? spec[key] : null])),
+          // The melody's own scale; an empty list follows the chords.
+          ...(id === 'melody' ? { scaleCents: scaleCentsOf(spec) || [] } : {}),
           // The pad's chord rhythm; an empty list holds each chord.
           ...(id === 'pad' ? { stabs: Array.isArray(spec.stabs) ? spec.stabs.slice() : [] } : {}),
         }];
@@ -912,10 +915,6 @@ export function createGenreRules(page) {
           });
         }
         if (id === 'melody') {
-          rulesSpanDial(dials, 'essence.perTrack.melody.blueNotes', spanOf(spec.blueNotes ?? 0), (pair) => { spec.blueNotes = pair[0]; }, {
-            label: 'Blue notes', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
-            hint: 'How often a phrase is sung in the blues scale of the key and stays in it while the chords change under it. At 0 the melody follows each chord.',
-          });
           rulesSpanDial(dials, 'essence.perTrack.melody.restBars', spanOf(spec.restBars ?? 0), (pair) => { spec.restBars = Math.round(pair[0]); }, {
             label: 'Leaves free', min: 0, max: MELODY_FEEL.restBars, step: 1, span: false, format: (v) => (v ? `${v} of 4 bars` : 'none'),
             hint: 'How many bars at the end of every four the melody leaves for the rest of the band to answer in.',
@@ -932,6 +931,8 @@ export function createGenreRules(page) {
       const n = m.motifs.length;
       rulesFold(lineupMore, 'motifs', `Melody opening cells: ${n ? `${n}, one drawn per piece` : 'none \u2014 the melody draws its own'}`, renderOpeningCells);
       rulesFold(lineupMore, 'process', `Arp process: ${arpProcessWords(m.process)}`, renderArpProcess);
+      const { scaleCents } = m.perTrack.melody;
+      rulesFold(lineupMore, 'scale', `Melody scale: ${scaleCents.length ? scaleCentsWords(scaleCents) : 'follows the chords'}`, renderMelodyScale);
       const stabs = m.perTrack.pad.stabs;
       rulesFold(lineupMore, 'stabs', `Chord rhythm: ${stabs.length ? `the pad strikes its chords in ${stabs.length === 1 ? 'one bar' : `${stabs.length} bars, in turn`}` : 'none, so the pad holds each chord'}`, renderChordRhythm);
       rulesFold(lineupMore, 'walking', 'Walking bass: slides and skips, where Walk is above 0', renderWalkingBass);
@@ -965,6 +966,47 @@ export function createGenreRules(page) {
     rulesSpanDial(parent, `essence.perTrack.bass.${key}`, spanOf(bass[key] ?? 0), (pair) => { bass[key] = pair[0]; }, {
       label, min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse, hint,
     });
+  }
+
+  /** The scale the melody is sung in: a named one, or any list of cents. */
+  function renderMelodyScale(box) {
+    const melody = page.rulesModel.perTrack.melody;
+    const row = document.createElement('div');
+    row.className = 'rules-row';
+    const select = document.createElement('select');
+    select.className = 'rule-chip';
+    select.id = 'genre-rules-melody-scale';
+    select.setAttribute('aria-label', 'Melody scale');
+    const named = MELODY_SCALES.find((s) => s.cents.join() === melody.scaleCents.join());
+    for (const [value, words] of [['', 'Follows the chords'], ...MELODY_SCALES.map((s) => [s.id, s.label]), ...(melody.scaleCents.length && !named ? [['own', 'Your own']] : [])]) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = words;
+      select.append(opt);
+    }
+    select.value = named ? named.id : melody.scaleCents.length ? 'own' : '';
+    describe(select, 'The notes the melody is sung on. Following the chords, it changes with each one. In a scale of its own it stays in that scale from the key note while the chords move under it, and its notes may lie between the piano keys, as a blues singer\u2019s do.');
+    const cents = document.createElement('input');
+    cents.type = 'text';
+    cents.className = 'rules-cell-text';
+    cents.id = 'genre-rules-melody-cents';
+    cents.setAttribute('aria-label', 'The melody scale in cents above the key note');
+    cents.placeholder = 'or your own, in cents: 0 319 498 702';
+    cents.value = melody.scaleCents.join(' ');
+    describe(cents, 'The scale as cents above the key note, 0 to 1199, with spaces between. A hundred cents is one piano key, so 350 is halfway between a minor and a major third. Two notes or more.');
+    const set = (list) => {
+      page.rulesModelDirty = true;
+      melody.scaleCents = list;
+      renderRulesUI();
+    };
+    select.addEventListener('change', () => {
+      if (select.value !== 'own') set((MELODY_SCALES.find((s) => s.id === select.value)?.cents || []).slice());
+    });
+    cents.addEventListener('change', () => {
+      set(cleanScaleCents(cents.value.split(/[\s,]+/).filter(Boolean).map(Number)) || []);
+    });
+    row.append(select, cents);
+    box.append(row);
   }
 
   /** The pad's chord rhythm: a row of steps for each bar, played in turn. */
@@ -1772,6 +1814,7 @@ export function createGenreRules(page) {
         if (Number.isFinite(spec.entersAt)) out.entersAt = spec.entersAt;
         if (Number.isFinite(spec.densityScale)) out.densityScale = spec.densityScale;
         if (id === 'pad' && spec.stabs?.some((mask) => /x/i.test(mask))) out.stabs = spec.stabs.slice();
+        if (id === 'melody' && spec.scaleCents?.length) out.scaleCents = spec.scaleCents.slice();
         for (const key of FEEL_KEYS[id] || []) if (Number.isFinite(spec[key])) out[key] = spec[key];
         return [id, out];
       })),
@@ -2141,7 +2184,7 @@ export function createGenreRules(page) {
       // otherwise the sound already built survives" rule as level/randomness.
       if (!sets('autoThreshold') && mine.autoThreshold !== undefined) track.autoThreshold = mine.autoThreshold;
       if (!sets('entersAt') && !landWholeLineUp && mine.entersAt !== undefined) track.entersAt = mine.entersAt;
-      for (const key of id === 'pad' ? ['stabs'] : FEEL_KEYS[id] || []) {
+      for (const key of id === 'pad' ? ['stabs'] : id === 'melody' ? ['scaleCents', ...FEEL_KEYS.melody] : FEEL_KEYS[id] || []) {
         // Taken away in the row counts as a change: a chord rhythm has no "off" value.
         const changed = fresh && canonicalJson(row[key] ?? null) !== canonicalJson(before[key] ?? null);
         if (!changed && !landWholeLineUp && mine[key] !== undefined) track[key] = mine[key];

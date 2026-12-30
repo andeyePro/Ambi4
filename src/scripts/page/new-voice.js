@@ -3,6 +3,8 @@
  * the generator page (src/pages/index.astro), fetched after the page is
  * usable; `page` is what the page lends it.
  */
+import { STARTING_PATCHES, startingPatchFor } from '../starting-patches.js';
+
 export function createNewVoice(page) {
   const {
     asHeading, closeBlendEditor, engine, engineCaps, ENGINE_WORDS, getVoicesTable, isPlainObject, patchIsEdited,
@@ -78,10 +80,7 @@ export function createNewVoice(page) {
    * voice parked under Edited, so nothing is lost. The editor opens on it.
    */
   function applyStartingPatch(track, id) {
-    const entry = page.voicesExports?.STARTING_PATCHES?.[id];
-    const made = entry && typeof page.voicesExports.startingPatchFor === 'function'
-      ? page.voicesExports.startingPatchFor(voiceSetOf(track), id)
-      : null;
+    const made = startingPatchFor(page.voicesExports?.VOICES || {}, voiceSetOf(track), id);
     if (!made || !page.settings.tracks[track]) return false;
     const { voice, patch } = made;
     if (patchIsEdited(track, voice) && isPlainObject(page.settings.patches[track]?.[voice])) {
@@ -103,7 +102,7 @@ export function createNewVoice(page) {
       tracks: { [track]: { voice, voiceWeights: null, ...(held ? { voiceRule: held } : {}) } },
       patches: { [track]: { [voice]: structuredClone(patch) } },
     });
-    startedVoice.set(track, { voice, id, name: entry.name });
+    startedVoice.set(track, { voice, id, name: STARTING_PATCHES[id].name });
     persistSettings();
     soundingVoice.delete(track);
     refreshVoiceSelect(track);
@@ -127,7 +126,7 @@ export function createNewVoice(page) {
     if (!select || !page.settings.tracks[track]) return;
     const voiceSet = voiceSetOf(track);
     const bank = isPlainObject(page.voicesTable?.[voiceSet]) ? page.voicesTable[voiceSet] : {};
-    const starts = isPlainObject(page.voicesExports?.STARTING_PATCHES) ? page.voicesExports.STARTING_PATCHES : {};
+    const starts = STARTING_PATCHES;
     const categories = Array.isArray(page.voicesExports?.VOICE_CATEGORIES) ? page.voicesExports.VOICE_CATEGORIES : [];
     const categoryLabels = isPlainObject(page.voicesExports?.CATEGORY_LABELS) ? page.voicesExports.CATEGORY_LABELS : {};
     const trackName = page.TRACK_LABELS[track] || track;

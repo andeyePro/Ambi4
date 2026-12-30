@@ -3721,28 +3721,51 @@ the engine says where it goes and `nextChordFrom` what it is heading for.
 
 Gated by `tests/walking-bass-smoke.mjs` and `tests/walking-bass-page.mjs`.
 
-## Blue notes, bars left free and a chord rhythm
+## A melody scale, bars left free and a chord rhythm
 
 Three sparse settings, absent for off (`null` or 0 clears one). A genre writes
-them in its `perTrack` row; in Rules they are the melody row's Blue notes and
-Leaves free, and Chord rhythm under the Line-up's "more". They are on the Recipe
+them in its `perTrack` row; in Rules they are Melody scale and Chord rhythm under
+the Line-up's "more", and the melody row's Leaves free. They are on the Recipe
 sheet and in the recipe, and a share link carrying one is stamped schema 9.
 
-- **`tracks.melody.blueNotes`** (0..1): the chance a phrase uses the blues scale
-  of the KEY, whatever chord is under it. The choice is made once a phrase, from
-  the piece's own seed. Such a phrase moves by steps of that scale and ends on
-  its note nearest the chord, a chord tone where there is one.
+- **`tracks.melody.scaleCents`**: 2 to 24 ascending numbers in 0..1200, cents
+  above the KEY note. The melody moves by steps of that scale whatever chord is
+  under it, and ends each phrase on a note within a quarter tone of the chord
+  where there is one. Its notes carry a fractional `midi`; a MIDI file rounds
+  them to the nearest key. Named scales are `MELODY_SCALES` in `melody-scales.js`; the name is
+  never stored. `blueNotes`, which this replaced in 27.0 beta 17, still opens:
+  above 0 it is `[0, 300, 500, 600, 700, 1000]`.
 - **`tracks.melody.restBars`** (0..3): bars with no melody at the end of every
   four. The phrase's closing note moves to the last bar that is sung.
 - **`tracks.pad.stabs`**: one to four step masks (`x-----x---------`, a
   character a sixteenth, up to 20), a bar each, in turn. The pad strikes the
   chord sounding at that step, short, in place of holding it. Swing applies.
 
-The stock genre **Blues** is these three with written chords (the slow-change
-and quick-change twelve bars, equally likely), a walking bass and a swung kit.
+The stock genre **12-Bar Blues** (slug `blues`) is a sung blues scale and a chord
+rhythm with written chords (the slow-change
+and quick-change twelve bars, equally likely), a walking double bass and a swung acoustic kit.
 No melody is stored in it: the notes are drawn like any genre's.
 
 Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
+
+## The band instruments
+
+`pad.guitar`, `melody.guitar`, `bass.double` and `percussion.acoustic` play
+`modal-kernel.js` in an AudioWorklet: every harmonic of a string, and every mode
+of a drum, is a sine wave with its own two-part decay, over short bands of noise
+for the finger or stick. `modal-models.js` holds the numbers, fitted to CC0
+recordings with `sample-match.js`'s ruler and listed there with their sources. No
+recording is in the repository. All four are opt-in, so no other genre's voice
+wander draws one.
+
+The strings publish `pluck`: Damping 0.4 and Brightness 0.5 are the instrument as
+measured, and the guitars add `drive` (a valve amplifier), and the melody's
+`vibrato` (notes held over 0.35 s) and `bend` (the chance a note is pushed up from
+a semitone or a tone below). The kit has no `shape1`: its sounds are not
+oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first bar;
+until it is there, or with no AudioWorklet, a plain stand-in plays.
+
+Gated by `tests/band-instruments-drive.mjs` in a browser and `voices-smoke`.
 
 ## The kit's variant schedule and fills as rules
 
@@ -4219,7 +4242,7 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   plucked although subtractive, Bell and Marimba are mallets although FM and
   modal. No voice is brass yet; the Instrument door shows only headings a
   track uses.
-- `STARTING_PATCHES[id] = { door, engine, name, words, hosts, patch }` —
+- `starting-patches.js`: `STARTING_PATCHES[id] = { door, engine, name, words, hosts, patch }` —
   `door` `synth` (subtractive, fm, additive, modal) or `noise` (white, pink,
   brown); `hosts` maps a voice set to the existing voice that plays it, which
   must BE that engine and have a dial for every field `patch` sets. Each patch
@@ -4230,7 +4253,7 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   patch (his 117) with a saw instead of a sine. The colours are Coloured noise
   with its weather off, the band four octaves wide, measured at about 0, -3 and
   -6 dB per octave across 125 Hz-8 kHz.
-- `startingPatchFor(voiceSet, id)` returns `{ voice, patch }` (a copy) or null
+- `startingPatchFor(voices, voiceSet, id)` returns `{ voice, patch }` (a copy) or null
   when that set has no host — the kit has none for any synth engine, Additive
   plays only on the melody (Organ stab), the colours only on the texture.
 - The page: New… is the last entry of every voice picker (`__new`, never a

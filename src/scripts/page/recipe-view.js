@@ -148,6 +148,7 @@ export function createRecipeView(page) {
       feel: (field) => (rulesReach
         ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.melody.${field}"] .knob` }
         : { sel: '#track-lamp-melody' }),
+      melodyScale: () => (rulesReach ? { rules: true, sel: '#genre-rules [data-fold="scale"]' } : { sel: '#track-lamp-melody' }),
       stabs: () => (rulesReach ? { rules: true, sel: '#genre-rules [data-fold="stabs"]' } : { sel: '#track-lamp-pad' }),
       kitDensity: () => (rulesReach
         ? { rules: true, sel: '#genre-rules [data-field="essence.densityBias"] .knob' }

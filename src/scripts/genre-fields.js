@@ -54,8 +54,9 @@
  *                                      (bass, 0..1; Line-up row's Walk dial and
  *                                      "more": Walking bass),
  *                                      motifRule, motif (melody),
- *                                      blueNotes 0..1, restBars 0..3 (melody;
- *                                      its Line-up dials Blue notes, Leaves free),
+ *                                      restBars 0..3 (melody; its Line-up dial
+ *                                      Leaves free), scaleCents [ cents ]
+ *                                      (melody; "more": Melody scale),
  *                                      stabs [ mask strings ] (pad; "more":
  *                                      Chord rhythm),
  *                                      variantRule, fillRule (percussion) }
@@ -111,7 +112,7 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.walking',
   'essence.instrumentation.perTrack.*.walkingSlide',
   'essence.instrumentation.perTrack.*.walkingSkips',
-  'essence.instrumentation.perTrack.*.blueNotes',
+  'essence.instrumentation.perTrack.*.scaleCents',
   'essence.instrumentation.perTrack.*.restBars',
   'essence.instrumentation.perTrack.*.stabs',
   'essence.instrumentation.perTrack.*.motifRule',

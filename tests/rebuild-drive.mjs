@@ -46,7 +46,7 @@
 const GENRES = [
   ['synthwave', 'Synthdrive'],
   ['techno-tools', 'Machine Tools'],
-  ['blues', 'Blues'],
+  ['blues', '12-Bar Blues'],
 ];
 const TRACKS = ['pad', 'arp', 'melody', 'bass', 'texture', 'percussion'];
 const WEIGHTED = [
@@ -116,6 +116,7 @@ function readRulesPanel(weightedIds) {
   out.anchors = q('#genre-rules-anchors-ui > .rules-row').map((row) => mask(row.querySelector('.rule-strip')));
   out.cells = q('#genre-rules-cells-ui > .rules-row').map((row) => mask(row.querySelector('.rule-strip')));
   out.stabs = q('#genre-rules-fold-stabs .rules-stab-row').map((row) => mask(row.querySelector('.rule-strip')));
+  out.melodyScale = document.getElementById('genre-rules-melody-cents')?.value ?? null;
   out.articulation = q('#genre-rules-fold-bassfeel .rules-articulation-row select').map((s) => s.value);
   out.hookWords = document.querySelector('#genre-rules-fold-hook .rules-hook-words')?.textContent || '';
   out.foldsClosed = q('#genre-rules .rule-more').filter((b) => !b.hidden && b.getAttribute('aria-expanded') !== 'true').map((b) => b.dataset.fold);
@@ -475,6 +476,16 @@ export default async function drive(page) {
       } else fail(slug, 'essence.instrumentation.perTrack.pad.stabs', 'could not make the row count match');
     }
 
+    // The melody's own scale, typed in cents (the line-up's "more").
+    if (rulesA.melodyScale) {
+      await pb.evaluate((cents) => {
+        const el = document.getElementById('genre-rules-melody-cents');
+        el.value = cents;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }, rulesA.melodyScale);
+      if ((await pb.evaluate(() => document.getElementById('genre-rules-melody-cents').value)) !== rulesA.melodyScale) fail(slug, 'essence.instrumentation.perTrack.melody.scaleCents', 'the cents were not taken');
+    }
+
     // The bass's articulation (the cells' "more").
     {
       const want = rulesA.articulation;
@@ -620,6 +631,7 @@ export default async function drive(page) {
       ['essence.grooveGrammar.anchorPatterns', 'anchors'],
       ['essence.grooveGrammar.syncopationCells', 'cells'],
       ['essence.instrumentation.perTrack.pad.stabs', 'stabs'],
+      ['essence.instrumentation.perTrack.melody.scaleCents', 'melodyScale'],
       ['essence.grooveGrammar.articulation', 'articulation'],
       ['essence.chordLanguage.hookRule', 'hookWords'],
     ];
