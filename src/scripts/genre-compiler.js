@@ -169,6 +169,7 @@ import {
   SCALES,
   SEQUENCER_STEP_COUNT,
   ENTERS_AT_RANGE,
+  WALKING_FIELDS,
   STRUCTURES,
   TIME_SIGNATURES,
   TRACK_ORDER,
@@ -1089,6 +1090,11 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
       // v0.0.203: the bass groove rule, the same pass-through (the engine
       // sanitises it and keeps it on the bass only).
       if (name === 'bass' && (spec.grooveRule === null || isObject(spec.grooveRule))) clean.grooveRule = spec.grooveRule;
+      // The walking bass: how often a chord is walked, slid into, skipped through.
+      for (const key of name === 'bass' ? WALKING_FIELDS : []) {
+        const amount = numberOr(spec[key], undefined);
+        if (amount !== undefined) clean[key] = clamp(amount, 0, 1);
+      }
       // The melody's motif rule and cell: the same sparse pass-through.
       if (name === 'melody') {
         if (spec.motifRule === null || isObject(spec.motifRule)) clean.motifRule = spec.motifRule;
@@ -1227,6 +1233,9 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
       if (spec.randomness !== undefined) track.randomness = spec.randomness;
       if (spec.voiceRule !== undefined) track.voiceRule = spec.voiceRule;
       if (name === 'bass' && spec.grooveRule !== undefined) track.grooveRule = spec.grooveRule;
+      if (name === 'bass') {
+        for (const key of WALKING_FIELDS) if (spec[key] !== undefined) track[key] = spec[key];
+      }
       if (name === 'melody' && spec.motifRule !== undefined) track.motifRule = spec.motifRule;
       if (name === 'melody' && spec.motif !== undefined) track.motif = spec.motif;
       if (spec.autoThreshold !== undefined) track.autoThreshold = spec.autoThreshold;

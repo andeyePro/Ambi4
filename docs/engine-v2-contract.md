@@ -387,7 +387,9 @@ Patch = {
   built on the mode's fifth, the chord's own fifth, else the octave, so the
   groove never leaves the mode), `approach` (the last off-beat of a bar that turns to a known next chord,
   re-pitched to the tone nearest that chord's root), `owed-root` (the root an
-  emptied pattern still owes), `step` (a hand-sequenced step), `cover`, `closing`.
+  emptied pattern still owes), `walk` / `walk-in` / `walk-skip` (a beat of a
+  walked chord, its last beat leading into the next root, and the short note
+  before a beat; see "The walking bass"), `step` (a hand-sequenced step), `cover`, `closing`.
   Melody: `motif` (a cell note as this bar develops it), `lean` (one a dissonance
   draw moved off the cell), `grace` (an ornament leaning into the next cell
   note), `cadence` (the phrase- or section-ending note pulled onto a chord tone;
@@ -3681,6 +3683,42 @@ Gated by `tests/groove-rule-smoke.mjs` (12 checks, 11 red on the
 old engine — the twelfth, a held rule never consulting its pool, is a guard)
 and page-boot's groove block (red on the old page); the secret-layers row
 `bassGroove` is named.
+
+## The walking bass
+
+Three sparse numbers, bass only, 0..1, absent for 0: `tracks.bass.walking` (the
+chance each chord is walked rather than grooved), `walkingSlide` (how often a
+walked chord's last beat is a semitone from the next root) and `walkingSkips`
+(how often a beat gains a short note before it). A genre writes them in
+`perTrack.bass`; in Rules they are the bass row's Walk dial, and Slide in and
+Skips under the Line-up's "more". They are on the Recipe sheet and in the
+recipe, and a share link carrying one is stamped schema 7.
+
+`src/scripts/walking-bass.js` is the line, pure and seeded; `walkedEvents` in
+the engine says where it goes and `nextChordFrom` what it is heading for.
+
+- **The line.** A chord opens on its root. Its last beat comes to the next
+  chord's root from a scale step away, a semitone (always, at Slide in 100), or
+  that root's fifth. Between them, notes of that chord's own scale (`scaleOf`,
+  so a written chord walks its own), mostly by step and one way at a time,
+  inside `BASS_RANGE`. No note repeats except a root across a change. On a chord
+  longer than a bar, every second downbeat may be the root, third or fifth.
+- **The beats** are the metre's pulses: two in 6/8, three in 7/8.
+- **The next chord** may be later in the bar, next in the loop, the loop's first
+  chord again (no variation changes it), or the opening of the bar a repeat goes
+  back to. Under Jam it is not known, so the line returns to its own root.
+- **Sound.** Notes stop short of the next (gate 0.85), at one level, with 2 and 4
+  of 4/4 a little up. Swing, Timing and Dynamics apply as they do to the groove.
+  So do the feel and lengths a groove rule names; the ones the engine only drew
+  do not. Density does not: a walked chord has every beat.
+- **No draw.** The groove is still planned under a walked chord, and the line's
+  choices are hashed from the bass's own seed, so turning Walk up or down moves
+  no other note. At Variation 0 a chord is walked the same way each time.
+- **Precedence.** Steps written in the bass grid play as written.
+- **Jam.** When the chord moves mid-bar the walked notes still to come walk the
+  new one from its root, on the beats they had.
+
+Gated by `tests/walking-bass-smoke.mjs` and `tests/walking-bass-page.mjs`.
 
 ## The kit's variant schedule and fills as rules
 

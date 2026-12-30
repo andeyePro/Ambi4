@@ -80,6 +80,9 @@ function trackFields(track) {
   // v0.0.203: the bass groove — feel, articulation, anchor and cells — as a rule.
   if (track === 'bass') {
     rows.push({ path: 'tracks.bass.grooveRule', label: 'Bass groove rule', kind: 'grooveRule' });
+    rows.push({ path: 'tracks.bass.walking', label: 'Bass walk', kind: 'number' });
+    rows.push({ path: 'tracks.bass.walkingSlide', label: 'Bass walk slide in', kind: 'number' });
+    rows.push({ path: 'tracks.bass.walkingSkips', label: 'Bass walk skips', kind: 'number' });
   }
   for (const [field, words, kind] of DISSOLVED_ROWS) {
     rows.push({ path: `tracks.${track}.${field}`, label: `${label} ${words}`, kind });

@@ -22,6 +22,9 @@ export const SOURCE_WORDS = Object.freeze({
   'groove-octave': 'the bass groove playing the root an octave up',
   approach: 'leaning into the next chord',
   'owed-root': 'the root an emptied bass pattern still plays',
+  walk: 'a beat of the walking bass line',
+  'walk-in': 'the walking line leading into the next root',
+  'walk-skip': 'a short note of the walking line, just before a beat',
   // melody
   motif: 'from the motif',
   lean: 'a dissonant lean off the motif’s note',
