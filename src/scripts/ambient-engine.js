@@ -3424,7 +3424,8 @@ function patchFieldSanitiser(row) {
       ? (v) => (v === null ? null : oneOf(v, row.domain, undefined))
       : (v) => oneOf(v, row.domain, undefined);
   }
-  const [lo, hi] = row.domain;
+  const [lo, top] = row.domain;
+  const hi = row.over ?? top;
   if (row.integer) {
     return (v) => {
       const ranged = sanitiseRangeValue(v, lo, hi);
@@ -13319,12 +13320,13 @@ export function createEngine(initialParams, options = {}) {
       });
       melodyPlan = { ...melodyPlan, notes };
     }
-    if (ofBass > 0 && !isManual('bass')) {
+    // A lead that has not come in yet leaves no gap to answer.
+    if (ofBass > 0 && !isManual('bass') && isActive('melody')) {
       const line = bassQueue.map((entry) => ({ entry, at: atOf(entry), midi: entry.note.midi, velocity: entry.note.velocity, source: entry.note.source }))
         .sort((a, b) => a.at - b.at);
       const heard = bassHears({
         line,
-        lead: isActive('melody') ? melodyPlan.notes.map((note) => swung(note.beat, 'melody')) : [],
+        lead: melodyPlan.notes.map((note) => swung(note.beat, 'melody')),
         amount: ofBass,
         random: seededStream(walkHash('bass hears', written)),
       });

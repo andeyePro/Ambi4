@@ -5330,6 +5330,13 @@
     "unit": "%"
    },
    {
+    "field": "source.noiseType",
+    "label": "Noise type",
+    "kind": "select",
+    "range": null,
+    "unit": null
+   },
+   {
     "field": "filter.type",
     "label": "Type",
     "kind": "select",
@@ -5465,6 +5472,13 @@
      "0.01"
     ],
     "unit": "%"
+   },
+   {
+    "field": "source.noiseType",
+    "label": "Noise type",
+    "kind": "select",
+    "range": null,
+    "unit": null
    },
    {
     "field": "filter.type",
@@ -5604,6 +5618,13 @@
     "unit": "%"
    },
    {
+    "field": "source.noiseType",
+    "label": "Noise type",
+    "kind": "select",
+    "range": null,
+    "unit": null
+   },
+   {
     "field": "filter.type",
     "label": "Type",
     "kind": "select",
@@ -5732,6 +5753,161 @@
    {
     "field": "source.noise",
     "label": "Noise",
+    "kind": "range",
+    "range": [
+     "0",
+     "1",
+     "0.01"
+    ],
+    "unit": "%"
+   },
+   {
+    "field": "source.noiseType",
+    "label": "Noise type",
+    "kind": "select",
+    "range": null,
+    "unit": null
+   },
+   {
+    "field": "filter.type",
+    "label": "Type",
+    "kind": "select",
+    "range": null,
+    "unit": null
+   },
+   {
+    "field": "filter.cutoff",
+    "label": "Cutoff",
+    "kind": "range",
+    "range": [
+     "0",
+     "1",
+     "0.001"
+    ],
+    "unit": "Hz"
+   },
+   {
+    "field": "filter.vowel",
+    "label": "Vowel",
+    "kind": "range",
+    "range": [
+     "0",
+     "4",
+     "0.01"
+    ],
+    "unit": ""
+   },
+   {
+    "field": "filter.q",
+    "label": "Resonance",
+    "kind": "range",
+    "range": [
+     "0",
+     "1",
+     "0.001"
+    ],
+    "unit": ""
+   },
+   {
+    "field": "adsr.attack",
+    "label": "Attack",
+    "kind": "range",
+    "range": [
+     "0",
+     "1",
+     "0.001"
+    ],
+    "unit": "s"
+   },
+   {
+    "field": "adsr.decay",
+    "label": "Decay",
+    "kind": "range",
+    "range": [
+     "0",
+     "1",
+     "0.001"
+    ],
+    "unit": "s"
+   },
+   {
+    "field": "adsr.sustain",
+    "label": "Sustain",
+    "kind": "range",
+    "range": [
+     "0",
+     "1",
+     "0.01"
+    ],
+    "unit": ""
+   },
+   {
+    "field": "adsr.release",
+    "label": "Release",
+    "kind": "range",
+    "range": [
+     "0",
+     "1",
+     "0.001"
+    ],
+    "unit": "s"
+   },
+   {
+    "field": "sends.reverb",
+    "label": "Reverb",
+    "kind": "range",
+    "range": [
+     "0",
+     "1",
+     "0.01"
+    ],
+    "unit": ""
+   },
+   {
+    "field": "sends.delay",
+    "label": "Delay",
+    "kind": "range",
+    "range": [
+     "0",
+     "1",
+     "0.01"
+    ],
+    "unit": ""
+   }
+  ],
+  "acoustic": [
+   {
+    "field": "source.pitch",
+    "label": "Pitch",
+    "kind": "range",
+    "range": [
+     "-24",
+     "24",
+     "1"
+    ],
+    "unit": "st"
+   },
+   {
+    "field": "source.noise",
+    "label": "Noise",
+    "kind": "range",
+    "range": [
+     "0",
+     "2",
+     "0.02"
+    ],
+    "unit": "%"
+   },
+   {
+    "field": "source.noiseType",
+    "label": "Noise type",
+    "kind": "select",
+    "range": null,
+    "unit": null
+   },
+   {
+    "field": "strike.vary",
+    "label": "Vary",
     "kind": "range",
     "range": [
      "0",

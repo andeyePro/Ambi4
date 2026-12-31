@@ -71,7 +71,9 @@ const HINTS = {
   'source.detune': 'How far apart the oscillators sit, in cents: none is one clean tone, a little is warmth, a lot beats and shimmers.',
   'source.octave': 'Which octave the voice plays in: down for weight, up for sparkle.',
   'source.pitch': 'Tunes the kit up or down in semitones: lower is heavier, higher is tighter.',
-  'source.noise': 'How much noise rides on the drum: none is a pure tone, full is mostly snap and hiss.',
+  'source.noise': 'How loud each drum\u2019s own noise is: a thud or click on the kick, a snap on the snare, most of a hat. 100% is the kit as made; a pitched skin plays at any setting.',
+  'source.noise:balance': 'The balance between a drum\u2019s pitched skin and its noise: the skin alone at the left, the real drum in the middle, noise alone at the right, with no pitch left.',
+  'source.noiseType': 'The colour of the noise: White is each drum\u2019s own, Pink is darker, Brown darker still. The loudness stays about the same.',
   'source.fold': 'Folds the wave back on itself as it grows: a little adds edge, a lot turns it snarling and metallic.',
   'source.tilt': 'The colour of the noise bed: brown and rumbling at the left, flat white at the right.',
   'source.bandCentre': 'Where the resonant band sits — the pitch you hear in the bed. Low is a rumble, high is a hiss.',
@@ -127,8 +129,8 @@ const HINTS = {
   'pulse.slave': 'The shape of the synced oscillator: a saw is buzzy and bright, a pulse is hollower and follows Width.',
 };
 
-/** What a patch dial says: its words here, or its registry row's own. */
-export function patchHint(field, row) {
+/** What a patch dial says: its words here, or its registry row's own. `balance`: on a kit whose Noise is one. */
+export function patchHint(field, row, balance = false) {
   const [section, key] = field.split('.');
-  return INSTRUMENT_WORDS[section]?.[1][key]?.[2] || HINTS[field] || (row && row.hint) || '';
+  return (balance && HINTS[`${field}:balance`]) || INSTRUMENT_WORDS[section]?.[1][key]?.[2] || HINTS[field] || (row && row.hint) || '';
 }
