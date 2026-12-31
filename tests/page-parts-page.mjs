@@ -138,6 +138,7 @@ const doors = [
   { what: 'Rules', part: 'genre-rules', host: () => $('genre-rules'), open: () => $('genre-rules-toggle').click(), built: () => $('genre-rules').querySelector('.rules-dial') },
   { what: 'Recipe', part: 'recipe-view', host: () => $('recipe-sheet'), open: () => $('recipe-toggle').click(), built: () => $('recipe-sheet').querySelector('.recipe-line') },
   { what: 'New voice', part: 'new-voice', host: () => $('track-voice-pad').parentElement, open: () => { const pick = $('track-voice-pad'); pick.value = [...pick.options].find((o) => /^New/.test(o.textContent)).value; pick.dispatchEvent(new win.Event('change', { bubbles: true })); }, built: () => $('voice-new-chooser')?.querySelector('.new-voice-door') },
+  { what: 'the preset terms', part: 'submit-preset', host: () => $('submit-terms-info').querySelector('.info-box'), open: () => { $('tab-advanced').click(); $(win.__ambi4FoldMore('#submit-terms-open').slice(1)).click(); $('submit-terms-open').click(); }, built: () => /yours to share/.test($('submit-terms-info').textContent) },
   { what: 'a Create door', part: 'create-doors', host: () => $('create-doors').parentElement, open: () => $('guided-start').click(), built: () => $('guided-choices').childElementCount > 1 },
 ];
 for (const door of doors) {

@@ -12,6 +12,10 @@
  * reasoning, shown as the card's tooltip. `params` is a PARTIAL params object —
  * the page deep-merges it over its own DEFAULTS — so loading one is an ordinary
  * settings load and everything stays editable afterwards.
+ *
+ * A preset somebody submitted also has `submission`: the SHA-256 of the
+ * reference its maker was given (never the reference itself, which only they
+ * and the owner hold). scripts/takedown.mjs writes it and matches on it.
  */
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -22,6 +26,15 @@ const isUsablePreset = (p) =>
   typeof p.name === 'string' &&
   !!p.params &&
   typeof p.params === 'object';
+
+/**
+ * Presets taken down at their maker's request: [{ slug, removed }], written by
+ * scripts/takedown.mjs. Their addresses say so, and no list can bring one back.
+ */
+export function removedPresets() {
+  const modules = import.meta.glob('./removed-presets.json', { eager: true, import: 'default' });
+  return Object.values(modules)[0] ?? [];
+}
 
 /**
  * The preset set this build ships: `factory-presets.json` when it exists,
@@ -35,6 +48,11 @@ const isUsablePreset = (p) =>
  * Build-time only — both callers are Astro frontmatter.
  */
 export function resolveFactoryPresets() {
+  const removed = new Set(removedPresets().map((preset) => preset.slug));
+  return shippedPresets().filter((preset) => !removed.has(preset.slug));
+}
+
+function shippedPresets() {
   const modules = import.meta.glob('./factory-presets.json', { eager: true });
   for (const module of Object.values(modules)) {
     const list = module && module.default;

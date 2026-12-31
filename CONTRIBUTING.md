@@ -109,7 +109,8 @@ about the source code. Do not conflate the two in copy.
 - `src/scripts/page/` — the parts of that script a first-time listener does not
   need before Play, fetched in idle time once the page is usable, or at once
   when one is opened first: `track-editor.js`, `genre-rules.js`,
-  `create-doors.js`, `recipe-view.js` and `tour-text.js`. A part uses only what
+  `create-doors.js`, `new-voice.js`, `recipe-view.js`, `submit-preset.js` and
+  `tour-text.js`. A part uses only what
   `pageForParts()` in index.astro lends it; anything the page can reassign is
   read as `page.<name>`. `tests/page-parts-page.mjs` holds the names, the sizes
   and what a failed fetch says. New work on a panel goes in its part, not in the

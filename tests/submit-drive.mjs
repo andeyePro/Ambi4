@@ -107,6 +107,35 @@ export default async function drive(page) {
   results.push({ name: 'edited diff keys', ok: true, got: keys, want: '(informational)' });
   results.push({ name: 'edited URL length', ok: true, got: edited.length, want: '(informational)' });
 
+  // 3. The reference shown is the one sent, and the terms are one press away
+  // and on the screen, at a desktop and a phone width.
+  const shown = await page.evaluate(() => /([0-9A-Z]{4}-){3}[0-9A-Z]{4}/.exec(document.getElementById('submit-note').textContent)?.[0]);
+  check('the reference on the page is the one in the message', parsed2?.reference, (v) => !!v && v === shown);
+  for (const [width, height] of [[1280, 900], [700, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.getElementById('preset-submit').scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(400);
+    const row = await page.evaluate(() => {
+      const box = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; };
+      const parts = [...document.getElementById('preset-submit').parentElement.children].map(box);
+      const clash = parts.some((a, i) => parts.some((b, j) => i < j && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
+      return { clash, inside: parts.every((b) => b.left >= 0 && b.right <= innerWidth && b.right > b.left), sideways: document.documentElement.scrollWidth > innerWidth };
+    });
+    check(`${width} wide: the Submit row is on the screen and nothing in it overlaps`, row, { clash: false, inside: true, sideways: false });
+    await page.click('#submit-terms-open');
+    await page.waitForFunction(() => /Similar presets/.test([...document.querySelectorAll('.info-box')].filter((b) => b.offsetParent).map((b) => b.textContent).join('')), null, { timeout: 5000 });
+    await page.waitForTimeout(400);
+    const terms = await page.evaluate(() => {
+      const el = [...document.querySelectorAll('.info-box')].find((b) => b.offsetParent && /Similar presets/.test(b.textContent));
+      const b = el.getBoundingClientRect();
+      return { left: Math.round(b.left), right: Math.round(b.right), wide: innerWidth };
+    });
+    check(`${width} wide: the terms fit across the screen`, terms, (t) => t.left >= 0 && t.right <= t.wide);
+    await page.click('#submit-terms-open');
+    await page.waitForTimeout(200);
+    check(`${width} wide: a second press closes them`, await page.evaluate(() => [...document.querySelectorAll('.info-box')].some((b) => b.offsetParent && /Similar presets/.test(b.textContent))), false);
+  }
+
   const failed = results.filter((r) => !r.ok);
   if (failed.length) {
     throw new Error(
