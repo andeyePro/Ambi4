@@ -32,7 +32,8 @@
  *
  * export function attachLiveScope(canvas, analyser) => { destroy() }
  *   rAF time-domain trace (getFloatTimeDomainData, byte fallback) with a
- *   simple rising-edge trigger; pauses while document.hidden.
+ *   simple rising-edge trigger; pauses while document.hidden, and while the
+ *   analyser's own audio clock is suspended (a paused piece).
  *
  * export function attachMultiScope(canvas, engine, { tracks, legendContainer,
  *   onSelectionChange, spread, totalAnalyser } = {}) => { destroy(),
@@ -221,6 +222,7 @@ function frameIntervalMs() {
 // issue.
 const MAX_DPR = 3;
 const GLOW_ALPHA = 0.25;
+const TRACE_COLUMNS_PER_PX = 1; // live-trace columns per CSS px, two points each (see buildTracePath)
 const GLOW_LINE_WIDTH = 6;
 const DIM_ALPHA = 0.35; // trace alpha multiplier while the silence floor is showing
 
@@ -790,15 +792,43 @@ function drawGraticule(canvas, ctx, colors) {
   return { w, h, dpr };
 }
 
-/** Builds (beginPath..lineTo, no stroke()) the trace path for `samples` around vertical centre `mid` at amplitude `amp`. */
+/**
+ * Builds (beginPath..lineTo, no stroke()) the trace path for `samples` around
+ * vertical centre `mid` at amplitude `amp`. The path outlives a stroke(), so a
+ * caller stroking the same trace twice (glow, then line) builds it once.
+ *
+ * A live window is 4096 samples, several to every CSS pixel of the canvas.
+ * Where there are more than two a pixel, each pixel column is drawn as the
+ * lowest and highest sample in it, in the order they came: the same envelope
+ * under a line two pixels wide, and no peak can be missed. This was
+ * the single largest cost of the page in view (tests/power-budget-smoke.mjs).
+ */
 function buildTracePath(ctx, samples, w, mid, amp) {
+  const n = samples.length;
+  const yOf = (v) => mid - clampRange(v, -1.2, 1.2) * amp;
   ctx.beginPath();
-  for (let i = 0; i < samples.length; i++) {
-    const x = (w * i) / (samples.length - 1);
-    const y = mid - clampRange(samples[i], -1.2, 1.2) * amp;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+  ctx.moveTo(0, yOf(samples[0]));
+  const columns = Math.max(1, Math.round(w * TRACE_COLUMNS_PER_PX));
+  if (n <= columns * 2) {
+    for (let i = 1; i < n; i++) ctx.lineTo((w * i) / (n - 1), yOf(samples[i]));
+    return;
   }
+  for (let c = 0; c < columns; c++) {
+    const from = Math.max(1, Math.floor((c * n) / columns));
+    const to = Math.min(n - 1, Math.floor(((c + 1) * n) / columns));
+    if (to <= from) continue;
+    let lo = from;
+    let hi = from;
+    for (let i = from + 1; i < to; i++) {
+      if (samples[i] < samples[lo]) lo = i;
+      else if (samples[i] > samples[hi]) hi = i;
+    }
+    const first = Math.min(lo, hi);
+    const second = Math.max(lo, hi);
+    ctx.lineTo((w * first) / (n - 1), yOf(samples[first]));
+    if (second !== first) ctx.lineTo((w * second) / (n - 1), yOf(samples[second]));
+  }
+  ctx.lineTo(w, yOf(samples[n - 1]));
 }
 
 /**
@@ -822,15 +852,12 @@ function strokeTraceLine(ctx, samples, w, h, color, dimFactor, thin = false, ban
 
   const mid = band ? band.mid : h / 2;
   const amp = band ? band.amp : h * TRACE_HEIGHT;
-  const strokeTrace = () => {
-    buildTracePath(ctx, samples, w, mid, amp);
-    ctx.stroke();
-  };
+  buildTracePath(ctx, samples, w, mid, amp);
 
   if (thin) {
     ctx.globalAlpha = dimFactor;
     ctx.lineWidth = 1;
-    strokeTrace();
+    ctx.stroke();
     ctx.globalAlpha = 1;
     return;
   }
@@ -841,11 +868,11 @@ function strokeTraceLine(ctx, samples, w, h, color, dimFactor, thin = false, ban
   // strokes instead, at a fraction of the cost, same look.
   ctx.globalAlpha = GLOW_ALPHA * dimFactor;
   ctx.lineWidth = GLOW_LINE_WIDTH;
-  strokeTrace();
+  ctx.stroke();
 
   ctx.globalAlpha = dimFactor;
   ctx.lineWidth = 2;
-  strokeTrace();
+  ctx.stroke();
   ctx.globalAlpha = 1;
 }
 
@@ -873,7 +900,6 @@ function strokeTotalTraceLine(ctx, samples, w, mid, amp, dimFactor) {
 
   ctx.strokeStyle = TOTAL_TRACE_COLOR;
   ctx.lineWidth = TOTAL_TRACE_LINE_WIDTH;
-  buildTracePath(ctx, samples, w, mid, amp);
   ctx.stroke();
 
   ctx.globalAlpha = 1;
@@ -1235,23 +1261,42 @@ function isDocumentHidden() {
   }
 }
 
+// Every requestAnimationFrame makes the browser run a whole frame, drawn or
+// not. So after a drawn frame the loop sleeps on a timer until this long
+// before the next one is due, and only then asks for a frame: the display
+// still decides when it lands, and the frames in between are never made.
+const FRAME_REST_MARGIN_MS = 15;
+
+/** The audio clock behind this analyser is stopped, so its samples cannot change. */
+function isClockHeld(analyser) {
+  const state = analyser && analyser.context && analyser.context.state;
+  return typeof state === 'string' && state !== 'running';
+}
+
 /**
  * Shared rAF-loop lifecycle: 30fps cap, 2fps under prefers-reduced-motion
- * (timestamp-gated, still scheduled every tick so it never falls out of sync
- * with the compositor),
+ * (timestamp-gated on the frame clock, asleep on a timer between frames),
  * IntersectionObserver viewport gating, document.hidden pause, and a
  * resize-triggered redraw while paused/no-rAF so a frozen frame stays
  * current. `onVisible`, if supplied, fires when the tab becomes visible
  * again, before the loop resumes — attachMultiScope hangs its "identity
- * changed without a 'state' event" analyser re-fetch off this.
+ * changed without a 'state' event" analyser re-fetch off this. `isStill`, if
+ * supplied, is asked after each drawn frame: true (a paused piece) ends the
+ * loop on that frame, and poke() starts it again when something changed.
  */
-function createRafLoop(canvas, drawFrame, { onVisible } = {}) {
+function createRafLoop(canvas, drawFrame, { onVisible, isStill } = {}) {
   let destroyed = false;
   let rafId = null;
+  let restTimer = null; // asleep between two frames
+  let still = false; // ended by isStill, not by being hidden or destroyed
   let inView = true; // no IO support → this axis never pauses the loop
   let intersectionObserver = null;
 
   function stopLoop() {
+    if (restTimer !== null) {
+      clearTimeout(restTimer);
+      restTimer = null;
+    }
     if (rafId !== null) {
       try {
         if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
@@ -1263,7 +1308,8 @@ function createRafLoop(canvas, drawFrame, { onVisible } = {}) {
   }
 
   function ensureLoop() {
-    if (destroyed || rafId !== null || isDocumentHidden() || !inView) return;
+    if (destroyed || rafId !== null || restTimer !== null || isDocumentHidden() || !inView) return;
+    still = false;
     const reqAF = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null;
     if (!reqAF) {
       drawFrame(); // no rAF (bare Node): single static frame
@@ -1275,9 +1321,21 @@ function createRafLoop(canvas, drawFrame, { onVisible } = {}) {
         rafId = null;
         return;
       }
-      if (ts - lastFrameTs >= frameIntervalMs()) {
+      const interval = frameIntervalMs();
+      if (ts - lastFrameTs >= interval) {
         lastFrameTs = ts;
         drawFrame(ts);
+        if (typeof isStill === 'function' && isStill()) {
+          still = true;
+          rafId = null;
+          return;
+        }
+        rafId = null;
+        restTimer = setTimeout(() => {
+          restTimer = null;
+          rafId = reqAF(loop);
+        }, interval - FRAME_REST_MARGIN_MS);
+        return;
       }
       rafId = reqAF(loop);
     };
@@ -1326,7 +1384,7 @@ function createRafLoop(canvas, drawFrame, { onVisible } = {}) {
   }
 
   const ro = observeResize(canvas, () => {
-    if (!destroyed && rafId === null) {
+    if (!destroyed && rafId === null && restTimer === null) {
       try {
         drawFrame();
       } catch {
@@ -1337,6 +1395,10 @@ function createRafLoop(canvas, drawFrame, { onVisible } = {}) {
 
   return {
     start: ensureLoop,
+    /** Something other than the sound changed: redraw, if the loop ended as still. */
+    poke() {
+      if (still) ensureLoop();
+    },
     stop() {
       if (destroyed) return;
       destroyed = true;
@@ -1396,6 +1458,7 @@ export function attachLiveScope(canvas, analyser) {
   let themeMedia = null;
   function onThemeChange() {
     themeColors = readScopeColors(canvas);
+    loop.poke();
   }
   try {
     themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1425,14 +1488,19 @@ export function attachLiveScope(canvas, analyser) {
     }
   }
 
-  const loop = createRafLoop(canvas, drawFrame);
+  const loop = createRafLoop(canvas, drawFrame, { isStill: () => isClockHeld(analyser) });
   loop.start();
+  // Paused, the trace is one still picture; the clock starting again wakes it.
+  const clock = analyser.context && typeof analyser.context.addEventListener === 'function'
+    ? analyser.context : null;
+  if (clock) clock.addEventListener('statechange', loop.poke);
 
   return {
     destroy() {
       if (destroyed) return;
       destroyed = true;
       loop.stop();
+      if (clock) clock.removeEventListener('statechange', loop.poke);
       liveCanvases.delete(canvas);
       try {
         if (themeMedia) {
@@ -1574,6 +1642,7 @@ export function attachMultiScope(canvas, engine, opts) {
     if (!spread) return;
     if (spreadLabelsHidden) {
       spreadLabelsHidden = false;
+      loop.poke();
       return;
     }
     const layout = lastLayout;
@@ -1590,7 +1659,10 @@ export function attachMultiScope(canvas, engine, opts) {
       (band) =>
         x >= 0 && x <= SPREAD_LABEL_HIT_W && y >= band.top && y <= band.top + SPREAD_LABEL_HIT_H
     );
-    if (hit) spreadLabelsHidden = true;
+    if (hit) {
+      spreadLabelsHidden = true;
+      loop.poke();
+    }
   }
   if (typeof canvas.addEventListener === 'function') {
     canvas.addEventListener('click', onCanvasClick);
@@ -1653,6 +1725,7 @@ export function attachMultiScope(canvas, engine, opts) {
   function applySelectionSilently(next) {
     selected = normaliseTracks(next, ALL_TRACKS);
     syncLegend();
+    loop.poke();
   }
 
   /** Legend-driven path (click/dblclick): updates the set, legend, AND fires onSelectionChange. */
@@ -1803,6 +1876,7 @@ export function attachMultiScope(canvas, engine, opts) {
   let themeMedia = null;
   function onThemeChange() {
     refreshColors();
+    loop.poke();
   }
   try {
     themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1857,7 +1931,10 @@ export function attachMultiScope(canvas, engine, opts) {
   let unsubRebuilt = null;
   try {
     if (typeof engine.on === 'function') {
-      unsubState = engine.on('state', () => refreshAnalysers());
+      unsubState = engine.on('state', () => {
+        refreshAnalysers();
+        loop.poke();
+      });
       // 2026-11-06 hunt: a rebuilt AudioContext (resume() after an iOS
       // interruption or a rate change) swaps every analyser and emits only
       // 'rebuilt', so the traces kept reading the dead context until the
@@ -1963,7 +2040,13 @@ export function attachMultiScope(canvas, engine, opts) {
     }
   }
 
-  const loop = createRafLoop(canvas, drawFrame, { onVisible: refreshAnalysers });
+  // Paused: the clock has stopped, so the traces are one still picture.
+  const isStill = () => {
+    if (engine.paused !== true) return false;
+    const any = totalAnalyser || [...trackStates.values()].map((st) => st.analyser).find(Boolean);
+    return isClockHeld(any);
+  };
+  const loop = createRafLoop(canvas, drawFrame, { onVisible: refreshAnalysers, isStill });
   loop.start();
 
   return {
@@ -1980,12 +2063,14 @@ export function attachMultiScope(canvas, engine, opts) {
     setSpread(v) {
       spread = !!v;
       if (!spread) spreadLabelsHidden = false; // labels return with overlay mode
+      loop.poke();
     },
     getSpreadLabelsHidden() {
       return spreadLabelsHidden;
     },
     setTotalVisible(v) {
       totalVisible = !!v;
+      loop.poke();
     },
     getLayout() {
       if (lastLayout) return lastLayout;

@@ -29,7 +29,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { JSDOM } from 'jsdom';
+import { JSDOM, retire } from './lib/jsdom.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -204,8 +204,8 @@ async function boot(url, label) {
   const booted = await waitUntil(() => {
     const el = win.document.getElementById('generator-app');
     const un = win.document.getElementById('generator-unavailable');
-    return (Boolean(el) && !el.hidden && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
-  }, 10000);
+    return (Boolean(el) && el.dataset.parts === 'ready' && Boolean(win.__ambi4Engine)) || (un && !un.hidden);
+  }, 30000);
   const reasons = [];
   const app = win.document.getElementById('generator-app');
   const un = win.document.getElementById('generator-unavailable');
@@ -229,7 +229,7 @@ function decodeLink(link) {
   if (at < 0) return null;
   return JSON.parse(Buffer.from(link.slice(at + 3).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
 }
-function encodePayload(payload) {
+function encodePayload({ h: _sum, ...payload }) { // the copied link's checksum is not this payload's
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -345,7 +345,7 @@ if (!(await waitUntil(() => clipboard.text.includes('#p=')))) {
 }
 const mintedPayload = decodeLink(clipboard.text);
 const senderSnapshot = savedSnapshot(sender, 'hostile sender');
-sender.close();
+retire(sender);
 if (!mintedPayload || !mintedPayload.o || !isPlain(mintedPayload.d)) {
   realError(`hostile-link FAILED — the sender minted ${mintedPayload ? 'a whole-tree' : 'no readable'} link, not a compact one`);
   process.exit(1);
@@ -400,13 +400,13 @@ function tamper(base, fields, value) {
 // ==========================================================================
 async function openAndRead(url, label) {
   const { win, failed } = await boot(url, label);
-  if (failed) { win.close(); return { failed }; }
+  if (failed) { retire(win); return { failed }; }
   const engine = win.__ambi4Engine;
   const params = structuredClone(engine.getParams());
   const snapshot = savedSnapshot(win, `hostile ${label}`);
   const stored = await storedGenerator(win);
   const readouts = badReadouts(win);
-  win.close();
+  retire(win);
   return { params, snapshot, stored, readouts };
 }
 
@@ -484,6 +484,28 @@ for (const [valueLabel, value] of HOSTILE) {
     const before = failures.length;
     judge(label, await openAndRead(`https://ambi4.work/#p=${encodePayload(payload)}`, `${batch}-${bootCount}`), fields);
     recordFailures(before, valueLabel);
+    boots += 1;
+  }
+}
+
+// v0.0.319: the pins (k) are laid over the base before the diff, so a
+// hostile pin reaches the same fields a hostile diff does — every pin at each
+// hostile value (null included: a null pin removes the base's value), then
+// pins of the wrong shape altogether. A malformed k must read as no pins.
+if (!Array.isArray(mintedPayload.k)) failures.push(`the minted link carries no pin list k (got ${JSON.stringify(mintedPayload.k)})`);
+else {
+  const shapes = [
+    ...HOSTILE.map(([valueLabel, value]) => [`every pin = ${valueLabel}`, mintedPayload.k.map(() => structuredClone(value))]),
+    ['k = "fast"', 'fast'],
+    ['k = {}', {}],
+    ['k = { 0: "fast", root: "fast" }', { 0: 'fast', root: 'fast' }],
+    ['k with 200 extra entries', [...mintedPayload.k, ...Array.from({ length: 200 }, () => 'fast')]],
+  ];
+  for (const [label, k] of shapes) {
+    forgetDevice();
+    const before = failures.length;
+    judge(`link pins: ${label}`, await openAndRead(`https://ambi4.work/#p=${encodePayload({ ...mintedPayload, k })}`, `pins-${bootCount}`), MASTER_FIELDS);
+    recordFailures(before, label);
     boots += 1;
   }
 }

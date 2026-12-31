@@ -52,7 +52,7 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   async function run() {
   await page.goto('about:blank');
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+  await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
   await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
   await page.waitForTimeout(300);
   // A fresh visit draws a RANDOM genre: pin one BY SLUG. (It used to pin
@@ -102,15 +102,15 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   await focusEl('#pause-toggle');
   await page.keyboard.press(' ');
   await page.waitForTimeout(400);
-  check('Space on Pause pauses', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('aria-pressed'), paused: !!window.__ambi4Engine.paused, focus: document.activeElement?.id })), { pressed: 'true', paused: true, focus: 'pause-toggle' });
+  check('Space on Pause pauses', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('data-on'), paused: !!window.__ambi4Engine.paused, focus: document.activeElement?.id })), { pressed: 'true', paused: true, focus: 'pause-toggle' });
   await page.keyboard.press(' ');
   await page.waitForTimeout(400);
-  check('Space again resumes', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('aria-pressed'), running: window.__ambi4Engine.running })), { pressed: 'false', running: true });
+  check('Space again resumes', await page.evaluate(() => ({ pressed: document.getElementById('pause-toggle').getAttribute('data-on'), running: window.__ambi4Engine.running })), { pressed: 'false', running: true });
   await page.evaluate(() => window.__ambi4Engine.stop());
   await page.waitForTimeout(600);
 
   // ---- 2. A main dial by keys, and a typed value through the readout -----
-  const focusTempo = () => page.evaluate(() => { const k = [...document.querySelectorAll('#panel-simple .knob')].find((el) => el.getAttribute('aria-label') === 'Tempo'); if (!k) return false; k.scrollIntoView({ block: 'center' }); k.focus(); return document.activeElement === k; });
+  const focusTempo = () => page.evaluate(() => { const k = [...document.querySelectorAll('#panel-simple .knob')].find((el) => el.getAttribute('aria-label') === 'Tempo'); if (!k) return false; k.scrollIntoView({ block: 'center' }); k.focus(); return document.activeElement === k.querySelector('.knob-dial'); });
   check('the Simple Tempo dial is focusable', await focusTempo(), true);
   const bpm0 = await bpm();
   await page.keyboard.press('PageUp');
@@ -124,7 +124,10 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   check('Home is the bottom', await bpm(), 20);
   await page.keyboard.press('Backspace');
   await page.waitForTimeout(250);
-  check('Backspace is the default, focus still on the dial', { bpm: await bpm(), focus: await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) }, { bpm: 60, focus: 'Tempo' });
+  // v0.0.319 (open question 39, a): a reset goes back to the setup's origin,
+  // here the genre's own drawn tempo (what the dial showed before PageUp),
+  // not the app's 60 bpm.
+  check('Backspace goes back to the genre\'s tempo, focus still on the dial', { bpm: await bpm(), focus: await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) }, { bpm: bpm0, focus: 'Tempo' });
   await page.keyboard.press(TAB);
   check('Tab from the dial lands on its readout button', await page.evaluate(() => document.activeElement?.classList.contains('knob-value')), true);
   await page.keyboard.press('Enter');
@@ -167,7 +170,7 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(450);
   const padBefore = JSON.stringify((await params()).tracks.pad);
-  check('the pad editor has a focusable dial', await page.evaluate(() => { const k = document.querySelector('#voice-editor-pad .knob'); if (!k) return false; k.scrollIntoView({ block: 'center' }); k.focus(); return document.activeElement === k; }), true);
+  check('the pad editor has a focusable dial', await page.evaluate(() => { const k = document.querySelector('#voice-editor-pad .knob'); if (!k) return false; k.scrollIntoView({ block: 'center' }); k.focus(); return document.activeElement === k.querySelector('.knob-dial'); }), true);
   await page.keyboard.press('ArrowUp');
   await page.waitForTimeout(300);
   check('ArrowUp on an editor dial moves the ENGINE', JSON.stringify((await params()).tracks.pad) !== padBefore, (v) => v === true);
@@ -234,7 +237,10 @@ async function driveIn(page, { TAB = 'Tab', label = '' } = {}) {
   const hops = await tabTo(() => document.activeElement?.classList.contains('seq-cell') && !!document.activeElement.closest('#voice-editor-bass'), 80);
   check('Tab reaches the bass grid from its Edit', hops > 0, (v) => v === true);
   const idx = await page.evaluate(() => [...document.querySelectorAll('#voice-editor-bass .seq-cell')].indexOf(document.activeElement));
-  const on0 = await page.evaluate((i) => window.__ambi4Engine.getParams().tracks.bass.sequencer.steps[i]?.on, idx);
+  // His item 79: no Auto/Manual. What the grid SHOWS is what Enter flips — a
+  // filled cell when the line is yours, nothing lit while the app writes it
+  // (its stored steps are inert, and the first edit seeds from what it played).
+  const on0 = await page.evaluate((i) => document.querySelectorAll('#voice-editor-bass .seq-cell')[i]?.classList.contains('seq-cell-on') === true, idx);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
   check('Enter toggles the step at the ENGINE, focus kept on the cell', await page.evaluate((i) => ({ on: window.__ambi4Engine.getParams().tracks.bass.sequencer.steps[i]?.on, onCell: document.activeElement?.classList.contains('seq-cell') }), idx), { on: !on0, onCell: true });
@@ -454,7 +460,7 @@ export default async function drive(page) {
       const p = await ctx.newPage();
       await p.goto('about:blank');
       await p.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      await p.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
+      await p.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
       await p.waitForTimeout(800);
       results.push(...(await driveIn(p, { TAB: E.TAB, label: E.label })));
     } finally {

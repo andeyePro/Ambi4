@@ -30,6 +30,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const compiler = await import('../src/scripts/genre-compiler.js');
 const { compileGenre, expandProgression, genreChordFaults, progressionRow } = compiler;
 const { PANEL_FIELDS, PANEL_ONLY_FIELDS, KNOWN_GAPS, classifyGenrePath, foldLegacyGenre } = await import('../src/scripts/genre-fields.js');
+const { CHANGE_STARTS } = await import('../src/scripts/chord-changes.js');
 const { SCALES } = await import('../src/scripts/ambient-engine.js');
 
 const GENRE_DIR = new URL('../src/data/genres/', import.meta.url);
@@ -150,6 +151,20 @@ test('foldLegacyGenre: a stored legacy list becomes visible rows, the draw the o
   assert.deepEqual(compileAll(foldLegacyGenre(ruled)), compileAll(bySlug('synthwave')));
 });
 
+test('an arp figure: the arp plays that one pattern throughout, and a genre without one is as it was', () => {
+  const figure = { rate: '1/16', pattern: 'down', octaves: 2, steps: 'xx-' };
+  const edited = compiler.applyGenreOverrides(bySlug('synthwave'), { process: { arpFigure: figure } });
+  assert.deepEqual(edited.essence.process, { arpFigure: figure });
+  const { arp } = compileGenre(edited, { rng: mulberry(3) });
+  assert.deepEqual([arp.mode, arp.rate, arp.pattern, arp.octaves], ['manual', '1/16', 'down', 2]);
+  assert.equal(arp.steps.map((on) => (on ? 'x' : '-')).join(''), 'xx-xx-xx-xx-xx-x');
+  const plain = compileGenre(bySlug('synthwave'), { rng: mulberry(3) });
+  assert.equal(plain.arp.mode, 'auto');
+  for (const junk of [null, {}, { steps: '----' }, { steps: 5 }]) {
+    assert.deepEqual(compileGenre(compiler.applyGenreOverrides(bySlug('synthwave'), { process: { arpFigure: junk } }), { rng: mulberry(3) }), plain);
+  }
+});
+
 test('applyGenreOverrides lays the Rules panel\'s opening cells, arp process and Share on, and they compile', () => {
   const { applyGenreOverrides } = compiler;
   const cell = { shape: 'rise', steps: [0, 2, 4], beats: [0, 1, 2], lengths: [1, 1, 1] };
@@ -217,19 +232,31 @@ function unionGenre() {
   const u = GENRES.reduce((acc, g) => merge(acc, structuredClone(g)), {});
   const per = u.essence.instrumentation.perTrack;
   per.bass.grooveRule = { chance: 0.5, when: 'bar', order: 'weight', pool: [] };
+  Object.assign(per.bass, { walking: 0.6, walkingSlide: 0.3, walkingSkips: 0.2, walkingHolds: 0.2, walkingGhosts: 0.1, walkingTriplets: 0.1 });
   per.melody.motif = { shape: 'arch', steps: [0, 1], beats: [0, 1], lengths: [1, 1] };
+  Object.assign(per.melody, { scaleCents: [0, 350, 702], restBars: 2 });
+  per.pad.stabs = ['x---x---'];
+  per.pad.strum = 30;
   per.melody.densityScale = 0.8;
   per.pad.voiceRule = { chance: 0.5, when: 'bar', order: 'weight', pool: [{ id: 'glass', weight: 1 }] };
   per.pad.autoThreshold = 0.4;
   per.percussion.variantRule = { chance: 1, when: 'bar', order: 'weight', pool: [{ tab: 0, weight: 1 }] };
   per.percussion.fillRule = { chance: 0.2, when: 'bar', order: 'weight', pool: [{ tab: 0, weight: 1 }] };
-  u.essence.process = { arpPhase: 2, arpAdditive: { every: 2, mode: 'grow' } };
+  u.essence.process = { arpPhase: 2, arpAdditive: { every: 2, mode: 'grow' }, arpFigure: { rate: '1/16', pattern: 'updown', octaves: 2, steps: 'xx-x' } };
   return u;
 }
 
 function compilerReads() {
   const reads = new Set();
   const subjects = [...GENRES.map((g) => structuredClone(g)), unionGenre()];
+  // The other reading of the chords: progressions and substitutions as written.
+  const written = unionGenre();
+  written.essence.chordLanguage.chordsAs = 'written';
+  subjects.push(written);
+  // And written chords made from a song form.
+  const form = structuredClone(written);
+  form.essence.chordLanguage.changes = structuredClone(CHANGE_STARTS.aaba);
+  subjects.push(form);
   const noGrammar = unionGenre();
   noGrammar.essence.chordLanguage.progressionGrammar = [];
   subjects.push(noGrammar);
