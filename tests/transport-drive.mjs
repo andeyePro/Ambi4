@@ -26,7 +26,7 @@ const state = (page) =>
     // The engine is not on `window`, so the honest external witness for
     // "is sound being made" is the transport's own pressed state plus the
     // Pause key's availability, both written from `engine.running`.
-    pressed: document.getElementById('toggle-play').getAttribute('data-on'),
+    pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'),
     pauseDisabled: document.getElementById('pause-toggle').disabled,
   }));
 
@@ -82,7 +82,7 @@ export default async function drive(page) {
     genre: document.getElementById('genre-select')?.value ?? null,
     backDisabled: document.getElementById('rewind')?.disabled ?? null,
     tempo: [...document.querySelectorAll('.knob')]
-      .find((k) => k.getAttribute('aria-label') === 'Tempo')?.querySelector('.knob-dial')?.getAttribute('aria-valuetext') ?? null,
+      .find((k) => k.getAttribute('aria-label') === 'Tempo')?.getAttribute('aria-valuetext') ?? null,
     // 2026-10-03: Next may draw the SAME genre (two are offered) and a
     // genre's tempo is a range, so tempo + genre alone could not see a fresh
     // draw. The chord loop and key are what a new compile actually changes.

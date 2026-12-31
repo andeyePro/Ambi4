@@ -94,22 +94,17 @@ filter axis). Every track chain runs input → lowpass `tone` (Q 0.4) → dry an
 sends; `applyTracks` glides its frequency (setTargetAtTime, never a step) to
 `toneCeiling(name)` = `clamp(energyToneCeiling(mix.tone × (0.55 + 0.75 ×
 intensity), complexity), 300, 18000)`. `energyToneCeiling` (exported, pure) is
-the identity from complexity 0.15 to 0.85 (Energy 9 % to 80 %) — bit for bit,
-so the default Energy and every shipped preset and genre (the lowest compiles
-to 0.175, techno-tools; the highest to 0.825, lofi-beats) is untouched — and
-above it opens the ceiling towards 18 kHz evenly in octaves on a smoothstep
-(`energyTopOpen`), fully open at complexity 1 whatever the section says ("LPFs
-would likely be open" at max Energy). Below 0.15 (`ENERGY_TONE_CLOSE_BELOW`,
-the bass's calm floor) it closes on the same smoothstep, by up to one octave
-(`ENERGY_TONE_CLOSE_OCTAVES`) at complexity 0 — "less energy brings in less,
-of any or all of these" (2026-12-18). 0.85 is where the
+the identity at complexity ≤ 0.85 (Energy 0.8) — bit for bit, so the default
+Energy and every shipped preset and genre (the highest compiles to 0.825,
+lofi-beats) is untouched — and above it opens the ceiling towards 18 kHz evenly
+in octaves on a smoothstep, fully open at complexity 1 whatever the section
+says ("LPFs would likely be open" at max Energy). 0.85 is where the
 wall-of-sound octave double starts, the same sentence of his brief; the rhythm
 axes (doubled floor, fill tab, bass-follows-kick) start at 0.75. It is the track's shared
 tone stage, never a voice's Cutoff dial: a patch filter keeps exactly the
 value its dial shows, and opening those waits on the patch sockets
 (parameters as sources). The ceiling is read back as `tone` (Hz) in
-`getResolved().tracks`. Pinned by `tests/energy-measure.mjs` D5/D5b and
-`tests/energy-clauses-smoke.mjs` A.
+`getResolved().tracks`. Pinned by `tests/energy-measure.mjs` D5/D5b.
 `audio-reference` hashes scheduled notes, not filters, so it cannot see this
 axis; the threshold is what keeps the shipped configs' sound unchanged.
 - `drone`: single section, intensity 0.35, no changes
@@ -148,19 +143,9 @@ when (ctx time), pan -1..1, kind }`:
   note over its own 0.5 s fade. (2026-12-15: the 50 ms default on a sustained chord is
   a cut — the owner heard Far Rain's chord "cut out abruptly" at Finish's closing bar.)
   2026-12-18: a mono track's re-struck note leaves over MONO_HANDOVER_FADE (0.5 s, 16 dB
-  per 100 ms: a crossfade under the new note's attack; a track playing the texture voices
-  takes MONO_HANDOVER_FADE_TEXTURE, 0.75 s, by the 30 dB per 100 ms law below), and Play pressed during an ending
-  ends the outro's sounding notes over Stop's 0.5 s fade. Later the same day a note the
-  power budget steals while it sounds leaves over STEAL_FADE (0.75 s; a note it steals
-  before it has begun is silenced at once and never starts), and a key the player lets go
-  of (noteOff, All notes off) over KEY_RELEASE_FADE (0.75 s). The steal's trade was
-  measured: a stolen note renders on for the fade while it is off the budget's books, but
-  sounding steals run at 0.01-0.31 a second at Energy 100 % under the eco and low caps, so
-  0.5 s exceeds the cap by 0.15 notes on average (0.02 at 50 ms, ~0.23 at 0.75 s) and the
-  worst instant is the same at every fade. The length is set by the law instead:
-  tests/onset-render.mjs renders both fades on every voice, and no sounding note may fall
-  more than 30 dB in 100 ms; 0.5 s failed it on texture/call (a whistle falling 15.9 dB per
-  100 ms on its own, 32 dB with the fade), 0.75 s passes. The 50 ms default is left to a context about to be suspended.
+  per 100 ms: a crossfade under the new note's attack), and Play pressed during an ending
+  ends the outro's sounding notes over Stop's 0.5 s fade. The 50 ms default is left to a
+  context about to be suspended, the power budget's steal and a released live key.
 - Pure module: no import-time AudioContext, no other imports.
 
 ## Engine events + analysers (for visualiser)
@@ -284,24 +269,24 @@ Patch = {
   listens to; both editors and the sound finder read it. Measured level: a
   vowel through a stock voice sits 12–20 dB under that voice's own low-pass —
   the band-passes remove energy, they never add it.
-- Octave has one bound, two octaves either way: the registry row
+- Octave is three different bounds today, not one: the registry row
   (`patch.source.octave`, `param-registry.js`) declares `-2..2`, and the
   sanitiser is derived from that row, so `-2..2` is what a patch or a link
   can actually carry. Every voice's own `OCTAVES` table (`engine-voices.js`,
-  "v12: two octaves either way") also spans `[-2, -1, 0, 1, 2]`, and
-  the Octave dial is drawn from the row (open question 11, 2026-12-23; it
-  stopped at `-1..1` before, so a link carrying +2 played at +2 under a dial
-  reading +1). Resonance is drawn on its row's log curve since the same day
-  (open question 10); the stored value is unchanged, only the travel is.
+  "v12: two octaves either way") also spans `[-2, -1, 0, 1, 2]`. The DIAL is
+  the outlier: it still ships `-1..1` only — a narrower cap than anything
+  that would refuse it downstream. Since phase 2c that cap is one named entry,
+  `DIAL_DEPARTURES['source.octave']` in `index.astro`, which both the Octave
+  knob and the fallback editor's Octave select read.
 - Routing (v0.0.168, phase 5's first slice): `params.routing` — a list of
   `{ source, destination }` edges, ONE slot per destination (the last edge naming a
   destination wins; the newest patch REPLACES the internal randomiser — nothing
   sums), capped at 64 edges (`ambient-engine.js`, `source.slice(0, 64)`) — a
   route past the cap is silently dropped, the same shape as the LFO bars cap
-  just below. Sources: `lfo.1` (a global sine over `params.lfo1.bars` bars, 1–64, from the bottom at every `start()`,
-  advanced once a bar) and `macro.1` (`params.macro1`, 0–1), and any dial (below). A destination is a
-  dial's address, `<owner>.<dial>` (`src/scripts/dial-address.js`) — the owner
-  includes the `@global` pseudo-track the spread global dials walk on, and may name a track the piece no longer has, because a stored link
+  just below. Sources today: `lfo.1` (a global sine over `params.lfo1.bars` bars, 1–64,
+  advanced once a bar) and `macro.1` (`params.macro1`, 0–1). A destination is a
+  walk key — which includes the `@global` pseudo-track the spread global dials
+  walk on, and may name a track the piece no longer has, because a stored link
   outlives the setup it was made in. An edge whose destination addresses no
   live track is INERT, never fatal: nothing that is not a track can be frozen
   or held, and the edges beside it still deliver (v0.0.170 — before it, asking
@@ -311,62 +296,25 @@ Patch = {
   live readouts and the dial's own mark all follow for free — and hold/freeze
   and `params.sampling` gate a routed value exactly as they gate a walk, so a
   section-sampled route holds its delivered value all section. Envelopes
-  (per-voice) and more LFOs/macros are later phases; supplying `routing`
-  replaces the list, absent inherits, so a load states it (`[]` for none).
-  **Addresses.** Every address the engine hands out (routing, `sampling`,
-  `stepRule`, a recipe's `walks`) is dotted, `pad.level`. The colon spelling
-  older links and stored setups carry (`pad:level`) is accepted everywhere one
-  is read, for ever, and means the same dial; it is never written. The
-  internal walk key keeps the colon: a seeded walk's path is a hash of it.
-  A link naming any address is stamped share schema 6, since an older build
-  drops a dotted one in silence.
-  **A dial as a source.** `param.<address>` (`param.@global.complexity`) delivers
-  where that dial stands in its own domain, 0–1, read once a bar: a spread dial
-  at its walk (or its own source), an Auto dial at the Randomness it follows, a
-  log-curve patch dial by its travel, an untouched voice dial at the voice's own
-  default. Readable: the `NUMERIC_RANGES` piece dials, the track dials in
-  `SOURCE_TRACK_DIALS`, every numeric `patch.<voice>.<section>.<field>` row;
-  anything else is `unknown-source`. A chain is delivered whole on the barline,
-  whatever order the edges are listed in. A source on a track the piece lacks is
-  inert and the destination drifts on its own.
+  (per-voice), more LFOs/macros, params-as-sources and the socket UI are later
+  phases; supplying `routing` replaces the list, absent inherits.
   Error states (v0.0.211): a track that is removed takes every edge whose
-  destination OR source names it, and every `params.sampling` and `stepRule`
-  override keyed on it, with it — a later track reusing the id inherits nothing. An offered edge the
-  sanitiser drops (unknown source, a destination that is no address, `circular`,
+  destination names it, and every `params.sampling` override keyed on it, with
+  it — a later track reusing the id inherits nothing. An offered edge the
+  sanitiser drops (unknown source, a destination off the walk-key grammar,
   malformed, past the cap) is REPORTED: `routingRefusals(list)` lists each with
-  its index and reason, and `setParams` emits `routing-refused`. A loop of
-  dials driving dials is refused (`circular`): of the last edge to name each
-  destination, taken in list order, the one that would close the loop goes and
-  the earlier ones stay. No loop runs through an LFO or a macro, because
-  `lfo.1`-shaped words are refused as destinations. A loop closed by an Auto dial
-  (Randomness driven by the Dynamics that follows it) is spelled by no edge, so
-  it is not refused: it reads the last bar's value and stays inside its span.
-  The page SAYS it when a share link arrives (2026-12-18): the shared-preset
-  note gains one sentence counting the link's connections that cannot work
-  here, per reason — sources this version does not have (named, so a newer
-  build's `lfo.2` is visible), addresses it cannot read, edges past the cap,
-  and edges naming a track the piece does not have (kept, inert) — e.g.
-  "3 of this link's 5 modulation connections cannot work here: …". Read from
-  the link's own list with `routingRefusals()` before the merge, the inert
-  count from the engine's live tracks after the boot push
-  (`routingArrivalNote` in `index.astro`); a link whose every connection
-  arrives says nothing about them. Held by `tests/routing-link-page.mjs`.
+  its index and reason, and `setParams` emits `routing-refused`. A cycle through
+  a source is unspellable rather than handled — a destination's track part
+  cannot contain a dot, so no destination can name `lfo.1` or `macro.1`.
 - Sampling (v0.0.167, routing phase 4's engine half): `params.sampling` — a sparse
   map keyed like the walks (`'track:param'`, the `'@global'` pseudo-track included)
   saying WHEN that spread's walk advances. Honoured values: `chord` (a bar that
   begins a fresh chord) and `section` (a bar that begins a section); `bar` is the
-  default and is never stored; `note` is dropped, because a spread is resolved
-  once a bar (level, density, swing and every cached patch alike) and an accepted
-  token played as bar would be a lying control. The tiny dial offered it as
-  "not built yet" until 27.0 beta 4; its place is now **Never**, which is not a
-  sampling token but `tracks[t].walkHold` (not on a `@global` dial, which has no
-  track; refused while a connection moves the spread, since a route ignores a
-  hold). Supplying the map replaces it; absent inherits. Shaped drifts
+  default and is never stored; `note` is deliberately NOT on the wire until the
+  per-note resolution path exists — an accepted token played as bar would be a
+  lying control. Supplying the map replaces it; absent inherits. Shaped drifts
   (rise/fall/swell/cycle/step) gate their phase counters the same way. The tiny
-  sampling dial (D4) is the UI half, shipped v0.0.319: the bottom-left bay of
-  a spread dial. The page states the whole map on every load (`{}` when it has
-  none), since an absent map is inherited and a preset loaded after a
-  chord-sampled piece otherwise kept its sampling.
+  sampling dial (D4) is the UI half, pending the phase-3 gesture ruling.
 - Note roles (v0.0.239): every pitched 'note' event carries `role` — `root`,
   `third`, `fifth`, `sixth`, `seventh`, `ninth`, `eleventh` for a chord tone of
   the harmony frame's full stack, `passing` for a scale tone outside it, `outside`
@@ -379,17 +327,13 @@ Patch = {
   it was chosen — the mechanism that decided its pitch and onset. Every pitched
   'note' event carries one, from `NOTE_SOURCES` (exported) for its track. Pad:
   `voicing` (the chord struck on its span), `breath` (the half-bar re-attack),
-  `double` (the energy octave double above its top voice, from complexity 0.85),
-  `cover`, `closing`, `restrike` (a repeat's replay striking again the chord its
-  opening bar sits inside; see the repeat brackets below). Bass: `groove-root` / `groove-fifth` / `groove-octave` (a
+  `cover`, `closing`. Bass: `groove-root` / `groove-fifth` / `groove-octave` (a
   groove step, by the tone it asked for — the fifth is a perfect fifth, interval
   7, wherever the mode has one; where it does not, as on a pentatonic chord
   built on the mode's fifth, the chord's own fifth, else the octave, so the
   groove never leaves the mode), `approach` (the last off-beat of a bar that turns to a known next chord,
   re-pitched to the tone nearest that chord's root), `owed-root` (the root an
-  emptied pattern still owes), `walk` / `walk-in` / `walk-skip` (a beat of a
-  walked chord, its last beat leading into the next root, and the short note
-  before a beat; see "The walking bass"), `step` (a hand-sequenced step), `cover`, `closing`.
+  emptied pattern still owes), `step` (a hand-sequenced step), `cover`, `closing`.
   Melody: `motif` (a cell note as this bar develops it), `lean` (one a dissonance
   draw moved off the cell), `grace` (an ornament leaning into the next cell
   note), `cadence` (the phrase- or section-ending note pulled onto a chord tone;
@@ -416,12 +360,11 @@ Patch = {
   first fire is always absolute, since there is nothing yet to step from; the
   deterministic rules make no rng draw. Inert on a continuous shape. Supplying
   the map replaces it; absent inherits; a removed track takes its keys with it.
-  `STEP_RULES` exports the six tokens. Its control shipped v0.0.319: the
-  bottom-right bay of a spread dial, shown only while the track's shape is
-  Step; a load states the map like sampling's. It has always ridden a
+  `STEP_RULES` exports the six tokens. No control yet: the fourth-bay selector
+  waits on the same phase-3 gesture ruling as sampling. It has always ridden a
   share link (the page's settings carry the map whole, like sampling), but
   until v0.0.314 nothing stamped it, so a v0.0.230-or-older build played the
-  rule as a fresh draw in silence; a link carrying one was stamped schema 3 (6 since the dotted address),
+  rule as a fresh draw in silence; a link carrying one is now stamped schema 3,
   the first number such a build does not know. `tests/share-roundtrip.mjs`
   opens a step-rule link end to end and holds the stamp.
 - Raw takes (v0.0.164): `getLastTake()` / `setLastTake(take)` move the beat-domain
@@ -505,12 +448,6 @@ File ownership for this wave (nobody touches another's files):
   src/content.config.ts, src/content/playlists/**, src/components/**, README.md,
   and DELETING src/pages/[...slug].astro (replaced by /playlists/)
 - **Prefs/consent**: src/scripts/prefs.js, tests/prefs-smoke.mjs
-- **Kept things**: src/scripts/keepsakes.js, tests/keepsakes-smoke.mjs,
-  tests/keep-work-page.mjs. Presets, voices, genres, layouts, favourites, pins
-  and the hidden list are written only through the page's keepers (`keep()`),
-  which merge in what another tab has stored since. A new list a person can add
-  to gets a keeper, never a bare `prefs.set`; it is then in the file under Save
-  or share → more as well.
 
 ## Site map (v4)
 
@@ -541,10 +478,6 @@ export const prefs = {
   get(key), set(key, value), remove(key),  // JSON values in localStorage, namespaced 'ambi4:'.
                              // Without granted consent: set() writes to an in-memory map only
                              // (session-scoped) and returns false; get() reads memory first.
-  storageWorks(),            // fc-43: does this browser keep anything? One throwaway key
-                             // ('ambi4:probe'), written and removed at once, probed once.
-  lastFailure(),             // fc-43: why the last set() kept nothing: 'unavailable' (keeps
-                             // nothing at all), 'full', 'unasked', 'declined'; null if it landed.
 }
 export function consentPrompt(container, message) // renders an inline ask (not a banner):
   // message + [Save on this device] [No thanks] buttons, returns Promise<boolean>,
@@ -553,13 +486,7 @@ export function consentPrompt(container, message) // renders an inline ask (not 
 Rules: nothing persistent is written before setConsent(true) — INCLUDING the generator's
 existing settings localStorage (Generator agent migrates: on first settings change with
 consent unasked, show consentPrompt "Remember your settings and presets on this device?";
-denied → memory-only for the session, never re-ask that session; the No cookie lasts a year.
-fc-44: while the answer is No, the footer shows "Remember on this device" (#consent-reopen),
-which reopens the same card (consentPrompt's { reask: true }); a yes there grants and flushes
-this visit's settings and presets into storage, a second No keeps the No.
-fc-43: when prefs.storageWorks() is false (a private window, storage turned off) the ask is
-NOT shown and no cookie is set: the slot says settings and presets last this visit only, and
-a refused Save names that reason (never "full", which only a store that takes the probe is).
+denied → memory-only for the session, never re-ask that session, re-ask next visit).
 `ambi4-generator-settings-v2` key migrates to `ambi4:generator` via prefs.
 
 ## Generator presets (Generator page agent, using prefs)
@@ -573,10 +500,7 @@ a refused Save names that reason (never "full", which only a store that takes th
   one to make room"); saving over an existing name still works.
 - "Submit preset" button → opens `https://contact.andeye.com/?subject=<enc>&message=<enc JSON>`
   in a new tab AND offers a copy-to-clipboard of the JSON (the domain may not exist yet —
-  the copy path is the reliable one; keep the URL in ONE const, in `src/scripts/page/submit-preset.js`).
-  27.0: the message (`reference`) and the subject carry a random reference, also shown under
-  the button. A published preset holds its SHA-256 as `submission`; `scripts/takedown.mjs`
-  matches on it (docs/deploying.md, "Taking a preset down").
+  the copy path is the reliable one; keep the URL in ONE const at the top of the page script).
 
 ---
 
@@ -601,7 +525,7 @@ square→3) and defaults now publish numeric shapes. mix/detune/octave unchanged
 export function createKnob(container, { label, min, max, value, step?, marks?,
   format?, onInput }) => { el, set(value), destroy() }
 ```
-270° sweep (-135°..+135°), pointer vertical-drag + wheel + full keyboard (role="slider" on `.knob-dial`,
+270° sweep (-135°..+135°), pointer vertical-drag + wheel + full keyboard (role="slider",
 arrows/PgUp/Home/End), double-click resets to initial value, tick ring + engraved pointer,
 all colours from the theme tokens below. No imports; import-safe in bare node.
 
@@ -671,25 +595,7 @@ interlinks, sleep/alarm, hardening) preserved.
   taking more or fewer draws than the old one leaves the pad, chords, melody, texture, arp
   and kit note for note. Every fixed-seed stream with a generated bass moved once with
   this (audio-reference 15 of 24, re-frozen in that commit); one without draws nothing
-  extra. 2026-12-18: a manual bass grid draws from the same stream (each step's Chance,
-  the fifth, the velocity and the pocket), seeded on its first bar whether or not a step
-  is on, so turning a step on or off, or moving its Chance, changes only the bass.
-  The bar's bass is planned whole at the barline, every draw made there, but each note is
-  SENT by the pulse it falls in, timed at the tempo then in force: a mid-bar Tempo change
-  reaches the rest of that bar's bass, and none of it lands past the moved barline. A bass
-  switched Off mid-bar sends no more. A Jam chord moves the notes still waiting too.
-- 2026-12-18, Energy's top for the instruments (owner item 80: "all instruments would be in,
-  and showing off ... doubling in many for a wall of sound"). On `energyTopOpen(complexity)`,
-  0 at and below 0.85 and a smoothstep to 1 at full: the melody's phrase-breathing rest and
-  the pad's rest chance are multiplied by (1 − open), so at full Energy neither sits a bar
-  out (the draws are still made, so nothing moves at or below 0.85); and every pad attack
-  adds its top voice's octave above (source `double`), at 0.6 × open of that voice's
-  velocity, mirrored across the field — the arp was the only instrument that doubled, so a
-  piece without one had no doubling at any Energy. Deterministic, no draw; a mono pad has
-  none. Held by tests/energy-clauses-smoke.mjs B and C. A melody bar only Energy's top
-  keeps in plays from a stream of its own, seeded by the rest draw it overruled, so the
-  pad, chords and kit are the ones the same seed plays without it
-  (tests/lofi-consonance-smoke.mjs: Lofi's pad back under its 0.08 bar at Energy 100).
+  extra. A manual bass grid still draws from the piece's rng.
 - v0.0.316, the bass's calm floor: below complexity 0.15 (Energy 9%) the groove plays 'held'
   and its velocities scale from 0.6× at 0 to 1× at the threshold (bassCalmScale). No stock
   genre or preset sits below it, so their sound is unchanged.
@@ -733,12 +639,6 @@ interlinks, sleep/alarm, hardening) preserved.
 
 Generalise: pulsed tracks `melody`, `bass`, `arp`, `percussion` each get
 `tracks[track].sequencer = { mode: 'auto'|'manual', steps }`:
-- (owner item 79, built 2026-12-18) The page has NO Auto/Manual switch any more: the field
-  stays, as data. 'auto' is a line the app writes — the grid draws only what it
-  chose, its stored steps being inert — and the first edit of a step writes
-  'manual' with the steps seeded from the app's last whole bar (on where it
-  played, default band, chance 1, no pins), so editing one step keeps the
-  app's other choices. Old links and stored setups load unchanged.
 - melody/bass/arp: `steps: Step[20]` single lane, `Step = { on, prob 0–1, vmin, vmax }`;
   in 'manual' the step grid gates WHEN notes sound (metre-length prefix as v6 mapping);
   PITCHES stay generative (scale/chord-aware — the engine picks them as now), so manual
@@ -754,8 +654,6 @@ Generalise: pulsed tracks `melody`, `bass`, `arp`, `percussion` each get
   melodic tracks one lane.
 
 ## v6 amendment 2 — per-track randomisation targets
-
-> *History, not the current contract: `vary.*` and the Randomise row are what shipped in v6; the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" below, and `vary.*` is only read (never written) now.*
 
 `tracks[track].vary = { voice, volume, pitch, timing, pan }` — each 0–1 or null
 (default null = "follow this track's `randomness`"); an explicit number overrides the
@@ -798,8 +696,8 @@ read: the field map, the domains and the decode shim.
 On Pan and Timing the spread IS the randomisation — it is drawn per note and
 never walked, the v7 "per-note-natured" case. On the amount dials a span walks
 per bar like any other dial, under the walk keys vary used (`vary.volume`,
-`vary.pitch`, `vary.voice`) — the dial half of an address is wire (walkHold,
-sampling and routing name it), and those words never rename.
+`vary.pitch`, `vary.voice`) — walk keys are wire (walkHold, sampling and routing
+name them), and serialised keys never rename.
 
 **Defaults** are the old defaults moved: every dial patched to the macro, except
 the engine's explicit voice wander on pad and texture (0.15) and the bass (0).
@@ -917,8 +815,7 @@ them tinted (--accent-warm at low alpha). CLICK on the knob face toggles single 
 (preserving values: split → min=max=value; merge → value=(min+max)/2); drag/keys edit
 min (inner) by default, the outer max via a modifier (Shift-drag / Shift-arrows) AND by
 grabbing the outer arc directly; aria: two-thumb pattern (the knob exposes
-aria-valuetext "from X to Y, drifting" in range mode; the slider, `.knob-dial`,
-sits beside the readout button and the bays in the named group `.knob`). onInput receives number or
+aria-valuetext "min X, max Y, drifting" in range mode). onInput receives number or
 {min,max} matching mode. Double-click still resets (to the initial form).
 
 ## Screws
@@ -950,8 +847,6 @@ drops) the class definition harmlessly.
 
 ## v8 clarification — spec-critic rulings (2026-07-25, binding)
 
-> *History, not the current contract: a dated ruling; where it names `vary.*` (e.g. vary.voice wander) read the spread dials of the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" instead, and where it names the Randomise row read the dials themselves.*
-
 Headlines: controls schema uniform
 true|false|string[] per section (adsr/sends always true); gain chain
 TRACK_MIX × clamp(drift(level)×walk,·,1) preserves v5 headroom; randomness stays a
@@ -973,27 +868,13 @@ play(); RangeValue walk: w∈[0,1], ±0.15/bar, effective = min+(max-min)·w.
 - Visual perf floor (immediate): no shadowBlur in any rAF loop (pre-rendered glow
   sprite/gradient allowed); visualiser + live scope ≤30 fps active, ≤2 fps hidden-tab
   (already off), pause via IntersectionObserver when scrolled out; dpr capped at 3 (v14; scope.js and visualiser.js MAX_DPR).
-- Nothing runs that nobody can see or hear (27.0 beta 4; budgets held by
-  tests/power-budget-smoke.mjs, as counts per second on a virtual clock):
-  - The scheduler sleeps until the next pulse enters its horizon (`nextWakeMs`)
-    instead of waking every 25 ms: about 3 wakes a second in view, 2 in a hidden
-    tab, where it books 2.5 s ahead. The notes are the same to the microsecond.
-    Jam listens between pulses, so while it is on every 25 ms wake stays, as it
-    does in the no-Worker fallback.
-  - A draw loop asks for an animation frame only when one is nearly due (asleep
-    on a timer between them): asking makes the browser run a frame, drawn or not.
-  - Paused, the displays draw one still picture and stop; what changes it
-    (Resume, a resize, a scope control, a repeat mark) draws it again. A hidden
-    tab stops both displays, the cost meters, the live marks and the playhead.
-  - A live trace is drawn as the lowest and highest sample of each CSS pixel, not
-    all 4096 of its window. A readout is written only when it changes.
 - Power governor (src/scripts/power.js): quality tiers eco|low|med|full + auto.
   Auto senses: PressureObserver (feature-detected), rAF frame-time EMA, audio
   underrun proxy (ctx.outputLatency drift / currentTime stalls), hardwareConcurrency,
   deviceMemory (absent in Firefox and Safari: then the cores alone pick the starting
   tier — v0.0.301; read as 4 GB it started every visit there at Low), battery
   discharging. Governor outputs a budget the engine + visuals
-  honour: max simultaneous notes (voice-steal oldest/quietest; a sounding victim fades over STEAL_FADE, 0.75 s), reverb IR length
+  honour: max simultaneous notes (voice-steal oldest/quietest), reverb IR length
   (full 6 s, the Reverb tail dial's whole range; med 4 s; low 2 s; eco 1 s), texture+arp density scale, visual fps cap, scope on/off.
 - Engine: engine.setPowerBudget(budget) + per-track live stats API
   engine.getStats() → {perTrack: {activeNotes, nodesEstimate, notesPerMin}, total,
@@ -1073,24 +954,8 @@ tones limited to fifth/octave, off strong beats only.
 ## Mono + legato (engine + voices)
 Params: tracks[t].mono bool, tracks[t].glide 0-1 (maps ~0.02-0.12 s). Mono = max one
 sounding note per track (previous note released at new onset, over MONO_HANDOVER_FADE —
-0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut; 0.75 s on the texture voices). Legato: overlapping/
+0.5 s since 2026-12-18, a crossfade rather than the 50 ms cut). Legato: overlapping/
 abutting mono notes retarget pitch (setTargetAtTime) without envelope retrigger.
-The slurred note holds ITS OWN velocity's level (open question 49, 2026-12-18):
-glide() scales the held level by (v_new / v_held)^2, the level() law, and
-re-holds each declared parallel layer at its own `at(v)`, reaching it over at
-least 20 ms from the level the envelope has (cancelAndHoldAtTime, then
-setTargetAtTime) — never a step. Never a ramp either (27.0 beta 4): a ramp
-starts at the PREVIOUS event, which for a held note is the end of its own decay,
-so the first note swelled or sank towards the second for its whole length, up to
-13 dB at velocities 0.4 and 0.9 (`tests/slur-level-render.mjs`). Before, the whole chain kept the level of the note that began it, so a
-0.25 approach note slurred over a 0.92 downbeat held every following note
-22.6 dB down (New Age seed 1001: 19 dB apart on two runs).
-A held note's length is in beats, so a tempo change moves its end (27.0 beta 5,
-`retimeHeld`): when the tempo slows, the note's handle is asked to `extend(until)`,
-which re-times its release alone, from the moment it was due. Before, a slowdown
-inside a bar ended the note early and the next one was struck afresh. The voices
-that can slur can hold on; a struck voice, a pad chord and Firefox (no
-cancelAndHoldAtTime) answer false and end where they would have.
 Defaults: melody mono:true glide:0.3; bass mono:true glide:0.15; all others mono:false.
 No UI exposure this iteration. Node counts must not rise materially.
 
@@ -1259,33 +1124,6 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
 - SWING: global param swing 0-1 (default ~0, global scope default; per-track
   override param reserved); delays off-beat subdivision onsets musically
   (classic 50-75% range mapping); sequencers, arp and percussion all honour it.
-  The eighth pairs are counted from each PULSE's own start, never from the
-  whole beat (open question 53): a pulse onset, and the barline, never move, in
-  any metre. Up to v0.0.318 they were counted from the beat, so in 6/8, 9/8,
-  7/16 and 11/16 the main pulse itself was swung (6/8's second dotted crotchet
-  at 1.75 at swing 1). A pair that would run past its pulse's end (the third
-  eighth of a dotted crotchet; a 7/16 or 11/16 pulse, an eighth or a dotted
-  eighth long) has no partner to swing against and stays straight, so swing
-  does nothing in 7/16 and 11/16. In a metre of whole-beat pulses (4/4, 3/4,
-  2/2...) the arithmetic is exactly the old one. A note's LENGTH follows the
-  swung grid too: the bass spans to the swung next onset, and a trimmed mono
-  melody note is measured from its swung onset to its swung end (open question
-  55; up to v0.0.318 it was trimmed to the straight gap, so the long half of
-  a pair left a hole and the short half ran into the next note). Since 27.0
-  beta 4 the same holds for every length a note names for itself, on every
-  track (`swungSpan`): a drawn step, a gate, a tie, the arp's gate, a chord
-  length in beats. Its end is on the swung grid as its start is, so a drawn
-  short step no longer runs into the next one. The pad's half-bar breath and a
-  chord that starts on an off-beat eighth (3/4, 7/8; beat 2 of 6/8) move with
-  that eighth, and the phase copy's lag is measured from where the lead sounds.
-  The step grid is drawn on the same law: `swungSlots(timeSignature, stepBeats,
-  count, swing)` gives each slot's swung start, and the page sizes the columns,
-  times the playhead and places the app's outlined steps from it (a spread
-  swing is drawn at its middle). `tests/swing-grid-drive.mjs`.
-  A TRIPLET grid is never swung (27.0 beta 5, `isTripletStep`): the arp at
-  1/8T and a lane written on a triplet rung are even at any Swing. The law
-  bends a pair of eighths towards a triplet's long-short; bent by it, triplets
-  came out in three unequal lengths. `tests/feel-smoke.mjs`.
 - Kit editor (percussion per-instrument overrides): selector tabs
   Common | (instruments, HIGH at top ... LOW at bottom everywhere lanes render);
   dials show the common value as a GHOST pointer; editing with an instrument
@@ -1334,13 +1172,6 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   the close mark again (or the open mark to cancel). Engine API:
   engine.setLoopRegion(startBar, endBar) / engine.clearLoopRegion(); visualiser
   draws the brackets + dims bars outside; 'bar' events carry loop info.
-  At the loop's start on every replay the pad still sounding is released over
-  PAD_RELEASE. When the open bracket sits MID-chord (the chord over its first
-  bar was struck before the loop) each replay strikes that chord again at the
-  loop's start, source `restrike`, with the plan it was struck with: the first
-  pass captures that plan and draws nothing new. It rings for the bars that
-  chord runs inside the loop. This is the one onset a replay has that the first
-  pass did not; without it every replay opened with no pad.
 
 ---
 
@@ -1349,9 +1180,7 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
 - Factory presets move to src/data/factory-presets.json (page imports it):
   [{slug, name, oneLiner, rationale, params}] — psychology-informed (arousal/
   tempo mapping vs use-case; rationale field documents the reasoning, shown as
-  a tooltip). Slugs are URL-safe. 27.0: a submitted preset also has `submission`,
-  and `src/data/removed-presets.json` ([{slug, removed}]) lists those taken down:
-  never shipped again, their addresses say they were removed.
+  a tooltip). Slugs are URL-safe.
 - Preset URL routes: ambi4.work/[slug] for every factory preset (Astro static
   route per slug from the JSON — src/pages/[preset].astro with getStaticPaths;
   loads the generator with that preset applied, canonical → /). User presets
@@ -1442,10 +1271,6 @@ space, so users sculpt real-world impressions themselves:
 
 
 ## v19 roadmap additions
-- Custom tracks (later): engine track REGISTRY refactor (dynamic track
-  list replacing the fixed six across mix/staging/colours/lanes/stats) + user
-  instrument manifests (JSON dial spec auto-building editor knobs + a code seam
-  for the voice body per v10).
 - Live input recording: Web MIDI (feature-detected) + QWERTY key mapping →
   capture into sequencer steps (quantise option) or free events on a chosen
   track.
@@ -1574,21 +1399,56 @@ space, so users sculpt real-world impressions themselves:
     (`tests/chord-beats-smoke.mjs` pins both).
   - Recipe: `harmony.beats`, "Chord length in beats", a number, named only
     when set.
-- **Jam — `engine.setJam(on)` / `getJam()`** (runtime, NOT a param: never in
-  `getParams`, a recipe, a preset or a share link, because it is the hands'
-  state, not the piece's). The band follows the player, as bandmates would.
+- **Follow my chords — `engine.setChordFollow(degree)` / `getChordFollow()`**
+  (runtime, NOT a param: never in `getParams`, a recipe, a preset or a share
+  link, because it is the hands' state, not the piece's).
+  - `degree` is a mode-relative chord degree (0 the tonic), the hook's own
+    numbers. A finite number is rounded and taken modulo the scale at use;
+    `null` or anything else clears it. Returns the stored value.
+    `getChordFollow()` is `{ follow, degree }` — the stored follow (or null)
+    and the chord degree sounding now.
+  - **It lands at the next chord boundary and never sooner.** It is read in
+    exactly one place, `advanceHarmony`, which only runs where a chord starts:
+    the barline that starts a chord span (after a multi-bar span has run its
+    bars), and under `harmony.beats` every chord of the next bar, since that
+    bar's chords are all planned at its barline. A chord already sounding is
+    never cut.
+  - **The hook keeps its own clock underneath.** advanceHarmony advances the
+    loop and draws exactly what it would have; only `chordDegree` is replaced,
+    and the slot's inversion and colour are kept. So clearing the follow
+    carries the progression on from where the loop is NOW, and while a follow
+    is set no randomness is drawn differently (`tests/chord-follow-smoke.mjs`
+    holds both: bars before the landing unchanged, every bar after the release
+    identical to an unfollowed run on the same seed).
+  - **The bass approach** asks `nextChordAhead()`, which answers null while a
+    follow is set: the next chord is whatever the hands hold next, and a
+    leading tone into an unknown chord is a guess.
+  - Null everywhere is the engine as it was; `audio-reference` is unmoved.
+  - **The mapper is page-side and pure**: `src/scripts/chord-follow.js`,
+    `followDegree(heldMidis, { root, mode: SCALES[mode], current })`. Per held
+    pitch class against each degree's chord (scale steps d, d+2, d+4; seventh
+    d+6, as the engine builds them): triad tone +1, seventh +0.6, another
+    note of the mode −0.5, a note off the mode −1; +0.75 when the LOWEST held
+    note is the degree's root. A lone note is the degree it is the root of
+    (held if off the mode). Ties go to `current`, otherwise to the lowest
+    degree. A set whose best score is not above zero, or whose best degree has
+    no triad tone held, returns `current` (null = nothing to follow).
+  - **The page** (Create → Musical typing → Follow my chords, off by default,
+    disabled while Keys is off, ignored on a kit) recomputes on every note on
+    and off from the computer keys, the on-screen keys and a MIDI keyboard
+    together, and clears the follow when nothing is held.
+- **Jam — `engine.setJam(on)` / `getJam()`** (runtime, NOT a param, like
+  Follow my chords: never in `getParams`, a recipe, a preset or a share link).
+  The band follows the player, as bandmates would.
   - `setJam(true)` turns it on; anything else turns it off. Each change empties
     the onset window. `getJam()` is `{ on, following, degree, name, lift }`;
     `getResolved().jam` carries the same. Event `'jam'`
-    `{ following, degree, name, words, listen, bar, time }` fires when the band
-    starts following, changes chord, or goes back to its own loop, `time` being
-    the beat it lands on (`listen` is `'chords'` or `'melody'`: how it heard
-    you), and on `stop()` when it was following or lifted. `words` is the name
-    for a person to read ("F minor 7").
-  - Event `'jamHeard'` `{ name, words, stays, time }` fires as soon as a chord
-    is recognised, before the band moves; `name` null when what was struck is
-    no chord; `stays` when the band cannot move (a repeat's replay, the
-    ending).
+    `{ following, degree, name, listen, bar, time }` fires at the barline
+    where the band starts following, changes chord, or goes back to its own
+    loop (`listen` is `'chords'` or `'melody'`: how it heard that bar), and
+    on `stop()` when it was following or lifted. A change heard late or
+    mid-bar (below) fires it with `time` the beat it lands on; a mid-bar
+    bass move adds `bass: true`.
   - **Reset**: `stop()`, `start()` and `rebuildContext()` forget everything
     Jam has heard (onsets, the followed chord and name, the lift, breath,
     bend and the 'auto' texture; `on` and `listen` stay), so a rebuilt
@@ -1600,86 +1460,87 @@ space, so users sculpt real-world impressions themselves:
     for dynamics only. The same pitch struck again within `JAM.DUP_SEC`
     (15 ms) is the same note (an instrument on two MIDI ports sends every
     note twice) and counts once, for harmony and density.
-  - **What a chord is**: `recogniseChord` (`src/scripts/chord-follow.js`, pure)
-    reads the notes held plus the cluster struck last as `{ root, quality,
-    extension, name }` over `CHORD_QUALITIES`, in the key or not; `extension`
-    -1 is a bare diminished or augmented triad. The cheapest reading wins
-    (`READING`): the lowest note as root counts most, then the piece's key,
-    then the chord already sounding, so C E G A is C6 and A C E G is Am7. A
-    fifth may be missing under a third and a seventh; a ninth or thirteenth may
-    stand without its root on its third or seventh; one added note does not
-    make a plain chord another chord. Two notes name a triad of the key when
-    one fits. Neighbouring keys are no chord, and change nothing.
-  - **When it is read**: `JAM.SETTLE` (50 ms) after the last note of a chord
-    struck as one, `ROLL_SETTLE` (150 ms) when the notes came one by one,
-    `DYAD_SETTLE` (250 ms) on two. So a roll is one chord. With `'auto'`, two
-    notes must be struck together (a legato line overlaps its own), and while
-    it is hearing a line, three; those are followed as a chord at once.
-  - **The whole band moves on the next beat** (`jamLate`, run by `tick()`
-    before it schedules; `jamMove`): the first pulse at least
-    `JAM.LATE_MARGIN` (0.1 s) ahead, decided when it is `JAM.DECIDE_AHEAD`
-    (0.2 s) away. The player's chord is a WRITTEN chord (see Written chords),
-    so its own seven notes hold for as long as it sounds, in any mode.
-    - Pad: the chord sounding is released over PAD_RELEASE (3 s) and the new
-      one struck on that beat, as many notes and as loud, ringing as long as
-      the old would have. A resting pad joins in.
-    - Bass: the note sounding is released over `JAM.BASS_RELEASE` (0.12 s);
-      every note the groove still had plays at the same time, length and level,
-      moved by the interval between the roots (the fifth to the new chord's
-      own), and one replaces the note released.
-    - Melody, arp, texture and added tracks read the new chord as they are
-      scheduled; a note already queued moves to the same step of the new
-      chord's scale (the arp to a chord tone). One sounding rings on, unless it
-      is outside that scale: then it is released over `JAM.LINE_RELEASE`.
-    - A step with a stated pitch keeps it.
-    - A queued note that has not begun is silenced before it starts. Notes Jam
-      sends carry `source: 'jam'`. In a hidden tab, where bars are planned
-      2.5 s ahead, every bar already planned moves the same way.
-    - The chord the band is on, played again, moves nothing; neither does one
-      the loop's own chord already sounds in full. A single finger over a chord
-      still held plays over it, unless it adds the seventh.
-    - Under `harmony.beats` the chord takes the bar from its beat, and later
-      bars are that one chord.
-    - A mid-bar change emits `'chord'` with `beat`.
-  - **How long it stays**: until nothing has been played and nothing held for
-    `JAM.RETURN_BARS` (2) bars, counted from the last note-off, read at each
-    barline. Then the loop's own chord is struck for the bars it has left
-    (`jamTurnBar`), the player's released over PAD_RELEASE. Turning Jam off
-    does the same at the next barline.
-  - **The loop keeps its own clock underneath**: `advanceHarmony` advances the
-    hook and draws exactly what it would have, and only the chord is replaced,
-    so going back carries on from where the loop is NOW. `nextChordAhead()`
-    answers null meanwhile: a leading tone into an unknown chord is a guess.
-  - A change of key leaves the player's chord at its own pitch.
-  - Not in a repeat's replay nor in the closing bar.
-  - **Lone notes** (and a line under `'melody'`) are read once a bar, at the
-    barline (`jamBar`, `jamDecide`), over the notes held and those struck in
-    the last `JAM.WINDOW_BARS` (1). Three or more that make a chord are that
-    chord; otherwise `followDegree` picks the chord of the mode they fit: triad
-    tone +1, seventh +0.6, another note of the mode -0.5, a note off it -1,
-    +0.75 when the lowest is the root; a lone note is the degree it is the root
-    of; ties go to the chord sounding. A lone note that belongs to the player's
-    chord leaves it.
-    - Notes a barline did not hear (struck after it decided, before it sounded
-      or up to `JAM.LATE_GRACE_BEATS` after it): the decision is run again from
-      the state it started from, and pad and bass move from the barline itself
-      while it is far enough ahead, else the next beat. Heard as a melody, a
-      bar under way keeps its pad and only its queued bass notes move. Not
-      under `harmony.beats`.
-  - `tests/jam-any-chord-smoke.mjs` holds the chords and every track,
-    `tests/jam-timing-smoke.mjs` both lookaheads and the releases.
-  - **`name`** is the recognised chord's, spelled for the key (`spellRoot`), or
-    `nameChord` over the degree's triad plus its seventh when that was heard;
-    for these a different quality replaces the name only after two bars running.
+  - **Harmony, at each barline** (`jamBar`, called once a bar after the
+    key-change check, never on a replayed bar of a repeat bracket): the notes
+    held now plus those struck in the last `JAM.WINDOW_BARS` (1) go through
+    the same mapper as Follow my chords (`followDegree`). Only a set that
+    names a chord on its own starts a follow; after that ties go to the chord
+    already followed. No note in the window, nothing held and nothing
+    SOUNDING for `JAM.RETURN_BARS` (2) bars, counted from the last note-off
+    (a chord held three bars keeps the band two bars past its release): back
+    to the loop (`degree` null). The degree
+    is applied in `advanceHarmony` under the same law as `setChordFollow`
+    (which outranks it), and `nextChordAhead()` answers null while following.
+  - **It lands at the next barline even mid-span**: when the followed chord
+    differs from the sounding one and the span has bars left, the span ends
+    at this barline and the sounding pad is released over PAD_RELEASE (3 s,
+    v0.0.316; it was the 50 ms cancel fade) by `releaseSoundingPad`, exactly
+    as a key change does. Never a hard stop (`tests/jam-smoke.mjs` holds it
+    against the mock's source stops: they end about 3 s after the barline,
+    none within 0.2 s of it).
+  - **Heard late, and mid-bar** (`jamLate`, 2026-12-18; run by `tick()`
+    before it schedules). A barline decides when its bar is SCHEDULED, up to
+    LOOKAHEAD (0.12 s) ahead and 2.5 s in a hidden tab, so a chord played just
+    before it used to miss it and the band played a bar behind. Each Jam
+    barline is kept as a record (its time, its bar, when it decided, and the
+    Jam state it decided from), and the pad and bass the piece sends while Jam
+    is on are logged from the engine's own `'note'` stream with their ledger
+    entries. A change lands on the first pulse at least `JAM.LATE_MARGIN`
+    (0.1 s) ahead of the clock, inside what is already scheduled, and is
+    decided only once that pulse is `JAM.DECIDE_AHEAD` (0.2 s) away or nearer:
+    as late as it can safely be.
+    - *Notes a barline did not hear* (struck after it decided, before it
+      sounded or up to `JAM.LATE_GRACE_BEATS` (a quarter beat) after it): the
+      latest barline's decision is run again from the state it started from
+      (`jamDecide`), hearing them (a grace note as struck on the barline), and
+      every scheduled bar that missed them moves pad and bass to the chord it
+      names from that pulse: on the barline itself while it is still far
+      enough ahead (in a hidden tab, anything up to about 0.1 s before it),
+      else the next beat. A bar already sounding changes this way once at
+      most; one not yet begun may be re-planned as often as notes arrive.
+      Heard as a melody (`'melody'`, or `'auto'` resolving to it), a bar
+      already under way keeps its pad (never re-struck): only its queued
+      bass notes move, the bass note sounding finishes, and otherwise the
+      decision stands until the next barline. Only a bar not yet begun is
+      re-planned whole. Chords mode as above.
+    - *A new chord mid-bar*, while listening for chords (`'chords'`, or
+      `'auto'` not hearing a melody): a chord STRUCK (at least two pitch
+      classes within `JAM.CHORD_SPREAD`, 80 ms, of each other) after the
+      bar's grace; the notes struck in the last `JAM.MOVE_BEATS` (1) beat,
+      naming a chord on their own, move the BASS from the next pulse, as a
+      bassist would; the pad changes at the barline as ever (and the
+      followed chord, `jamChord`, is already the new one there, so ties go
+      to it). Listening for a melody, the bass waits for the barline.
+    - How a move sounds: a note sounding at the pulse is RELEASED there (pad
+      over PAD_RELEASE, bass over `JAM.BASS_RELEASE`, 0.12 s), never cut; a
+      queued note that has not begun is silenced before it starts (it never
+      sounded). The bass plays on every note its groove still had, at the
+      same times, lengths and levels, moved by the interval between the two
+      roots (a fifth stays a fifth) inside its range, and a replacement for
+      the released note when more than the release is left of it. The pad
+      strikes the new chord (`chordMidis`) with as many notes and as loud as
+      the one it replaced, ringing as long. Notes Jam sends this way carry
+      `source: 'jam'`. Melody, arp and texture read the chord at each pulse,
+      so they follow from the next one; in a hidden tab what they had
+      already scheduled (up to 2.5 s) keeps the old chord.
+    - None of it under an explicit Follow my chords, under chord length in
+      beats (`harmony.beats`), in a repeat's replay, in the closing bar, or
+      with Jam off. To let a mono voice's queued note be taken back, a
+      voice's second `cancel()` now re-aims from the time asked even when
+      that is before the first cancel's fade begins (`engine-voices.js`;
+      the level there is still the held one, so nothing steps).
+    `tests/jam-timing-smoke.mjs` holds it at both lookaheads.
+  - **`name`** is `nameChord` over the degree's triad, plus its seventh when
+    the seventh was among the notes heard ("Dm7"). While the degree is
+    unchanged a different quality replaces the shown name only after two
+    bars running, so a seventh that comes and goes is not re-announced.
   - **The window after a tempo change** is the bar that has just elapsed
     (its own length), not the new tempo's bar.
   - **Dynamics**: over the last `JAM.DYN_BARS` (2), mean velocity and onsets
     per beat give a target lift `(vel - 0.6) * 0.5 + clamp(perBeat - 1, -1, 2)
     * 0.08`, bounded to ±0.25; `jamLift` moves at most 0.08 toward it each
     bar, and `sectionIntensity()` returns the section's intensity plus the
-    lift, clamped. Silence aims at zero; so do Jam off and
-    `setJamDynamics(false)` (Match how busily I play, on by default, reported
-    by `getResolved().jamDynamics`), and the lift eases
+    lift, clamped. Silence aims at zero; so does Jam off, and the lift eases
     out rather than dropping. Intensity moves track activity, densities and
     the arp/percussion draws per bar, and track gains already ramp (0.4 s), so
     no level steps. The page shows it as the Energy dial's live mark (energy
@@ -1757,11 +1618,7 @@ space, so users sculpt real-world impressions themselves:
     barline is fed there with its length so far, and not again. The follower
     is read once per barline; its hysteresis lives in the module (four
     sounding bars at least 6 % outside the key, held two barlines, a
-    candidate that fits 95 %). The tonic is heard from the tonic TRIAD's
-    held weight (tonic fully, third and fifth half each), so an F major line
-    resting on C reads as F major, not C mixolydian; two equal readings go to
-    the plainer key, fewer accidentals against major or minor on its tonic
-    (C D Eb F G Bb is C aeolian, not C dorian). A change it proposes is queued and applied at
+    candidate that fits 95 %). A change it proposes is queued and applied at
     the next SECTION boundary (the start of a block in a block structure, the
     A/B turn in build; the next barline in drone and waves, which have no
     sections) through `setParams({ root, mode })`, the user's own key change,
@@ -1776,12 +1633,10 @@ space, so users sculpt real-world impressions themselves:
   - Off (the default), and on with nothing played, the engine is unchanged
     to the byte (the note log is only kept while Jam is on): `jamLift` is exactly 0 so the sum is never taken, and no
     randomness is drawn differently. `audio-reference` is unmoved.
-  - **The page**: Create → Musical typing → Jam, off by default, disabled while
-    Keys is off (Keys off turns it off). Its status line (`#jam-status`,
-    role=status) goes "Play a chord", "You: F minor 7", "The band is on F
-    minor 7", "Back to the band's own chords". A "more" under it holds Listens
-    for, Follow my tempo, Follow my key and Match how busily I play, each kept
-    between visits.
+  - **The page**: Create → Musical typing → Jam, beside Follow my chords, off by
+    default, disabled while Keys is off (Keys off turns it off). Its status line
+    (`#jam-status`, role=status) says "Jam: listening ...", "Following you:
+    Dm7", or "Jam: back to its own chords until you play".
 - Pad breathing: swell phase locks to bar phase (existing sin contour keyed to
   bar clock — already bar-phased; expose padBreath 0-1 depth param). padBreath
   is NOT rangeable: it is the depth of a swell the pad already makes every
@@ -2013,7 +1868,7 @@ params.userTracks = [{ id, label, family, voiceSet, colourToken, manifest? }]
   levels and sequencer grids and the arrangement arrives wrong; refusing loses
   the whole preset over one track.
   THIS IS A USER DECISION — recorded here as a recommendation, not a ruling.
-  The alternatives, if the owner picks differently: drop-with-notice (safest
+  The alternatives, if Martin picks differently: drop-with-notice (safest
   sonically, loses arrangement) or refuse (never silently wrong, worst UX).
 - Size: a manifest is ~200-600 bytes per track; six of them stay well inside
   the few-KB share-link budget the fragment already carries losslessly.
@@ -2061,8 +1916,6 @@ params.userTracks = [{ id, label, family, voiceSet, colourToken, manifest? }]
     read-outs carry units and double-click-to-default works untouched.
   - `engineType` ← the named voice's own `engineType`; the "custom [engine]"
     selector-honesty rule (v17) applies unchanged.
-- On the Recipe sheet each manifest dial is a line that leads to the same dial
-  in the track's voice editor (27.0 beta 5).
 - A manifest is OPTIONAL. A user track without one is a perfectly good track:
   it gets its voiceSet's stock editor.
 
@@ -2209,7 +2062,7 @@ generative passes, and any code seam for a user voice body (v10 stands).
 
 ## v23 cross-reference (chair)
 The window-3 build MUST clear the seven hard blockers in
-the window-3 add-track pre-mortem (frozen tables vs instance layer;
+docs-private/window3-addtrack-premortem.md (frozen tables vs instance layer;
 one-shot graph build; voiceFor unknown-id throw; unguarded page listeners on
 build-time rows; sanitiser dropping unknown track/patch keys; no generator for
 user tracks — resolved by v23's every-user-track-is-sequenced rule; getStats
@@ -2219,8 +2072,6 @@ runtime-add coverage.
 ---
 
 # v24 — bass craft pass (the second failed verdict)
-
-> *History, not the current contract: a dated record; where it names `vary.timing` or the Randomise row, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" says what a track stores now (`tracks[t].timing`, the Timing dial).*
 
 The v14 groove rework (anchor pulse + syncopation cells + per-section
 development) answered the FIRST verdict, "it's a rhythm instrument, not a
@@ -2294,17 +2145,8 @@ into a change) is unchanged and still property-tested.
   lays a 2–3 note run off the pulse into the next bar; every felt pulse survives
   it, still voicing the root, and the run's last note is what the approach logic
   re-pitches towards the chord ahead.
-- **Register**: `BASS_RANGE` = MIDI 28–55 (E1–G3), and every generated bass
-  note is inside it (open question 54). The chord root (octave 2) is FOLDED into
-  the range by octaves — until this change it was placed unfolded, so a high
-  degree in a high key (B's V, F#3, plus its fifth) reached past G3: 501 of
-  7,819 bass notes across the stock genres × 12 roots. The fifth (the mode's,
-  else the chord's own, else the octave) is taken an octave down — the same
-  pitch class, below the root — when it would pass G3. The octave tone pops up
-  if it fits, drops an octave if not, and stays on the root if neither does.
-  The approach note, the silence-floor cover, the owed root and the closing
-  root read the same folded root. A grid note with a pinned pitch is never
-  moved. Gated by `tests/bass-range-smoke.mjs` (every genre × 12 roots).
+- **Register**: `BASS_RANGE` = MIDI 28–55 (E1–G3). The octave tone pops up if it
+  fits, drops an octave if not, and stays on the root if neither does.
 - **Internal pulse**: with no kit to lock to, the groove draws a stride through
   the bar's felt pulses and treats it exactly as it treats a kick — chance 1 on
   the grid, a (thinner) density draw off it. One code path, drums or not.
@@ -2332,8 +2174,7 @@ src/data/genres/[slug].json, one file per genre:
     progressions: a degree string (weight 1) or { value, weight }],
     substitutionRules: [...], extensionBias,
     harmonicRhythm: [...], modeNumerals?: { mode: { numeral: numeral } },
-    chordsAs?: 'scale' | 'written' ("Chords as written", below),
-    changes?: a song form ("Chords from a song form", below), hookRule? },
+    hookRule? },
     grooveGrammar: { anchorPatterns: [...], syncopationCells: [...],
     articulation: [...], pocketMs: [lo, hi] },
     instrumentation: { perTrack: { state, voice, level, randomness,
@@ -2351,9 +2192,7 @@ Rebuild gaps (v0.0.317): every field above that changes the sound has a Rules
 panel control (src/scripts/genre-fields.js PANEL_FIELDS; the gate is
 tests/genre-rebuild-coverage.mjs, over EVERY genre): a Line-up row's Share
 dial is `perTrack.*.densityScale` (arp, melody, texture — the tracks the
-compiler reads one for), its Voices are `perTrack.*.voice` and, where a track
-may play more than one, `perTrack.*.voiceRule` (each voice's weight, and whether
-it is drawn each piece, section or bar), the Line-up's "more" holds `fallbackLists.motifs`
+compiler reads one for), the Line-up's "more" holds `fallbackLists.motifs`
 (the melody's opening cells, each typed as its shape, steps, beats and
 lengths) and `essence.process` (the arp editor's Phase, Additive and Shape),
 and Mood beside Save genre is `cluster` (the picker's grouping; never
@@ -2387,10 +2226,6 @@ the draw is the one it always was, and defiance is dropped.
 - OSC 2 linkage: the Osc 2 toggle adds/removes the second oscillator; when
   OFF, the Mix dial (osc1↔osc2 balance) hides with it (a mix with one source
   is meaningless — the current UI leaves it visible, which reads as broken).
-- Track identity colours become a rainbow (user ruling): pad yellow, arp
-  orange, melody red, bass purple, texture blue, percussion green — theme
-  re-derives the --track-* tokens in both themes, AA-checked, CVD-checked as
-  before. (User-built instruments pick their own colour later.)
 
 ---
 
@@ -2608,27 +2443,6 @@ most people associate with Lofi Beats."
     lists what a genre can still write diminished; it is a test gate, not a
     compile-time throw, because a person's Rules-panel mode is theirs to pick
     and the page reads a throwing compile as "this genre will not play".
-  - *A mode a person adds (v0.0.319, added-mode dim)* — the map only names
-    the modes a genre's author thought of, so a mode added in the Rules panel
-    (dorian on Lofi Beats: vi7 is Am7b5) compiled straight onto the
-    diminished chord. Now a numeral the drawn mode's map does NOT name, landing
-    on a diminished chord, is steered as the walk is (`consonantDegree`, the
-    chord a third below, then the neighbours), numeral only, suffix kept, no
-    draw (`steerNumeral`). A numeral the map names is the person's answer and
-    plays as the map says, a diminished chord included. Degree 0 is never
-    moved, nor a chord in a mode with no consonant degree (the octatonic
-    `diminished` scale). `genreChordFaults` reports what each fault plays as
-    (`playsAs`, `standIn`), and `diminishedChordWords(genre)` says it in a
-    line per mode and numeral, which the Rules panel shows under the modes
-    ("In dorian, vi falls on a diminished chord, so it plays as IV. A stand-in
-    can choose another."). Every stock genre's `genreChordFaults` stays empty,
-    so no stock genre compiles differently. `tests/added-mode-dim-smoke.mjs`
-    (every genre x every mode it could be given) and
-    `tests/added-mode-dim-page.mjs` (the panel's words, the engine's seed).
-    The Main page's Scale picker meets the same steer (`loopInMode`): a loop
-    the genre or preset wrote is worked out again from the origin's own loop,
-    so its own scale brings its own chords back; a loop the person wrote is
-    played as written.
   - *The mutation and the walk* — `mutateHook` and `buildHook`'s walk take the
     `scale` and steer a diminished TARGET, with no draw, to the chord a third
     below it (the one it is the upper three notes of: vii°→V, aeolian ii°→VII,
@@ -2662,14 +2476,6 @@ most people associate with Lofi Beats."
   marked `continuous` (below), so it sounds all of the time at every Energy
   (100 % coverage at 0, 4 and 22 % in tests/engine-leftovers-smoke.mjs, against
   36-57 % before) and is quieter, not patchier, at low Energy.
-- **Genres keep their instruments** (27.0 beta 4). A track with no `voiceRule`
-  swaps its voice for any other in the bank as its Randomness allows, so a
-  genre drifted off the instruments it names. Every sounding track but the bass
-  in the ten hidden genres carries a rule whose Pool is its one voice, with
-  `chance` null. Never write 0 there: Chance 0 is how the page marks a voice as
-  the listener's, and Next would carry it into the following genre.
-  Far Rain and Breathe carry a one-chord `harmony.seed`.
-  `tests/listening-fixes-smoke.mjs`; how it was found: docs/listening-by-numbers.md.
 - **`tracks.texture.continuous`** (boolean, sparse: stored only when true; a sent
   false clears it, absence inherits; texture only). The texture editor's
   Drifts | Continuous pair, beside Poly | Mono. A generated texture strikes each
@@ -2695,7 +2501,7 @@ pad / arp / melody / bass / texture / percussion, then bass level:
 - minimalism — glass, marimba, keys, sub, sparkle, tick — 0.58
 - new-age — choir, crystal, flute, round, chimes, hand — 0.55
 - soul-groove — strings, muted, tines, fingered, wash, soft — 0.64
-- synthwave — polysaw, crystal, keys, round, cloud, soft — 0.36 (as loud as its Saw bass was at 0.68)
+- synthwave — polysaw, crystal, keys, sawbass, cloud, soft — 0.68
 - techno-tools — glass, crystal, pluck (off), acid, colour, tick — 0.66
 
 Binding rules, and `tests/genre-smoke.mjs` holds all three:
@@ -2708,7 +2514,7 @@ Binding rules, and `tests/genre-smoke.mjs` holds all three:
   techno-tools) sit at the top of the level band.
 
 Re-keyed with the voices they follow: synthwave's pad patch (`warm` →
-`polysaw`), techno-tools' bass patch
+`polysaw`) and bass patch (`round` → `sawbass`), techno-tools' bass patch
 (`sub` → `acid`), and the two `source.fold` defiance dials that point at them.
 
 ## UI follow-up (owner: `src/pages/index.astro`)
@@ -2749,11 +2555,8 @@ engine.getCapture()                     // → { armed, track, notes, held, undo
   transport, so the keys work over silence. A live note never starts the
   transport itself.
 - **A key wakes a sleeping context; Pause refuses it** (2026-11-06). After
-  `stop()` (or an ending) the engine suspends its context, to save power, once
-  the fade is done AND the reverb tail and echoes have rung out behind the shut
-  output: a suspended context is a frozen one, and asleep any sooner it played
-  the last piece's tail into the next Play (tests/stop-tail-smoke.mjs). Stop on
-  a paused piece wakes it, output shut, for the same reason. A key press is a user gesture, so `noteOn` on a stopped engine
+  `stop()` the engine suspends its context once the fade is done, to save
+  power. A key press is a user gesture, so `noteOn` on a stopped engine
   cancels that pending suspend and resumes a context it already suspended;
   once the last key is up, the suspend is re-armed (4 s for the release to
   ring, then the output — which the key opened — fades over the 0.5 s a
@@ -2829,8 +2632,8 @@ note stream — the events are emitted either way.
 Pure, exported, unit-testable without an AudioContext:
 
 ```js
-captureSlot(seconds, { origin, stepSeconds, stepCount, barSeconds?, stepBeats?, swing?, timeSignature? })   // → slot | null
-quantiseCapture(notes, { ...the same, lanes? })
+captureSlot(seconds, { origin, stepSeconds, stepCount, barSeconds? })   // → slot | null
+quantiseCapture(notes, { origin, stepSeconds, stepCount, barSeconds?, lanes? })
   // notes: [{ start, end, velocity, lane? }] → { steps, written }
 ```
 
@@ -2845,11 +2648,6 @@ quantiseCapture(notes, { ...the same, lanes? })
   than a bar folds onto the grid, and a note played before the origin is as
   playable as one after it. An unreadable grid answers `null` and the note is
   dropped rather than written to slot 0.
-- Under swing the slots are where the steps SOUND (27.0 beta 5): the engine
-  passes the track's `swing` and the metre, an onset goes to the nearest of
-  `swungSlots`, and the gate is read back through the swing law, so a take
-  played with the swing plays back as it was played. On a straight ruler the
-  off-beat eighth at Swing 1 was written a step late. `tests/feel-smoke.mjs`.
 - The fold is the BAR (`barSeconds`, which the engine always passes), not
   `stepCount × stepSeconds` (2026-11-06). A lane need not fill its bar — 3/4
   on the 2/3-beat triplet grid is 4 slots for 3 beats, the arp in 7/8 at 1/4
@@ -2941,14 +2739,8 @@ Module ownership: **Share names**: `src/scripts/share-name.js`
   a collision. THE SEEDS AND THE POOL ORDER ARE FROZEN — changing either
   renames every link ever shared; `tests/share-name-smoke.mjs` holds
   hard-coded names that fail if they move.
-- The payload opens with `h`, a checksum of the rest of its text (27.0 beta 6),
-  so one changed character is found out rather than played. A link that does not
-  add up, or does not decode, loads nothing and the note says so; one without
-  `h` (every earlier link) is taken as it always was. A payload without `c` was
-  made on v0.0.318 or before, and its base is laid back to that build's values
-  from `src/data/link-bases-0318.json` (`tests/links-0318-page.mjs`).
 - DISPLAY ONLY. It is a handle for a wall of base64, not a claim: nothing is
-  registered, reserved or resolvable. `ambi4.work/[name]` stays the v17 named-link
+  registered, reserved or resolvable. `ambi4.work/[name]` stays the v17 paid
   ladder (registry + Worker), and the page's hint says so.
 - Page contract (`src/pages/index.astro`): a reserved line under the Share row
   (`#share-name-value`, em dash before there is a name, never hidden — no
@@ -2963,7 +2755,7 @@ Module ownership: **the engine** (`src/scripts/ambient-engine.js`), exported as
 `STEP_RESOLUTIONS`, `STEP_RESOLUTIONS_TRIPLET`, `ALL_STEP_RESOLUTIONS`,
 `laneSlotsFor`, `stepsPerBarAt`, `isTripletResolution`, `nearestResolution`.
 
-Owner item 89: "the ability to choose the editing resolution, so you can input
+His item 89: "the ability to choose the editing resolution, so you can input
 whole notes, semi-brieves, quavers, semi-quavers, demi-semi-quavers, triplets,
 etc. I was thinking a x2 /2 controller could easily control all eventualities
 other than triplets."
@@ -2994,22 +2786,6 @@ other than triplets."
   a track with no lane at all) keeps growing all-on, so a track nobody has
   written still gates nothing out. Before this, ÷2 on a written grid switched
   every new slot on. The page's own lane repair follows the same rule.
-- **A PERSON changing the step size keeps every step's place in time** (open
-  question 58). `regridSequencers(sequencers, from, to, timeSignature)` is
-  pure and only the page's ×2 / ÷2 / Triplets call it, sending the moved lanes
-  with the new `stepBeats` in one payload. Nearest slot wins, half-way goes to
-  the earlier one, steps that land together merge (the one nearest the slot
-  speaks), a tied run keeps its length up to the next step that sounds, a step
-  inside the bar stays inside it, and an Auto pattern's untouched all-on lane
-  stays all-on. The sanitiser itself moves nothing: a link or stored setup
-  that carries a `stepBeats` was written on that grid. The arp's grid is
-  counted in its Rate instead, so choosing another Rate moves it by the same law
-  (`regridArpSequencers`). The grid is always counted in the stored
-  `arp.rate`: while Auto plays another Rate the engine moves a copy of the lane
-  by that law for the bar it plans, and the stored grid stays as written (27.0
-  beta 5; before, slot 4 of an eighths grid played on beat 1 at sixteenths).
-  Taking over from Auto on the page moves the stored grid to Auto's Rate.
-  `tests/regrid-smoke.mjs`, `tests/feel-smoke.mjs`.
 - **Off-ladder asks keep the stored rung.** A value on neither ladder (junk, a
   string, 0.3) is not a resolution, and silently rounding it would resize
   lanes the caller did not ask to resize. Ladder membership is matched with a
@@ -3126,7 +2902,7 @@ beats it was drawn as.
 ## Every dial says what you will hear; the editor names its engine (v0.0.172)
 
 Module ownership: **the registry** (`hint` column, `param-registry.js`), read by
-both editors in `src/scripts/page/track-editor.js`; gated by `tests/registry-contract.mjs` (every row
+both editors in `index.astro`; gated by `tests/registry-contract.mjs` (every row
 carries one; the page holds no hint literal of its own) and `tests/page-boot.mjs`
 (every dial in every built-in editor carries its row's hint as its accessible
 description; the header chip's class is the one the voice table declares).
@@ -3154,7 +2930,7 @@ already follow.
 ## What makes this sound (v0.0.173)
 
 Module ownership: **`src/scripts/patch-words.js`** (pure; `describePatch`,
-`printableNumbers`, `fmt`), wired by `src/scripts/page/track-editor.js` as the
+`printableNumbers`, `fmt`), wired by `index.astro`'s voice editor as the
 `.ve-words` line under `.patch-controls`, rewritten from the live patch on
 every store; gated by `tests/patch-words-smoke.mjs` and `tests/page-boot.mjs`.
 
@@ -3409,27 +3185,6 @@ the whole-setup form has nowhere to hold the genre, so the size race never
 trades it away. (Corrected 2026-11-06; this paragraph said "the latest stamp"
 and "the size race still picks the whole setup".)
 
-**Pinned draws (v0.0.319; owner's rule: the same inputs must give the same
-music).** The receiver rebuilds a compact link's base with ITS OWN compiler,
-so a v0.0.226 link opened on v0.0.317 (whose genre files had moved on) drew
-different chords from the same seed. Every compact link now also carries `c`,
-the package version that minted it (which compiler drew the base), and `k`,
-the base's value at each of `SHARE_PIN_PATHS` in index.astro (root, mode,
-timeSignature, bpm, swing, structure, harmony.rhythm, harmony.seed,
-repetition, complexity, tracks.melody.motif) as a POSITIONAL list, null where
-the base had none. The receiver lays `k` over its rebuilt base before the
-diff, so the diff lands on the base the sender had. The list is every
-compiled field that moves with the seed (share-roundtrip measures it over 300
-seeds of every stock genre) plus the key's root; the kit also moves, but only
-through the metre, so a pinned metre the receiver did not draw recompiles the
-base with the metre held (one rng call either way, so no other draw moves)
-rather than carrying 3-8 KB of kit. `SHARE_PIN_PATHS` is APPEND-ONLY. No
-schema stamp: an older build reads past `c` and `k` and plays the link as it
-always did, and a link without `k` (every one minted before) rebuilds
-exactly as before. What the pins do not cover is a later build changing a
-genre's non-drawn data (its patches, its kit patterns): that is a different
-genre under the same slug, and `c` is there for a build that needs to tell.
-
 ## A voice of the person's own (v0.0.182)
 
 Module ownership: **the page** (`USER_VOICES`, `syncMyVoicesGroup`,
@@ -3455,8 +3210,7 @@ dial has moved.
 
 ## The engine lessons (v0.0.184)
 
-Module ownership: **the page** (`LESSON_CHAPTERS` in
-`src/scripts/page/tour-text.js`, `lessonFor` and `openLesson` in `track-editor.js`,
+Module ownership: **the page** (`LESSON_CHAPTERS`, `lessonFor`, `openLesson`,
 the tour panel in lesson mode, the editor chip as a button); gated by
 `tests/tutorial-smoke.mjs` (`readLessonChapters`, `validateLessons`: five
 chapters, one per engine, each on a voice of that engine, three or four moves
@@ -3476,16 +3230,14 @@ a highlight of nothing. The tour's own fourteen steps are untouched.
 ## The sound-in-mind finder (v0.0.185)
 
 Module ownership: **`src/scripts/sound-finder.js`** (pure; `SOUND_WORDS`,
-`wordPairs`, `findSound`, `moveValue`), wired by `src/scripts/page/track-editor.js` as the
+`wordPairs`, `findSound`, `moveValue`), wired by `index.astro` as the
 `.ve-finder` row under every editor's save row; gated by
 `tests/sound-finder-smoke.mjs` (the table's referential integrity: every
 voice named exists and exposes every dial named, every word has its opposite,
 every tuned set is spoken for and the kit by none; the lookup's laws; a
 mutation check) and `tests/page-boot.mjs` (bright + glassy on the melody
-puts Bell (FM) with a raised FM depth at the engine; the kit refuses honestly).
-Pressing a word applies its answer at once, as Match a sample does (open
-question 15); every further word is worked from the sound the first press
-found, so moves never pile up, and Undo takes it back. The CLAIMS — that bright is brighter, plucky
+answers Bell (FM), Set it up puts Bell with a raised FM depth at the engine;
+the kit refuses honestly). The CLAIMS — that bright is brighter, plucky
 shorter to peak, sustained louder at one second, moving more modulated — are
 measured in `tests/pending/sound-finder-render-drive.mjs`, parked until the
 bridge key returns.
@@ -3522,13 +3274,11 @@ scheduled note recorded: the grid path and the typed path each schedule a bass
 and a melody note within one bar of the transport starting, with the pitches
 entered). Ruling 7 (bar 0 is pad alone, a forced-on track waits its turn)
 still governs every generated track and every stored piece; whether it should
-also hold for a hand-written line inside a genre is an open question for the owner. The Blank slate bass
+also hold for a hand-written line inside a genre is asked in fromClaude. The Blank slate bass
 opens on one oscillator with the filter open (his 117), a triangle rather than a
-sine so a laptop speaker can carry it; open question 21 asks him to bless the shape.
+sine so a laptop speaker can carry it; fromClaude 21 asks him to bless the shape.
 
 ## The voice rule — the first Now / Chance / Pool (v0.0.195)
-
-> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
 
 Module ownership: **the engine** (`sanitiseVoiceRule`; `tracks[t].voiceRule =
 { chance, when, pool, order }`, sparse — present only when set, so every stored
@@ -3556,8 +3306,6 @@ for every rule test.
 
 ## The rule primitive (v0.0.196)
 
-> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
-
 Module ownership: **the page** (`src/scripts/rule-control.js`, pure DOM,
 imported beside knob.js and optional like it: `createRule(host, spec)` mounts
 one rule as three layers — Now, Chance with its When, Pool — with
@@ -3579,8 +3327,6 @@ blocks) mounts on this module and nothing else.
 
 ## A spread dial prints its live value (v0.0.198)
 
-> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
-
 Module ownership: **knob.js** (`setLive(v)` in range mode also writes "now
 X" into a `.knob-live` span nested in the label — nested so the readout stays
 `children[2]` and the click-to-type input `children[3]` — and puts "now X"
@@ -3590,8 +3336,6 @@ Gated by `tests/knob-gesture.mjs`. The page already feeds every spread dial
 changed there.
 
 ## The recipe (v0.0.199)
-
-> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
 
 Module ownership: **recipe.js** (pure; `RECIPE_FIELDS` in canonical order,
 `recipeFromParams`, `recipeToText` / `recipeFromText` round-trip) and **the
@@ -3605,8 +3349,6 @@ and never leave. Every later rule flips its row there in the same commit.
 
 ## The auto ladder per track (v0.0.200)
 
-> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
-
 Module ownership: **the engine** (`tracks[t].autoThreshold`, 0..1, sparse —
 unset means the registry's constant, so nothing stored moves;
 `autoThresholdFor` reads the param first; `getResolved` reports the
@@ -3617,36 +3359,7 @@ through buildRulesModel → readGenreRulesForm → diffRuleOverrides → Apply;
 (`tracks.<t>.autoThreshold`, so the secret-layers table names the ladder).
 Gated by `tests/auto-ladder-smoke.mjs` and page-boot.
 
-**A genre's Auto track gets in (open question 50, 2026-12-18).** The ladder's
-energy (`ladderEnergy`: 0.55 x section intensity + 0.45 x complexity) reads a
-genre's complexity, which is its chord colour, so a genre of plain triads sat
-low whatever it asked for: Minimalism's Auto percussion never entered in 96
-bars, and under a Drone (one flat section) Bossa's and Deep House's Auto arp
-never played. `compileGenre` now checks every track the genre puts on Auto
-WITHOUT a rung of its own: where the drawn arc never climbs to the registry
-rung, it writes `tracks[t].autoThreshold` at the top quarter of that piece's
-own energy swing (a drone: its one level, so the track joins at its staged
-entry), never at or below what the arc reaches with Energy at zero, so the
-calm end stays calm. A rung the genre writes (perTrack.autoThreshold, the
-"Joins at" dial) is its word and is left alone: Machine Tools pins its texture
-at the floor 0.36, which keeps its sound exactly as it was (its texture waits
-for a build a drone never makes) until the owner rules. No draw, so the rng
-stream every genre compiles from is untouched.
-
-**Enters (27.0 beta 5).** `tracks[t].entersAt`, whole bars 0..16, sparse,
-built-in tracks only: how many bars into the piece the track may first sound,
-over its staged turn (`STAGE_BARS`: pad 0, bass 1, melody 2, texture 3, arp 4,
-kit 5). It binds On and Auto alike; an Auto track also waits for its rung, and
-steps written by hand on a track that is On still start at once. The genre's
-word is `perTrack.*.entersAt`, the Line-up's "Enters" dial, on the Recipe sheet
-and in the recipe. Lofi Beats, Downtempo, Deep House, Soul Groove and Acid Jazz
-set it on the kit, which used to come in last. A share link carrying one is
-stamped schema 6: an older build drops it in silence. `tests/feel-smoke.mjs`,
-`tests/share-roundtrip.mjs`.
-
 ## The bass groove as a rule (v0.0.203)
-
-> *History, not the current contract: a dated record of what shipped in that version; where it names the Randomise row or `vary.*`, the current contract is the section "v0.0.275 — the Randomise row dissolves into the dials themselves (D8)" is current.*
 
 Module ownership: **the engine** (`sanitiseGrooveRule`; `tracks.bass.grooveRule
 = { now, chance, when, pool, order }`, bass only and sparse — absent, every
@@ -3689,116 +3402,6 @@ Gated by `tests/groove-rule-smoke.mjs` (12 checks, 11 red on the
 old engine — the twelfth, a held rule never consulting its pool, is a guard)
 and page-boot's groove block (red on the old page); the secret-layers row
 `bassGroove` is named.
-
-## The walking bass
-
-Three sparse numbers, bass only, 0..1, absent for 0: `tracks.bass.walking` (the
-chance each chord is walked rather than grooved), `walkingSlide` (how often a
-walked chord's last beat is a semitone from the next root) and `walkingSkips`
-(how often a beat gains a short note before it). A genre writes them in
-`perTrack.bass`; in Rules they are the bass row's Walk dial, and Slide in and
-Skips under the Line-up's "more". They are on the Recipe sheet and in the
-recipe, and a share link carrying one is stamped schema 7.
-
-Three more, the same way, are a player's turns (`walkTurns`): `walkingHolds` (a
-pair of beats is one long note), `walkingGhosts` (a beat is followed by a damped
-pluck of its own note) and `walkingTriplets` (two quick notes run into the next
-beat). Each has its own draws; a link carrying one is stamped schema 9. A walked
-note's length and timing vary with the bass's Randomness, and not at 0.
-
-`src/scripts/walking-bass.js` is the line, pure and seeded; `walkedEvents` in
-the engine says where it goes and `nextChordFrom` what it is heading for.
-
-- **The line.** A chord opens on its root. Its last beat comes to the next
-  chord's root from a scale step away, a semitone (always, at Slide in 100), or
-  that root's fifth. Between them, notes of that chord's own scale (`scaleOf`,
-  so a written chord walks its own), mostly by step and one way at a time,
-  inside `BASS_RANGE`. No note repeats except a root across a change. On a chord
-  longer than a bar, every second downbeat may be the root, third or fifth.
-- **The beats** are the metre's pulses: two in 6/8, three in 7/8.
-- **The next chord** may be later in the bar, next in the loop, the loop's first
-  chord again (no variation changes it), or the opening of the bar a repeat goes
-  back to. Under Jam it is not known, so the line returns to its own root.
-- **Sound.** Notes stop short of the next (gate 0.85), at one level, with 2 and 4
-  of 4/4 a little up. Swing, Timing and Dynamics apply as they do to the groove.
-  So do the feel and lengths a groove rule names; the ones the engine only drew
-  do not. Density does not: a walked chord has every beat.
-- **No draw.** The groove is still planned under a walked chord, and the line's
-  choices are hashed from the bass's own seed, so turning Walk up or down moves
-  no other note. At Variation 0 a chord is walked the same way each time.
-- **Precedence.** Steps written in the bass grid play as written.
-- **Jam.** When the chord moves mid-bar the walked notes still to come walk the
-  new one from its root, on the beats they had.
-
-Gated by `tests/walking-bass-smoke.mjs` and `tests/walking-bass-page.mjs`.
-
-## A melody scale, bars left free and a chord rhythm
-
-Three sparse settings, absent for off (`null` or 0 clears one). A genre writes
-them in its `perTrack` row; in Rules they are Melody scale and Chord rhythm under
-the Line-up's "more", and the melody row's Leaves free. They are on the Recipe
-sheet and in the recipe, and a share link carrying one is stamped schema 9.
-
-- **`tracks.melody.scaleCents`**: 2 to 24 ascending numbers in 0..1200, cents
-  above the KEY note. The melody moves by steps of that scale whatever chord is
-  under it, and ends each phrase on a note within a quarter tone of the chord
-  where there is one. Its notes carry a fractional `midi`; a MIDI file rounds
-  them to the nearest key. Named scales are `MELODY_SCALES` in `melody-scales.js`; the name is
-  never stored. `blueNotes`, which this replaced in 27.0 beta 17, still opens:
-  above 0 it is `[0, 300, 500, 600, 700, 1000]`.
-- **`tracks.melody.restBars`** (0..3): bars with no melody at the end of every
-  four. The phrase's closing note moves to the last bar that is sung.
-- **`tracks.pad.stabs`**: one to four step masks (`x-----x---------`, a
-  character a sixteenth, up to 20), a bar each, in turn. The pad strikes the
-  chord sounding at that step, short, in place of holding it. Swing applies.
-- **`tracks.pad.strum`** (0..120): milliseconds between one note of a chord and
-  the next, low to high; a `stabs` strike off the beat runs high to low. The chord
-  stops as one.
-
-The stock genre **12-Bar Blues** (slug `blues`) is the piano's blues scale and a chord
-rhythm with written chords (the slow-change
-and quick-change twelve bars, equally likely), a walking double bass and a swung acoustic kit.
-**Slow Blues** (`slow-blues`), the same band at 48 to 60 bpm, is not offered in the picker; links to it play. No melody is
-stored in either: the notes are drawn like any genre's.
-
-Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
-
-## An arp figure in a genre
-
-`essence.process.arpFigure` is `{ rate, pattern, octaves, steps }`, `steps` a mask
-of 1 to 16. It compiles to the arp's Manual settings, the mask repeated to fill
-its sixteen steps, with no draw; absent, the arp stays on Auto. Rules shows it in
-the Line-up's "more", Arp process. The stock genre **Phase Music** (`phase-music`)
-is one figure with `arpPhase`; its percussion, off until turned on, is three hand-drum
-patterns. `essence.process.arpGate` is the arp's gate. `arp.phase`, `arp.gate`, `arpPhase` and
-`arpGate` each take a number or `{ min, max }`, walked a step a bar like any spread; the
-phase copy's lag is a running sum, so a wandering phase never jumps. Gated by `tests/genre-rebuild-coverage.mjs`.
-
-## The band instruments
-
-`bass.double` and `percussion.acoustic` play
-`modal-kernel.js` in an AudioWorklet: every harmonic of a string, and every mode
-of a drum, is a sine wave with its own two-part decay, over short bands of noise
-for the finger or stick. `modal-models.js` holds the numbers, fitted to CC0
-recordings with `sample-match.js`'s ruler and listed there with their sources. No
-recording is in the repository. Both are opt-in, so no other genre's voice
-wander draws one.
-
-The bass publishes `pluck`: Damping 0.4 and Brightness 0.5 are the instrument as
-measured. `grain` in its model is each measured pitch's own mix of harmonics, and
-every pluck varies by the spread measured between plucks of one note. The kick is
-tuned to 46 Hz, lower than the drum recorded.
-
-`pluck.finger` (0..1, 0.3) scales the finger's noise. The kit publishes `strike`:
-`vary` (0.6) is how far one hit differs from the next in place, ring, pitch and brightness;
-`bury` (0.4) how often the kick's beater stays in the head, a shorter, drier note; `buzz`
-(0.4) how loudly the snare's wires answer a bass note, which they do only while percussion
-plays on this kit. The bass's Randomness also spreads how loud each walked note is. A walking line keeps to `WALK_RANGE`
-(MIDI 28 to 47), its roots in the bottom octave. The kit has no `shape1`: its sounds are not
-oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first bar;
-until it is there, or with no AudioWorklet, a plain stand-in plays.
-
-Gated by `tests/band-instruments-drive.mjs` in a browser and `voices-smoke`.
 
 ## The kit's variant schedule and fills as rules
 
@@ -3847,155 +3450,6 @@ Back to Auto; a Variant with its own chance hides the By weight / In turn and
 weight controls it supersedes; Blank slate holds the first tab with no fills;
 Next keeps a held Variant and a fill set to Off). Gated by
 `tests/kit-rule-smoke.mjs` and page-boot.
-## Chords as written
-
-Module ownership: `src/scripts/written-chords.js` (pure: the symbols, the
-quality table, the scale arithmetic), the engine (what a slot may hold, and
-playing it), the compiler (`chordLanguage.chordsAs`), and the page (the Rules
-chips and the chord editor).
-
-By default every chord is stacked from the piece's mode, so in C ionian "VI7" is
-Am7. A genre whose `essence.chordLanguage.chordsAs` is `'written'` means what
-its symbols say: VI7 is A7, bII7 is Db7, V7b9 has its flat ninth. Absent or
-`'scale'` is the old reading, byte for byte.
-
-- **The symbol**: an optional b or # (or ♭ ♯), a numeral and a suffix. The
-  numeral counts the MAJOR scale in every mode, so bVI is always eight semitones
-  above the tonic. Upper case has a major third, lower case a minor one.
-  Suffixes: none, 6, 7, maj7 (M7), 9, maj9, 13, 7b9, 7#9, 7b5, 7#5, m7b5 (ø7),
-  dim7 (o7), sus4, 7sus4. `parseWrittenChord` reads one, `writtenChordFault` says
-  in words why one cannot be read (a lower-case 7#9 is refused: its #9 is its own
-  minor third), `writtenSymbol` writes one back. In a loop an unknown suffix is
-  refused, never flattened.
-- **The param**: `harmony.seed` slots are `{ degree, extension, root, quality }`.
-  `root` is 0-11 semitones above the tonic, `quality` an id in
-  `CHORD_QUALITIES`; `degree` (0-6) must be the numeral `root` lies on, or a
-  semitone from it. A slot whose root or quality is not usable keeps its degree
-  alone, and a loop is written whole or not at all. Up to `HOOK_MAX_WRITTEN` (16)
-  slots, against 8 for the scale's chords, so `harmony.voicing` takes 16 too. Any
-  mode can play a written loop, so none is refused or parked. `degree` and
-  `extension` are what a build without this plays: the scale's own chord there,
-  with the link stamped schema 7 so that build says it is older.
-- **The chord's scale**: `chordScale(mode, root, quality, degree)` is seven
-  strictly ascending steps inside an octave, indexed from the tonic's step like
-  any mode: the chord's tones on degree d, d+2, d+4, d+6 (its ninth on d+1, its
-  sixth or thirteenth on d+5, a sus4 on d+3), and the mode's notes between them,
-  each moved to the nearest free semitone only where a chord tone has taken it.
-  VI7 in ionian is [1, 2, 4, 5, 7, 9, 11]. Steps may lie below 0 or above 11.
-  Degree arithmetic is unchanged everywhere; only the list it indexes differs. A
-  mode without seven notes plays a written loop in its parent (`writtenBase`):
-  major pentatonic in ionian, minor pentatonic in aeolian, blues in dorian,
-  whole tone in the lydian dominant, the octatonic in seven of its notes.
-- **Playing it**: pad, bass, melody, arp, texture and added tracks read the scale
-  of the chord at their own beat (`scaleAtBeat`), chord length in beats included.
-  The pad and arp sound every tone of the symbol: Complexity does not widen it
-  and a hand-set voicing's +1 / -1 adds or drops one tone. The bass's fifth is
-  the symbol's own. A cadence over a suspended chord rests on the fourth. The
-  closing chord is a tonic triad, major or minor as the loop's own chord on the
-  tonic is.
-- **The loop's changes**: a mutation that would walk the mode picks another chord
-  of the loop as established; the diminished steer and the stand-ins
-  (`modeNumerals`) do not apply. A chord played to Jam sounds as a written
-  chord too, whatever the loop is. `getResolved().hook.written` lists the chords
-  sounding.
-- **The page**: Rules has "Chords: from the scale / as written" above the
-  progressions; written chords and substitutions are chosen in three parts
-  (accidental, numeral, colour). The chord editor reads and writes the same
-  symbols while the loop is written. The override is `genreRules.chordsAs`. New
-  genre, from blank, starts as written. Its I IV V I is the same notes either way
-  while Complexity is low enough for triads (it compiles there); turned up, the
-  scale's chords widen to sevenths and the written ones stay triads.
-
-Gated by `tests/chords-as-written-smoke.mjs` (every symbol in every mode, then
-the notes the engine publishes) and `tests/chords-as-written-page.mjs` (the
-chips, the editor, Save genre and a share link, read at the engine).
-
-## Chords from a song form
-
-Module ownership: `src/scripts/chord-changes.js` (pure: the rules, the limits,
-the words for what is wrong), the engine (chord lengths, playing the form,
-making the next chords), the compiler (the first chords) and the page (the Rules
-panel). A genre whose chords are written may hold a skeleton and six rules with
-odds in place of its loops:
-
-    chordLanguage.changes = {
-      parts: { A: [{ chord: 'I', bars: 2 }, ...], B: [...] },   up to A to D
-      order: 'AABA',                                            up to 8 letters
-      odds: { plagal, prepare, minor, tritone, passing, climb },   0 to 1
-      shortest: 1 | 0.5,
-      fresh: 'pass' | 'section' | 'piece' }
-
-It is read only where `chordsAs` is `'written'`; the grammar's rows and
-substitutions are then kept and not played. Absent, every draw is what it was.
-
-- **The rules** are M. J. Steedman's, "A Generative Grammar for Jazz Chord
-  Sequences", Music Perception 2(1), 1984, 52-77. M. Rohrmeier, "The Syntax of
-  Jazz Harmony", Music Theory and Analysis 7(1), 2020,
-  https://doi.org/10.11116/MTA.7.1.1, is the later account of the same
-  dependencies: a chord prepares the one after it. On screen they are To the IV,
-  Lead-ins, Minor lead, Slide in, Passing and Climb, in this order:
-  - `plagal` (his rule 2): a chord without a seventh becomes itself and the major
-    chord a fourth above, half its length each.
-  - `prepare` (3a): the bars before a chord with a seventh become the dominant
-    seventh a fifth above it, then the bars before that, backwards, each step at
-    the odds, five chords at most. `minor` (3b) makes one a minor seventh, never
-    two running. It never takes a dominant's own last bar, nor a part's opening
-    chord whole.
-  - `climb` (6): the end of a plain major chord of at least three steps becomes
-    its ii7 and iii7.
-  - `tritone` (4): a dominant seventh whose next chord is a fifth below becomes
-    the one a semitone above that chord, or a minor seventh there when the next
-    is a minor seventh. The next chord must still be where it was, so in a chain
-    at most every other one moves.
-  - `passing` (5): the last step before a chord a tone above becomes the
-    diminished seventh between.
-- **Limits**: every rule divides or replaces time inside one part, so a result
-  always fills the form's bars and a run always ends. A part played again in the
-  same order is the same chords again that time round. A form is at most 64 bars,
-  or 32 with half bars. Four differences from the grammar: rule 2 leaves a chord
-  with a seventh alone (it keeps its time, so that it can lead on); a dominant
-  the rules have divided says its seventh only in its last step, as his rule 1
-  has it; an untouched one keeps it throughout; and what stands in for a
-  dominant before a minor triad is still a dominant.
-- **Lengths**: a written `harmony.seed` slot may hold `bars`, from 0.5 to 16 in
-  halves. A loop whose slots all do may be `CHANGE_SLOTS_MAX` (64) long; any other
-  written loop stays at 16. `harmony.rhythm` and `harmony.beats` do not apply to
-  such a loop (a slot without `bars` in one takes the rhythm's). A chord that
-  begins half way through a bar begins on the beat nearest the middle, the later
-  of two: beat 3 of 4/4, beat 3 of 3/4, beat 4 of 5/4. Twelve bars are twelve
-  bars in any metre. `getResolved().hook.bars` lists them.
-- **The param**: `harmony.changes`, sparse by `hookRule`'s law (null clears, an
-  unusable value keeps the stored one). `harmony.seed` is the set the piece opens
-  on; the compiler makes it from a stream of its own seeded by ONE draw, after all
-  the genre's other chord draws. The engine makes the rest from another stream,
-  seeded by one draw as the form begins, so no other track's draws move.
-- **When new chords come**: always when the form comes round. `pass` is every
-  time, `section` the first time after a new section has begun, `piece` never. A
-  section change never cuts a form short. Mutation, the bank, recall and
-  `hookRule` do not act on a form; `harmony.voicing` still does. A re-roll of the
-  pad or bass and a new `harmony.seed` also wait for it to come round
-  (`getResolved().hook.waiting`), and with every track on Hold nothing changes.
-- **Keeping the place**: a change of key strikes the same chord again in the new
-  key and the form goes on. Under Jam the form's clock runs on while the band
-  follows the player, by chords or by melody, so the band rejoins it where it
-  would have been. A walking bass (`nextChordFrom`) leads into the next chord
-  across half bars and into the first chord of the next time round, which is made
-  early when a line asks for it.
-- **Links**: a link with a form, or with chord lengths, is stamped schema 8. An
-  older build says the link is newer, then plays the opening chords round and
-  round, each for the piece's chord length; above sixteen chords it writes a loop
-  of its own.
-- **The page**: beside "Chords: as written", "Chord loops / A song form". The
-  override is `genreRules.changes`, null for the loops again. The chords last made
-  are shown bar by bar and follow the engine; Make new chords stores a new
-  `harmony.seed`. An edit in the chord editor keeps the lengths by position and
-  clears `harmony.changes`, so the edit stays. Write a tune refuses a form: its
-  tunes are at most eight bars that repeat.
-
-Gated by `tests/chord-changes-smoke.mjs` (the rules over thousands of seeds,
-Steedman's published examples, then the notes the engine publishes) and
-`tests/chord-changes-page.mjs` (a form entered by hand, read at the engine).
-
 ## The chord loop as voiced (Reconstructible Ambi4)
 
 Module ownership: **the engine** (`sanitiseHarmony` → `harmony.voicing` and
@@ -4004,7 +3458,7 @@ clears, an unusable value keeps the stored one — so every stored piece reads
 back byte-equal and `tests/audio-reference.mjs` does not move); a genre may ship a rule as `chordLanguage.hookRule`, which the compiler
 passes through as `harmony.hookRule` — Lofi Beats does, v0.0.316). NOW is
 `harmony.voicing`: per hook slot `{ inversion: 0–2, extension: -1/0/+1 }`,
-one to eight slots (sixteen for a written loop, 64 for one that says its lengths); it is laid onto the loop when the hook is established
+one to eight slots; it is laid onto the loop when the hook is established
 (no draw, so a piece that sets one consumes the same randomness as one that
 does not) and a changed one is adopted at the next pass boundary — that
 pass's one change, never mid-loop; a slot past its end keeps the loop's own,
@@ -4110,7 +3564,7 @@ wandered elsewhere and nothing could say where a dial stood.
 - `walkHold` — sparse, up to 64 param halves of walk keys (`level`,
   `patch.keys.filter.cutoff`) whose walk stands still where it is.
 - `getRecipe().walks` — the live position (0–1) inside every min–max walk, by
-  the dial's address in track order, named only while the engine runs (a stopped
+  walk key in track order, named only while the engine runs (a stopped
   engine's last positions are nobody's next ones; `start()` begins every
   performance on fresh walks). `@global` spans are not recipe fields, so their
   walks are not either. `applyRecipe` lands the positions at the next
@@ -4118,17 +3572,6 @@ wandered elsewhere and nothing could say where a dial stood.
   very same path, an unseeded one steps on from the rebuild's own rng.
 - The secret-layers ratchet's `walks` row is named. Gate:
   `tests/walk-seed-smoke.mjs` (6 checks, all red on v0.0.215).
-
-**Their controls (27.0 beta 4).** `walkHold` is the tiny dial's Never.
-`walkSeed` is Path, in the editor's "What moves each spread" (behind more): a new
-path each Play, or the same one, with its number to type. `driftBars` is Spread
-length in the same place, shown only while the track's shape is not Drift, which
-has no pass to time. `start()` now also begins every shaped spread afresh
-(phase, held Step value, ping-pong direction), or a seeded Step took another
-path on the second Play. `tracks.texture.swing` has the same Swing dial as the
-other tracks (Per instrument): it moves the steps of a written texture grid. A
-pad has no step to swing and a kit no pitch to slur, so `tracks.pad.swing` and a
-kit's `mono`/`glide` stay without a control: the engine never sounds them.
 
 ## The arp's phase process (v0.0.217)
 
@@ -4209,8 +3652,8 @@ over every Bossa V7.
   note in the top octave, 85–96) is DROPPED, not struck twice at one pitch.
 - Texture (67–108) and user tracks (24–108) fold the same way. Pinned pitches
   are never folded: a stated note plays as stated.
-- Bass folds its chord root into `BASS_RANGE` and picks its fifth and octave
-  pop inside it (open question 54); the pad voices upward from octave 3.
+- Bass and pad have no ceiling to hit: bass picks its octave pop inside
+  `BASS_RANGE`, the pad voices upward from octave 3.
 - Gated by `tests/arp-range-smoke.mjs`: every stock genre at Complexity 0.95,
   six seeds each — every arp note's pitch class inside its chord, none out of
   range, none struck twice. Red on v0.0.220 (870 foreign notes, all on 96).
@@ -4275,7 +3718,7 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   plucked although subtractive, Bell and Marimba are mallets although FM and
   modal. No voice is brass yet; the Instrument door shows only headings a
   track uses.
-- `starting-patches.js`: `STARTING_PATCHES[id] = { door, engine, name, words, hosts, patch }` —
+- `STARTING_PATCHES[id] = { door, engine, name, words, hosts, patch }` —
   `door` `synth` (subtractive, fm, additive, modal) or `noise` (white, pink,
   brown); `hosts` maps a voice set to the existing voice that plays it, which
   must BE that engine and have a dial for every field `patch` sets. Each patch
@@ -4286,15 +3729,15 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   patch (his 117) with a saw instead of a sine. The colours are Coloured noise
   with its weather off, the band four octaves wide, measured at about 0, -3 and
   -6 dB per octave across 125 Hz-8 kHz.
-- `startingPatchFor(voices, voiceSet, id)` returns `{ voice, patch }` (a copy) or null
+- `startingPatchFor(voiceSet, id)` returns `{ voice, patch }` (a copy) or null
   when that set has no host — the kit has none for any synth engine, Additive
   plays only on the melody (Organ stab), the colours only on the texture.
 - The page: New… is the last entry of every voice picker (`__new`, never a
   voice id). Instrument picks a stock voice exactly as the picker does; Synth
   and Noise pick the host, park any edit of it under Edited, set the patch at
   the engine and open the editor, and the picker reads "New subtractive ·
-  edited" while that start is what plays. Sample is shown disabled, and says
-  you cannot play your own recordings yet.
+  edited" while that start is what plays. Sample is shown disabled: "Coming
+  with audio input".
 - Next: the ADDITIVE process (Glass), the TODO's candidate b — built in
   v0.0.223, below.
 
@@ -4466,98 +3909,4 @@ no download.
   engine; the seventh, the identical graph at 0, is the invariant and passes
   on both) and page-boot (both dials type a value that the
   ENGINE then holds, and 0 clears it).
-
-## Polish: Glue, Drive and Tone
-
-TODO.md "Default-sound improvements that are actually cheap": master-bus
-compression, tape/console saturation and a per-genre EQ curve, a few Web Audio
-nodes each, nothing to download. All three sit together as **Polish**, at the
-end of Advanced → Sound's "more": **Glue**, **Drive** and **Tone**, in that
-order. Drive is the master saturation above — one saturator on the master,
-not two — so Polish adds two stages, the glue compressor and the tilt EQ.
-
-- **Params.** `polish.glue` (0–1) and `polish.tone` (−1–1), registry rows
-  `polish.glue` and `polish.tone`, scope `master`, living at
-  `params.polish`. **Sparse** as Drive is: `params.polish` is absent unless
-  a field is off its zero, and holds only the fields that are. A field the
-  partial names clamps and replaces it; null or 0 clears that field;
-  `polish: null` clears both; junk keeps the stored value; a field the
-  partial does not name keeps its stored value.
-- **Not rangeable**, for Drive's reason: a squeeze or a tilt that wandered
-  bar to bar would pump the mix, and a span played as its midpoint would be
-  a lying control. Both dials refuse the sideways drag and SAY why.
-- **No nodes at 0.** Neither stage exists until its dial leaves zero. With
-  polish absent or zero the recorded graph AND every automation event on
-  every bus and track-chain node are identical to an engine without them
-  (compared under the mock, three configurations), and
-  `tests/audio-reference.mjs` is unmoved 24/24.
-- **Where.** `master ─(drive)─► safety compressor ─(tone)─► makeup
-  ─(glue)─► fader ─► limiter`. Tone hangs beside the compressor → makeup
-  wire, Glue beside makeup → fader, so the three run in SERIES (Tone feeds
-  the node Glue hangs off) while each keeps Drive's crossfade beside an
-  untouched wire. The scope's master tap is on the safety compressor, so it
-  shows the music before Polish.
-- **Glue law.** A DynamicsCompressor after the makeup, where programme sits
-  near −20 dBFS RMS with peaks about −9. `g` moves threshold −10 → −28 dB
-  and ratio 1 → 4 (both linear in `g`); knee 12 dB, attack 20 ms, release
-  250 ms, fixed. Web Audio's compressor adds its own makeup,
-  `(1 / curve(1))^0.6` by the spec's static curve; `compressorMakeupDb`
-  recomputes that curve (the spec's exponential knee, k by the same 15-step
-  bisection) and a trim gain cancels it, so material below the threshold
-  leaves at the level it arrived and only the loud moments come down. The
-  compressor's ~6 ms look-ahead means the 0.15 s fade in or out is a brief
-  crossfade between the signal and a slightly later copy of itself: no
-  step (measured below), just the two summing for that moment. A NEWBORN
-  compressor's look-ahead line starts empty, so its output begins with a
-  step when the line fills; the first fade-in therefore starts
-  `GLUE_SETTLE` (20 ms) late, at exactly 0. Starting it at once put a
-  second-difference spike five times the sine's own into the mix.
-- **Tone law.** A low shelf and a high shelf, both at 800 Hz (the
-  geometric centre of 100 Hz–6.4 kHz), gains `−6t` and `+6t` dB. Web
-  Audio's shelves are the cookbook's (S = 1), half their gain at the
-  corner, so they cancel at the pivot and the spectrum tips around it.
-- **The ramp.** Drive's: each stage is built beside its wire with `wet` and
-  `cancel` born at 0 and moved together (`cancel = −wet`); every move — the
-  crossfade, threshold, ratio, the trim, both shelf gains — is
-  `setTargetAtTime`, τ = 0.05 s. No `setValueAtTime`, no disconnect, no
-  reconnect on a sounding path. Back at 0 the stage fades out and stays,
-  adding exact zeros.
-- **Measured** on real Web Audio (node-web-audio-api, OfflineAudioContext,
-  through `connectGlueStage` / `connectDriveStage` / `connectToneStage`,
-  `tests/polish-render.mjs`):
-
-  | what | result |
-  |---|---|
-  | Glue 1, a −6 dBFS 375 Hz burst | 11.1 dB of gain reduction |
-  | Glue 0.25 / 0.5 / 1, a −40 dBFS sine | +0.11 / +0.05 / −0.11 dB (makeup cancelled) |
-  | Drive 0 / 0.5 / 1, a sine at the −30 dBFS reference | THD 0.00% / 7.8% / 30.0% |
-  | Tone +1, slope fitted 100 Hz–6.4 kHz | +2.51 dB/octave (−6.0 dB at 100 Hz, +6.0 at 6.4 kHz) |
-  | Tone −1 | −2.51 dB/octave; the 800 Hz pivot moves 0.00 dB either way |
-  | Glue 0 → 1 → 0, Drive 0 → 1 → 0, Tone 0 → −1 → +1 → 0, mid-sine (220 Hz, peak 0.35) | neither the steepest step nor the sharpest bend (second difference) in the 0.4 s after a move exceeds 1.25× the sine's own either side of it; the closest is Glue's fade-in at 1.11× |
-
-  The bend is what catches a jump: a shelf gain set instantly from −1 to
-  +1 measures 3.6× the sine's own bend (fails), while its first difference
-  hides under the louder signal before the move (passes).
-
-- **UI.** Glue ("Off", then a percentage) and Tone ("Dark n%" / "Flat" /
-  "Bright n%") are simple dials with the existing grammar, beside Drive,
-  read their tooltips from the registry rows, and are hidden on an engine
-  whose sanitiser drops polish. Settings keep polish sparse as the engine
-  does, and every whole-settings push states both fields (0 when unset), so
-  a load without them clears the last piece's.
-- **Share links** carry `polish` like any master setting; a link carrying
-  either field is stamped **schema 6**, since an older build reads past
-  `params.polish` and would play the piece unpolished in silence.
-- **Recipe.** `polish.glue` ("Master glue") and `polish.tone` ("Master
-  tone"), numbers, named only when set.
-- **Per-genre EQ.** The TODO asked for a per-genre curve. Tone is the curve,
-  one number; a genre file setting it is a separate, deliberate change,
-  because it would move how that stock genre sounds — which this one does
-  not.
-- Gated by `tests/polish-smoke.mjs` (9 checks: sparse graph and automation,
-  placement and series order, the laws, every move a glide, the sanitiser,
-  the recipe, the registry rows), `tests/polish-render.mjs` (the table
-  above) and page-boot (both dials type a value the ENGINE then holds, a
-  share link carries them under schema 6, an arriving link sets both dials,
-  0 clears, and both refuse a spread out loud).
 

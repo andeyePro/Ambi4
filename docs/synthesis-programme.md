@@ -3,8 +3,8 @@
 Status: **decided 2026-09-25 by the build (chair + planner), open to the owner's
 veto. Built the same day, v0.0.172 to v0.0.185: units 1 to 6, 8 to 13, 15 and
 16 of § 5 shipped; unit 7 deferred with reasons in TODO; unit 14 blocked on
-open question 12 (the dial address grammar). The browser gate on every one of
-those versions is owed to open question 13 (the Mac test bridge key); every
+fromClaude 12 (the dial address grammar). The browser gate on every one of
+those versions is owed to fromClaude 13 (the Mac test bridge key); every
 unit's browser proof is written and parked in tests/pending.** The brief, in the
 owner's words: everything the author could do in code when writing the stock
 genres and their voices must be doable by a human, intuitively, accessibly and
@@ -17,7 +17,7 @@ This document (a) states what "creating a genre in code" and "creating a voice
 in code" consisted of, so parity can be measured rather than felt, (b) rules on
 every synthesis method, with the reason, (c) states the disclosure rule that
 keeps breadth out of a beginner's way, (d) designs the learning layer, and (e)
-sequences the build. The UX brief it serves is kept in the project's private notes;
+sequences the build. The UX brief it serves is in brain2, `Ambi4-UX-philosophy`;
 the dial and modulation plan is `docs/dial-control-plane-plan.md`; the param
 contract is `docs/engine-v2-contract.md`.
 
@@ -38,8 +38,6 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `essence.modes` (weighted) | scale draw | no |
 | `chordLanguage.progressionGrammar[]` | chord loops; a row is a string (weight 1) or `{ value, weight }` (v0.0.317) | **yes** (Rules panel, v0.0.161) |
 | `chordLanguage.substitutionRules[]` | chord swaps with odds | **yes** (Rules panel) |
-| `chordLanguage.chordsAs` | chords from the scale, or as written | **yes** (Rules panel) |
-| `chordLanguage.changes` | a song form and the odds of the rules that make its chords | **yes** (Rules panel) |
 | `chordLanguage.extensionBias` | chord colour → complexity | no |
 | `chordLanguage.harmonicRhythm` (weighted) | bars per chord | no |
 | `grooveGrammar.anchorPatterns[]` | kit or density guidance | **yes** (Rules panel) |
@@ -57,14 +55,6 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `fallbackLists.grooves[]` | the recognisable core | yes |
 | `fallbackLists.progressions[]` | retired (v0.0.317): folded into the grammar rows' weights, no longer read | – |
 | `fallbackLists.motifs[]`, `perTrack.*.densityScale` | the melody's opening cells; a track's share of the density | yes — Line-up "more", Opening cells; the Line-up row's Share (v0.0.317) |
-| `perTrack.*.entersAt` | the bars before a track may enter (27.0 beta 5) | yes — the Line-up row's Enters |
-| `perTrack.bass.walking`, `walkingSlide`, `walkingSkips`, `walkingHolds`, `walkingGhosts`, `walkingTriplets` | how often the bass walks a chord, slides into the next, adds a short note, holds, ghosts, runs | yes — the bass row's Walk; Line-up "more", Walking bass |
-| `perTrack.melody.scaleCents[]` | the melody's own scale, in cents above the key note | yes — Line-up "more", Melody scale |
-| `perTrack.melody.restBars` | the bars the melody leaves free in every four | yes — the melody row's Leaves free |
-| `perTrack.pad.stabs[]` | the steps the pad strikes its chord on, a bar each, in turn | yes — Line-up "more", Chord rhythm |
-| `perTrack.pad.strum` | milliseconds between the notes of a chord | yes — the pad row's Strum |
-| `process.arpGate` | how long each arp note lasts | yes — Line-up "more", Arp process |
-| `process.arpFigure` | the one pattern the arp plays throughout: rate, direction, octaves, steps | yes — Line-up "more", Arp process |
 | `defiance[]` | retired (v0.0.317): the "defy me" dials nothing ever moved | – |
 | name, slug, cluster, one-liner | identity | cluster yes (Mood, beside Save genre; v0.0.317) |
 
@@ -268,6 +258,6 @@ is the proof that the defaults equal the old literals. The genre units (10 to
 14) do not depend on the engine units and can interleave with them.
 
 The modulation graph's visible half (sockets, the sampling dial, phase 3
-gestures) stays where the dial plan left it: blocked on open question 10, 11 and
+gestures) stays where the dial plan left it: blocked on fromClaude 10, 11 and
 12. Nothing above depends on those answers; the address grammar they settle
 will name the new rows exactly as it names the old ones.

@@ -49,29 +49,39 @@ runs them all.
 
 ## Setup (once, on the Mac, as the test user)
 
-The test user is a Mac test account reached over SSH; the host, the account
-and the key are configured locally in `.vibe/` (gitignored) and are not
-written here. The scripts pass `-F /dev/null`, so the Mac's own
-`~/.ssh/config` needs no edit.
+Since 2026-10-03 the test user is vibe's own `claude` account (the old
+`ambitick` account no longer exists on the Mac), reached with the project key
+`.vibe/id_ed25519_mac` (gitignored; generate with `ssh-keygen -t ed25519 -N ''
+-f .vibe/id_ed25519_mac` if missing). The scripts pass `-F /dev/null`, so the
+Mac's own `~/.ssh/config` needs no edit.
 
-1. Generate a project key in `.vibe/` if there is none, and authorise its
-   public half in the test account's `~/.ssh/authorized_keys` (as an admin,
-   `sudo -H -u <account>` — `-H` matters, without it `~` is the admin's own
-   home).
+1. Authorise the key, as an admin on the Mac — `-H` matters, without it `~` is
+   the admin's own home: `cd / && sudo -H -u claude sh -c 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys' < .vibe/id_ed25519_mac.pub`
 2. `mkdir -p ~/shot && cd ~/shot && npm init -y && npm i playwright && npx playwright install chromium`
-3. For `webkit-drive` and `firefox-drive`: `cd ~/shot && npx playwright install webkit firefox`.
+3. For `webkit-drive` and `firefox-drive`: `cd ~/shot && npx playwright install webkit firefox` (both are on MBP08L since 2026-11-06; Firefox 132 with Playwright 1.49.1).
 
 Local to the account, not `-g`: the global module directory belongs to the
 primary user, so a global install from the test account fails with EACCES.
 
-`AMBI4_SHOT_HOST` overrides the SSH target, `AMBI4_SHOT_KEY` the key file name
-in `.vibe/`, and `AMBI4_SHOT_NODE` the Node binary on the test account. If
-more than one test Mac is configured, `AMBI4_SHOT_MAC` picks one; set all
-three of host, key and Node when forcing a machine, since the accounts can
-differ in each. The scripts live in `.vibe/`, which is gitignored, so a fresh
-clone has to copy them from a sibling checkout.
+`AMBI4_SHOT_HOST` overrides the SSH target and `AMBI4_SHOT_KEY` the key file name in `.vibe/` (default `id_ed25519_mac`).
 
-## Many runs at once (2026-10-30)
+## Two Macs, many runs at once (2026-10-30)
+
+There is a second test account on the second Mac (MBP08L; brain2's
+mac-test-account note names the account), and Martin's rule is to use it
+whenever it answers: it is the faster machine and has a fan. Its
+`authorized_keys` holds `.vibe/id_ed25519_ambi4shot` (not `id_ed25519_mac`),
+and its Node is `~/shot/node/bin/node` in that account. `measure.sh` tries it first
+(a four-second probe) and falls back to the Air; `AMBI4_SHOT_MAC=air` or
+`AMBI4_SHOT_MAC=mbp08l` forces one. The scripts live in `.vibe/`, which is
+gitignored, so a fresh clone has to copy them from a sibling checkout.
+
+Forcing the Air takes THREE overrides, not one, because the two accounts differ
+in key and Node: `AMBI4_SHOT_MAC=air`, `AMBI4_SHOT_KEY=id_ed25519_ambi4shot`
+(the key the bridge was set up with) and `AMBI4_SHOT_NODE=<the test account's
+Node under shot/node/bin>`. Setting only `AMBI4_SHOT_MAC=air` leaves the other
+account's key and Node in force. The account name and home path are not written here; they live in brain2's
+mac-test-account note.
 
 Several agents can share a Mac: `AMBI4_SHOT_SLOT=<n>` gives a run its own port
 (`8731 + n`), site folder (`~/shot/site-<n>`) and tarball, so one run's

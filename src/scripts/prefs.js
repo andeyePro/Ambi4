@@ -81,37 +81,6 @@ function writeConsentCookie(value) {
 // What set() last saw the consent cookie say (see set()).
 let lastConsentSeen = null;
 
-// fc-43 (2026-12-04): whether this browser keeps anything at all. A private
-// window (older Safari) or a locked-down browser either has no localStorage
-// or refuses every write, and the page used to ask "Remember your settings
-// on this device", take a yes that kept nothing, and then call a refused
-// preset Save "storage is full". One throwaway key, written and removed at
-// once, is the whole probe: it is how the store's own existence is checked,
-// it holds nothing of the visitor's and outlives no instant, so it needs no
-// consent of its own (the cookie that records the answer is the same kind).
-const PROBE_KEY = NAMESPACE + 'probe';
-let storageProbed = null; // null = not yet probed; true/false after
-function probeStorage() {
-  const store = getLocalStorage();
-  if (!store) return false;
-  try {
-    store.setItem(PROBE_KEY, '1');
-    store.removeItem(PROBE_KEY);
-    return true;
-  } catch (_) {
-    try { store.removeItem(PROBE_KEY); } catch (_) { /* ignore */ }
-    // A store filled to the last few bytes refuses even the probe, but it
-    // HOLDS things: that is full, not dead. A store that keeps nothing holds
-    // nothing (a private window's refused every write it was given).
-    try { return store.length > 0; } catch (_) { return false; }
-  }
-}
-// Why the last set() did not reach localStorage: 'unavailable' (this browser
-// keeps nothing: no store, or even a one-byte write refused), 'full' (the
-// store works but refused THIS value), 'unasked' or 'declined' (consent), or
-// null when the last set() landed.
-let lastFailure = null;
-
 /**
  * Flush everything chosen pre-consent into localStorage (on grant).
  *
@@ -173,23 +142,6 @@ export const prefs = {
     else wipeNamespace();
   },
 
-  /**
-   * fc-43: true when this browser keeps anything at all for the site. A yes
-   * is probed once (one throwaway key, removed at once) and remembered; a no
-   * is probed again on each ask, so a store that comes back (or a no left by
-   * a write refused earlier) is never taken as dead from memory; a write
-   * refused later re-probes too, so the answer follows a store that dies.
-   */
-  storageWorks() {
-    if (storageProbed !== true) storageProbed = probeStorage();
-    return storageProbed;
-  },
-
-  /** fc-43: why the last set() kept nothing — see lastFailure above. */
-  lastFailure() {
-    return lastFailure;
-  },
-
   /** Returns true only when the value was persisted to localStorage. */
   set(key, value) {
     const consent = readConsent();
@@ -206,23 +158,11 @@ export const prefs = {
         try {
           store.setItem(NAMESPACE + key, JSON.stringify(value));
           memory.delete(key); // memory is read first; don't shadow the store
-          lastFailure = null;
-          storageProbed = true;
           return true;
         } catch (_) {
-          // Degrade to memory, but keep the reason (fc-43): a store that
-          // takes a one-byte write is full; one that refuses even that keeps
-          // nothing at all, and "full" would send the visitor deleting
-          // presets to make room that can never exist.
-          storageProbed = probeStorage();
-          lastFailure = storageProbed ? 'full' : 'unavailable';
+          /* quota/security exceeded — degrade to memory silently */
         }
-      } else {
-        storageProbed = false;
-        lastFailure = 'unavailable';
       }
-    } else {
-      lastFailure = consent === 'denied' ? 'declined' : 'unasked';
     }
     memory.set(key, value);
     return false;
@@ -243,19 +183,6 @@ export const prefs = {
       return JSON.parse(raw);
     } catch (_) {
       try { store.removeItem(NAMESPACE + key); } catch (_) { /* ignore */ }
-      return null;
-    }
-  },
-
-  /**
-   * The stored text of a key as it stands NOW, in every tab, or null. Never
-   * this tab's memory copy: it is how a tab sees what another one has written
-   * since (the page's keepers).
-   */
-  raw(key) {
-    try {
-      return getLocalStorage()?.getItem(NAMESPACE + key) ?? null;
-    } catch (_) {
       return null;
     }
   },
@@ -301,8 +228,7 @@ function styleButton(button, primary) {
  * Render an inline consent ask into `container`. Resolves with the user's
  * choice (true = granted) after calling prefs.setConsent() and removing the
  * card. Idempotent per container; short-circuits if consent is already
- * decided, unless the object form carries reask: true (fc-44, the footer's
- * Remember on this device); resolves false without rendering outside a browser.
+ * decided; resolves false without rendering outside a browser.
  */
 export function consentPrompt(container, message) {
   const pending = container && typeof container === 'object'
@@ -310,12 +236,8 @@ export function consentPrompt(container, message) {
     : undefined;
   if (pending) return pending;
 
-  // fc-44: { reask: true } is the visitor asking for the choice again (the
-  // footer's Remember on this device, shown only after No thanks), so an
-  // answer already given does not short-circuit it.
-  const reask = Boolean(message && typeof message === 'object' && message.reask);
   const decided = readConsent();
-  if (decided !== null && !reask) return Promise.resolve(decided === 'granted');
+  if (decided !== null) return Promise.resolve(decided === 'granted');
 
   if (
     typeof document === 'undefined' ||
@@ -354,7 +276,7 @@ export function consentPrompt(container, message) {
     detail.textContent = spec.detail;
     if (detail.style) {
       detail.style.margin = '0 0 10px';
-      detail.style.fontSize = '0.8125rem';
+      detail.style.fontSize = '13px';
       detail.style.lineHeight = '1.5';
       detail.style.color = 'var(--secondary)';
     }
@@ -393,28 +315,9 @@ export function consentPrompt(container, message) {
   card.appendChild(row);
 
   const promise = new Promise((resolve) => {
-    // Answered in another tab while this card stood: the answer is that one.
-    // Left up, a No pressed here later deleted what the other tab had since
-    // been told to keep.
-    const heard = () => {
-      const now = reask ? null : readConsent();
-      if (now !== null) finish(now === 'granted', false);
-    };
-    const wires = [];
-    const listen = (target, type) => {
-      if (!target || typeof target.addEventListener !== 'function') return;
-      target.addEventListener(type, heard);
-      wires.push(() => target.removeEventListener(type, heard));
-    };
-    if (typeof window !== 'undefined') {
-      listen(window, 'storage');
-      listen(window, 'focus');
-    }
-    listen(document, 'visibilitychange');
-    const finish = (granted, answeredHere = true) => {
-      for (const off of wires.splice(0)) off();
+    const finish = (granted) => {
       pendingPrompts.delete(container);
-      if (answeredHere) prefs.setConsent(granted);
+      prefs.setConsent(granted);
       if (typeof card.remove === 'function') card.remove();
       else if (card.parentNode && card.parentNode.removeChild) {
         card.parentNode.removeChild(card);
@@ -427,12 +330,8 @@ export function consentPrompt(container, message) {
 
   pendingPrompts.set(container, promise);
   container.appendChild(card);
-  // Focus only when the visitor asked for the choice (reask). The first ask
-  // comes by itself, as the page boots or a dial moves: taking focus then
-  // pulled a keyboard visitor past the skip link and the heading, or off the
-  // dial under their hand. The page's slot is a polite live region instead.
   try {
-    if (reask && typeof card.focus === 'function') card.focus({ preventScroll: true });
+    if (typeof card.focus === 'function') card.focus({ preventScroll: true });
   } catch (_) { /* focus is best-effort */ }
 
   return promise;

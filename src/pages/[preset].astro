@@ -27,17 +27,12 @@
  * visible link both go to `/`, so the visitor lands on the generator at its
  * default settings rather than on a dead page. A meta refresh in the ordinary
  * <head> would race the script, so it is deliberately noscript-only.
- *
- * A preset taken down at its maker's request (scripts/takedown.mjs) keeps its
- * address, which says so instead of failing as if the link were wrong.
  */
 import '../styles/global.css';
-import Base from '../layouts/Base.astro';
-import { removedPresets, resolveFactoryPresets } from '../data/factory-presets-fallback.js';
+import { resolveFactoryPresets } from '../data/factory-presets-fallback.js';
 
 export function getStaticPaths() {
-  const removed = removedPresets().map((preset) => ({ ...preset, name: '', removed: true }));
-  return [...resolveFactoryPresets(), ...removed].map((preset) => {
+  return resolveFactoryPresets().map((preset) => {
     // Hardening from the 2026-07-29 advisory review (GHSA-j687, XSS in
     // define:vars via incomplete </script> sanitisation): the slug below is
     // interpolated into an inline script, which is safe precisely BECAUSE
@@ -51,26 +46,17 @@ export function getStaticPaths() {
     }
     return {
       params: { preset: preset.slug },
-      props: { name: preset.name, oneLiner: preset.oneLiner ?? '', removed: Boolean(preset.removed) },
+      props: { name: preset.name, oneLiner: preset.oneLiner ?? '' },
     };
   });
 }
 
 const { preset } = Astro.params;
-const { name, oneLiner, removed } = Astro.props;
+const { name, oneLiner } = Astro.props;
 const description = oneLiner
   ? `${oneLiner} Opens the Ambi4 generator on the ${name} preset.`
   : `Opens the Ambi4 generator on the ${name} preset.`;
 ---
-{removed ? (
-<Base title="Preset removed - Ambi4: Ambience for Work" description="This preset was removed at its maker's request." noindex>
-  <h1>Preset removed</h1>
-  <p>This preset was removed at its maker&rsquo;s request, so this link no longer opens it.</p>
-  <ul>
-    <li><a href="/">Open the generator</a></li>
-  </ul>
-</Base>
-) : (
 <html lang="en-gb">
   <head>
     <meta charset="utf-8" />
@@ -83,7 +69,7 @@ const description = oneLiner
   <body>
     <main>
       <p class="preset-redirect">
-        Loading the <strong>{name}</strong> preset&hellip;{' '}
+        Loading the <strong>{name}</strong> preset&hellip;
         <a href="/">Open the generator</a> if nothing happens.
       </p>
     </main>
@@ -98,7 +84,6 @@ const description = oneLiner
     </script>
   </body>
 </html>
-)}
 
 <style>
   .preset-redirect {

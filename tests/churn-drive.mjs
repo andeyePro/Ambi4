@@ -136,7 +136,7 @@ const knobAt = (page, scope, label) =>
     if (!k) return null;
     k.scrollIntoView({ block: 'center' });
     const r = k.getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.width / 2), valuetext: k.getAttribute('aria-valuetext') };
   }, [scope, label]);
 
 const drag = async (page, k, dx, dy) => {
@@ -166,7 +166,7 @@ export default async function drive(bridgePage) {
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push('console: ' + msg.text()); });
     await page.goto('about:blank');
     await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-    await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
+    await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
     await page.click('#consent-slot button:has-text("Save on this device")').catch(() => {});
     await page.waitForTimeout(200);
     check('engine.on could be wrapped for subscription counting', await wrapEngine(page), true);
