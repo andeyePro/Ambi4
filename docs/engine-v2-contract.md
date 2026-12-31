@@ -3858,8 +3858,9 @@ phase copy's lag is a running sum, so a wandering phase never jumps. Gated by `t
 `bass.double` and `percussion.acoustic` play
 `modal-kernel.js` in an AudioWorklet: every harmonic of a string, and every mode
 of a drum, is a sine wave with its own two-part decay, over short bands of noise
-for the finger or stick. `modal-models.js` holds the numbers, fitted to CC0
-recordings with `sample-match.js`'s ruler and listed there with their sources. No
+for the finger or stick. `modal-models.js` holds the numbers. The string, the kick's beater
+and the hats were fitted to CC0 recordings with `sample-match.js`'s ruler, listed there with
+their sources; the kick's skin, the snare and the finger are set by hand. No
 recording is in the repository. Both are opt-in, so no other genre's voice
 wander draws one.
 
@@ -3868,7 +3869,23 @@ measured. `grain` in its model is each measured pitch's own mix of harmonics, an
 every pluck varies by the spread measured between plucks of one note. The kick is
 tuned to 46 Hz, lower than the drum recorded.
 
-`pluck.finger` (0..1, 0.3) scales the finger's noise. The kit publishes `strike`:
+**The bass's attack.** The string opens itself in the kernel (`rise`), along half a cosine
+lasting `adsr.attack` plus 3 ms, every mode starting near rest, and its amp envelope is at its
+level from the first sample (`open` in `adsrEnv`). An exponential attack does nearly all its
+climbing in the last millisecond or two, and on a 40 to 120 Hz wave that alone was a click: no
+step between samples, so the step law passed it, but -39.5 dB of the note above 4 kHz as it
+started. It is under -54 now, in single notes and across a walk's cut-offs. The other modelled instruments keep the
+exponential attack. The string has no modes above 4 kHz: what was measured there was noise.
+
+**The snare** is a 14-inch drum tuned low and damped. Its lowest mode is 178 Hz, inside the
+165 to 233 Hz a drum-tuning maker gives for a 14-inch snare, and the upper modes, 276 Hz to
+905 Hz, are over in 50 to 120 ms. Six bands of noise an octave apart are the wires; their top
+is 40 dB down in 140 ms. The one measured from a recording had its loudest mode at 1223 Hz, its lowest at 372 Hz, and
+wires that rang 360 ms.
+
+`pluck.finger` (0..1, 0.3) scales the finger's noise: three bands from 115 to 560 Hz, dulled by two
+poles (`dark`), over in about 20 ms, a little higher and shorter on a higher or harder note. At
+0 the worklet is sent no noise at all. The kit publishes `strike`:
 `vary` (0.6) is how far one hit differs from the next in place, ring, pitch and brightness;
 `bury` (0.4) how often the kick's beater stays in the head, a shorter, drier note; `buzz`
 (0.12) how loudly the snare's wires answer a bass note, which they do only while percussion
@@ -3900,7 +3917,8 @@ built-in snare lane, `mid`. The kit editor draws each only on a tab where it act
 on Common (`ONE_DRUM` in `track-editor.js`); `vary` is on all of them. A value stored for the
 whole kit still plays, and the drum's tab reads it.
 
-Gated by `tests/band-instruments-drive.mjs` in a browser, `drum-dials-page` and `voices-smoke`.
+Gated by `tests/band-instruments-drive.mjs` and `tests/onset-render.mjs` in a browser,
+`drum-dials-page` and `voices-smoke`.
 
 ## The modelled instruments
 

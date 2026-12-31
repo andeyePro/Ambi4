@@ -14,7 +14,9 @@
  *           decay, T60 of the rest, share of the level in the first part
  *   noise   flat, six numbers a band: centre Hz, Q, level, T60 of the first
  *           part, T60 of the rest, share in the first part
+ *   dark    Hz: that noise is this much duller first, 12 dB an octave above here
  *   drop    { cents, time }: the pitch starts this far above and falls (a drum)
+ *   rise    seconds over which it opens, as a finger lets a string go (0: at once)
  *   gain    the level out
  */
 export function createModalNote(options) {
@@ -30,6 +32,7 @@ export function createModalNote(options) {
   };
   const fall = (t60) => Math.pow(10, -3 / (Math.max(0.004, t60) * sr));
 
+  const rise = o.rise > 0 ? Math.round(o.rise * sr) : 0;
   // -- the modes: a rotating pair each, its level the sum of two decays.
   const m = o.modes || [];
   const count = Math.floor(m.length / 5);
@@ -46,8 +49,8 @@ export function createModalNote(options) {
   for (let i = 0; i < count; i++) {
     const f = m[i * 5];
     if (!(f > 0) || f > sr * 0.45) continue;
-    // A drum head starts from rest; a string is let go anywhere in its swing.
-    const phase = random() * (o.drop ? 0.5 : 2 * Math.PI);
+    // A drum head starts from rest, and so does a string let go over a `rise`.
+    const phase = random() * (o.drop || rise ? 0.5 : 2 * Math.PI);
     hz[live] = f;
     re[live] = Math.sin(phase);
     im[live] = Math.cos(phase);
@@ -77,6 +80,11 @@ export function createModalNote(options) {
     nb[at + 7] = fall(b[i * 6 + 3]);
     nb[at + 8] = fall(b[i * 6 + 4]);
   }
+
+  // The white source goes through two more poles for a soft thing on a string.
+  const dull = o.dark > 0 ? 1 - Math.exp((-2 * Math.PI * o.dark) / sr) : 1;
+  let once = 0;
+  let x = 0;
 
   const drop = o.drop || null;
   const moving = Boolean(drop && drop.cents);
@@ -108,7 +116,8 @@ export function createModalNote(options) {
       e2[i] *= k2[i];
     }
     if (bands) {
-      const x = random() * 2 - 1;
+      once += dull * (random() * 2 - 1 - once);
+      x += dull * (once - x);
       for (let at = 0; at < nb.length; at += 9) {
         const v = nb[at] * x + nb[at + 3];
         nb[at + 3] = nb[at + 4] - nb[at + 1] * v;
@@ -118,6 +127,8 @@ export function createModalNote(options) {
         nb[at + 6] *= nb[at + 8];
       }
     }
+    // Smooth at both ends: a level that arrives in a step or a corner is a click.
+    if (n <= rise) y *= 0.5 - 0.5 * Math.cos((Math.PI * n) / rise);
     return y * gain;
   };
   return { next };

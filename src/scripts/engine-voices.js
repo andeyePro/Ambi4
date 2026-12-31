@@ -139,10 +139,10 @@ function noiseMakeup(freq, q, sampleRate) {
  * Attack / hold / release, entirely in exponential ramps. Linear in decibels,
  * which is what a fade sounds like. Returns the time the tail has finished.
  */
-function env(param, t0, { attack, hold, release, peak }) {
+function env(param, t0, { attack, hold, release, peak, open }) {
   const top = Math.max(peak, SILENCE * 2);
   const sustainEnd = t0 + attack + Math.max(hold, 0);
-  param.setValueAtTime(SILENCE, t0);
+  param.setValueAtTime(open ? top : SILENCE, t0);
   param.exponentialRampToValueAtTime(top, t0 + attack);
   param.setValueAtTime(top, sustainEnd);
   param.exponentialRampToValueAtTime(SILENCE, sustainEnd + release);
@@ -1873,11 +1873,12 @@ const envDepth = (p) => (p ? p.filter.envAmount : 1);
  * Sustain 0 ends the note at the decay, the way a struck voice does, and `span`
  * lets one partial of a stack ring for its own fraction of the whole.
  */
-function adsrEnv(param, t0, { hold = 0, peak }, adsr, span = 1) {
+function adsrEnv(param, t0, { hold = 0, peak, open }, adsr, span = 1) {
   const top = Math.max(peak, SILENCE * 2);
   const sustain = peak * adsr.sustain;
   const decayEnd = t0 + adsr.attack + Math.max(adsr.decay * span, 0.002);
-  param.setValueAtTime(SILENCE, t0);
+  // `open`: the source opens itself, over the same attack.
+  param.setValueAtTime(open ? top : SILENCE, t0);
   param.exponentialRampToValueAtTime(top, t0 + adsr.attack);
   if (sustain <= SILENCE * 2) {
     param.exponentialRampToValueAtTime(SILENCE, decayEnd);
@@ -2380,8 +2381,8 @@ const DEFAULTS = {
         high: { adsr: { attack: 0.002, decay: 0.028, sustain: 0, release: 0.05 } },
       },
     },
-    // A kick, a snare and a closed hi-hat, measured (modal-models.js). Each
-    // sound's Decay scales the ring it was measured with.
+    // A kick, a snare and a closed hi-hat (modal-models.js). Each sound's Decay
+    // scales the ring its model has.
     acoustic: {
       source: {
         osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1, noiseType: 'white',
@@ -4651,9 +4652,10 @@ function fallbackString(rig, dest, { t, f, v, s, t60 }) {
     gain.connect(lowpass);
   }
 
-  noiseBurst(rig, lowpass, {
+  // The Double bass has a dial for the finger, 0.3 as built and nothing at 0.
+  if (s.finger !== 0) noiseBurst(rig, lowpass, {
     t, colour: 'pink', freq: clamp(f * 2.5, 200, 4000), q: 1.4, decay: 0.01,
-    peak: 0.05 * v * (0.5 + s.brightness), attack: 0.001,
+    peak: 0.05 * v * (0.5 + s.brightness) * (s.finger ?? 0.3) / 0.3, attack: 0.001,
   });
 }
 
@@ -4714,6 +4716,10 @@ function workletModal(ctx, rig, dest, { t, stop, makeup, ...sound }) {
  * and where there is none, fallbackString plays. Damping scales the measured
  * ring (0.4 leaves it), Brightness tilts the harmonics by up to 6 dB an octave
  * each way (0.5 leaves them).
+ *
+ * The string opens itself, along a curve with no corner in it. An exponential
+ * attack does nearly all its climbing in the last millisecond, and on a wave
+ * this slow that was a click. Attack still sets how long it takes.
  */
 function bassDouble(ctx, destination, note, patch) {
   const rig = createRig(ctx, destination, note);
@@ -4729,14 +4735,16 @@ function bassDouble(ctx, destination, note, patch) {
   const { node: filter, out: filtered } = mainFilter(rig, p, { type: 'lowpass', freq: 12000, q: 0.7 });
   amp.connect(filter);
   filtered.connect(rig.out);
+  const open = modalReady(ctx);
   const end = sustainEnv(amp.gain, t, {
-    attack: 0.003, hold: Math.min(durOf(note, 1), t60), release: d.adsr.release, peak: level(PEAK.bass, v),
+    open, attack: 0.003, hold: Math.min(durOf(note, 1), t60), release: d.adsr.release, peak: level(PEAK.bass, v),
   }, p);
 
-  const strung = modalReady(ctx) && workletModal(ctx, rig, amp, {
+  const strung = open && workletModal(ctx, rig, amp, {
     t,
     stop: end + 0.05,
     makeup: DOUBLE_MAKEUP,
+    rise: (p || d).adsr.attack + 0.003,
     ...kernels.modal.pluckedNote(kernels.modal.STRINGS.bass, {
       freq: f, velocity: v, ring: t60 / pluckT60(0.4), tone: 12 * (s.brightness - 0.5), position: s.position, finger: s.finger,
     }),
@@ -5057,8 +5065,8 @@ function percSoft(ctx, destination, note, patch) {
 }
 
 /**
- * Acoustic kit: a kick, a snare and a closed hi-hat as they measured
- * (modal-models.js), in the worklet. Each sound's own Decay scales its ring,
+ * Acoustic kit: a kick, a snare and a closed hi-hat (modal-models.js), in the
+ * worklet. Each sound's own Decay scales its ring,
  * the kit's Pitch does what it says, and Noise is a balance: the skin alone at 0,
  * the drum as measured at 1, its noise alone at 2 (the dial reads 0 to 100%). Until the worklet has loaded, and
  * where there is none, a skin and a burst of noise stand in.

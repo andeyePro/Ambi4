@@ -852,6 +852,10 @@ Percussion Pitch + Noise (Percussion → Edit)
 - [ ] Acoustic kit: Noise opens at 50%, the real drum. At 0% only the pitched
       skin is left; at 100% the kick and snare are noise with no pitch. The
       loudness hardly changes from 50% up.
+- [ ] Acoustic kit: the snare is low, full and short, with no metal in it, on
+      headphones and on a phone's own speaker.
+- [ ] Double bass: no click at the front of a pluck with Attack as it opens.
+      Finger at 100% is a dark scrape and thud, not a hiss; at 0% it is gone.
 - [ ] Every kit has a Noise type: White, Pink, Brown. Hats and snares get
       darker, at about the same loudness.
 - [ ] Both are per-instrument-overridable on the High/Mid/Low tabs like every
