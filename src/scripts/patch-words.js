@@ -175,6 +175,14 @@ export function describePatch({ engineType = '', patch, controls = true, detuneM
     }
     case 'physical': {
       if (kit) { source.push('a drum model: a bending skin over noise'); break; }
+      // The electric piano: what gives it its bark, and how long it rings.
+      if (patch.tine && typeof patch.tine === 'object') {
+        const k = patch.tine;
+        source.push(`a modelled electric piano, bark ${show(k.bark, fmt.times)}`, `ringing for ${show(k.ring, fmt.sec)}`);
+        const trem = mid(k.tremolo);
+        if (trem !== null && trem > 0.005) source.push(`swinging ${show(k.tremolo, fmt.pct)} from side to side`);
+        break;
+      }
       // The plucked string publishes `pluck`, not `modal`: a string, not a
       // struck object. Each dial is named only off its published middle.
       if (patch.pluck && typeof patch.pluck === 'object') {
@@ -355,6 +363,8 @@ export function printableNumbers(patch) {
   add(modp.hardness, fmt.times); add(modp.damping, fmt.times);
   const plk = (patch && patch.pluck) || {};
   add(plk.damping, fmt.pct); add(plk.brightness, fmt.pct); add(plk.position, fmt.pct);
+  const tin = (patch && patch.tine) || {};
+  add(tin.bark, fmt.times); add(tin.ring, fmt.sec); add(tin.tremolo, fmt.pct);
   const pls = (patch && patch.pulse) || {};
   add(pls.width, fmt.pct); add(pls.ratio, fmt.times);
   const addp = (patch && patch.additive) || {};

@@ -37,14 +37,16 @@
  *                ('bar' is the walk every build has had; the four legal
  *                values are reserved below)
  * - `hint`     — what you will HEAR when you turn it, in one or two plain
- *                sentences (v0.0.172, docs/synthesis-programme.md § 3). Both
- *                editors read it as the dial's tooltip and accessible
- *                description, so a dial's domain and its words live in one
- *                row. Every row carries one; tests/registry-contract.mjs
- *                refuses a row without, and a bare label never ships.
+ *                sentences (v0.0.172, docs/synthesis-programme.md § 3): the
+ *                dial's tooltip and accessible description. A master or track
+ *                row carries its own. A patch row's are in patch-hints.js,
+ *                fetched with the editor, so a first visit does not download
+ *                them. tests/registry-contract.mjs refuses a row without
+ *                words, and a bare label never ships.
  */
 
 import { DIAL_DOMAIN } from './spread-dials.js';
+import { INSTRUMENT_DIALS } from './instrument-dials.js';
 
 const OSC_TYPES = Object.freeze(['sine', 'triangle', 'sawtooth', 'square']);
 // v0.0.257: 'vowel' is the formant bank (src/scripts/vowel-formants.js),
@@ -116,42 +118,55 @@ const enumeration = (values, over = {}) => Object.freeze({
 });
 
 /**
+ * The modelled instruments' rows (`patch.tine.*`), made from
+ * instrument-dials.js.
+ */
+const instrumentRows = Object.fromEntries(Object.entries(INSTRUMENT_DIALS).flatMap(([section, dials]) => (
+  Object.entries(dials).map(([key, [, lo, hi, how]]) => [`patch.${section}.${key}`, Array.isArray(lo)
+    ? enumeration(Object.freeze(lo))
+    : number(lo, hi, {
+      ...(how === 'log' ? { curve: 'log' } : {}),
+      ...(how === 'whole' ? { integer: true } : {}),
+    })])
+)));
+
+/**
  * The voice-patch namespace — every field the engine's PATCH_SCHEMA
  * sanitises, one row each, domains identical to the sanitisers the schema
  * carried by hand (engine-smoke asserts the two never drift).
  */
 export const PARAM_REGISTRY = Object.freeze({
-  'patch.source.osc1': enumeration(OSC_TYPES, { hint: 'The waveform: a pure sine at the left, then triangle, saw and square, brighter and buzzier as it goes. Between two shapes is a blend of them.' }),
-  'patch.source.osc2': enumeration(OSC_TYPES, { nullable: true, hint: 'A second waveform layered on the first; Mix sets how much of it you hear.' }),
-  'patch.source.shape1': number(0, 3, { hint: 'The waveform: a pure sine at the left, then triangle, saw and square, brighter and buzzier as it goes. Between two shapes is a blend of them.' }),
-  'patch.source.shape2': number(0, 3, { nullable: true, hint: 'A second waveform layered on the first; Mix sets how much of it you hear.' }),
-  'patch.source.mix': number(0, 1, { hint: 'The balance between the two oscillators: all OSC 1 at the left, all OSC 2 at the right.' }),
+  'patch.source.osc1': enumeration(OSC_TYPES),
+  'patch.source.osc2': enumeration(OSC_TYPES, { nullable: true }),
+  'patch.source.shape1': number(0, 3),
+  'patch.source.shape2': number(0, 3, { nullable: true }),
+  'patch.source.mix': number(0, 1),
   // Bipolar since v12; v0.0.158 made the value the exact osc1→osc2 gap on
   // pair voices, which is why the unit is honest cents.
-  'patch.source.detune': number(-50, 50, { unit: 'ct', hint: 'How far apart the oscillators sit, in cents: none is one clean tone, a little is warmth, a lot beats and shimmers.' }),
-  'patch.source.octave': number(-2, 2, { integer: true, unit: 'oct', hint: 'Which octave the voice plays in: down for weight, up for sparkle.' }),
-  'patch.source.pitch': number(-24, 24, { unit: 'st', hint: 'Tunes the kit up or down in semitones: lower is heavier, higher is tighter.' }),
-  'patch.source.noise': number(0, 1, { hint: 'How much noise rides on the drum: none is a pure tone, full is mostly snap and hiss.' }),
-  'patch.source.fold': number(0, 1, { hint: 'Folds the wave back on itself as it grows: a little adds edge, a lot turns it snarling and metallic.' }),
-  'patch.source.tilt': number(-1, 1, { hint: 'The colour of the noise bed: brown and rumbling at the left, flat white at the right.' }),
-  'patch.source.bandCentre': number(60, 8000, { curve: 'log', unit: 'Hz', hint: 'Where the resonant band sits — the pitch you hear in the bed. Low is a rumble, high is a hiss.' }),
-  'patch.source.bandWidth': number(0.1, 4, { hint: 'How wide that band is, in octaves. Narrow whistles at one pitch; wide is closer to open weather.' }),
-  'patch.source.sweepRate': number(0, 0.5, { hint: 'How fast the band sweeps up and down. Off at the left; a slow breath a little way in.' }),
-  'patch.source.sweepDepth': number(0, 1, { hint: 'How far that sweep travels. At zero the band holds still whatever the sweep rate says.' }),
-  'patch.source.gust': number(0, 1, { hint: 'A slow random walk on level and brightness — the wind picking up and dying back.' }),
-  'patch.source.gustRate': number(0.02, 0.5, { hint: 'How quickly those gusts come and go.' }),
-  'patch.source.burst': number(0, 1, { hint: 'How many grains land per second: droplets at the bottom, a downpour at the top.' }),
-  'patch.source.burstSharp': number(0, 1, { hint: 'The character of each grain — soft damp drops at the left, dry bright crackle at the right.' }),
-  'patch.source.swell': number(0, 1, { hint: 'Stretches the attack into a crescendo — small is a gentle rise, full is storm-scale.' }),
-  'patch.source.glide': number(-24, 24, { unit: 'st', hint: 'How far each call slides in pitch, in semitones. Negative falls, positive rises.' }),
-  'patch.source.glideCurve': number(0, 1, { hint: 'The shape of that slide: even at the left, snapping to the target end at the right.' }),
-  'patch.source.formant1': number(60, 8000, { curve: 'log', unit: 'Hz', hint: 'The lower of the two resonances that give the call its vowel — its body.' }),
-  'patch.source.formant2': number(60, 8000, { curve: 'log', unit: 'Hz', hint: 'The upper resonance. Far above the first reads as a whistle; close to it, as a hoot.' }),
-  'patch.source.cadence': number(0.5, 8, { hint: 'Calls per bar — a single long note at the left, chattering at the right.' }),
-  'patch.source.irregular': number(0, 1, { hint: 'How unevenly those calls are spaced. Zero is metronomic; higher sounds like a living thing.' }),
-  'patch.filter.type': enumeration(FILTER_TYPES, { hint: 'Which part gets through: low-pass the bottom, high-pass the top, band-pass one slice, notch all but one; vowel shapes it like a mouth saying u, o, a, e or i.' }),
-  'patch.filter.cutoff': number(40, 12000, { curve: 'log', unit: 'Hz', hint: 'How much of the top end gets through: left is muffled and dark, right is open and bright.' }),
-  'patch.filter.q': number(0.1, 20, { curve: 'log', hint: 'A peak at the cutoff: a little gives body, a lot rings and whistles.' }),
+  'patch.source.detune': number(-50, 50, { unit: 'ct' }),
+  'patch.source.octave': number(-2, 2, { integer: true, unit: 'oct' }),
+  'patch.source.pitch': number(-24, 24, { unit: 'st' }),
+  'patch.source.noise': number(0, 1),
+  'patch.source.fold': number(0, 1),
+  'patch.source.tilt': number(-1, 1),
+  'patch.source.bandCentre': number(60, 8000, { curve: 'log', unit: 'Hz' }),
+  'patch.source.bandWidth': number(0.1, 4),
+  'patch.source.sweepRate': number(0, 0.5),
+  'patch.source.sweepDepth': number(0, 1),
+  'patch.source.gust': number(0, 1),
+  'patch.source.gustRate': number(0.02, 0.5),
+  'patch.source.burst': number(0, 1),
+  'patch.source.burstSharp': number(0, 1),
+  'patch.source.swell': number(0, 1),
+  'patch.source.glide': number(-24, 24, { unit: 'st' }),
+  'patch.source.glideCurve': number(0, 1),
+  'patch.source.formant1': number(60, 8000, { curve: 'log', unit: 'Hz' }),
+  'patch.source.formant2': number(60, 8000, { curve: 'log', unit: 'Hz' }),
+  'patch.source.cadence': number(0.5, 8),
+  'patch.source.irregular': number(0, 1),
+  'patch.filter.type': enumeration(FILTER_TYPES),
+  'patch.filter.cutoff': number(40, 12000, { curve: 'log', unit: 'Hz' }),
+  'patch.filter.q': number(0.1, 20, { curve: 'log' }),
   // v0.0.257 — the Vowel filter's position, a SEPARATE row rather than a
   // reinterpretation of cutoff: cutoff is Hz on a log curve and a span of it
   // is a frequency band, while a vowel position is an index into a table with
@@ -160,12 +175,12 @@ export const PARAM_REGISTRY = Object.freeze({
   // matching, a saved span — branch on the type to know what the number means.
   // 0..4 is VOWELS' index range (tests/vowel-filter-smoke.mjs pins it).
   // Rangeable: a span walks the vowel bar by bar, like any other dial.
-  'patch.filter.vowel': number(0, 4, { hint: 'With the Vowel filter: which vowel the sound speaks, u at the left through o, a and e to i. Between two letters is a blend of them.' }),
-  'patch.filter.envAmount': number(0, 1, { hint: 'How far each note opens the filter as it starts: none is steady, full is a bright wah on every attack.' }),
-  'patch.adsr.attack': number(0.001, 8, { curve: 'log', unit: 's', hint: 'How long a note takes to reach full: short is a strike, long is a swell.' }),
-  'patch.adsr.decay': number(0.001, 8, { curve: 'log', unit: 's', hint: 'How quickly a note falls from its peak to the level it holds.' }),
-  'patch.adsr.sustain': number(0, 1, { hint: 'The level a note holds while it lasts: none is a pluck, full is a held tone.' }),
-  'patch.adsr.release': number(0.01, 12, { curve: 'log', unit: 's', hint: 'How long a note takes to fade once it ends: short stops dead, long rings on.' }),
+  'patch.filter.vowel': number(0, 4),
+  'patch.filter.envAmount': number(0, 1),
+  'patch.adsr.attack': number(0.001, 8, { curve: 'log', unit: 's' }),
+  'patch.adsr.decay': number(0.001, 8, { curve: 'log', unit: 's' }),
+  'patch.adsr.sustain': number(0, 1),
+  'patch.adsr.release': number(0.01, 12, { curve: 'log', unit: 's' }),
   // v0.0.175 — the FM engine section (docs/synthesis-programme.md § 2, unit
   // 4). Read only by a voice whose defaults publish `fm` (bell, keys, tines,
   // sparkle, crystal); the others never grow the fields, which is the
@@ -173,9 +188,9 @@ export const PARAM_REGISTRY = Object.freeze({
   // their default; depth is a MULTIPLIER over the voice's own velocity-scaled
   // index law (`f * (1.5 + 2.5 * v)` and the like), so 1 is the voice as
   // shipped and no flat field could have reproduced it.
-  'patch.fm.ratio': number(0.25, 16, { curve: 'log', hint: 'How fast the modulator wobbles the carrier, as a multiple of the note: whole numbers sound harmonic and organ-like, in-between numbers ring like bells and metal.' }),
-  'patch.fm.depth': number(0, 4, { hint: 'How hard the wobble drives the tone: none is a plain sine, 1 is this voice’s own sound, more adds brightness and grit.' }),
-  'patch.fm.bite': number(0.02, 4, { curve: 'log', unit: 's', hint: 'How long the brightness lasts after the note starts: short is a snap that mellows at once, long stays bright into the tail.' }),
+  'patch.fm.ratio': number(0.25, 16, { curve: 'log' }),
+  'patch.fm.depth': number(0, 4),
+  'patch.fm.bite': number(0.02, 4, { curve: 'log', unit: 's' }),
   // v0.0.176 — the Additive engine section (docs/synthesis-programme.md § 2,
   // unit 5): drawbars. Read only by a voice whose defaults publish
   // `additive` (glass, stab), and only the partials that voice HAS — glass
@@ -184,19 +199,19 @@ export const PARAM_REGISTRY = Object.freeze({
   // (1 = as shipped); stretch is an OFFSET on the upper partials' ratios
   // (0 = as shipped), because glass's partials are already stretched and a
   // plain drawbar value would change the shipped sound.
-  'patch.additive.p1': number(0, 2, { hint: 'The fundamental: the note itself. Lower it and the upper partials carry the tone.' }),
-  'patch.additive.p2': number(0, 2, { hint: 'The second partial, an octave up: more of it is fuller and brighter.' }),
-  'patch.additive.p3': number(0, 2, { hint: 'The third partial, an octave and a fifth up: the hollow, reedy colour.' }),
+  'patch.additive.p1': number(0, 2),
+  'patch.additive.p2': number(0, 2),
+  'patch.additive.p3': number(0, 2),
   // 2026-11-06: P4 up are named by their place in THIS voice's own list, not
   // as harmonics: the organ stab is 1, 2, 3, 4, 6, 8 and glass 1, 2, 3.01,
   // 4.98, 6.97, so "two octaves and a fifth" was the stab's P5 and glass's
   // nothing. P1–P3 are the same on both.
-  'patch.additive.p4': number(0, 2, { hint: 'The fourth partial this voice is built from (two octaves up on the stab, nearer two and a third on glass): adds shine without changing the pitch.' }),
-  'patch.additive.p5': number(0, 2, { hint: 'The fifth partial this voice is built from (two octaves and a fifth on the stab, near a flat seventh on glass): a higher, thinner glint.' }),
-  'patch.additive.p6': number(0, 2, { hint: 'The sixth partial this voice is built from (three octaves up on the organ stab): pure top, air and edge.' }),
-  'patch.additive.p7': number(0, 2, { hint: 'The seventh partial this voice is built from, higher still: more edge.' }),
-  'patch.additive.p8': number(0, 2, { hint: 'The eighth partial this voice is built from, the highest: pure top and air.' }),
-  'patch.additive.stretch': number(-0.1, 0.1, { hint: 'Pulls the upper partials further from where this voice puts them: zero is this voice’s own sound, right goes sharp and bell-like, left flat and dull.' }),
+  'patch.additive.p4': number(0, 2),
+  'patch.additive.p5': number(0, 2),
+  'patch.additive.p6': number(0, 2),
+  'patch.additive.p7': number(0, 2),
+  'patch.additive.p8': number(0, 2),
+  'patch.additive.stretch': number(-0.1, 0.1),
   // v0.0.177 — the Modal engine section (docs/synthesis-programme.md § 2,
   // unit 6): a struck object. Read only by a voice whose defaults publish
   // `modal` (chimes, marimba). Material picks the overtone table — the
@@ -204,9 +219,9 @@ export const PARAM_REGISTRY = Object.freeze({
   // are the literals. Hardness scales the mallet click and tilts the upper
   // partials (1 = as struck today); damping divides every partial's ring
   // (1 = as shipped). No size dial: the note sets the pitch.
-  'patch.modal.material': enumeration(MATERIALS, { hint: 'What the struck object is made of: metal rings with the overtones of a tube, wood is short and hollow like a bar, glass is pure and high, bell is deep and clangorous.' }),
-  'patch.modal.hardness': number(0, 2, { hint: 'How hard the mallet strikes: soft is dull with little click, hard is bright with a sharp click and stronger upper overtones.' }),
-  'patch.modal.damping': number(0.25, 4, { curve: 'log', hint: 'How quickly the ring dies away: left rings on freely, right is choked as if a hand rests on it.' }),
+  'patch.modal.material': enumeration(MATERIALS),
+  'patch.modal.hardness': number(0, 2),
+  'patch.modal.damping': number(0.25, 4, { curve: 'log' }),
   // The Plucked-string section (docs/synthesis-programme.md § 2, the
   // physical-modelling row): a Karplus–Strong string on an AudioWorklet.
   // Read only by a voice whose defaults publish `pluck` (the melody's and the
@@ -214,9 +229,9 @@ export const PARAM_REGISTRY = Object.freeze({
   // 1 → 0.2 s, log); brightness sets the loop filter's corner between the
   // 8th and the 200th harmonic and opens the excitation; position is where
   // along the string it is plucked, as a fraction of its length.
-  'patch.pluck.damping': number(0, 1, { hint: 'How long the string rings: free and long at the left, muted at the right as if a palm rests on it.' }),
-  'patch.pluck.brightness': number(0, 1, { hint: 'The tone of the string: dark and soft like a thumb at the left, bright and twangy like a pick at the right.' }),
-  'patch.pluck.position': number(0.05, 0.5, { hint: 'Where the string is plucked: near the bridge at the left is thin and nasal, the middle at the right is round and hollow.' }),
+  'patch.pluck.damping': number(0, 1),
+  'patch.pluck.brightness': number(0, 1),
+  'patch.pluck.position': number(0.05, 0.5),
   // The Pulse & sync section (docs/synthesis-programme.md § 2, the "PWM,
   // hard sync" row): a band-limited oscillator on an AudioWorklet
   // (src/scripts/pulse-kernel.js). Read only by a voice whose defaults
@@ -224,11 +239,12 @@ export const PARAM_REGISTRY = Object.freeze({
   // Sync lead has Ratio, Synced wave (`slave` on the wire) and Width (which
   // shapes it only on a synced pulse, as its hint says). Ratio is the slave's frequency over the note,
   // three octaves on a log dial.
-  'patch.pulse.width': number(0.05, 0.95, { hint: 'How wide the pulse is: thin and nasal near either end, hollow and square in the middle. On a synced saw it does nothing.' }),
-  'patch.pulse.ratio': number(1, 8, { curve: 'log', hint: 'The synced pitch over the note: 1 is a plain tone, higher drags a bright, vocal peak up through the harmonics.' }),
-  'patch.pulse.slave': enumeration(SYNC_SLAVES, { hint: 'The shape of the synced oscillator: a saw is buzzy and bright, a pulse is hollower and follows Width.' }),
-  'patch.sends.reverb': number(0, 1, { hint: 'How much of this voice goes to the shared reverb: dry and close at the left, in a hall at the right.' }),
-  'patch.sends.delay': number(0, 1, { hint: 'How much of this voice goes to the shared echo: none at the left, repeating in time at the right.' }),
+  'patch.pulse.width': number(0.05, 0.95),
+  'patch.pulse.ratio': number(1, 8, { curve: 'log' }),
+  'patch.pulse.slave': enumeration(SYNC_SLAVES),
+  ...instrumentRows,
+  'patch.sends.reverb': number(0, 1),
+  'patch.sends.delay': number(0, 1),
   // v0.0.254 — opt-in saturation (TODO.md "saturation on track and master").
   // The first rows OUTSIDE the patch namespace: `master.drive` is a top-level
   // param, `track.drive` the same field on every track (params.tracks.<id>).

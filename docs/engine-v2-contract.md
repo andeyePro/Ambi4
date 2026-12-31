@@ -3120,7 +3120,8 @@ beats it was drawn as.
 
 ## Every dial says what you will hear; the editor names its engine (v0.0.172)
 
-Module ownership: **the registry** (`hint` column, `param-registry.js`), read by
+Module ownership: **the registry** (`param-registry.js`: a
+master or track row's own `hint`; a patch dial's words in `patch-hints.js`), read by
 both editors in `src/scripts/page/track-editor.js`; gated by `tests/registry-contract.mjs` (every row
 carries one; the page holds no hint literal of its own) and `tests/page-boot.mjs`
 (every dial in every built-in editor carries its row's hint as its accessible
@@ -3785,6 +3786,37 @@ oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first ba
 until it is there, or with no AudioWorklet, a plain stand-in plays.
 
 Gated by `tests/band-instruments-drive.mjs` in a browser and `voices-smoke`.
+
+## The modelled instruments
+
+`rhodes` (melody, pad and arp; Electric piano (Rhodes)) plays `tine-kernel.js`
+in an AudioWorklet: a tine and its tonebar, each with its own decay, a second
+mode for the ping, and the tip's swing past a magnetic pickup. Every overtone of
+the note comes from that last step, so a harder strike barks and the bark
+mellows as the swing dies. A tremolo pans it, on one clock for every note.
+
+`instrument-dials.js` holds every dial of such a voice once, as
+`[default, low, high, how]`. The registry makes the rows of the section from it
+(`patch.tine.*`), the voice publishes the defaults, the editor draws one dial a
+row, and `patch-hints.js` holds the words. The defaults ARE the instrument as
+measured: they were fitted, by `sample-match.js`'s ruler, to a Rhodes Mark I
+recorded under CC BY 4.0 (`tine-kernel.js` names it). No recording is in the
+repository. What is not a dial is listed at the head of the kernel.
+
+`instruments.js` is the lazily fetched module: one processor for all the
+kernels, each from its own source text. A kernel is `{ run(left, from, to,
+right), off? }`; it plays its first moments once in silence to set its own level,
+so a dial changes the colour and Level the level. `instrumentNote` in
+`engine-voices.js` puts it through the voice's envelope and filter. The voices
+are opt-in: no genre or preset names one and the voice wander never draws one.
+`prepareVoices` fetches the module before the first bar; until it is there, or
+with no AudioWorklet, a few sine waves stand in.
+
+The words of every patch dial are in `patch-hints.js`, fetched with the editor:
+a first visit does not download sentences it cannot show.
+
+Gated by `tests/instruments-smoke.mjs` (the kernels) and
+`tests/instruments-drive.mjs` (the voices, in a browser).
 
 ## The kit's variant schedule and fills as rules
 

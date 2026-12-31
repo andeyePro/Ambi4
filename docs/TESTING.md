@@ -186,6 +186,7 @@ node tests/share-name-smoke.mjs    # three-word link names
 node tests/energy-measure.mjs      # the Energy dial's own measurements (D5: the ladder at 0 / default / max, filters open at the top)
 node tests/energy-clauses-smoke.mjs # owner item-80 description, clause by clause: filters close at the floor, pad doubles and every instrument stays in at the top
 node tests/saturation-smoke.mjs    # opt-in Drive: no nodes at 0, the curve, the law, the ramps
+node tests/instruments-smoke.mjs   # the modelled instruments' kernels: tuning, bounds, onset, bark, dampers, tremolo, every dial
 node tests/polish-smoke.mjs        # Polish Glue/Tone: no nodes at 0, placement, the laws, the ramps, share/recipe data
 node tests/texture-grid-smoke.mjs  # texture's opt-in grid: gridless = dev's stream, a manual grid plays exactly its steps
 node tests/doc-drift.mjs           # no retired control named in README, the open release pass, the page's words or registry hints
@@ -1318,6 +1319,10 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
 - [ ] Slow Blues: 48 to 60 bpm, the same band softer, with an arp and texture.
 - [ ] On any genre, choose Double bass and
       Acoustic kit in the voice lists. The first note is already the instrument.
+- [ ] Choose Electric piano (Rhodes) for the pads, then the melody. It is mellow
+      when soft and barks when loud (turn Bark up); chords ring and thin out. In
+      its editor the Electric piano dials each say what you will hear; Tremolo
+      swings it slowly from side to side, the whole chord together.
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
       loops (one at weight 0), a stand-in, a bass articulation and
       a pocket: "New genre" appears under User and plays only the
@@ -1559,7 +1564,7 @@ owed to the bridge key (open question 13).
 - [ ] Pool…: remove Call (×), reorder with ▲▼, add a voice from the
       list, choose In turn, Done. The melody now steps through your list in
       order; Call never sounds. No pool sets Hold. (v0.0.316: the pool opens
-      WITHOUT Organ stab, Plucked string and Sync lead — opt-in voices the
+      WITHOUT Organ stab, Plucked string, Sync lead and Electric piano — opt-in voices the
       wander never draws — unless the melody is on one of them.)
 - [ ] Pool… is the pool's only door (ui-review fix 13): no voice picker lists
       a "Pool of voices…" entry among its voices any more.
