@@ -132,7 +132,10 @@ test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung ba
   for (let seed = 1; seed <= 6; seed += 1) {
     const params = { ...compileGenre(BLUES, { rng: mulberry(seed) }), root: 'C' };
     assert.ok(params.swing >= 0.6 && params.swing <= 0.72);
-    const { notes, bars } = await recordPiece(params, { bars: 25, seed });
+    params.tracks.pad.state = 'on'; // it sits some pieces out
+    const recorded = await recordPiece(params, { bars: 29, seed });
+    const { notes } = recorded;
+    const bars = recorded.bars.slice(4); // the twelve bars start after the intro
     const inBar = (i, track) => notes.filter((n) => n.track === track && n.time >= bars[i].time - 0.06 && n.time < bars[i + 1].time - 0.06);
     const played = [0, 1, 2, 3].every((i) => i !== 1 || inBar(i, 'pad').some((n) => pc(n.midi) === 5)) ? 'quick' : 'slow';
     forms.add(played);
@@ -143,7 +146,7 @@ test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung ba
       assert.ok(inBar(i, 'bass').length >= 3, `seed ${seed} bar ${i + 1}: the bass walks`);
     }
     // The band stays the band: no track drifts to another voice.
-    for (const [track, voice] of Object.entries({ pad: ['polysaw'], bass: ['double'], melody: ['epiano', 'drawbar', 'sync', 'electric'], percussion: ['acoustic'] })) {
+    for (const [track, voice] of Object.entries({ pad: ['polysaw', 'drawbar', 'epiano'], arp: ['epiano', 'drawbar', 'marimba'], bass: ['double'], melody: ['epiano', 'drawbar', 'sync'], percussion: ['acoustic'] })) {
       assert.deepEqual(params.tracks[track].voiceRule?.pool.map((v) => v.id), voice, `${track} may leave its ${voice}`);
     }
     // A double bass's lower strings: the line never climbs out of them.

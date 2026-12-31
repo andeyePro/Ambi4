@@ -3749,6 +3749,20 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   above 0 it is `[0, 300, 500, 600, 700, 1000]`.
 - **`tracks.melody.restBars`** (0..3): bars with no melody at the end of every
   four. The phrase's closing note moves to the last bar that is sung.
+- **Intros.** `harmony.intro` (a string of written chords, bars divided by `|`,
+  8 bars at most, sparse) plays from bar 0 before the loop or song form starts; who
+  is playing is each track's `entersAt`. In Jam the player's chords go first.
+  Genre field `chordLanguage.intro`.
+- **Endings.** `harmony.ending` (`{ chords, slows }`, sparse; `src/scripts/ending.js`)
+  is what `finish()` plays: from the next barline the written bars, the whole band
+  going on over them, then the last bar's chord struck once by every track playing
+  (note source `closing`). The chord is on the pad, or the arp or the melody where
+  the pad is off. `slows` (0..0.5) lengthens the beats of the bar before it. The
+  fade starts 1.5 s after the last chord, and never later than half the fade.
+  Absent, the closing bar is the tonic on pad and bass, as it was. Genre field
+  `chordLanguage.ending`. Gated by `tests/ending-smoke.mjs`.
+- **`perTrack.*.sitsOut`** (0..1, genre only): the chance a compiled piece has the
+  track off. One draw a track that asks, after every other draw.
 - **Players who listen.** `tracks.melody.listens` and `tracks.bass.walkingListens`
   (0..1, sparse) are how often each takes notice of the other. Both write their bar
   first, then `listening.js` revises it before a note is sent. A heard melody note
