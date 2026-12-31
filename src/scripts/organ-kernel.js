@@ -83,8 +83,12 @@ export function createOrganNote(options) {
   amp[9] = 1.4 * num(o.percussion, 0, 0, 1);
   opens[9] = 0;
   const ring = Math.exp(-6.9078 / (num(o.percussionRing, 0.5, 0.05, 4) * sr));
+  // Above the E over middle C the wheels are the horn's alone, which spends half its
+  // turn facing away: without this the top keys come out 4 dB under the rest.
+  const turned = o.rotary === 'slow' || o.rotary === 'fast' ? num(o.rotaryDepth, 0.5, 0, 1) : 0;
+  const lift = 1 + 0.5 * turned * Math.min(1, Math.max(0, Math.log2(f / 330) / 1.2));
   // As loud whatever is pulled out: a stop changes the colour, Level the level.
-  const scale = 0.5 / Math.sqrt(total + 0.35 * amp[9] * amp[9] + 1e-4);
+  const scale = (0.5 * lift) / Math.sqrt(total + 0.35 * amp[9] * amp[9] + 1e-4);
   // A contact closing on a wheel in mid-swing is a step; here it takes from
   // 2.5 ms (no click) down to 0.4 ms, so it is steep and never a step.
   const close = 1 - Math.exp(-1 / ((0.0025 - 0.0021 * click) * sr));
@@ -99,7 +103,7 @@ export function createOrganNote(options) {
   const dry = Math.min(1, 2 - 2 * scan);
   const wet = Math.min(1, 2 * scan);
   const spin = o.rotary === 'slow' ? 0.8 : o.rotary === 'fast' ? 6.7 : 0;
-  const near = o.rotary === 'slow' || o.rotary === 'fast' ? num(o.rotaryDepth, 0.5, 0, 1) : 0;
+  const near = turned;
   const cabinet = o.rotary === 'slow' || o.rotary === 'fast';
   const TWO = 2 * Math.PI;
 

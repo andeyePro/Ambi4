@@ -272,7 +272,9 @@ const bandOf = ([f, , ...rest]) => [f, ...rest];
  */
 export function struckDrum(model, { velocity = 0.7, pitch = 1, noise = 1, ring = 1, vary = 0, edge = 0, slope = 0, touch = 1 }) {
   // Harder is brighter: a stick bounces off sooner. Level is the envelope's.
-  const bright = (f) => 10 ** ((7 * (velocity - 0.65) * Math.log2(f / 300)) / 20);
+  // Only ever above 300 Hz, and no further than four octaves of it: a skin's own
+  // note does not get quieter for being hit harder, nor a hat vanish played softly.
+  const bright = (f) => 10 ** ((4.5 * (velocity - 0.65) * Math.min(4, Math.max(0, Math.log2(f / 300)))) / 20);
   // No two hits land on quite the same spot: nearer the rim, the drum's upper
   // modes speak and its lowest gives way.
   const spot = (i) => 10 ** (((Math.random() - 0.5) * (3 + 5 * vary) + edge * vary * (i ? 4 * Math.cos(i * 1.7) + 2 : -2)) / 20);
