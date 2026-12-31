@@ -849,6 +849,11 @@ Percussion Pitch + Noise (Percussion → Edit)
       where the Octave switch used to be, and a new Noise dial (0–100%).
 - [ ] Turn Pitch up: the kit's tuned parts rise in pitch. Turn Noise down: the
       hats/clicks recede and the drum body dominates.
+- [ ] Acoustic kit: Noise opens at 50%, the real drum. At 0% only the pitched
+      skin is left; at 100% the kick and snare are noise with no pitch. The
+      loudness hardly changes from 50% up.
+- [ ] Every kit has a Noise type: White, Pink, Brown. Hats and snares get
+      darker, at about the same loudness.
 - [ ] Both are per-instrument-overridable on the High/Mid/Low tabs like every
       other dial.
 - [ ] If this build ships against an engine that does not know the fields, the
@@ -1323,9 +1328,9 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       take a spread. Turn percussion on: hand drums join in the same pulse.
 - [ ] Slow Blues is not in the genre picker.
 - [ ] 12-Bar Blues, bass alone: no brush on each note. Percussion on as well:
-      the snare rattles softly under the loud bass notes, and Buzz in the kit's
-      editor sets how much. Kicks, snares and hats differ from hit to hit (Vary),
-      and some kicks are short and dry (Bury).
+      the snare rattles softly under the loud bass notes, and Buzz on the kit
+      editor's Mid tab sets how much. Kicks, snares and hats differ from hit to
+      hit (Vary, on every tab), and some kicks are short and dry (Bury, on Low).
 - [ ] 12-Bar Blues: press Finish. The band plays two bars of turnaround, slows,
       and lands on one chord together, which rings and fades. In Rules, clear
       Ending: Finish now closes on a plain chord at the next bar.

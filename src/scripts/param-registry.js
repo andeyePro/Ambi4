@@ -73,6 +73,8 @@ export const FILTER_TYPE_DIALS = Object.freeze({
 const MATERIALS = Object.freeze(['metal', 'wood', 'glass', 'bell']);
 // The Pulse & sync section's slave shapes (engine-voices.js SYNC_SLAVES).
 const SYNC_SLAVES = Object.freeze(['saw', 'pulse']);
+// The kits' noise colours (engine-voices.js NOISE_TYPES): white is each drum's own.
+const NOISE_TYPES = Object.freeze(['white', 'pink', 'brown']);
 
 /**
  * D7's reserved wire vocabulary, verbatim from the plan (2026-08-12). These
@@ -146,7 +148,10 @@ export const PARAM_REGISTRY = Object.freeze({
   'patch.source.detune': number(-50, 50, { unit: 'ct' }),
   'patch.source.octave': number(-2, 2, { integer: true, unit: 'oct' }),
   'patch.source.pitch': number(-24, 24, { unit: 'st' }),
-  'patch.source.noise': number(0, 1),
+  // `over`: the acoustic kit alone reads on to 2, where its noise has taken the
+  // skin's place; its dial shows 0 to 2 as 0 to 100%. Up to 1 means what it always did.
+  'patch.source.noise': number(0, 1, { over: 2 }),
+  'patch.source.noiseType': enumeration(NOISE_TYPES),
   'patch.source.fold': number(0, 1),
   'patch.source.tilt': number(-1, 1),
   'patch.source.bandCentre': number(60, 8000, { curve: 'log', unit: 'Hz' }),

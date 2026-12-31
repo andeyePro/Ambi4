@@ -3424,7 +3424,8 @@ function patchFieldSanitiser(row) {
       ? (v) => (v === null ? null : oneOf(v, row.domain, undefined))
       : (v) => oneOf(v, row.domain, undefined);
   }
-  const [lo, hi] = row.domain;
+  const [lo, top] = row.domain;
+  const hi = row.over ?? top;
   if (row.integer) {
     return (v) => {
       const ranged = sanitiseRangeValue(v, lo, hi);

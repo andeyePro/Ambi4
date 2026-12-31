@@ -1408,7 +1408,8 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   control surfaces switch with the tabs.
 - Percussion patch: source.pitch replaces octave for percussion voices —
   continuous ±24 semitones (±2 octaves); new source.noise 0-1 (noise-component
-  level). Engine PATCH_SCHEMA + voices honour both; kit perKind inherits.
+  level; to 2 on the acoustic kit, see The band instruments). Engine PATCH_SCHEMA
+  + voices honour both; kit perKind inherits.
 - Voice selector honesty: when voice wander lands on a preset voice, the
   selector display follows the SOUNDING voice name; when the sounding patch has
   user edits (≠ voice defaults), display "custom [engine]" where engine is the
@@ -3831,7 +3832,30 @@ plays on this kit. The bass's Randomness also spreads how loud each walked note 
 oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first bar;
 until it is there, or with no AudioWorklet, a plain stand-in plays.
 
-Gated by `tests/band-instruments-drive.mjs` in a browser and `voices-smoke`.
+**Noise.** On the kits built from oscillators `source.noise` (0..1) scales the noise
+layers and nothing else: at 1 the kit is as built, with its pitched skins, and at 0 a sound
+that is all noise (a hat) is silent. On `percussion.acoustic` it is a balance, stored 0..2:
+0 is the skin alone, 1 the drum as measured, and from 1 to 2 the modes fade out as the noise
+takes over their loudness, until at 2 no mode sounds. The dial halves it, so 1 reads 50% and
+2 reads 100%. 1 has always meant the drum as measured, so no stored patch, spread, routing
+or link needed changing. The registry row says it with `over: 2`: the sanitiser admits up to
+`over`, the voice clamps to its own top, and a dial's own scale is still `domain`. A dial
+used as a modulation source is read on `domain`, so it stops rising at the middle; Match a
+sample searches 0..1.
+
+**Noise type.** `source.noiseType` (`white`, `pink`, `brown`; White is the kit as built) is on
+every kit. Each stop is 3 dB an octave darker than the last, measured from the colour a
+layer was built in, so a layer built pink goes brown and then darker. The burst or band is
+raised to stay as loud to an ear. It does not touch the snare's rattle, nor the electric
+guitar's Pick noise, which has its own section and its own source. An older build drops the
+field and clamps noise to 1, so a link that carries either is stamped schema 12.
+
+**One drum's dials.** `strike.bury` is read on a lane whose kind is `low`, and `strike.buzz` on the
+built-in snare lane, `mid`. The kit editor draws each only on a tab where it acts, and neither
+on Common (`ONE_DRUM` in `track-editor.js`); `vary` is on all of them. A value stored for the
+whole kit still plays, and the drum's tab reads it.
+
+Gated by `tests/band-instruments-drive.mjs` in a browser, `drum-dials-page` and `voices-smoke`.
 
 ## The modelled instruments
 

@@ -2,6 +2,13 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 28: a noise dial that means what it says**
+  - **Acoustic kit**: **Noise** is now a balance. 0% is the drum's pitched skin alone, 50% is the real drum, and 100% is noise alone, with no pitch left in it. It opens at 50%, which is exactly how the kit sounded before. Anything you saved or shared sounds the same: what read 100% reads 50%.
+  - **Noise type**, a new dial on every drum kit: White, Pink or Brown. Each is darker than the last and about as loud, so it changes the colour of the snare and hats, not their volume. White is how the kits have always sounded. On a kick, where the noise is a small part of the sound, it is slight.
+  - The other kits' **Noise** works as before, and its description is now true: 100% is the kit as made, and the pitched drums still have their pitch there.
+  - **Buzz** is now only on the snare's tab and **Bury** only on the kick's, because those are the only drums they change. **Vary** is on every tab. A Buzz or Bury you set for the whole kit still works, and that drum's tab shows it.
+  - No genre or preset sounds different.
+
 - [x] **27.0 beta 27: a bass that can play alone**
   - **12-Bar Blues**: while the bass plays on its own it walks steadily. It was filling every bar with extra notes, as if answering a lead that had not come in. Any genre whose bass Listens has the same fix.
   - **12-Bar Blues** no longer has the synth among its leads: an electric piano (56%) or a drawbar organ (44%).

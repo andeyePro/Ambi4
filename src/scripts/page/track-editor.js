@@ -18,6 +18,14 @@ const PLUCK_DIALS = [['damping', 'Damping'], ['brightness', 'Brightness'], ['pos
 const STRIKE_DIALS = [['vary', 'Vary'], ['bury', 'Bury'], ['buzz', 'Buzz']];
 /** The sections that say how a string is plucked and a kit is hit. */
 const PLAYED_SECTIONS = [['pluck', 'Plucked string', PLUCK_DIALS], ['strike', 'How it is hit', STRIKE_DIALS]];
+/** The drum a dial acts on, as a test of its lane: any kick has a beater, only the snare rattles. */
+const ONE_DRUM = { 'strike.bury': (lane) => lane.kind === 'low', 'strike.buzz': (lane) => lane.key === 'mid' };
+/**
+ * Is `field` drawn for this sound? `lane` is the drum whose tab is open, null
+ * on Common. A dial for one drum is on that drum's tab; a track without tabs
+ * keeps it on the only page there is.
+ */
+const drawnFor = (field, track, lane) => !ONE_DRUM[field] || (lane ? ONE_DRUM[field](lane) : track !== 'percussion');
 
 export function createTrackEditor(page) {
   // Never reassigned on the page, so taken once. What the page can reassign is
@@ -27,7 +35,7 @@ export function createTrackEditor(page) {
     voiceBankIds, isOptInVoice, engine, persistSettings, soundingVoice, refreshVoiceSelect, describe,
     engineCaps, mountedRules, ruleLevel, voiceLabel, refreshGrooveUi, sayUnderDials, GROOVE_FEELS,
     GROOVE_ARTICULATIONS, GROOVE_ANCHORS, GROOVE_CELLS, grooveLabel, grooveNowFull, rangeMid, motifNowText,
-    cleanMacroPatch, spreadDialsFor, DIAL_WALK_KEY, sanitiseRangeValueIn, walkBays, SPREAD_DIAL_SPECS,
+    cleanMacroPatch, spreadDialsFor, DIAL_WALK_KEY, sanitiseRangeValueIn, walkBays,
     MONO_DEFAULTS, refreshWalkBays, plainFormat, syncScopeControls, syncGridSwing, TRACK_DENSITY_MAX,
     OPT_GRID_TRACKS, pctParse, dialHint, DRIVE_REFUSED_WORDS, driveFormat, registryRowHint, pitchName,
     updateComplexityDisplay, syncTrackOffIndicator, arpStepsPerBar, updateScopeMode, BLOCKS_MODULE,
@@ -38,7 +46,7 @@ export function createTrackEditor(page) {
     ARP_PATTERNS, ARP_PHASE_MAX, ARP_ADDITIVE_MAX, ARP_ADDITIVE_MODES, arpPhaseFormat, arpPhaseHint,
     arpAdditiveFormat, arpAdditiveHint, arpPhaseOf, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT,
     arpPhaseLabel, arpAdditiveLabel, syncArpUI, isNumberOrRange, SHAPE_NAMES, SHAPE_FROM_STRING, readShape,
-    writeShape, OSC_TYPES, FILTER_TYPES, SHAPE_MARK_GLYPHS, voiceSetOf, trackColourClass, engineWordsFor,
+    writeShape, OSC_TYPES, FILTER_TYPES, voiceSetOf, trackColourClass, engineWordsFor,
     hasOptGrid, patchFieldName, userVoiceById, PATCH_SECTIONS, FALLBACK_PATCH, deepMerge, stockVoiceKey,
     persistHidden, syncMyVoicesEverywhere, saveAsMyVoice, forgetMyVoice, getVoicesTable, resolveTrackPatch,
     RULE_LEVEL_WORDS, micTakes, SCOPE_FREQ, registerExtras, buildTrackExtras, veMoreOpen,
@@ -49,6 +57,81 @@ export function createTrackEditor(page) {
     tutorialToggle, renderTutorial, adoptEngineRouting, dialName, GLOBAL_DIAL_NAMES, heldSpreads, isHoldValue,
     MODULATOR_NAMES, refreshPatchLists, reportConnections, setHeldSpreads, sourceName, TRACK_PATCH_DIALS,
   } = page;
+
+  // v12: mini waveform glyphs for the shape dials — inline SVG paths on a
+  // 24×24 canvas, stroked in currentColor so they pick up the theme's
+  // tick/text colour wherever they're placed (ring mark or readout).
+  const SHAPE_GLYPH_PATHS = [
+    // sine
+    '<path d="M1 12 C4 3 8 3 12 12 C16 21 20 21 23 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    // triangle
+    '<path d="M1 12 L6.5 3 L12 12 L17.5 21 L23 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    // sawtooth — one full cycle: two ramps, each ended by a truly vertical
+    // drop (the old path trailed off mid-ramp with no closing edge).
+    '<path d="M3 18 L12 6 L12 18 L21 6 L21 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    // square — one full cycle: high half, drop, low half, rise. Exactly two
+    // verticals (the old path opened on a third, at the left edge).
+    '<path d="M3 6 L12 6 L12 18 L21 18 L21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  ];
+
+  // v14: what each canonical mark sounds like, shown as an SVG <title> on
+  // the mark glyph — a native tooltip that reaches AT as well, and needs no
+  // knob.js change (markGlyphs markup is inserted verbatim).
+  const SHAPE_MARK_HINTS = [
+    'Sine — pure, no harmonics: the softest of the four.',
+    'Triangle — odd harmonics, falling away fast: hollow and flute-like.',
+    'Sawtooth — every harmonic: bright and brassy, the richest.',
+    'Square — odd harmonics only: hollow but strong, clarinet-ish.',
+  ];
+
+  function shapeMarkGlyph(index) {
+    return `<title>${SHAPE_MARK_HINTS[index]}</title>${SHAPE_GLYPH_PATHS[index]}`;
+  }
+
+  // Passed to knob.js's `markGlyphs`: one entry per canonical mark value.
+  // The 24×24 paths are centred on the mark by the -12,-12 translate.
+  const SHAPE_MARK_GLYPHS = Object.fromEntries(
+    [0, 1, 2, 3].map((i) => [
+      i,
+      `<svg viewBox="0 0 24 24" width="12" height="12" x="-6" y="-6" overflow="visible">${shapeMarkGlyph(i)}</svg>`,
+    ])
+  );
+
+  // Pan, Timing, Dynamics, Octave wander and Passing notes: the feel row's spreads.
+  const panText = (v) => {
+    const n = Math.round(clamp(v, -1, 1) * 100);
+    return n === 0 ? 'C' : n < 0 ? `L${-n}` : `R${n}`;
+  };
+  const panParse = (n) => clamp(Math.abs(n) > 1 ? n / 100 : n, -1, 1);
+  const timingText = (v) => {
+    const ms = Math.round(clamp(v, -1, 1) * 25);
+    return ms === 0 ? '0ms' : `${ms > 0 ? '+' : ''}${ms}ms`;
+  };
+  const timingParse = (n) => clamp(Math.abs(n) > 1 ? n / 25 : n, -1, 1);
+  const SPREAD_DIAL_SPECS = {
+    pan: {
+      label: 'Pan', min: -1, max: 1, step: 0.01, spread: true, format: panText, parse: panParse,
+      hint: (name) => `Where ${name} sits, left to right. Drag sideways for a spread: each note lands somewhere between its two ends. At Auto the spread follows this track's Randomness; turn it to set your own, double-click to hand it back.`,
+    },
+    timing: {
+      label: 'Timing', min: -1, max: 1, step: 0.02, spread: true, format: timingText, parse: timingParse,
+      hint: (name, track) => (track === 'bass'
+        ? `Pushes the bass ahead of the beat or drags it behind, up to 25 ms. Its spread is the pocket: how far the whole line lays back behind the kick, steady all section. At Auto the pocket follows this track's Randomness; double-click to hand it back.`
+        : `Pushes ${name} ahead of the beat or drags it behind, up to 25 ms. Drag sideways for a spread: each note lands somewhere inside it, which is the human feel. At Auto the spread follows this track's Randomness; turn it to set your own, double-click to hand it back.`),
+    },
+    dynamics: {
+      label: 'Dynamics', min: 0, max: 1, step: 0.01, spread: false, format: pctFormat, parse: pctParse,
+      hint: (name) => `How much ${name}'s loudness breathes: a slow swing of up to 6 dB around its Level, and an accent on every note. At Auto it follows this track's Randomness; turn it to set your own, double-click to hand it back.`,
+    },
+    octaveWander: {
+      label: 'Octave wander', min: 0, max: 1, step: 0.01, spread: false, format: pctFormat, parse: pctParse,
+      hint: (name, track) => `How often ${track === 'melody' ? 'a bar of the motif' : 'a note'} jumps an octave up or down. At Auto it follows this track's Randomness; turn it to set your own, double-click to hand it back.`,
+    },
+    passingNotes: {
+      label: 'Passing notes', min: 0, max: 1, step: 0.01, spread: false, format: pctFormat, parse: pctParse, macro: false,
+      hint: (name) => `How often a note of ${name} steps to its neighbour in the scale on the way — a passing tone, always in key. Dissonance decides first; this adds in-key steps to the notes it leaves alone. Off at the left.`,
+    },
+  };
 
   const SEQ_GATE_DEFAULT = 0.9;
   const SEQ_GATE_NUDGE = 0.05;
@@ -5074,6 +5157,7 @@ export function createTrackEditor(page) {
       kind: 'number',
       min: row.domain[0],
       max: row.domain[1],
+      over: row.over,
       log: row.curve === 'log',
       whole: row.integer === true,
       unit: row.unit,
@@ -5096,10 +5180,22 @@ export function createTrackEditor(page) {
   // them. The stored field stays `pulse.slave`: links and setups carry it.
   const SLAVE_LABELS = { saw: 'Saw', pulse: 'Pulse' };
 
-  function registryHint(path) {
+  function registryHint(path, balance = false) {
     const table = page.engineModule && page.engineModule.PARAM_REGISTRY;
-    return table ? patchHint(path, table[`patch.${path}`]) : '';
+    return table ? patchHint(path, table[`patch.${path}`], balance) : '';
   }
+  /**
+   * A kit's Noise dial. On the kit that has a skin to give way (it publishes
+   * `strike`) it is a balance, stored 0 to 2 (the row's `over`) and read 0 to
+   * 100%: the middle, 1, is the kit as made, which is what 1 always meant.
+   */
+  function noiseDialFor(defaults) {
+    const dial = registryDial('source.noise');
+    const balance = isPlainObject(defaults?.strike);
+    return dial && { ...dial, balance, ...(balance ? { max: dial.over } : {}) };
+  }
+  const NOISE_READOUT = { step: 0.02, format: (v) => pctFormat(v / 2), parse: (v) => pctParse(v) * 2 };
+  const NOISE_TYPE_LABELS = { white: 'White', pink: 'Pink', brown: 'Brown' };
 
   // Fallback editor: the pre-v5 slider/select controls — the path when
   // knob.js is missing or its API throws. Writes the same
@@ -5110,7 +5206,7 @@ export function createTrackEditor(page) {
   // now ranges (mix, detune, filter cutoff/q/envAmount, ADSR ×4, both
   // sends) — it reads a RangeValue's midpoint for display and always
   // writes back a plain number, collapsing any existing {min,max}.
-  function buildSliderEditor(container, patch, commit, controls, track = null, defaults = null, detuneMode = null) {
+  function buildSliderEditor(container, patch, commit, controls, track = null, defaults = null, detuneMode = null, lane = null) {
     const sourceSpec = controlsSectionSpec(controls, 'source');
     const filterSpec = controlsSectionSpec(controls, 'filter');
     const adsrSpec = controlsSectionSpec(controls, 'adsr');
@@ -5246,11 +5342,11 @@ export function createTrackEditor(page) {
         },
       });
     }
-    const sNoise = registryDial('source.noise');
+    const sNoise = noiseDialFor(defaults);
     if (source && sNoise && track === 'percussion' && engineCaps.patchNoise && sourceEditable('noise')) {
       const [sNzLo, sNzHi] = [sNoise.min, sNoise.max];
       veRange(source, 'Noise', {
-        hint: registryHint('source.noise'),
+        hint: registryHint('source.noise', sNoise.balance),
         field: sNoise.field,
         min: sNzLo,
         max: sNzHi,
@@ -5258,6 +5354,7 @@ export function createTrackEditor(page) {
         value: rangeMid(sanitiseRangeValueIn(patch.source.noise, sNzLo, sNzHi, defaults?.source?.noise ?? 1)),
         format: pctFormat,
         parse: pctParse,
+        ...(sNoise.balance ? NOISE_READOUT : {}),
         onChange: (v) => {
           // Clamped against the pair the control draws, as Pitch above
           // already is — the fallback editor and the knob editor must not
@@ -5266,6 +5363,16 @@ export function createTrackEditor(page) {
           patch.source.noise = clamp(v, sNzLo, sNzHi);
           commit();
         },
+      });
+    }
+    const sNoiseType = registryDial('source.noiseType');
+    if (source && sNoiseType && defaults?.source?.noiseType) {
+      veSelect(source, 'Noise type', {
+        hint: registryHint('source.noiseType'),
+        field: sNoiseType.field,
+        options: sNoiseType.values.map((m) => [m, NOISE_TYPE_LABELS[m] || m]),
+        value: patch.source.noiseType,
+        onChange: (v) => { patch.source.noiseType = v; commit(); },
       });
     }
     // AUDIT FIX: gated on the VOICE publishing a `fold`, not on it having a
@@ -5433,7 +5540,7 @@ export function createTrackEditor(page) {
     const pluckS = pluckOnS ? veSection(container, title) : null;
     for (const [key, label] of dials) {
       const dial = registryDial(`${section}.${key}`);
-      if (!pluckS || !dial || !(key in defaults[section]) || !controlsFieldAllowed(pluckSpecS, key)) continue;
+      if (!pluckS || !dial || !(key in defaults[section]) || !controlsFieldAllowed(pluckSpecS, key) || !drawnFor(dial.field, track, lane)) continue;
       const [lo, hi] = [dial.min, dial.max];
       veRange(pluckS, label, {
         hint: registryHint(`${section}.${key}`),
@@ -5611,7 +5718,7 @@ export function createTrackEditor(page) {
    * `field` on a knob's options is the dotted patch path it edits
    * ('filter.cutoff'); it is consumed here, never passed to createKnob.
    */
-  function buildKnobEditor(container, patch, commit, knobs, controls, defaults, ghost = null, track = null, detuneMode = null, walkPrefix = null) {
+  function buildKnobEditor(container, patch, commit, knobs, controls, defaults, ghost = null, track = null, detuneMode = null, walkPrefix = null, lane = null) {
     // Phase 2c: every registry-backed dial is its registryDial() — field,
     // ends and whether it may spread come from the row, and `facts` is the one place they are handed to createKnob. No dial
     // here states a domain, a curve or allowRange of its own;
@@ -5645,7 +5752,7 @@ export function createTrackEditor(page) {
       const cell = document.createElement('div');
       cell.className = 'knob-cell';
       row.append(cell);
-      const { field, ghostMap, ...knobOptions } = options;
+      const { field, ghostMap, hint, ...knobOptions } = options;
       // v0.0.171: the dial says which parameter it edits, in the DOM.
       // A deliberate test seam, like window.__ambi4Engine — a dial's
       // bounds are only checkable against the registry row they are meant
@@ -5691,7 +5798,7 @@ export function createTrackEditor(page) {
       // v0.0.172: every dial says what you will hear, from its registry
       // row — the same tooltip-and-description the sculpt dials have had
       // since v19, now for the whole editor and from one source.
-      if (field) describe(handle.el, registryHint(field));
+      if (field) describe(handle.el, hint || registryHint(field));
       if (ghostValue !== null) addGhost(cell, handle, field, knobOptions.format, ghostValue);
       return { cell, handle };
     }
@@ -6042,7 +6149,7 @@ export function createTrackEditor(page) {
       });
     }
 
-    const noiseDial = registryDial('source.noise');
+    const noiseDial = noiseDialFor(defaults);
     if (source && noiseDial && track === 'percussion' && engineCaps.patchNoise && sourceEditable('noise')) {
       const [nzLo, nzHi] = [noiseDial.min, noiseDial.max];
       addKnob(source, {
@@ -6051,11 +6158,28 @@ export function createTrackEditor(page) {
         value: sanitiseRangeValueIn(patch.source.noise, nzLo, nzHi, defaults.source.noise ?? 0.5),
         format: pctFormat,
         parse: pctParse,
+        ...(noiseDial.balance ? { ...NOISE_READOUT, marks: [nzLo, 1, nzHi], hint: registryHint(noiseDial.field, true) } : {}),
         ...(defaults.source.noise != null ? { defaultValue: defaults.source.noise } : {}),
         onInput: (v) => {
           patch.source.noise = mapRV(v, (x) => clamp(x, nzLo, nzHi));
           commit();
         },
+      });
+    }
+    const noiseTypeDial = registryDial('source.noiseType');
+    if (source && noiseTypeDial && defaults.source.noiseType) {
+      const types = noiseTypeDial.values;
+      const at = (v) => types[Math.round(clamp(v, noiseTypeDial.min, noiseTypeDial.max))];
+      addKnob(source, {
+        label: 'Noise type',
+        ...facts(noiseTypeDial),
+        ghostMap: (v) => Math.max(0, types.indexOf(v)),
+        step: 1,
+        value: Math.max(0, types.indexOf(patch.source.noiseType)),
+        marks: integerMarks(noiseTypeDial),
+        format: (v) => NOISE_TYPE_LABELS[at(v)],
+        defaultValue: Math.max(0, types.indexOf(defaults.source.noiseType)),
+        onInput: (v) => { patch.source.noiseType = at(v); commit(); },
       });
     }
 
@@ -6278,7 +6402,7 @@ export function createTrackEditor(page) {
     // other registry dial since phase 2c.
     for (const [key, label] of dials) {
       const dial = registryDial(`${section}.${key}`);
-      if (!pluckRow || !dial || !(key in defaults[section]) || !allowed(pluckSpec, key)) continue;
+      if (!pluckRow || !dial || !(key in defaults[section]) || !allowed(pluckSpec, key) || !drawnFor(dial.field, track, lane)) continue;
       const [lo, hi] = [dial.min, dial.max];
       addKnob(pluckRow, {
         label,
@@ -7372,7 +7496,7 @@ export function createTrackEditor(page) {
               id: voiceId,
               label: `${voiceLabel(track, voiceId)} · ${tabLabel}`,
               defaults: structuredClone(kitJob.baseline),
-              fields: sampleMatchApi.searchFieldsFor(kitJob.baseline, registry, (field) => fieldExposed(voiceId, field), { allow: ['source.pitch'] }),
+              fields: sampleMatchApi.searchFieldsFor(kitJob.baseline, registry, (field) => fieldExposed(voiceId, field) && drawnFor(field, track, lane), { allow: ['source.pitch'] }),
             }]
             : Object.entries(set)
             .filter(([id]) => !hidden.has(stockVoiceKey(voiceSetOf(track), id)) || id === voiceId)
@@ -7640,6 +7764,7 @@ export function createTrackEditor(page) {
       // On a sound's tab the dial DEFAULTS are the sound's own published
       // envelope, so double-click returns to that sound's truth.
       const tabBase = kitKind ? deepMerge(base, publishedKind(kitKind)) : base;
+      const lane = kitKind ? laneListFor(track, page.settings.tracks[track]).find((l) => l.key === kitKind) ?? null : null;
       let knobsBuilt = false;
       // v0.0.188: a deliberate test seam on the same terms as
       // window.__ambi4Engine. The slider editor is the path the page takes
@@ -7652,7 +7777,7 @@ export function createTrackEditor(page) {
         try {
           buildKnobEditor(patchBox, editView, commit, patchKnobs, controls, tabBase, ghost, track,
             voiceEntry && voiceEntry.detuneMode ? voiceEntry.detuneMode : null,
-            `patch.${voiceId}`);
+            `patch.${voiceId}`, lane);
           knobsBuilt = true;
         } catch {
           for (const knob of patchKnobs) {
@@ -7669,7 +7794,7 @@ export function createTrackEditor(page) {
       // "common" read-out.
       if (!knobsBuilt) {
         buildSliderEditor(patchBox, editView, commit, controls, track, tabBase,
-          voiceEntry && voiceEntry.detuneMode ? voiceEntry.detuneMode : null);
+          voiceEntry && voiceEntry.detuneMode ? voiceEntry.detuneMode : null, lane);
       }
       ed.knobs.push(...patchKnobs);
       if (resetButton) resetButton.textContent = resetLabel();

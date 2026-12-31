@@ -280,7 +280,7 @@ function audibleGains(destination) {
  * Play one note and assert every structural guarantee the contract makes.
  * Returns the timing/level measurements so individual tests can go further.
  */
-function playAndCheck(label, voice, note, { cancelAfter = false, patch, ctx: given } = {}) {
+function playAndCheck(label, voice, note, { cancelAfter = false, patch, ctx: given, levels = true } = {}) {
   // A caller may hand in a context — one whose worklet module has already
   // loaded, so the house rules are checked on the worklet branch too.
   const ctx = given || new MockAudioContext();
@@ -318,7 +318,7 @@ function playAndCheck(label, voice, note, { cancelAfter = false, patch, ctx: giv
   for (const source of startedSources) {
     let contribution = 0;
     for (const product of pathProducts(source, destination)) {
-      assert.ok(product <= PER_SOURCE_PEAK,
+      assert.ok(!levels || product <= PER_SOURCE_PEAK,
         `${label}: a source reaches the bus at ${product.toFixed(3)}`);
       contribution += product;
     }
@@ -331,7 +331,7 @@ function playAndCheck(label, voice, note, { cancelAfter = false, patch, ctx: giv
     }
     if (atOnce > sum) sum = atOnce;
   }
-  assert.ok(sum <= SUM_PEAK, `${label}: concurrent peak ${sum.toFixed(3)} is too hot`);
+  assert.ok(!levels || sum <= SUM_PEAK, `${label}: concurrent peak ${sum.toFixed(3)} is too hot`);
 
   const panner = created.find((n) => n.kind === 'panner');
   assert.ok(panner, `${label}: no StereoPanner`);
@@ -652,6 +652,7 @@ const PERCUSSION_SOURCE = {
   detune: { range: [-50, 50] },
   pitch: { range: [-24, 24] },
   noise: { range: [0, 1] },
+  noiseType: { oneOf: ['white', 'pink', 'brown'] },
 };
 
 /**
@@ -1801,7 +1802,7 @@ test('v20 fold: a voice with no fold dial ignores the field entirely', () => {
 
 const SOURCE_FIELDS = ['shape1', 'shape2', 'mix', 'detune', 'octave'];
 /** v18: the kits swap the octave switch for semitones and a noise level. */
-const PERCUSSION_SOURCE_FIELDS = ['shape1', 'shape2', 'mix', 'detune', 'pitch', 'noise'];
+const PERCUSSION_SOURCE_FIELDS = ['shape1', 'shape2', 'mix', 'detune', 'pitch', 'noise', 'noiseType'];
 const FILTER_FIELDS = ['type', 'cutoff', 'q', 'envAmount'];
 
 /** v19: the sculpting and call families are additions, not replacements. */
@@ -1921,6 +1922,7 @@ function wildSourceValue(field, base) {
   if (field === 'detune') return base > 25 ? 0 : 50;
   if (field === 'pitch') return base > 0 ? -12 : 12;
   if (field === 'noise') return base > 0.5 ? 0 : 1;
+  if (field === 'noiseType') return base === 'white' ? 'brown' : 'white';
   if (UNIT_FIELDS.includes(field)) return base > 0.5 ? 0 : 1;
   if (field === 'tilt') return base > 0 ? -1 : 1;
   if (field === 'bandCentre' || field === 'formant1' || field === 'formant2') {
@@ -2174,6 +2176,37 @@ test('v18: source.noise silences the noise layers and leaves the membrane soundi
     assert.ok(half.sum < full.sum && half.sum > silent.sum,
       `percussion.${id}: noise 0.5 (${half.sum}) does not sit between 0 (${silent.sum}) `
       + `and 1 (${full.sum})`);
+  }
+});
+
+// `levels: false`: bandpassShare weighs every buffer as white noise, which a darker
+// one is not. tests/band-instruments-drive.mjs measures these as they sound.
+test('Noise past 1: the acoustic kit gives its skin up to the noise, every other kit stays as made', () => {
+  const oscillators = (run) => run.graph.filter((n) => n.kind === 'oscillator').length;
+  for (const id of Object.keys(VOICES.percussion)) {
+    for (const kind of PERCUSSION_KINDS) {
+      const at = (noise) => withSeed(88, () => playAndCheck(`percussion.${id}/${kind} noise ${noise}`,
+        VOICES.percussion[id], percussionNote(kind), { patch: { source: { noise } }, levels: false }));
+      if (id === 'acoustic') {
+        assert.equal(oscillators(at(2)), 0, `acoustic/${kind}: noise alone still has a pitched skin`);
+        if (kind !== 'high') assert.ok(oscillators(at(1.9)) > 0, `acoustic/${kind}: the skin goes before the end of the dial`);
+      } else assert.equal(renderHash(at(2)), renderHash(at(1)), `percussion.${id}/${kind}: 2 is not read as 1`);
+    }
+  }
+});
+
+test('Noise type: white is the kit as made, and pink and brown each move every noise layer', () => {
+  for (const id of Object.keys(VOICES.percussion)) {
+    for (const kind of PERCUSSION_KINDS) {
+      const at = (source) => withSeed(88, () => playAndCheck(`percussion.${id}/${kind} ${JSON.stringify(source)}`,
+        VOICES.percussion[id], percussionNote(kind), { patch: { source }, levels: false }));
+      const made = at({});
+      assert.equal(renderHash(at({ noiseType: 'white' })), renderHash(made), `percussion.${id}/${kind}: White is not the kit as made`);
+      if (!made.graph.some((n) => n.kind === 'bufferSource')) continue;
+      const [pink, brown] = [at({ noiseType: 'pink' }), at({ noiseType: 'brown' })].map(renderHash);
+      assert.notEqual(pink, renderHash(made), `percussion.${id}/${kind}: Pink changes nothing`);
+      assert.notEqual(brown, pink, `percussion.${id}/${kind}: Brown is Pink`);
+    }
   }
 });
 
