@@ -3749,6 +3749,15 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   above 0 it is `[0, 300, 500, 600, 700, 1000]`.
 - **`tracks.melody.restBars`** (0..3): bars with no melody at the end of every
   four. The phrase's closing note moves to the last bar that is sung.
+- **Players who listen.** `tracks.melody.listens` and `tracks.bass.walkingListens`
+  (0..1, sparse) are how often each takes notice of the other. Both write their bar
+  first, then `listening.js` revises it before a note is sent. A heard melody note
+  takes the bass's timing when struck with it, is a chord note when it is the first
+  of a chord, and steps off a pitch a semitone (in any octave) from the bass. On a
+  heard beat the bass drops its short notes and plays softer under the melody, and
+  plays louder with a pickup (`walk-answer`, at most two a bar) where there is none.
+  Hand-sequenced grids are never changed. The draws are the bar's own: 0 is the
+  piece as it was. Gated by `tests/listening-smoke.mjs`.
 - **`tracks.pad.stabs`**: one to four step masks (`x-----x---------`, a
   character a sixteenth, up to 20), a bar each, in turn. The pad strikes the
   chord sounding at that step, short, in place of holding it. Swing applies.
