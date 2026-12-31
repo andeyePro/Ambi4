@@ -132,7 +132,6 @@ test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung ba
   for (let seed = 1; seed <= 6; seed += 1) {
     const params = { ...compileGenre(BLUES, { rng: mulberry(seed) }), root: 'C' };
     assert.ok(params.swing >= 0.6 && params.swing <= 0.72);
-    params.tracks.pad.state = 'on'; // it sits some pieces out
     const recorded = await recordPiece(params, { bars: 29, seed });
     const { notes } = recorded;
     const bars = recorded.bars.slice(4); // the twelve bars start after the intro
@@ -146,9 +145,12 @@ test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung ba
       assert.ok(inBar(i, 'bass').length >= 3, `seed ${seed} bar ${i + 1}: the bass walks`);
     }
     // The band stays the band: no track drifts to another voice.
-    for (const [track, voice] of Object.entries({ pad: ['polysaw', 'drawbar', 'epiano'], arp: ['epiano', 'drawbar', 'marimba'], bass: ['double'], melody: ['epiano', 'drawbar', 'sync'], percussion: ['acoustic'] })) {
+    for (const [track, voice] of Object.entries({ pad: ['polysaw', 'drawbar', 'epiano'], arp: ['epiano', 'drawbar', 'marimba'], bass: ['double'], melody: ['epiano', 'drawbar'], percussion: ['acoustic'] })) {
       assert.deepEqual(params.tracks[track].voiceRule?.pool.map((v) => v.id), voice, `${track} may leave its ${voice}`);
     }
+    for (const track of ['bass', 'percussion', 'melody', 'arp', 'pad']) assert.equal(params.tracks[track].state, 'on', `seed ${seed}: no ${track}`);
+    // On its own the bass has nobody to answer.
+    assert.ok(!notes.some((n) => n.source === 'walk-answer' && n.time < bars[0].time - 0.06), `seed ${seed}: the bass answers a lead that is not there`);
     // A double bass's lower strings: the line never climbs out of them.
     const low = notes.filter((n) => n.track === 'bass').map((n) => n.midi);
     assert.ok(low.length && Math.min(...low) >= 28 && Math.max(...low) <= 47, `the bass spans ${Math.min(...low)} to ${Math.max(...low)}`);
@@ -160,10 +162,11 @@ test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung ba
   assert.equal(forms.size, 2, 'both forms are drawn');
 });
 
-test('12-Bar Blues: the synth lead\'s filter jumps anywhere below its top every two bars', async () => {
-  const params = compileGenre(BLUES, { rng: mulberry(3) });
-  params.tracks.melody.voice = 'sync';
-  params.tracks.melody.voiceRule.pool = [{ id: 'sync', weight: 1 }];
+test('Spreads step: a filter jumps anywhere below its top every two bars', async () => {
+  const genre = structuredClone(BLUES);
+  Object.assign(genre.essence.instrumentation.perTrack.melody, { voice: 'sync', spreadSteps: 2, voiceRule: { chance: 1, when: 'piece', order: 'weight', pool: [{ id: 'sync', weight: 1 }] } });
+  genre.essence.instrumentation.patches.melody.sync = { filter: { type: 'lowpass', cutoff: { min: 40, max: 1800 } } };
+  const params = compileGenre(genre, { rng: mulberry(3) });
   assert.deepEqual([params.tracks.melody.driftShape, params.tracks.melody.driftBars], ['step', 2]);
   const seen = [];
   await recordPiece(params, { seed: 3, bars: 42, during: (engine) => { engine.on('bar', () => seen.push(engine.getResolved().patches.melody.filter.cutoff)); } });
