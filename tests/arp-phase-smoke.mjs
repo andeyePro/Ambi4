@@ -249,15 +249,15 @@ test('sanitise: arp.phase is sparse — absent by default, set, clamped, cleared
     'a non-number keeps what was there');
 });
 
-test('genres: Minimalism and Phase Music compile a phase copy; every other genre compiles exactly the arp it did', () => {
+test('genres: Minimalism compiles a phase copy; every other genre compiles exactly the arp it did', () => {
   const dir = new URL('../src/data/genres/', import.meta.url);
   const genres = readdirSync(dir).filter((n) => n.endsWith('.json')).sort()
     .map((n) => JSON.parse(readFileSync(new URL(n, dir), 'utf8')));
   assert.ok(genres.length >= 12, `only ${genres.length} genre files`);
   for (const genre of genres) {
     const compiled = compileGenre(genre, { rng: seededRng(11) });
-    if (['minimalism', 'phase-music'].includes(genre.slug)) {
-      assert.equal(compiled.arp.phase, genre.essence.process.arpPhase, `${genre.slug} must compile its phase`);
+    if (genre.slug === 'minimalism') {
+      assert.equal(compiled.arp.phase, genre.essence.process.arpPhase, 'Minimalism must compile its phase');
     } else {
       assert.equal('phase' in compiled.arp, false, `${genre.slug} must not grow a phase key`);
     }

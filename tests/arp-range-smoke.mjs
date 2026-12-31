@@ -28,7 +28,6 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — the thin shape auto-ladder-smoke.mjs uses; this
@@ -144,7 +143,6 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
-const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { compileGenre } = await import('../src/scripts/genre-compiler.js');
 const { setGenreTable } = engineModule;
@@ -156,12 +154,12 @@ async function hiddenTab(fn) {
   try { return await fn(); } finally { delete globalThis.document; }
 }
 
-async function advanceUntil(ready, seconds, { step = 0.5 } = {}) {
+async function advanceUntil(ready, seconds, { step = 0.5, sleep = 4 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     if (ready()) return true;
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await handTicker.tick();
+    await new Promise((resolve) => setTimeout(resolve, sleep));
   }
   return ready();
 }
@@ -241,8 +239,7 @@ await hiddenTab(async () => {
           per.notes += 1;
           if (note.midi < ARP_LOW || note.midi > ARP_HIGH) per.outOfRange += 1;
           if (note.midi === ARP_HIGH) per.atCap += 1;
-          // A phase copy starts in unison with its lead, on purpose: two voices.
-          const key = `${note.time.toFixed(6)}:${note.midi}:${note.phase === true}`;
+          const key = `${note.time.toFixed(6)}:${note.midi}`;
           if (seen.has(key)) per.struckTwice += 1;
           seen.add(key);
           const i = chordAt(chords, note.time);

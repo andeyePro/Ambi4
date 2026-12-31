@@ -282,38 +282,6 @@ export async function renderStats(genre, { renderSeeds = 6, bars = 16, step = 0.
   return { chordRoots, velocity, onsetsPerBar: perBar, bars: totalBars };
 }
 
-/**
- * Play `params` for `bars` bars on the same mock clock and hand back what was
- * published: `{ bars, chords, notes, engine }`, each event with its time.
- * `during(engine)` runs once, before the first bar; `at(engine, now)` before
- * every step of the clock.
- */
-export async function recordPiece(params, { seed = 1, bars = 8, step = 0.05, during = null, at = null } = {}) {
-  const { createEngine } = await engineReady();
-  const savedContext = globalThis.AudioContext;
-  globalThis.AudioContext = MockAudioContext;
-  const out = { bars: [], chords: [], notes: [] };
-  try {
-    const engine = createEngine(params, { rng: mulberry(seed) });
-    for (const [type, list] of [['bar', out.bars], ['chord', out.chords], ['note', out.notes]]) {
-      engine.on(type, (event) => list.push(event));
-    }
-    await engine.start();
-    if (during) await during(engine);
-    for (let guard = 0; out.bars.length <= bars && guard < 200000; guard += 1) {
-      if (at) at(engine, liveContexts[0].currentTime);
-      for (const ctx of liveContexts) ctx.currentTime += step;
-      await handTicker.tick();
-    }
-    out.engine = engine;
-    engine.stop();
-  } finally {
-    liveContexts.length = 0;
-    globalThis.AudioContext = savedContext;
-  }
-  return out;
-}
-
 /** Layer 3 for two genres. */
 export async function compareRendered(a, b, { renderSeeds = 6, bars = 16, tolerance = {} } = {}) {
   const tol = { ...DEFAULT_TOLERANCE, ...tolerance };

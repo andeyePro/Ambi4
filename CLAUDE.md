@@ -9,15 +9,30 @@ the reader's own browser. `src/scripts/ambient-engine.js` is the engine,
 entire page (markup, script and styles — it is very large, edit it with `python3`
 string replacement rather than by hand).
 
-## Asking the owner
+## The owner's channels — poll them, never rewrite them
 
-- Needing the owner's input is never a reason to stop. Write the ask, move to
-  the next thing that needs no input.
-- One question per number. Never add to a number already asked; new work gets a
-  new number, and it names the build it landed in.
-- Send only what needs a decision or an action. No progress notes.
-- Where to ask is private to each checkout: Claude Code's local instructions
-  file, which is never committed, says where, if there is one.
+Martin communicates through two files in the brain2 mount. **Poll
+`Ambi4-fromMartin.md` at the start of every iteration.**
+
+| File | What it is |
+|---|---|
+| `/brain2/andeye/Ambi4-fromMartin.md` | His inbox to you. Numbered items. |
+| `/brain2/andeye/Ambi4-fromClaude.md` | Your **open asks** to him. Numbered. |
+| `/brain2/andeye/Ambi4-QandA-archive.md` | Every input he has ever written, verbatim. |
+
+Rules, all learned the hard way:
+
+- **Never rewrite `fromMartin` wholesale.** Edit it only by deleting lines you
+  have actioned, and copy his text into the archive verbatim first. Rewriting it
+  destroyed three of his answers before he had read them, twice.
+- `fromClaude` is **open asks only** — things you need him to DO or DECIDE. No
+  progress notes, no information-only items. He said so explicitly: *"What do
+  you want me to do? Nothing I assume so no need to tell me."*
+- **One action per number.** Never append to a number he has already started
+  reading; new work gets a new number, and it **names the build it landed in**.
+- Needing his input is never a reason to stop. Write the ask, move to the next
+  thing that needs no input.
+- No backticks in brain2 files.
 
 ## Branches: `dev` is free, `main` is the deploy
 
@@ -42,8 +57,8 @@ git -c credential.helper= -c credential.helper=/usr/local/bin/vibe-credential-he
 ```
 
 A plain `git push` fails with `gh: not found`. The PAT also lacks `workflow`
-scope, so anything under `.github/workflows/` has to be pushed by the owner
-from their own checkout.
+scope, so anything under `.github/workflows/` has to be pushed by Martin from
+the Mac checkout.
 
 ## The test gates
 

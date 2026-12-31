@@ -14,7 +14,6 @@
  * that lied would fail here rather than mislead a piano roll.
  */
 import assert from 'node:assert/strict';
-import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // Minimal AudioContext mock — the same thin shape voice-rule-smoke.mjs uses:
 // enough surface for the engine's graph, no node-graph assertions here since
@@ -130,7 +129,6 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
-const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const { TIME_SIGNATURES } = engineModule;
 
@@ -145,11 +143,11 @@ function barSeconds(params) {
   const beats = (TIME_SIGNATURES[params.timeSignature] || TIME_SIGNATURES['4/4']).beats || 4;
   return (60 / (params.bpm || 90)) * beats;
 }
-async function advance(seconds, { step = 0.5 } = {}) {
+async function advance(seconds, { step = 0.5, sleep = 6 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await handTicker.tick();
+    await new Promise((resolve) => setTimeout(resolve, sleep));
   }
 }
 async function hiddenTab(fn) {
@@ -179,7 +177,7 @@ async function collect(extra = {}, { bars = 12, seed = 9091, during } = {}) {
   engine.on('bar', (e) => barsSeen.push(e));
   await engine.start();
   if (during) during(engine);
-  await advance(barSeconds({ bpm: 200 }) * bars, { step: 0.12 });
+  await advance(barSeconds({ bpm: 200 }) * bars, { step: 0.12, sleep: 4 });
   engine.stop();
   barsSeen.sort((a, b) => a.time - b.time);
   // Which bar a note belongs to, and its planned beat inside it.

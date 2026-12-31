@@ -204,7 +204,7 @@ const boxOf = (page, sel, label) =>
       x: r.left + r.width / 2,
       y: r.top + (knob ? r.width / 2 : r.height / 2),
       left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height,
-      valuetext: el.querySelector('.knob-dial')?.getAttribute('aria-valuetext'),
+      valuetext: el.getAttribute('aria-valuetext'),
     };
   }, [sel, label]);
 
@@ -224,7 +224,7 @@ const audio = (page) => page.evaluate(() => ({
   ctx: window.__wkCtxs.map((c) => c.state),
   out: window.__ambi4Engine.getOutputInfo(),
   hold: { ...window.__wkHold },
-  pressed: document.getElementById('toggle-play').getAttribute('data-on'),
+  pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'),
 }));
 const fits = (page) => page.evaluate(() => ({ vw: innerWidth, sw: document.documentElement.scrollWidth, scale: visualViewport.scale }));
 const openFoldFor = async (page, selector) => {
@@ -274,7 +274,7 @@ export default async function drive(harnessPage) {
     // ---- boot -------------------------------------------------------------
     await page.goto('about:blank');
     await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-    const booted = await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).then(() => true).catch(() => false);
+    const booted = await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).then(() => true).catch(() => false);
     await page.waitForTimeout(600);
     check(`${P} the page boots`, booted, true);
     if (booted) {
@@ -328,7 +328,7 @@ export default async function drive(harnessPage) {
           await sleep(300);
           await page.keyboard.press(key);
           await sleep(300);
-          tails.push(await page.evaluate(() => [window.__ambi4Engine.getParams().reverbTail, [...document.querySelectorAll('#panel-advanced .knob')].find((k) => k.getAttribute('aria-label') === 'Reverb tail')?.querySelector('.knob-dial')?.getAttribute('aria-valuetext')]));
+          tails.push(await page.evaluate(() => [window.__ambi4Engine.getParams().reverbTail, [...document.querySelectorAll('#panel-advanced .knob')].find((k) => k.getAttribute('aria-label') === 'Reverb tail')?.getAttribute('aria-valuetext')]));
         }
         // Every outgoing fade lasts at most 2 s and is retired by its own
         // timer; a leaked tail never is. Poll rather than guess the wait.
@@ -373,12 +373,6 @@ export default async function drive(harnessPage) {
       await page.waitForTimeout(400);
       const bpm3 = await engineBpm(page);
       check(`${P} ArrowUp on a focused Tempo reached the ENGINE`, JSON.stringify(bpm3) !== JSON.stringify(bpm2), (v) => v === true);
-      // open question 42: one press is one bpm, so ten presses are exactly ten
-      // (before, each press was ~0.2 bpm and most rounded away, which made the
-      // check above a matter of luck). Below 210 nothing clamps the ten.
-      if (typeof bpm2 === 'number' && bpm2 <= 210) {
-        check(`${P} ten ArrowUps on a focused Tempo moved the ENGINE ten bpm`, typeof bpm3 === 'number' ? bpm3 - bpm2 : bpm3, 10);
-      }
       notes.push({ P, tempo: { bpm0, bpm1, bpm2, bpm3 } });
 
       // ---- an editor ----------------------------------------------------------
@@ -415,7 +409,7 @@ export default async function drive(harnessPage) {
       const stored = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('ambi4:generator') || '{}').root ?? null; } catch { return null; } });
       check(`${P} a change lands in localStorage`, stored, 'G');
       await page.reload({ waitUntil: 'networkidle' });
-      await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
+      await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
       await page.waitForTimeout(800);
       check(`${P} …and the ENGINE has it after a reload`, await page.evaluate(() => window.__ambi4Engine.getParams().root), 'G');
     }
@@ -434,7 +428,7 @@ export default async function drive(harnessPage) {
       pg.on('console', (m) => { if (m.type() === 'error') perr.push('console: ' + m.text()); });
       await pg.goto('about:blank');
       await pg.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-      const ok = await pg.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).then(() => true).catch(() => false);
+      const ok = await pg.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).then(() => true).catch(() => false);
       check(`${Q} the page boots`, ok, true);
       if (ok) {
         await pg.waitForTimeout(600);

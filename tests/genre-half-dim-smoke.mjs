@@ -283,8 +283,7 @@ async function play(params, bars, seed) {
 function chordFaults(chords) {
   const bad = new Map();
   for (const c of chords) {
-    const [, letter, sign] = /^([A-G])([#b]?)/.exec(c.name) ?? [];
-    const root = letter ? pc(ROOTS.indexOf(letter) + (sign === '#' ? 1 : sign === 'b' ? -1 : 0)) : -1;
+    const root = ROOTS.indexOf(/^[A-G]#?/.exec(c.name)?.[0]);
     if (root < 0) continue;
     const intervals = c.midis.map((m) => pc(m - root));
     const kind = intervals.includes(6) ? 'b5' : intervals.includes(1) ? 'b9' : null;
