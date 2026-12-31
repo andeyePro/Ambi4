@@ -2,6 +2,17 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 24: plain names for the new instruments**
+  - The new electric piano is called **Electric piano**, with no maker's name. Nothing sounds different.
+
+- [x] **27.0 beta 23: electric piano, drawbar organ and electric guitar, and players who listen**
+  - Three new voices for the melody, pad and arp: **Electric piano**, **Drawbar organ** with a rotating speaker in stereo, and **Electric guitar**. Every part of each sound is a dial in its editor.
+  - **12-Bar Blues** draws its lead for each piece: electric piano 40%, organ 30%, a synth 20%, guitar 10%. Each is a weight on the melody's row in Rules.
+  - **Listens**, a new dial on the melody's and the bass's rows in Rules, for any genre. The melody lands with the bass's beat, starts each chord on one of its notes and moves off notes that would grind against the bass. The bass keeps out of the way while the melody plays, and plays up where it leaves a gap.
+  - **12-Bar Blues** has both at 80%. Notes of the two struck together that grind fell from 9% to about 3%.
+  - **Phase Music** is marimbas alone: its pad starts switched off, and is there to turn on.
+  - The frozen sound digests of 12-Bar Blues and Phase Music moved on purpose. No other genre or preset changed.
+
 - [x] **27.0 beta 22: 12-Bar Blues leaves its lead's second two bars free**
   - The melody of **12-Bar Blues** plays two bars and rests two, so the bass, piano and kit are heard answering it. It is Leaves free on the melody's row in Rules. The genre's frozen sound digests moved on purpose; no other genre changed.
   - js-yaml, a tool used to test the site, is updated for a security advisory.

@@ -16,9 +16,10 @@
  * chance a chord is walked rather than grooved, `walkingSlide` how often its
  * last beat leads into the next root by a semitone, `walkingSkips` how often a
  * beat gains a short note before it. `walkingHolds`, `walkingGhosts` and
- * `walkingTriplets` are the player's own turns: see walkTurns.
+ * `walkingTriplets` are the player's own turns: see walkTurns. `walkingListens`
+ * is how often it takes notice of the melody: see listening.js.
  */
-export const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets']);
+export const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
 
 const pc = (n) => ((n % 12) + 12) % 12;
 

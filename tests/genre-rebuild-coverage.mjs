@@ -232,9 +232,9 @@ function unionGenre() {
   const u = GENRES.reduce((acc, g) => merge(acc, structuredClone(g)), {});
   const per = u.essence.instrumentation.perTrack;
   per.bass.grooveRule = { chance: 0.5, when: 'bar', order: 'weight', pool: [] };
-  Object.assign(per.bass, { walking: 0.6, walkingSlide: 0.3, walkingSkips: 0.2, walkingHolds: 0.2, walkingGhosts: 0.1, walkingTriplets: 0.1 });
+  Object.assign(per.bass, { walking: 0.6, walkingSlide: 0.3, walkingSkips: 0.2, walkingHolds: 0.2, walkingGhosts: 0.1, walkingTriplets: 0.1, walkingListens: 0.4 });
   per.melody.motif = { shape: 'arch', steps: [0, 1], beats: [0, 1], lengths: [1, 1] };
-  Object.assign(per.melody, { scaleCents: [0, 350, 702], restBars: 2 });
+  Object.assign(per.melody, { scaleCents: [0, 350, 702], restBars: 2, listens: 0.4 });
   per.pad.stabs = ['x---x---'];
   per.pad.strum = 30;
   per.melody.densityScale = 0.8;

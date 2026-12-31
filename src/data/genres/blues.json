@@ -39,12 +39,12 @@
         "arp": {"state": "off", "voice": "muted", "level": 0.3, "randomness": 0.2},
         "melody": {
           "state": "on",
-          "voice": "tines",
+          "voice": "epiano",
           "level": 0.6,
           "randomness": {"min": 0.25, "max": 0.45},
           "entersAt": 0,
-          "scaleCents": [0, 300, 500, 600, 700, 1000], "restBars": 2,
-          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "tines", "weight": 1}]},
+          "scaleCents": [0, 300, 500, 600, 700, 1000], "restBars": 2, "listens": 0.8,
+          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 4}, {"id": "drawbar", "weight": 3}, {"id": "sync", "weight": 2}, {"id": "electric", "weight": 1}]},
           "motifRule": {"chance": 0.35, "when": "phrase", "order": "weight", "pool": null}
         },
         "bass": {
@@ -59,7 +59,7 @@
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "double", "weight": 1}]},
           "walkingHolds": 0.18,
           "walkingGhosts": 0.14,
-          "walkingTriplets": 0.08
+          "walkingTriplets": 0.08, "walkingListens": 0.8
         },
         "texture": {"state": "off", "voice": "wash", "level": 0.1, "randomness": 0.2},
         "percussion": {
@@ -82,10 +82,22 @@
           }
         },
         "melody": {
-          "tines": {
-            "filter": {"type": "lowpass", "cutoff": 2200, "q": 0.8, "envAmount": 0},
-            "fm": {"ratio": 1, "depth": 0.6, "bite": 0.12},
-            "adsr": {"attack": 0.008, "decay": 1.8, "sustain": 0, "release": 0.2},
+          "epiano": {
+            "tine": {"treble": 4},
+            "sends": {"reverb": 0.3, "delay": 0}
+          },
+          "drawbar": {
+            "organ": {"rotary": "slow", "rotaryDepth": 0.8},
+            "sends": {"reverb": 0.3, "delay": 0}
+          },
+          "sync": {
+            "pulse": {"ratio": 1, "slave": "saw", "width": 0.5},
+            "filter": {"type": "lowpass", "cutoff": 1800, "q": 1.1, "envAmount": 0},
+            "adsr": {"attack": 0.012, "decay": 0.5, "sustain": 0.55, "release": 0.16},
+            "sends": {"reverb": 0.3, "delay": 0}
+          },
+          "electric": {
+            "electric": {"treble": 6, "drive": 0.15},
             "sends": {"reverb": 0.3, "delay": 0}
           }
         },

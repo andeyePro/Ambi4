@@ -61,6 +61,7 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `perTrack.bass.walking`, `walkingSlide`, `walkingSkips`, `walkingHolds`, `walkingGhosts`, `walkingTriplets` | how often the bass walks a chord, slides into the next, adds a short note, holds, ghosts, runs | yes — the bass row's Walk; Line-up "more", Walking bass |
 | `perTrack.melody.scaleCents[]` | the melody's own scale, in cents above the key note | yes — Line-up "more", Melody scale |
 | `perTrack.melody.restBars` | the bars the melody leaves free in every four | yes — the melody row's Leaves free |
+| `perTrack.melody.listens`, `perTrack.bass.walkingListens` | how much the melody and the bass take notice of each other | yes — each row's Listens |
 | `perTrack.pad.stabs[]` | the steps the pad strikes its chord on, a bar each, in turn | yes — Line-up "more", Chord rhythm |
 | `perTrack.pad.strum` | milliseconds between the notes of a chord | yes — the pad row's Strum |
 | `process.arpGate` | how long each arp note lasts | yes — Line-up "more", Arp process |
@@ -114,6 +115,7 @@ reachable sounds is declined, however famous.
 | **Additive** | **add, as drawbars** | Glass and Organ stab already are additive. Eight partial levels plus a Stretch dial is the organ-drawbar model everyone can read at a glance. The levels are MULTIPLIERS (default 1) over the voice's own partial table and Stretch is an OFFSET (default 0), because glass's stretched partials are not one stretch law and plain drawbar values would change the shipped sound. A voice made from the Additive template starts from a harmonic 1..8 table, where the same dials read as drawbars. Organ stab is reclassified from physical to additive, so the engine label teaches the right thing. It is also the mechanism minimalism needs for a phasing process (TODO). |
 | **Physical modelling – modal** | **add, as an engine section** | Chimes, marimba and every drum body are modal already. Material (an enumeration of overtone-ratio tables: wood, metal, glass, skin; the voice's own table is its default), Hardness (strike brightness) and Damping (a multiplier over per-partial decay, default 1) reach struck and rung objects no filter can. No Size dial: the note already sets the pitch, so a size dial would either fight the note or do nothing. |
 | **Physical modelling – plucked string** (Karplus–Strong, digital waveguide) | **built, opt-in, on an AudioWorklet** (unit 17) | A feedback loop through a `DelayNode` cannot go below 128 samples, so at 48 kHz the shortest string is ~375 Hz: nothing above F4 could be modelled. The string now runs sample by sample in an AudioWorkletProcessor (`src/scripts/pluck-kernel.js`), tuned within ±5 cents at any pitch, as a NEW voice — Plucked string, on melody and arp — with the section Damping, Brightness, Position under the same disclosure rule. It is opt-in: no genre or preset names it and the voice wander never draws it, so no shipped piece changes. Nylon and Upright stay subtractive. Where no worklet can run (and for the first note on a context, while the module loads) the voice falls back to the nylon voice's subtractive pluck under the same dials. |
+| **Physical modelling – a whole instrument** | **built, opt-in, on an AudioWorklet** | An electric piano is not a filter on a wave: its overtones are made by a pickup from how far the tine swings, so they rise with touch and die with the note, and no FM ratio does that. The machine is modelled instead, each of its parts one dial (`instrument-dials.js`, `tine-kernel.js`), tuned by measurement against a recording. A drawbar organ likewise (`organ-kernel.js`): its click, percussion and rotating speaker are the sound as much as its nine sines are. An electric guitar too, as an experiment (`electric-kernel.js`). |
 | **Banded waveguide** | decline | A special case of modal plus a delay line; modal covers the reachable sounds. |
 | **Noise / granular noise** | **keep as the noise family** | Wind, rain, surf, grain clouds are sculpted noise; the sculpt and burst dials already are the interface. Granular over samples is declined with samples. |
 | **Formant / vowel** | **keep the call and choir sweeps; Vowel is a filter type with its own dial (v0.0.257)** | The call dials already reach birdsong. The Vowel filter is three PARALLEL band-passes at Peterson & Barney's F1/F2/F3 for u–o–a–e–i (`src/scripts/vowel-formants.js`), chosen by its own row `patch.filter.vowel` (0–4, read as letters), Q from Resonance, gains summing to 1 so it never exceeds unity. It is not a cutoff filter: a vowel's F2 is not a function of its F1, so while Vowel is the type the editors swap Cutoff for Vowel and take Env amount away (`FILTER_TYPE_DIALS`). No stock voice ships it. |
@@ -158,10 +160,10 @@ already declares, made real as sections a person can turn.
   where a person looks for it.
 - **A dial says what you will hear.** Every core dial gets the same kind of
   hint the sculpt dials have: perceptual, present tense, what changes when you
-  turn it. No dial anywhere is a bare label. The hint is a column of the
-  registry row, so a dial's domain, unit, curve and its words live in one
-  place and both editors read them; a row without a hint fails the registry
-  contract.
+  turn it. No dial anywhere is a bare label. A dial's domain, unit
+  and curve are its registry row; a patch dial's words are beside it in
+  `patch-hints.js`, fetched with the editor, and both editors read them; a row
+  without words fails the registry contract.
 - **The editor names the engine.** A chip at the top of every voice editor
   says which engine the voice is (Subtractive, FM, Additive, Modal, Noise,
   Hybrid) and one sentence of what that means, so the first time a person

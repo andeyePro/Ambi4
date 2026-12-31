@@ -12,6 +12,9 @@
  */
 
 import assert from 'node:assert/strict';
+import { INSTRUMENT_DIALS, instrumentOf } from '../src/scripts/instrument-dials.js';
+
+const MODELS = Object.keys(INSTRUMENT_DIALS);
 
 // --------------------------------------------------------------------------
 // Instrumented AudioContext mock
@@ -414,7 +417,7 @@ const test = (name, fn) => tests.push([name, fn]);
 
 const EXPECTED = {
   pad: {
-    warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw',
+    warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar',
   },
   bass: {
     sub: 'Sub', round: 'Round', breath: 'Breath',
@@ -424,7 +427,7 @@ const EXPECTED = {
   melody: {
     pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call',
     tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab',
-    string: 'Plucked string', sync: 'Sync lead',
+    string: 'Plucked string', sync: 'Sync lead', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar',
   },
   texture: {
     sparkle: 'Sparkle', grains: 'Grains', chimes: 'Chimes', wash: 'Wash',
@@ -432,7 +435,7 @@ const EXPECTED = {
   },
   arp: {
     softPluck: 'Soft pluck', crystal: 'Crystal', marimba: 'Marimba', muted: 'Muted comp',
-    string: 'Plucked string',
+    string: 'Plucked string', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar',
   },
   percussion: {
     soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit',
@@ -513,6 +516,8 @@ test('percussion tails are short and pads are long', () => {
   }
   const held = { midi: 57, freq: null, kind: null, when: 0.5, duration: 8, velocity: 0.7, pan: 0 };
   for (const id of Object.keys(VOICES.pad)) {
+    // A keyboard's chord stops when the hands leave it.
+    if (instrumentOf(VOICES.pad[id].defaults)) continue;
     const { tail } = playAndCheck(`pad.${id}`, VOICES.pad[id], held, {});
     assert.ok(tail >= held.duration + 3,
       `pad.${id}: tail ${tail.toFixed(2)}s leaves no release`);
@@ -815,7 +820,7 @@ test('every voice publishes a complete, in-range default patch', () => {
       // v0.0.159: a kit also publishes each sound's own envelope in perKind.
       // v0.0.175: an FM voice also publishes its `fm` section (unit 4).
       // v0.0.176: an additive voice publishes its drawbars the same way.
-      const groups = Object.keys(defaults).filter((k) => !['perKind', 'fm', 'additive', 'modal', 'pluck', 'strike', 'pulse'].includes(k)).sort();
+      const groups = Object.keys(defaults).filter((k) => !['perKind', 'fm', 'additive', 'modal', 'pluck', 'strike', 'pulse', ...MODELS].includes(k)).sort();
       assert.deepEqual(groups, ['adsr', 'filter', 'sends', 'source'],
         `${where}: wrong groups`);
       if (defaults.modal !== undefined) {
@@ -952,6 +957,7 @@ const V2_ATTACK = {
     // v27: the one pad whose attack is a fraction of the note rather than
     // seconds of it — clamped at 1.4 for the 12 s note attackNote() plays.
     polysaw: 1.4,
+    epiano: 0.003, drawbar: 0.003, electric: 0.003,
   },
   bass: {
     double: 0.003,
@@ -965,7 +971,7 @@ const V2_ATTACK = {
     tines: 0.005, nylon: 0.005, tape: 0.006, stab: 0.006,
     // No v2 past: the plucked string's own envelope is its published one.
     string: 0.003,
-    sync: 0.006,
+    sync: 0.006, epiano: 0.003, drawbar: 0.003, electric: 0.003,
   },
   // v19: the three new voices have no v2 past to keep, so their unpatched
   // envelope IS their published default — which is what these numbers say.
@@ -973,7 +979,7 @@ const V2_ATTACK = {
     sparkle: 0.02, grains: null, chimes: 0.008, wash: 3, colour: 2.6, cloud: 1.2, call: 0.008,
   },
   arp: {
-    softPluck: 0.006, crystal: 0.003, marimba: 0.003, muted: 0.004, string: 0.003,
+    softPluck: 0.006, crystal: 0.003, marimba: 0.003, muted: 0.004, string: 0.003, epiano: 0.003, drawbar: 0.003, electric: 0.003,
   },
   percussion: {
     soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008, acoustic: 0.002,
@@ -1342,6 +1348,9 @@ test('an inapplicable source field never silences a voice', () => {
     ['melody', 'tines'], ['melody', 'stab'], ['percussion', 'dust'],
     // The plucked string: no oscillator stack, in either branch.
     ['melody', 'string'], ['arp', 'string'],
+    ['pad', 'epiano'], ['melody', 'epiano'], ['arp', 'epiano'],
+    ['pad', 'drawbar'], ['melody', 'drawbar'], ['arp', 'drawbar'],
+    ['pad', 'electric'], ['melody', 'electric'], ['arp', 'electric'],
     // One worklet oscillator (or its one-oscillator fallback): octave only.
     ['bass', 'pulse'], ['melody', 'sync'],
   ];
@@ -1832,7 +1841,7 @@ test('controls: schema shape, and every applicable field exists in defaults', ()
       assert.ok(controls && typeof controls === 'object', `${where}: missing`);
       // v0.0.175: an FM voice also declares `fm: true`, and only an FM voice —
       // the section a voice exposes is the section it publishes.
-      assert.deepEqual(Object.keys(controls).filter((k) => !['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse'].includes(k)).sort(), ['adsr', 'filter', 'sends', 'source'],
+      assert.deepEqual(Object.keys(controls).filter((k) => !['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse', ...MODELS].includes(k)).sort(), ['adsr', 'filter', 'sends', 'source'],
         `${where}: wrong groups`);
       assert.equal('pulse' in controls, defaults.pulse !== undefined,
         `${where}: pulse control declared ${'pulse' in controls} but defaults publish ${defaults.pulse !== undefined}`);
@@ -2919,7 +2928,7 @@ test('v18: every voice declares an engineType from the contract\'s six classes',
   // 21 at v18, plus v19's colour, cloud and the two readings of call, plus
   // v27's eleven signature voices, plus the two plucked strings, plus Pulse
   // bass and Sync lead.
-  assert.equal(declared, 42, `${declared} voices carry an engineType, not 42`);
+  assert.equal(declared, 51, `${declared} voices carry an engineType, not 51`);
 });
 
 // --------------------------------------------------------------------------
@@ -3312,7 +3321,7 @@ test('pluck: only the strings publish the section, and they are opt-in', () => {
       // never named it). Nothing else is.
       const isStab = track === 'melody' && id === 'stab';
       const isKit = track === 'percussion' && id === 'acoustic';
-      assert.equal(voice.optIn === true, isString || isPulse || isStab || isKit, `${track}.${id}: optIn`);
+      assert.equal(voice.optIn === true, isString || isPulse || isStab || isKit || instrumentOf(voice.defaults) !== undefined, `${track}.${id}: optIn`);
       if (voice.optIn !== undefined) assert.equal(voice.optIn, true, `${track}.${id}: optIn is true or absent`);
     }
   }
