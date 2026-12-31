@@ -236,30 +236,24 @@ export function definePulseProcessor(factory) {
 
     constructor(init) {
       super();
-      this.take((init && init.processorOptions) || {});
-      this.kept = Boolean(this.o.kept);
+      const o = (init && init.processorOptions) || {};
+      this.o = o;
+      this.start = typeof o.start === 'number' ? o.start : 0;
+      this.stop = typeof o.stop === 'number' ? o.stop : Infinity;
+      this.osc = null;
       // The voice moves `stop` after construction — a legato glide holds the
       // note longer, a cancel ends it sooner — by posting { stop } here.
       if (this.port) {
         this.port.onmessage = (event) => {
           const data = event && event.data;
-          if (data && data.note) this.take(data.note);
           if (data && typeof data.stop === 'number' && data.stop === data.stop) this.stop = data.stop;
         };
       }
     }
 
-    /** Begin a note: the first, or another on a node kept from the last. */
-    take(o) {
-      this.o = o;
-      this.start = typeof o.start === 'number' ? o.start : 0;
-      this.stop = typeof o.stop === 'number' ? o.stop : Infinity;
-      this.osc = null;
-    }
-
     process(inputs, outputs, parameters) {
       const out = outputs[0] && outputs[0][0];
-      if (!out) return this.kept || currentTime < this.stop;
+      if (!out) return currentTime < this.stop;
       const p = parameters || {};
       const fq = p.frequency || [440];
       const wd = p.width || [0.5];
@@ -281,7 +275,7 @@ export function definePulseProcessor(factory) {
         );
       }
       for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out);
-      return this.kept || currentTime < this.stop;
+      return currentTime < this.stop;
     }
   }
   registerProcessor('ambi4-pulse-osc', PulseOscillatorProcessor);

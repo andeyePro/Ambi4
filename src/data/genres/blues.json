@@ -35,8 +35,8 @@
           "level": 0.34,
           "randomness": 0.1,
           "stabs": ["x-----x---------", "x-----x-----x---"],
+          "sitsOut": 0.2,
           "entersAt": 12,
-          "sitsOut": 0.25,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "polysaw", "weight": 3}, {"id": "drawbar", "weight": 2}, {"id": "epiano", "weight": 2}]},
           "strum": 22
         },
@@ -45,8 +45,8 @@
           "voice": "epiano",
           "level": 0.3,
           "randomness": 0.2,
-          "entersAt": 8,
           "sitsOut": 0.3,
+          "entersAt": 8,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 3}, {"id": "drawbar", "weight": 2}, {"id": "marimba", "weight": 2}]}
         },
         "melody": {
@@ -55,9 +55,9 @@
           "level": 0.6,
           "randomness": {"min": 0.25, "max": 0.45},
           "entersAt": 4,
-          "scaleCents": [0, 300, 500, 600, 700, 1000], "restBars": 2, "listens": 0.8, "fromBass": 0.85,
-          "sitsOut": 0.1,
-          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 5}, {"id": "drawbar", "weight": 4}]},
+          "spreadSteps": 2,
+          "scaleCents": [0, 300, 500, 600, 700, 1000], "restBars": 2, "listens": 0.8,
+          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 5}, {"id": "drawbar", "weight": 4}, {"id": "sync", "weight": 1}]},
           "motifRule": {"chance": 0.35, "when": "phrase", "order": "weight", "pool": null}
         },
         "bass": {
@@ -67,7 +67,6 @@
           "randomness": 0.3,
           "entersAt": 0,
           "walking": 1,
-          "walkingFigure": 0.8,
           "walkingSlide": 0.4,
           "walkingSkips": 0.12,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "double", "weight": 1}]},
@@ -82,7 +81,6 @@
           "level": 0.42,
           "randomness": 0.15,
           "entersAt": 2,
-          "sitsOut": 0.1,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "acoustic", "weight": 1}]}
         }
       },
@@ -106,6 +104,12 @@
           "drawbar": {
             "organ": {"rotary": "slow", "rotaryDepth": 0.8},
             "sends": {"reverb": 0.3, "delay": 0}
+          },
+          "sync": {
+            "pulse": {"ratio": 1, "slave": "saw", "width": 0.5},
+            "filter": {"type": "lowpass", "cutoff": {"min": 40, "max": 1800}, "q": 1.1, "envAmount": 0},
+            "adsr": {"attack": 0.012, "decay": 0.5, "sustain": 0.55, "release": 0.16},
+            "sends": {"reverb": 0.3, "delay": 0}
           }
         },
         "arp": {
@@ -117,7 +121,6 @@
         "percussion": {"acoustic": {"sends": {"reverb": 0.3, "delay": 0}}}
       }
     },
-    "loosens": {"from": 0.1, "bars": 8},
     "energyArc": [{"value": "waves", "weight": 1}],
     "dissonanceRange": [0, 0.05],
     "densityBias": 1
