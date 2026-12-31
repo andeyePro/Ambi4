@@ -43,7 +43,7 @@
           "level": 0.6,
           "randomness": {"min": 0.25, "max": 0.45},
           "entersAt": 0,
-          "scaleCents": [0, 300, 500, 600, 700, 1000], "restBars": 2,
+          "scaleCents": [0, 300, 500, 600, 700, 1000],
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "tines", "weight": 1}]},
           "motifRule": {"chance": 0.35, "when": "phrase", "order": "weight", "pool": null}
         },
