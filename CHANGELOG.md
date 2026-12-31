@@ -2,6 +2,10 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 22: 12-Bar Blues leaves its lead's second two bars free**
+  - The melody of **12-Bar Blues** plays two bars and rests two, so the bass, piano and kit are heard answering it. It is Leaves free on the melody's row in Rules. The genre's frozen sound digests moved on purpose; no other genre changed.
+  - js-yaml, a tool used to test the site, is updated for a security advisory.
+
 - [x] **27.0 beta 21: a band in one room**
   - **Double bass**: the breathy noise of the finger is quieter, and **Finger** (in its editor) sets it. Notes in a walking line vary more in volume.
   - **Acoustic kit**: a lower, fuller kick, and three new dials. **Vary**: how much each hit differs from the last. **Bury**: how often the kick's beater stays in the head. **Buzz**: how loudly the snare rattles when the bass plays, which it does only while the kit is playing.
