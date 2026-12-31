@@ -43,7 +43,7 @@
           "level": 0.6,
           "randomness": {"min": 0.25, "max": 0.45},
           "entersAt": 0,
-          "scaleCents": [0, 300, 500, 600, 700, 1000],
+          "scaleCents": [0, 300, 500, 600, 700, 1000], "listens": 0.8,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "tines", "weight": 1}]},
           "motifRule": {"chance": 0.35, "when": "phrase", "order": "weight", "pool": null}
         },
@@ -59,7 +59,7 @@
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "double", "weight": 1}]},
           "walkingHolds": 0.18,
           "walkingGhosts": 0.14,
-          "walkingTriplets": 0.08
+          "walkingTriplets": 0.08, "walkingListens": 0.8
         },
         "texture": {"state": "off", "voice": "wash", "level": 0.1, "randomness": 0.2},
         "percussion": {

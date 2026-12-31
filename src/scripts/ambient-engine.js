@@ -48,6 +48,7 @@ import {
 } from './written-chords.js';
 import { WALKING_FIELDS, walkLine, walkOpening, walkTurns } from './walking-bass.js';
 import { scaleCentsOf } from './melody-scales.js';
+import { bassHears, leadHears } from './listening.js';
 export { WALKING_FIELDS };
 export {
   CHORD_QUALITIES, WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, isWrittenSlot, parseWrittenChord, splitWrittenChord,
@@ -2946,8 +2947,9 @@ function sanitiseTabRule(value, base, tabs, nullableChance) {
 export const MOTIF_SHAPES = Object.freeze(['rise', 'fall', 'arch', 'dip', 'own']);
 export const MOTIF_RULE_WHEN = Object.freeze(['phrase', 'section', 'piece']);
 /** The melody's own numbers, each with its most; absent for 0. `restBars`: how
- * many bars at the end of every four it leaves free. */
-export const MELODY_FEEL = Object.freeze({ restBars: 3 });
+ * many bars at the end of every four it leaves free. `listens`: how often a
+ * note of it takes notice of the bass (listening.js). */
+export const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1 });
 /** The pad's: `strum`, the milliseconds between one note of a chord and the next. */
 export const PAD_FEEL = Object.freeze({ strum: 120 });
 export const STABS_MAX = 4;
@@ -4928,7 +4930,7 @@ export const NOTE_SOURCES = Object.freeze({
   // into the next root / its short note before a beat / a hand-sequenced step /
   // floor / final bar
   bass: Object.freeze(['groove-root', 'groove-fifth', 'groove-octave', 'approach', 'owed-root',
-    'walk', 'walk-in', 'walk-skip', 'step', 'cover', 'closing']),
+    'walk', 'walk-in', 'walk-skip', 'walk-ghost', 'walk-triplet', 'walk-answer', 'step', 'cover', 'closing']),
   // a cell note as developed / one a dissonance draw leant off it / a grace
   // note / the phrase-ending chord tone / a hand-sequenced step / floor
   melody: Object.freeze(['motif', 'lean', 'grace', 'cadence', 'step', 'cover']),
@@ -12888,7 +12890,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function queueBass(beat, at, nudge, durationAt, note) {
     const pulse = pulseAtBeat(beat);
-    bassQueue.push({ pulse, offset: at - bar.starts[pulse], nudge, durationAt, note });
+    bassQueue.push({ beat, pulse, offset: at - bar.starts[pulse], nudge, durationAt, note });
     const floor = currentBarTime;
     const ceiling = floor + bar.duration - 1e-4;
     const when = clamp(floor + at * bar.secPerBeat + nudge, floor, Math.max(floor, ceiling));
@@ -13256,6 +13258,57 @@ export function createEngine(initialParams, options = {}) {
   /** A melody note's pitch in octave 4: its step from the chord, or in the melody's own scale. */
   const melodyMidi = (note) => (note.own ? scaleDegreeToMidi(note.degree, note.own, bar.rootPc, 4)
     : scaleDegreeToMidi(chordAtBeat(note.beat).degree + note.degree, scaleAtBeat(note.beat), bar.rootPc, 4));
+
+  /**
+   * The lead and the bass take notice of each other, as far as each one's
+   * Listens says (listening.js). Both have written their bar by now and neither
+   * has played it. The draws are the bar's own, so a repeat hears what it heard.
+   */
+  function hearEachOther() {
+    const ofLead = params.tracks.melody.listens ?? 0;
+    const ofBass = params.tracks.bass.walkingListens ?? 0;
+    if (!(ofLead > 0 || ofBass > 0) || !bassQueue.length) return;
+    const written = JSON.stringify([bassQueue.map(({ note }) => note.midi), melodyPlan.notes.map(({ beat, degree }) => [beat, degree])]);
+    const atOf = (entry) => bar.starts[entry.pulse] + entry.offset;
+    if (ofLead > 0 && !isManual('melody')) {
+      const starts = new Set((barChords ?? (currentBarNumber === chordStartBar ? [{ beat: 0 }] : [])).map(({ beat }) => beat));
+      const steps = scale().length;
+      let landed = false;
+      const notes = leadHears({
+        notes: melodyPlan.notes.map((note) => ({ ...note, at: swung(note.beat, 'melody'), secPerBeat: bar.secPerBeat })),
+        bass: bassQueue.map((entry) => ({ at: atOf(entry), until: atOf(entry) + entry.durationAt(bar.secPerBeat) / bar.secPerBeat, midi: entry.note.midi, nudge: entry.nudge })),
+        amount: ofLead,
+        random: seededStream(walkHash('lead hears', written)),
+        pitch: (note) => melodyMidi(note) + (note.bend ?? 0),
+        home: (note) => (note.own ? nearestToneIn(note.own, note.degree, chordAtBeat(note.beat))
+          : nearestChordTone(note.degree, steps, triadSteps(chordAtBeat(note.beat)))),
+        // The first note in the first beat of a chord.
+        changes: (beat) => {
+          const from = [...starts].find((start) => beat >= start && beat < start + 1);
+          if (from === undefined || landed === from) return false;
+          landed = from;
+          return true;
+        },
+      });
+      melodyPlan = { ...melodyPlan, notes };
+    }
+    if (ofBass > 0 && !isManual('bass')) {
+      const line = bassQueue.map((entry) => ({ entry, at: atOf(entry), midi: entry.note.midi, velocity: entry.note.velocity, source: entry.note.source }))
+        .sort((a, b) => a.at - b.at);
+      const heard = bassHears({
+        line,
+        lead: isActive('melody') ? melodyPlan.notes.map((note) => swung(note.beat, 'melody')) : [],
+        amount: ofBass,
+        random: seededStream(walkHash('bass hears', written)),
+      });
+      bassQueue = heard.line.map(({ entry, velocity }) => ({ ...entry, note: { ...entry.note, velocity: clamp(velocity, 0.05, 1) } }));
+      for (const { before, midi, velocity } of heard.answers) {
+        const beat = before.entry.beat - 0.5;
+        const at = swung(beat, 'bass');
+        queueBass(beat, at, before.entry.nudge, (spb) => 0.6 * (before.at - at) * spb, { midi, velocity: clamp(velocity, 0.05, 1), source: 'walk-answer' });
+      }
+    }
+  }
 
   /** The step of `scale` nearest `step` within a quarter tone of a note of `chord`: where such a phrase ends. */
   function nearestToneIn(scale, step, chord) {
@@ -14411,6 +14464,7 @@ export function createEngine(initialParams, options = {}) {
       ? planFor('melody', isManual('melody') ? undefined : phraseBar,
         () => planMelody(intensity)) : emptyMelodyPlan();
     melodyShift = melodyOctave(melodyPlan);
+    hearEachOther();
     // The answering instrument takes the melody's bar; it does not also play
     // its own, or the answer arrives underneath an arpeggio of itself.
     responder = melodyPlan.notes.length ? once('responder', responderTrack) : null;

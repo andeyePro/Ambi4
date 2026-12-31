@@ -1833,7 +1833,7 @@ const VOICES: Record<string, [string, string][]> = {
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
       walking: 'Walk', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
-      walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets',
+      walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets', walkingListens: 'Listens', listens: 'Listens',
       scaleCents: 'Melody scale', restBars: 'Leaves free', stabs: 'Chord rhythm', strum: 'Strum',
       driftShape: 'Spread shape', driftBars: 'Spread length', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
@@ -3285,7 +3285,7 @@ const VOICES: Record<string, [string, string][]> = {
       const sent = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.tracks : params.tracks;
       if ([sent, own, params.genreRules?.perTrack].some((t) => t?.melody?.scaleCents?.length > 0 || t?.melody?.restBars > 0
         || t?.pad?.stabs?.length > 0 || t?.pad?.strum > 0
-        || t?.bass?.walkingHolds > 0 || t?.bass?.walkingGhosts > 0 || t?.bass?.walkingTriplets > 0)) return SHARE_SCHEMA_FEEL;
+        || t?.bass?.walkingHolds > 0 || t?.bass?.walkingGhosts > 0 || t?.bass?.walkingTriplets > 0 || t?.bass?.walkingListens > 0 || t?.melody?.listens > 0)) return SHARE_SCHEMA_FEEL;
       if (formed) return SHARE_SCHEMA_FORM;
       if (written) return SHARE_SCHEMA_WRITTEN;
       const routed = Array.isArray(params.routing) && params.routing.length > 0;
@@ -5371,7 +5371,7 @@ const VOICES: Record<string, [string, string][]> = {
             for (const key of ['voiceRule', 'voiceWeights', 'grooveRule', 'variantRule', 'fillRule']) {
               if (!isPlainObject(t[key])) t[key] = null;
             }
-            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets'] : t === p.tracks.melody ? ['restBars'] : t === p.tracks.pad ? ['strum'] : [])]) {
+            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens'] : t === p.tracks.melody ? ['restBars', 'listens'] : t === p.tracks.pad ? ['strum'] : [])]) {
               if (typeof t[key] !== 'number') t[key] = null;
             }
             if (t === p.tracks.melody && !Array.isArray(t.scaleCents) && !(t.blueNotes > 0)) t.scaleCents = null;

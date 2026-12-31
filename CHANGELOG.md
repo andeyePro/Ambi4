@@ -2,6 +2,12 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 22: a lead and a bass that listen to each other**
+  - **Listens**, a new dial on the melody's and the bass's rows in Rules, for any genre. The melody lands with the bass's beat, starts each chord on one of its notes and moves off notes that would grind against the bass. The bass keeps out of the way while the melody plays, and plays up where it leaves a gap.
+  - **12-Bar Blues** has both at 80%. Notes of the two struck together that grind fell from 9% to about 3%.
+  - js-yaml, a tool used to test the site, is updated for a security advisory.
+  - The frozen sound digests of 12-Bar Blues moved on purpose. No other genre or preset changed.
+
 - [x] **27.0 beta 21: a band in one room**
   - **Double bass**: the breathy noise of the finger is quieter, and **Finger** (in its editor) sets it. Notes in a walking line vary more in volume.
   - **Acoustic kit**: a lower, fuller kick, and three new dials. **Vary**: how much each hit differs from the last. **Bury**: how often the kick's beater stays in the head. **Buzz**: how loudly the snare rattles when the bass plays, which it does only while the kit is playing.
