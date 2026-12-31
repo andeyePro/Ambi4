@@ -247,6 +247,8 @@ test('sanitise: arp.phase is sparse — absent by default, set, clamped, cleared
     'a partial that does not mention it keeps it');
   assert.equal(engineModule.sanitiseParams({ arp: { phase: 'fast' } }, set).arp.phase, 1.5,
     'a non-number keeps what was there');
+  assert.deepEqual(engineModule.sanitiseParams({ arp: { phase: { min: 0.5, max: 2 } } }).arp.phase, { min: 0.5, max: 2 }, 'a spread is kept');
+  assert.deepEqual(engineModule.sanitiseParams({ arp: { gate: { min: 0.3, max: 0.9 } } }).arp.gate, { min: 0.3, max: 0.9 }, 'and so is the gate\'s');
 });
 
 test('genres: Minimalism and Phase Music compile a phase copy; every other genre compiles exactly the arp it did', () => {

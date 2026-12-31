@@ -63,7 +63,7 @@
     "instrumentation": {
       "perTrack": {
         "pad": {
-          "state": "on",
+          "state": "auto",
           "voice": "warm",
           "voiceRule": {
             "chance": null,
@@ -76,9 +76,8 @@
               }
             ]
           },
-          "level": 0.75,
-          "randomness": 0.15,
-          "entersAt": 0
+          "level": 0.45,
+          "randomness": 0.15
         },
         "arp": {
           "state": "on",
@@ -129,19 +128,19 @@
         },
         "percussion": {
           "state": "off",
-          "voice": "tick",
+          "voice": "hand",
           "voiceRule": {
             "chance": null,
             "when": "section",
             "order": "weight",
             "pool": [
               {
-                "id": "tick",
+                "id": "hand",
                 "weight": 1
               }
             ]
           },
-          "level": 0.11,
+          "level": 0.3,
           "randomness": 0.1
         }
       },
@@ -168,5 +167,23 @@
       }
     }
   },
-  "fallbackLists": null
+  "fallbackLists": {
+    "grooves": [
+      {
+        "low": "x--x---x--x-x---",
+        "mid": "--x-xx--x--x--xx",
+        "high": "x-xx-xx-x-xx-xx-"
+      },
+      {
+        "low": "x--x---x--x-x---",
+        "mid": "x-xx--x--x--xx--",
+        "high": "x-xx-xx-x-xx-xx-"
+      },
+      {
+        "low": "x--x---x--x-x---",
+        "mid": "x--x--x--xx--x-x",
+        "high": "x-xx-xx-x-xx-xx-"
+      }
+    ]
+  }
 }

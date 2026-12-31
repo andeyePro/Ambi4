@@ -20,7 +20,7 @@ export function createGenreRules(page) {
     infoButton, isPlainObject, BLANK_GENRE, TRACK_IDS_BUILTIN, clamp, CHORD_NUMERALS, describe, sayUnderDials, ruleLevel,
     NUMERAL_CHOICES, voiceSetOf, VOICE_LABELS, MOODS, OTHER_MOOD, pctFormat, pctParse, arpPhaseFormat,
     arpAdditiveFormat, MOTIF_SHAPE_WORDS, ARP_PHASE_MAX, ARP_ADDITIVE_MAX, ARP_ADDITIVE_MODES, arpPhaseHint,
-    arpAdditiveHint, ARP_PHASE_REFUSED, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT, USER_GENRE_PREFIX,
+    arpAdditiveHint, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT, USER_GENRE_PREFIX,
     USER_GENRE_CAP, randomSeed, deepMerge, registerGenreTable, compileGenreParams, releaseLinkHold,
     settingsFromGenre, currentGenre, parkEditedVoices, syncGenreRulesUI, genreWithOverrides,
     recordCleanGenreKit, syncGenreUI, renderProgression, loadParamsSnapshot, GENRE_BY_SLUG, persistable, isUserGenreSlug,
@@ -170,15 +170,16 @@ export function createGenreRules(page) {
   // their grooves; the pad has no event rate).
   const SHARE_TRACKS = Object.freeze(['arp', 'melody', 'texture']);
   /** The arp's process as the compiler reads it, from the model's or a file's shape. */
-  function processOf(phase, every, mode, figure) {
+  function processOf(phase, every, mode, figure, gate) {
     const out = {};
-    if (Number(phase) > 0) out.arpPhase = Math.round(Number(phase) * 10) / 10;
+    if (phase && phase[1] > 0) out.arpPhase = spanBack(phase.map((v) => Math.round(v * 10) / 10));
+    if (gate) out.arpGate = spanBack(gate);
     if (Number(every) >= 1) out.arpAdditive = { every: Math.round(Number(every)), mode: mode === 'grow-shrink' ? 'grow-shrink' : 'grow' };
     if (isPlainObject(figure) && /x/i.test(figure.steps || '')) out.arpFigure = { rate: figure.rate, pattern: figure.pattern, octaves: figure.octaves, steps: figure.steps };
     return out;
   }
   const fileProcess = (p) => (isPlainObject(p)
-    ? processOf(p.arpPhase, isPlainObject(p.arpAdditive) ? p.arpAdditive.every : 0, isPlainObject(p.arpAdditive) ? p.arpAdditive.mode : 'grow', p.arpFigure)
+    ? processOf(spanOf(p.arpPhase), isPlainObject(p.arpAdditive) ? p.arpAdditive.every : 0, isPlainObject(p.arpAdditive) ? p.arpAdditive.mode : 'grow', p.arpFigure, spanOf(p.arpGate))
     : {});
   /** A typed list of numbers ("0 2 4", commas allowed); a word that is not one reads NaN, which the check names. */
   const numberList = (text) => String(text ?? '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
@@ -411,7 +412,7 @@ export function createGenreRules(page) {
       })),
       process: (() => {
         const p = fileProcess(rules.process);
-        return { phase: p.arpPhase || 0, every: p.arpAdditive ? p.arpAdditive.every : 0, mode: p.arpAdditive ? p.arpAdditive.mode : 'grow', figure: p.arpFigure ? { ...p.arpFigure } : null };
+        return { phase: spanOf(p.arpPhase || 0), gate: spanOf(p.arpGate), every: p.arpAdditive ? p.arpAdditive.every : 0, mode: p.arpAdditive ? p.arpAdditive.mode : 'grow', figure: p.arpFigure ? { ...p.arpFigure } : null };
       })(),
       cluster: Number.isFinite(rules.cluster) ? rules.cluster : null,
       perTrack: Object.fromEntries(TRACK_IDS_BUILTIN.map((id) => {
@@ -916,6 +917,7 @@ export function createGenreRules(page) {
             hint: 'How often the bass walks: a note on every beat, stepping through the chord and arriving on the next one\u2019s root. 0 never, 100 every chord; between, each chord is walked or grooved by chance. A walked chord has every beat however low the Density. "more" below adds slides, skips, held notes, ghosts and triplets. Steps you write in the bass grid play instead.',
           });
         }
+        if (id === 'pad') strumDial(dials);
         if (id === 'melody') {
           rulesSpanDial(dials, 'essence.perTrack.melody.restBars', spanOf(spec.restBars ?? 0), (pair) => { spec.restBars = Math.round(pair[0]); }, {
             label: 'Leaves free', min: 0, max: MELODY_FEEL.restBars, step: 1, span: false, format: (v) => (v ? `${v} of 4 bars` : 'none'),
@@ -936,7 +938,7 @@ export function createGenreRules(page) {
       const { scaleCents } = m.perTrack.melody;
       rulesFold(lineupMore, 'scale', `Melody scale: ${scaleCents.length ? scaleCentsWords(scaleCents) : 'follows the chords'}`, renderMelodyScale);
       const stabs = m.perTrack.pad.stabs;
-      rulesFold(lineupMore, 'stabs', `Chord rhythm: ${stabs.length ? `the pad strikes its chords in ${stabs.length === 1 ? 'one bar' : `${stabs.length} bars, in turn`}` : 'none, so the pad holds each chord'}${m.perTrack.pad.strum > 0 ? `, strummed ${m.perTrack.pad.strum} ms a note` : ''}`, renderChordRhythm);
+      rulesFold(lineupMore, 'stabs', `Chord rhythm: ${stabs.length ? `the pad strikes its chords in ${stabs.length === 1 ? 'one bar' : `${stabs.length} bars, in turn`}` : 'none, so the pad holds each chord'}`, renderChordRhythm);
       rulesFold(lineupMore, 'walking', 'Walking bass: slides, skips and a player\u2019s own turns, where Walk is above 0', renderWalkingBass);
     }
     // The mood, beside Save genre: where the picker groups the genre.
@@ -1026,14 +1028,10 @@ export function createGenreRules(page) {
         stabs.push('x-------x-------');
       }, 'secondary-button rules-add'));
     }
-    renderStrum(box);
   }
 
   /** How far apart the notes of a chord are struck. */
-  function renderStrum(box) {
-    const dials = document.createElement('div');
-    dials.className = 'rules-dials';
-    box.append(dials);
+  function strumDial(dials) {
     const { pad } = page.rulesModel.perTrack;
     rulesSpanDial(dials, 'essence.perTrack.pad.strum', spanOf(pad.strum ?? 0), (pair) => { pad.strum = Math.round(pair[0]); }, {
       label: 'Strum', min: 0, max: PAD_FEEL.strum, step: 1, span: false, format: (v) => (v ? `${v} ms` : 'together'),
@@ -1072,7 +1070,8 @@ export function createGenreRules(page) {
   function arpProcessWords(p) {
     const parts = [];
     if (p.figure) parts.push(`one figure, in ${p.figure.rate}s`);
-    if (p.phase > 0) parts.push(`phase ${arpPhaseFormat(p.phase)}`);
+    if (p.phase[1] > 0) parts.push(`phase ${[...new Set(p.phase)].map(arpPhaseFormat).join(' to ')}`);
+    if (p.gate) parts.push(`gate ${[...new Set(p.gate)].map(pctFormat).join(' to ')}`);
     if (p.every >= 1) parts.push(`additive ${arpAdditiveFormat(p.every)}${p.mode === 'grow-shrink' ? ', then back' : ''}`);
     return parts.length ? parts.join('; ') : 'none';
   }
@@ -1182,8 +1181,12 @@ export function createGenreRules(page) {
     const dials = document.createElement('div');
     dials.className = 'rules-dials';
     box.append(dials);
-    rulesSpanDial(dials, 'essence.process.arpPhase', spanOf(m.process.phase), (pair) => { m.process.phase = Math.round(pair[0] * 10) / 10; }, {
-      label: 'Phase', min: 0, max: ARP_PHASE_MAX, step: 0.1, span: false, format: arpPhaseFormat, hint: arpPhaseHint(false), refused: ARP_PHASE_REFUSED,
+    rulesSpanDial(dials, 'essence.process.arpPhase', m.process.phase, (pair) => { m.process.phase = pair; }, {
+      label: 'Phase', min: 0, max: ARP_PHASE_MAX, step: 0.1, format: arpPhaseFormat, hint: arpPhaseHint(false),
+    });
+    rulesSpanDial(dials, 'essence.process.arpGate', m.process.gate ?? spanOf(0.6), (pair) => { m.process.gate = pair; }, {
+      label: 'Gate', min: 0.1, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
+      hint: 'How long each note of the arp lasts, as a share of its step: low is clipped, high runs the notes together. A spread lets it change as the piece goes on.',
     });
     let shapeRow = null;
     rulesSpanDial(dials, 'essence.process.arpAdditive', spanOf(m.process.every), (pair) => {
@@ -1904,7 +1907,7 @@ export function createGenreRules(page) {
         out.lengths = numberList(cell.lengths);
         return out;
       }),
-      process: m.process ? processOf(m.process.phase, m.process.every, m.process.mode, m.process.figure) : {},
+      process: m.process ? processOf(m.process.phase, m.process.every, m.process.mode, m.process.figure, m.process.gate) : {},
       cluster: Number.isFinite(m.cluster) ? m.cluster : null,
       // Rebuild rule: a loop weighing 1 stays a plain string (the files'
       // own spelling); any other weight is `{ value, weight }`. The same
@@ -2230,7 +2233,9 @@ export function createGenreRules(page) {
       if (!isPlainObject(mine)) continue;
       const own = isPlainObject(genre.essence?.instrumentation?.perTrack?.[id]) ? genre.essence.instrumentation.perTrack[id] : null;
       const row = landWholeLineUp ? edited.essence?.instrumentation?.perTrack?.[id]
-        : (ruledTracks.includes(id) && overrides.perTrack ? overrides.perTrack[id] : null);
+        : ruledTracks.includes(id) && overrides.perTrack ? overrides.perTrack[id]
+          // Set back to what the genre says is a change too, from the row last applied.
+          : isPlainObject(lastRuled[id]) ? own : null;
       const fresh = landWholeLineUp ? Boolean(row) : row && canonicalJson(row) !== canonicalJson(lastRuled[id]);
       // FIELD by field (2026-11-06 hunt): every stock row defines state,
       // voice, level and randomness, so "the row defines it" landed all

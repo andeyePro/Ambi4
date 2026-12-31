@@ -1873,8 +1873,6 @@ try {
       ['Drift rate', /pace every other/],
       ['Chance', /already a chance/],
       ['Octaves', /span of the figure/],
-      ['Gate', /articulation of the figure/],
-      ['Phase', /back in unison/],
       ['Additive', /build-up IS the movement/],
       [/^Block \d+ intensity$/, /blocks themselves/],
       // 2026-10-23: three that DREW a span the engine never received (the
@@ -4236,7 +4234,7 @@ try {
       // v0.0.64: only the two genres the owner did not criticise are offered.
       // The rest still exist as files — that is what keeps old share links
       // playing — and must not appear in the picker.
-      const PUBLIC = new Set(['synthwave', 'techno-tools', 'blues', 'slow-blues', 'phase-music']);
+      const PUBLIC = new Set(['synthwave', 'techno-tools', 'blues', 'phase-music']);
       const HIDDEN = new Set(genres.map((g) => g.slug).filter((s) => !PUBLIC.has(s)));
       const shownButHidden = genres
         .filter((genre) => HIDDEN.has(genre.slug) && values().includes(`g:${genre.slug}`))
@@ -5209,6 +5207,18 @@ try {
     if (hidRest) {
       hideRest.checked = false;
       hideRest.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+
+    // -- a voice changed in Rules, then set back, is the genre's own again ----
+    await pick('g:synthwave', () => engine.getParams().genre === 'synthwave');
+    await open();
+    for (const [voice, note] of [['warm', 'changed'], ['polysaw', 'set back']]) {
+      const select = doc.querySelector('.rules-lineup-row[data-track="pad"] .rules-voice-pick');
+      if (!select) { failures.push('rules voice: the pad row has no voice list'); break; }
+      select.value = voice;
+      select.dispatchEvent(new window.Event('change', { bubbles: true }));
+      applyRules(doc);
+      if (!(await waitUntil(() => engine.getParams().tracks.pad.voice === voice))) failures.push(`rules voice: the pad ${note} to ${voice} still plays ${engine.getParams().tracks.pad.voice}`);
     }
 
     // -- stock genres show them ---------------------------------------------

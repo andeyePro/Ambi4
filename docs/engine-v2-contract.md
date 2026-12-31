@@ -3753,7 +3753,7 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
 The stock genre **12-Bar Blues** (slug `blues`) is the piano's blues scale and a chord
 rhythm with written chords (the slow-change
 and quick-change twelve bars, equally likely), a walking double bass and a swung acoustic kit.
-**Slow Blues** (`slow-blues`) is the same band at 48 to 60 bpm. No melody is
+**Slow Blues** (`slow-blues`), the same band at 48 to 60 bpm, is not offered in the picker; links to it play. No melody is
 stored in either: the notes are drawn like any genre's.
 
 Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
@@ -3764,7 +3764,10 @@ Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
 of 1 to 16. It compiles to the arp's Manual settings, the mask repeated to fill
 its sixteen steps, with no draw; absent, the arp stays on Auto. Rules shows it in
 the Line-up's "more", Arp process. The stock genre **Phase Music** (`phase-music`)
-is one figure with `arpPhase`. Gated by `tests/genre-rebuild-coverage.mjs`.
+is one figure with `arpPhase`; its percussion, off until turned on, is three hand-drum
+patterns. `essence.process.arpGate` is the arp's gate. `arp.phase`, `arp.gate`, `arpPhase` and
+`arpGate` each take a number or `{ min, max }`, walked a step a bar like any spread; the
+phase copy's lag is a running sum, so a wandering phase never jumps. Gated by `tests/genre-rebuild-coverage.mjs`.
 
 ## The band instruments
 
@@ -3779,7 +3782,13 @@ wander draws one.
 The bass publishes `pluck`: Damping 0.4 and Brightness 0.5 are the instrument as
 measured. `grain` in its model is each measured pitch's own mix of harmonics, and
 every pluck varies by the spread measured between plucks of one note. The kick is
-tuned to 50 Hz, lower than the drum recorded. A walking line keeps to `WALK_RANGE`
+tuned to 46 Hz, lower than the drum recorded.
+
+`pluck.finger` (0..1, 0.3) scales the finger's noise. The kit publishes `strike`:
+`vary` (0.6) is how far one hit differs from the next in place, ring, pitch and brightness;
+`bury` (0.4) how often the kick's beater stays in the head, a shorter, drier note; `buzz`
+(0.4) how loudly the snare's wires answer a bass note, which they do only while percussion
+plays on this kit. The bass's Randomness also spreads how loud each walked note is. A walking line keeps to `WALK_RANGE`
 (MIDI 28 to 47), its roots in the bottom octave. The kit has no `shape1`: its sounds are not
 oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first bar;
 until it is there, or with no AudioWorklet, a plain stand-in plays.

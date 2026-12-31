@@ -167,7 +167,7 @@ export const RECIPE_FIELDS = Object.freeze([
   { path: 'arp.steps', label: 'Arp steps', kind: 'json' },
   // v0.0.217: the phase process — percent slower the arp's copy runs. Sparse:
   // absent (no copy) on every piece that does not ask for one.
-  { path: 'arp.phase', label: 'Arp phase', kind: 'number' },
+  { path: 'arp.phase', label: 'Arp phase', kind: 'range' },
   // v0.0.228: the additive process — { every, mode }. Sparse the same way.
   { path: 'arp.additive', label: 'Arp additive', kind: 'json' },
   { path: 'patches', label: 'Patches', kind: 'json' },

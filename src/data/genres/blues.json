@@ -78,7 +78,7 @@
             "source": {"shape1": 1, "shape2": 0, "mix": 0.35, "detune": 5},
             "filter": {"type": "lowpass", "cutoff": 1700, "q": 0.8, "envAmount": 0.5},
             "adsr": {"attack": 0.004, "decay": 0.28, "sustain": 0.18, "release": 0.12},
-            "sends": {"reverb": 0.12, "delay": 0}
+            "sends": {"reverb": 0.3, "delay": 0}
           }
         },
         "melody": {
@@ -86,10 +86,11 @@
             "filter": {"type": "lowpass", "cutoff": 2200, "q": 0.8, "envAmount": 0},
             "fm": {"ratio": 1, "depth": 0.6, "bite": 0.12},
             "adsr": {"attack": 0.008, "decay": 1.8, "sustain": 0, "release": 0.2},
-            "sends": {"reverb": 0.35, "delay": 0.08}
+            "sends": {"reverb": 0.3, "delay": 0}
           }
         },
-        "bass": {"double": {"sends": {"reverb": 1, "delay": 0}}}
+        "bass": {"double": {"sends": {"reverb": 1, "delay": 0}}},
+        "percussion": {"acoustic": {"sends": {"reverb": 0.3, "delay": 0}}}
       }
     },
     "energyArc": [{"value": "waves", "weight": 1}],

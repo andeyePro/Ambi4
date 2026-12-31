@@ -46,7 +46,8 @@ export function createModalNote(options) {
   for (let i = 0; i < count; i++) {
     const f = m[i * 5];
     if (!(f > 0) || f > sr * 0.45) continue;
-    const phase = random() * 2 * Math.PI;
+    // A drum head starts from rest; a string is let go anywhere in its swing.
+    const phase = random() * (o.drop ? 0.5 : 2 * Math.PI);
     hz[live] = f;
     re[live] = Math.sin(phase);
     im[live] = Math.cos(phase);

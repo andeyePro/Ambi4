@@ -48,7 +48,7 @@ const PROBE = async (url) => {
       return Math.sqrt(d / p);
     };
     const nothing = await difference({});
-    for (const over of [{ damping: 1 }, { brightness: 1 }, { position: 0.5 }]) {
+    for (const over of [{ damping: 1 }, { brightness: 1 }, { position: 0.5 }, { finger: 1 }]) {
       rows.push({ voice: `${set}.${id}`, dial: Object.keys(over)[0], moved: await difference(over), nothing });
     }
   }
@@ -56,6 +56,30 @@ const PROBE = async (url) => {
     const x = await render('percussion', 'acoustic', { kind, velocity: 1, duration: 0.2 });
     const stand = await render('percussion', 'acoustic', { kind, velocity: 1, duration: 0.2 }, null, false);
     rows.push({ voice: `kit.${kind}`, peak: peakOf(x), stand: peakOf(stand), first: Math.abs(x[Math.round(0.1 * SR) + 1]) });
+  }
+  // The kit's own three dials.
+  const kit = (over) => { const p = JSON.parse(JSON.stringify(VOICES.percussion.acoustic.defaults)); Object.assign(p.strike, over); return p; };
+  const power = (x, from, to) => { let e = 0; for (let i = Math.round(from * SR); i < Math.round(to * SR); i++) e += x[i] ** 2; return e; };
+  const hits = async (kind, over, n = 8) => {
+    const ctx = new OfflineAudioContext(1, SR * n, SR);
+    await prepareModalNotes(ctx);
+    let seed = 11;
+    Math.random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < n; i++) VOICES.percussion.acoustic.play(ctx, ctx.destination, { when: i + 0.1, duration: 0.2, velocity: 0.8, pan: 0, kind, midi: null }, kit(over));
+    const x = (await ctx.startRendering()).getChannelData(0);
+    return Array.from({ length: n }, (_, i) => ({ loud: 10 * Math.log10(power(x, i + 0.1, i + 0.9)), tail: 10 * Math.log10(power(x, i + 0.35, i + 0.9) / power(x, i + 0.1, i + 0.9)) }));
+  };
+  const spread = (list) => Math.max(...list) - Math.min(...list);
+  const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+  for (const kind of ['low', 'mid', 'high']) {
+    const alike = await hits(kind, { vary: 0, bury: 0 }); const varied = await hits(kind, { vary: 1, bury: 0 });
+    rows.push({ voice: `kit.${kind}`, dial: 'vary', moved: spread(varied.map((h) => h.tail)) / 10, nothing: spread(alike.map((h) => h.tail)) / 10 });
+  }
+  const bounced = await hits('low', { vary: 0, bury: 0 }); const buried = await hits('low', { vary: 0, bury: 1 });
+  rows.push({ voice: 'kit.low', dial: 'bury', moved: (mean(bounced.map((h) => h.tail)) - mean(buried.map((h) => h.tail))) / 10, nothing: 0 });
+  for (const buzz of [0, 1]) {
+    const x = await render('percussion', 'acoustic', { kind: 'mid', midi: null, buzz: 41, velocity: 0.8, duration: 0.3 }, kit({ buzz }));
+    rows.push({ voice: 'kit.mid', dial: `buzz ${buzz}`, level: peakOf(x), first: Math.abs(x[Math.round(0.1 * SR) + 1]) });
   }
   return rows;
 };
@@ -74,6 +98,7 @@ export default async function drive(page) {
     const name = `${r.voice} ${r.midi ?? r.dial ?? ''}`;
     if ('peak' in r && !(r.peak > 0.02 && r.peak < 0.26)) problems.push(`${name}: peak ${r.peak.toFixed(3)}`);
     if ('first' in r && r.first > 0.01) problems.push(`${name}: starts at ${r.first.toFixed(3)}`);
+    if ('level' in r && (r.dial === 'buzz 0' ? r.level > 1e-4 : !(r.level > 0.002 && r.level < 0.1))) problems.push(`${name}: rattles at ${r.level.toFixed(4)}`);
     if ('cents' in r && Math.abs(r.cents) > 12) problems.push(`${name}: ${r.cents} cents off`);
     if ('moved' in r && !(r.moved > r.nothing + 0.05)) problems.push(`${name}: the dial moved ${r.moved.toFixed(3)}, two plays alike differ by ${r.nothing.toFixed(3)}`);
   }

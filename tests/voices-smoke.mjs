@@ -815,7 +815,7 @@ test('every voice publishes a complete, in-range default patch', () => {
       // v0.0.159: a kit also publishes each sound's own envelope in perKind.
       // v0.0.175: an FM voice also publishes its `fm` section (unit 4).
       // v0.0.176: an additive voice publishes its drawbars the same way.
-      const groups = Object.keys(defaults).filter((k) => !['perKind', 'fm', 'additive', 'modal', 'pluck', 'pulse'].includes(k)).sort();
+      const groups = Object.keys(defaults).filter((k) => !['perKind', 'fm', 'additive', 'modal', 'pluck', 'strike', 'pulse'].includes(k)).sort();
       assert.deepEqual(groups, ['adsr', 'filter', 'sends', 'source'],
         `${where}: wrong groups`);
       if (defaults.modal !== undefined) {
@@ -826,7 +826,7 @@ test('every voice publishes a complete, in-range default patch', () => {
       }
       if (defaults.pluck !== undefined) {
         assert.equal(VOICES[track][id].engineType, 'physical', `${where}: publishes pluck but is ${VOICES[track][id].engineType}`);
-        assert.deepEqual(Object.keys(defaults.pluck).sort(), ['brightness', 'damping', 'position'], `${where}.pluck: wrong fields`);
+        assert.deepEqual(Object.keys(defaults.pluck).sort(), ['brightness', 'damping', ...(track === 'bass' ? ['finger'] : []), 'position'], `${where}.pluck: wrong fields`);
       }
       if (defaults.additive !== undefined) {
         // Glass is hybrid (partials plus an FM shimmer); stab is additive outright.
@@ -1832,10 +1832,12 @@ test('controls: schema shape, and every applicable field exists in defaults', ()
       assert.ok(controls && typeof controls === 'object', `${where}: missing`);
       // v0.0.175: an FM voice also declares `fm: true`, and only an FM voice —
       // the section a voice exposes is the section it publishes.
-      assert.deepEqual(Object.keys(controls).filter((k) => !['fm', 'additive', 'modal', 'pluck', 'pulse'].includes(k)).sort(), ['adsr', 'filter', 'sends', 'source'],
+      assert.deepEqual(Object.keys(controls).filter((k) => !['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse'].includes(k)).sort(), ['adsr', 'filter', 'sends', 'source'],
         `${where}: wrong groups`);
       assert.equal('pulse' in controls, defaults.pulse !== undefined,
         `${where}: pulse control declared ${'pulse' in controls} but defaults publish ${defaults.pulse !== undefined}`);
+      assert.equal('strike' in controls, defaults.strike !== undefined, `${where}: the strike section is declared where it is published`);
+      if (defaults.strike) assert.deepEqual(Object.keys(defaults.strike).sort(), ['bury', 'buzz', 'vary'], `${where}.strike: wrong fields`);
       assert.equal('pluck' in controls, defaults.pluck !== undefined,
         `${where}: pluck control declared ${'pluck' in controls} but defaults publish ${defaults.pluck !== undefined}`);
       assert.equal('modal' in controls, defaults.modal !== undefined,

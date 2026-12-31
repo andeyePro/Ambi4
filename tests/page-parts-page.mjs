@@ -31,8 +31,9 @@ const html = readFileSync(new URL('index.html', dist), 'utf8');
   const first = [...html.matchAll(/(?:href|src)="\/_astro\/([^"]+\.js)"/g)].map((m) => m[1]);
   const total = [...new Set(first)].reduce((n, f) => n + kb(f), 0);
   // Written chords (the engine's table and the editor's) took 4 kB of this, and
-  // Jam reading and following any chord another 4.
-  check(total < 255, `the scripts of a first visit are under 255 kB compressed (${total.toFixed(0)} kB)`);
+  // Jam reading and following any chord another 4, and the acoustic kit's and
+  // the bass's playing dials with the arp's spreads 1.
+  check(total < 258, `the scripts of a first visit are under 258 kB compressed (${total.toFixed(0)} kB)`);
   for (const file of PART_FILES) {
     const name = file.replace(/\.js$/, '.');
     check(chunks.some((f) => f.startsWith(name)), `${file} is a chunk of its own`);

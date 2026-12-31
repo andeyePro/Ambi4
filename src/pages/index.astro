@@ -1838,7 +1838,7 @@ const VOICES: Record<string, [string, string][]> = {
       'adsr.attack': 'Attack', 'adsr.decay': 'Decay', 'adsr.sustain': 'Sustain', 'adsr.release': 'Release',
       'fm.ratio': 'Ratio', 'fm.depth': 'Depth', 'fm.bite': 'Bite',
       'additive.stretch': 'Stretch', 'modal.material': 'Material', 'modal.hardness': 'Hardness', 'modal.damping': 'Damping',
-      'pluck.damping': 'Damping', 'pluck.brightness': 'Brightness', 'pluck.position': 'Position',
+      'pluck.damping': 'Damping', 'pluck.brightness': 'Brightness', 'pluck.position': 'Position', 'pluck.finger': 'Finger', 'strike.vary': 'Vary', 'strike.bury': 'Bury', 'strike.buzz': 'Buzz',
       'pulse.width': 'Width', 'pulse.ratio': 'Sync ratio', 'pulse.slave': 'Synced wave',
     };
     /** A voice dial's name on screen, from its `section.field`. */
@@ -1950,10 +1950,11 @@ const VOICES: Record<string, [string, string][]> = {
      * that its bass is repetitive, which he then said may simply be the genre.
      * Every other genre drew a criticism in his listening notes, so every other
      * genre is off the list until its own note is answered. 12-Bar Blues joined them
-     * on 2026-12-30 Slow Blues and Phase Music a day later, each made because
-     * the owner asked for it.
+     * on 2026-12-30 and Phase Music a day later, each made because the owner
+     * asked for it. Slow Blues was taken off the day it was heard: it did not
+     * sound like the style.
      */
-    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues', 'slow-blues', 'phase-music']);
+    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues', 'phase-music']);
 
     const HIDDEN_GENRES = new Set(
       GENRES.map((genre) => genre.slug).filter((slug) => !PUBLIC_GENRE_SLUGS.has(slug))
@@ -2358,7 +2359,7 @@ const VOICES: Record<string, [string, string][]> = {
     // The v3 Patch schema's sections, in editor order. Anything else on a
     // patch object (v14 `perKind`) is state, not an editable section.
     // v0.0.175: `fm` joined (the FM engine section; only FM voices publish it).
-    const PATCH_SECTIONS = ['source', 'fm', 'additive', 'modal', 'pluck', 'pulse', 'filter', 'adsr', 'sends'];
+    const PATCH_SECTIONS = ['source', 'fm', 'additive', 'modal', 'pluck', 'strike', 'pulse', 'filter', 'adsr', 'sends'];
 
     // Used only when a voice doesn't export .defaults (older engine-voices).
     const FALLBACK_PATCH = {
@@ -3513,6 +3514,7 @@ const VOICES: Record<string, [string, string][]> = {
      */
     const NEW_GENRE_PARAM = 'new-genre';
     let arrivedNewGenre = null; // the name such a link carries, '' for none
+    let arrivedGenre = null; // the stock genre a `#genre=blues` link asks for
     function takeSharedParams() {
       try {
         const hash = String(location.hash || '').replace(/^#/, '');
@@ -3524,6 +3526,7 @@ const VOICES: Record<string, [string, string][]> = {
         if (raw === null && fields.has(NEW_GENRE_PARAM)) {
           arrivedNewGenre = fields.get(NEW_GENRE_PARAM).replace(/\s+/g, ' ').trim().slice(0, 40);
         }
+        if (raw === null) arrivedGenre = GENRE_BY_SLUG.get(fields.get('genre')) ?? null;
         try {
           history.replaceState(null, '', location.pathname + location.search);
         } catch {}
@@ -4668,7 +4671,8 @@ const VOICES: Record<string, [string, string][]> = {
           // apart are two different pieces even on the same genre. Not
           // persisted: touching any control saves the whole settings object,
           // which is the point at which this becomes the listener's setup.
-          const genre = weightedDraw(openingGenrePool());
+          const genre = arrivedGenre ?? weightedDraw(openingGenrePool());
+          arrivedGenre = null;
           // v0.0.62: the seed is held, not thrown away. This is the one place
           // a setup is built without going through applyGenre, and it is the
           // setup MOST people submit from — so leaving its provenance blank
@@ -5321,7 +5325,7 @@ const VOICES: Record<string, [string, string][]> = {
         // is missing, and only null clears it. Without this, Minimalism's copy
         // rode along under the next genre picked.
         if (isPlainObject(p.arp)) {
-          p.arp.phase = typeof p.arp.phase === 'number' && p.arp.phase > 0 ? p.arp.phase : null;
+          p.arp.phase = arpPhaseOf(p) || null;
           // v0.0.228: the additive process is sparse in exactly the same way.
           p.arp.additive = isPlainObject(p.arp.additive) && Number(p.arp.additive.every) >= 1
             ? p.arp.additive : null;
@@ -6627,7 +6631,7 @@ const VOICES: Record<string, [string, string][]> = {
           refreshPatchLists, reportConnections, setHeldSpreads, TRACK_PATCH_DIALS,
           activateTab, adoptEngineSequencers, applyScopeVisibility, ARP_ADDITIVE_MAX,
           ARP_ADDITIVE_MODES, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT, ARP_PATTERNS,
-          ARP_PHASE_MAX, ARP_PHASE_REFUSED, arpAdditiveFormat, arpAdditiveHint, arpAdditiveLabel,
+          ARP_PHASE_MAX, arpPhaseOf, arpAdditiveFormat, arpAdditiveHint, arpAdditiveLabel,
           arpPhaseFormat, arpPhaseHint, arpPhaseLabel, arpStepsPerBar, asHeading, BLANK_GENRE,
           BLOCKS_MODULE, buildBlankParams, buildTrackExtras,
           canCapture, cappedReverbTail, captureButton, captureState, CHORD_NUMERALS,
@@ -10706,6 +10710,8 @@ const VOICES: Record<string, [string, string][]> = {
       // shared with the genre-level Arp process in Rules. `live` adds the
       // sentence about the line under the arp editor's dials, which Rules
       // (a rule, not a playing arp) does not have.
+      /** How far the arp's copy slips: a percent, or a spread it wanders inside; 0 for none. */
+      const arpPhaseOf = (p) => { const v = p.arp.phase; return (v?.max ?? v) > 0 ? v : 0; };
       const arpPhaseFormat = (v) => (Number(v) > 0 ? `${Math.round(Number(v) * 10) / 10}%` : 'off');
       const arpPhaseHint = (live) => 'Phase plays a second copy of the arp\u2019s figure this many percent slower. '
         + 'The copy slips behind one note at a time until it is back in unison'
@@ -10716,7 +10722,6 @@ const VOICES: Record<string, [string, string][]> = {
         + 'repetitions adds the next \u2014 1-2, 1-2-3, 1-2-3-4 \u2014 until the whole figure sounds. '
         + (live ? 'The line under the dials says how many notes the cell has now. ' : '')
         + 'Shape says what happens at the top. 0 is off.';
-      const ARP_PHASE_REFUSED = 'Phase holds one value \u2014 the copy\u2019s steady slip IS the movement, and a slip that wandered would never land back in unison. Drag it up or down for a faster or slower phase.';
       const ARP_ADDITIVE_REFUSED = 'Additive holds one value \u2014 the build-up IS the movement, a note added every so many repetitions, and a count that wandered would blur it. Drag it up or down to build faster or slower.';
       const ARP_ADDITIVE_SHAPE_HINT = 'What the Additive process does once the whole figure sounds: start '
         + 'again from two notes, or take the notes away again one at a time.';
@@ -14024,9 +14029,10 @@ const VOICES: Record<string, [string, string][]> = {
        * engine reports one — where the copy stands in the figure this bar,
        * read off getResolved().arpPhase rather than recomputed here.
        */
-      function arpPhaseLabel(percent, live) {
+      function arpPhaseLabel(value, live) {
+        const percent = live?.percent ?? value?.max ?? value;
         if (!(percent > 0)) return 'off';
-        const head = `${percent}% slower copy`;
+        const head = `${Math.round(percent * 10) / 10}% slower copy`;
         if (!isPlainObject(live) || !Number.isFinite(live.steps) || !Number.isFinite(live.figure)) return head;
         return `${head} \u00b7 ${live.steps.toFixed(1)} of ${live.figure} notes behind`;
       }
@@ -14053,7 +14059,7 @@ const VOICES: Record<string, [string, string][]> = {
 
       function applyResolvedArpPhase(live) {
         if (!arpUI || !arpUI.phaseOut) return;
-        const v = typeof settings.arp.phase === 'number' && settings.arp.phase > 0 ? settings.arp.phase : 0;
+        const v = arpPhaseOf(settings);
         arpUI.phaseOut.textContent = `Phase: ${arpPhaseLabel(v, live)}`;
       }
 
@@ -14087,7 +14093,7 @@ const VOICES: Record<string, [string, string][]> = {
         arpUI.octaves.show(settings.arp.octaves);
         arpUI.gate.show(settings.arp.gate);
         {
-          const v = typeof settings.arp.phase === 'number' && settings.arp.phase > 0 ? settings.arp.phase : 0;
+          const v = arpPhaseOf(settings);
           arpUI.phase.show(v);
           arpUI.phaseOut.textContent = `Phase: ${arpPhaseLabel(v, null)}`;
         }
@@ -15116,6 +15122,7 @@ const VOICES: Record<string, [string, string][]> = {
       }));
       document.getElementById('genre-rules-save')?.addEventListener('click', () => withRules((rules) => rules.saveAsMyGenre()));
       document.getElementById('genre-rules-forget')?.addEventListener('click', forgetMyGenre);
+      if (arrivedGenre) setTimeout(() => pickGenre(`g:${arrivedGenre.slug}`), 0);
       if (arrivedNewGenre !== null) {
         const name = arrivedNewGenre;
         setTimeout(() => {
@@ -17393,7 +17400,7 @@ const VOICES: Record<string, [string, string][]> = {
       // fragment, which loads nothing: the page went on playing what it was.
       window.addEventListener('hashchange', () => {
         const fields = new URLSearchParams(String(location.hash).replace(/^#/, ''));
-        if (!fields.has(SHARE_PARAM) && !fields.has(NEW_GENRE_PARAM)) return;
+        if (!fields.has(SHARE_PARAM) && !fields.has(NEW_GENRE_PARAM) && !fields.has('genre')) return;
         flushPersistSettings();
         reloadPage();
       });
@@ -23049,6 +23056,10 @@ const VOICES: Record<string, [string, string][]> = {
       align-items: flex-start;
       gap: 10px 8px;
       margin-top: 4px;
+    }
+    .arp-knobs > .arp-knob {
+      flex: 0 0 auto;
+      width: 5.5rem;
     }
 
     /* -- v6: shared step sequencer (melody/bass/arp single-lane,

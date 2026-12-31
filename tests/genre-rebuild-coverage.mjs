@@ -170,14 +170,14 @@ test('applyGenreOverrides lays the Rules panel\'s opening cells, arp process and
   const cell = { shape: 'rise', steps: [0, 2, 4], beats: [0, 1, 2], lengths: [1, 1, 1] };
   const edited = applyGenreOverrides(bySlug('minimalism'), {
     motifs: [cell],
-    process: { arpPhase: 2.5, arpAdditive: { every: 3, mode: 'grow-shrink' } },
+    process: { arpPhase: { min: 1, max: 2.5 }, arpGate: { min: 0.4, max: 0.8 }, arpAdditive: { every: 3, mode: 'grow-shrink' } },
     perTrack: { melody: { state: 'on', densityScale: 0.5 } },
   });
   assert.deepEqual(edited.fallbackLists.motifs, [cell]);
-  assert.deepEqual(edited.essence.process, { arpPhase: 2.5, arpAdditive: { every: 3, mode: 'grow-shrink' } });
+  assert.deepEqual(edited.essence.process, { arpPhase: { min: 1, max: 2.5 }, arpGate: { min: 0.4, max: 0.8 }, arpAdditive: { every: 3, mode: 'grow-shrink' } });
   const p = compileGenre(edited, { rng: mulberry(3) });
   assert.deepEqual([p.tracks.melody.motif.steps, p.tracks.melody.motif.beats], [cell.steps, cell.beats]);
-  assert.equal(p.arp.phase, 2.5);
+  assert.deepEqual([p.arp.phase, p.arp.gate], [{ min: 1, max: 2.5 }, { min: 0.4, max: 0.8 }]);
   assert.deepEqual(p.arp.additive, { every: 3, mode: 'grow-shrink' });
   assert.equal(p.tracks.melody.density, Math.round(bySlug('minimalism').essence.densityBias * 0.5 * 1000) / 1000);
   // An empty process and an empty cell list are rulings: no process, no draw 8.

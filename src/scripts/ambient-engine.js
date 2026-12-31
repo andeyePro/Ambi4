@@ -2201,6 +2201,8 @@ export const ARP_PHASE_MAX = 10;
 const ARP_PHASE_MIN = 0.1;
 function sanitiseArpPhase(value, base) {
   if (value === null) return undefined;
+  // A spread wanders inside itself as the piece goes on.
+  if (typeof (value ?? base) === 'object') return sanitiseRangeValue(value ?? base, ARP_PHASE_MIN, ARP_PHASE_MAX) ?? undefined;
   if (value !== undefined) {
     const n = Number(value);
     if (Number.isFinite(n)) return n <= 0 ? undefined : clamp(n, ARP_PHASE_MIN, ARP_PHASE_MAX);
@@ -2303,7 +2305,7 @@ function sanitiseArp(value, base) {
     pattern: oneOf(at('pattern'), ARP_PATTERNS, oneOf(from.pattern, ARP_PATTERNS, 'up')),
     rate: oneOf(at('rate'), Object.keys(ARP_RATES), oneOf(from.rate, Object.keys(ARP_RATES), '1/8')),
     octaves: Math.round(numberIn(at('octaves'), [1, 3], numberIn(from.octaves, [1, 3], 2))),
-    gate: numberIn(at('gate'), [0.1, 1], numberIn(from.gate, [0.1, 1], 0.6)),
+    gate: sanitiseRangeValue(at('gate'), 0.1, 1) ?? sanitiseRangeValue(from.gate, 0.1, 1) ?? 0.6,
     steps: sanitiseSteps(at('steps'), from.steps),
   };
   // v0.0.217: after `steps`, so an arp without a phase serialises exactly as
@@ -12817,7 +12819,7 @@ export function createEngine(initialParams, options = {}) {
         beat, midi, source,
         gate: held * (1 - loose * 0.4 * hand()) * (hand() < 0.14 * loose ? 0.5 : 1),
         nudge: at.pocket + (hand() + hand() - 1) * 0.014 * (params.tracks.bass.timing === 0 ? 0 : loose),
-        velocity: clamp(level * velocityJitter('bass', jitter) * bassCalmScale(params.complexity), 0.05, 1),
+        velocity: clamp(level * velocityJitter('bass', jitter) * bassCalmScale(params.complexity) * (1 + loose * 0.38 * (hand() + hand() - 1)), 0.05, 1),
       });
       beats.forEach((beat, i) => {
         if (turns.held.has(i - 1)) return;
@@ -12906,12 +12908,24 @@ export function createEngine(initialParams, options = {}) {
     bassQueue = bassQueue.filter((entry) => entry.pulse !== index);
     if (params.tracks.bass.state === 'off') return;
     for (const entry of due) {
+      buzzSnare(entry.note, time + entry.offset * bar.secPerBeat + entry.nudge);
       playNote('bass', {
         ...entry.note,
         when: time + entry.offset * bar.secPerBeat + entry.nudge,
         duration: entry.durationAt(bar.secPerBeat),
       });
     }
+  }
+
+  /** The acoustic snare's wires rattle at a bass note, when the kit is playing. */
+  function buzzSnare({ midi, velocity }, when) {
+    if (!ctx || !isActive('percussion') || effectiveVoice('percussion') !== 'acoustic') return;
+    const patch = patchFor('percussion', 'mid');
+    if (patch?.strike?.buzz === 0) return;
+    const handle = voiceFor('percussion')?.play(ctx, graph.tracks.percussion.input, {
+      midi: null, freq: null, kind: 'mid', buzz: midiToFreq(midi), velocity: clamp(velocity * velocity, 0.01, 1), duration: 0.3, when: Math.max(when, ctx.currentTime), pan: 0,
+    }, patch);
+    if (handle?.cancel) liveNotes.add({ track: 'percussion', handle, velocity, when, until: when + 0.3, end: when + 0.5 + CANCEL_TAIL, seconds: false });
   }
 
   function scheduleBass(time, barDuration, plan) {
@@ -13515,14 +13529,16 @@ export function createEngine(initialParams, options = {}) {
     };
   }
 
+  const arpGate = () => resolveRange('arp', 'gate', params.arp.gate);
+
   /** Manual arp settings verbatim, or the complexity-derived auto ones. */
   function effectiveArp(intensity, needMask) {
-    if (params.arp.mode === 'manual') return params.arp;
+    if (params.arp.mode === 'manual') return typeof params.arp.gate === 'object' ? { ...params.arp, gate: arpGate() } : params.arp;
     const auto = autoArpSettings(params.complexity);
     const density = clamp(auto.density * (0.45 + intensity * 0.8) * trackDensity('arp'), 0, 1);
     // The sequencer lane replaces the mask outright in manual mode, so there is
     // nothing to draw for and no rng to spend.
-    if (!needMask) return { ...auto, gate: params.arp.gate, steps: null };
+    if (!needMask) return { ...auto, gate: arpGate(), steps: null };
     // Repetition decides how often the auto step mask is rewritten — unless the
     // arp is sitting at randomness 0, where the mask it has is the mask it keeps.
     const reroll = rng() > params.repetition && !isFrozenTrack('arp');
@@ -13549,7 +13565,7 @@ export function createEngine(initialParams, options = {}) {
       const slots = Math.max(1, Math.round((bar?.beats ?? 4) / (ARP_RATES[auto.rate] ?? 0.5)));
       if (density > 0 && !autoArpSteps.slice(0, slots).some(Boolean)) autoArpSteps[0] = true;
     }
-    return { ...auto, gate: params.arp.gate, steps: autoArpSteps };
+    return { ...auto, gate: arpGate(), steps: autoArpSteps };
   }
 
   let arpLaneAt = null; // the last lane moved to Auto's Rate, and where it came from
@@ -13702,7 +13718,7 @@ export function createEngine(initialParams, options = {}) {
 
   /** v0.0.217: the arp's phase-copy offset in percent, or 0 when it has none. */
   function arpPhasePercent() {
-    const phase = params.arp && Number(params.arp.phase);
+    const phase = params.arp && Number(typeof params.arp.phase === 'object' ? resolveRange('arp', 'phase', params.arp.phase) : params.arp.phase);
     return Number.isFinite(phase) && phase > 0 ? phase : 0;
   }
 

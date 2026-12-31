@@ -1359,7 +1359,14 @@ const pluckOf = (patch, d) => {
     damping: inRange(asked.damping, 0, 1, d.pluck.damping),
     brightness: inRange(asked.brightness, 0, 1, d.pluck.brightness),
     position: inRange(asked.position, 0.05, 0.5, d.pluck.position),
+    ...('finger' in d.pluck ? { finger: inRange(asked.finger, 0, 1, d.pluck.finger) } : {}),
   };
+};
+
+/** How the acoustic kit is played: each 0 to 1 (param-registry.js says what). */
+const strikeFields = (patch, d) => {
+  const asked = part(patch, 'strike');
+  return Object.fromEntries(Object.entries(d.strike).map(([key, own]) => [key, inRange(asked[key], 0, 1, own)]));
 };
 
 /**
@@ -1577,6 +1584,7 @@ function patchFor(defaults, patch, kind = null) {
     ...(struck(d) ? { modal: modalOf(patch, d) } : {}),
     // The Plucked-string section, on the two voices that publish it.
     ...(plucked(d) ? { pluck: pluckOf(patch, d) } : {}),
+    ...(d.strike ? { strike: strikeFields(patch, d) } : {}),
     // The Pulse & sync section, on Pulse bass and Sync lead.
     ...(pulsed(d) ? { pulse: pulseOf(patch, d) } : {}),
     // AUDIT FIX (voices cluster): the voice's OWN published values, so a
@@ -2003,7 +2011,7 @@ const DEFAULTS = {
       filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
       adsr: { attack: 0.003, decay: 0.01, sustain: 1, release: 0.1 },
       sends: { reverb: 0.4, delay: 0 },
-      pluck: { damping: 0.4, brightness: 0.5, position: 0.194 },
+      pluck: { damping: 0.4, brightness: 0.5, position: 0.194, finger: 0.3 },
     },
     // A band-limited pulse on an AudioWorklet oscillator, with its Width on a
     // dial (docs/synthesis-programme.md § 2). Opt-in: no genre or preset
@@ -2323,6 +2331,7 @@ const DEFAULTS = {
       filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
       adsr: { attack: 0.002, decay: 0.3, sustain: 0, release: 0.05 },
       sends: { reverb: 0.14, delay: 0 },
+      strike: { vary: 0.6, bury: 0.4, buzz: 0.4 },
       perKind: {
         low: { adsr: { attack: 0.002, decay: 0.3, sustain: 0, release: 0.05 } },
         mid: { adsr: { attack: 0.001, decay: 0.2, sustain: 0, release: 0.05 } },
@@ -2478,7 +2487,7 @@ const CONTROLS = {
   },
   percussion: {
     // Its skins and cymbal are modes, not an oscillator: no shape to pick.
-    acoustic: { source: ['pitch', 'noise'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
+    acoustic: { source: ['pitch', 'noise'], strike: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
     // membrane() reads shape1+pitch for the pitched skin; noiseBurst() (hat/
     // click layers) has no oscillator, but since v18 it does read `noise` —
     // between them the two cover every layer a kit builds. Each is a per-kind
@@ -4663,7 +4672,7 @@ function bassDouble(ctx, destination, note, patch) {
     stop: end + 0.05,
     makeup: DOUBLE_MAKEUP,
     ...kernels.modal.pluckedNote(kernels.modal.STRINGS.bass, {
-      freq: f, velocity: v, ring: t60 / pluckT60(0.4), tone: 12 * (s.brightness - 0.5), position: s.position,
+      freq: f, velocity: v, ring: t60 / pluckT60(0.4), tone: 12 * (s.brightness - 0.5), position: s.position, finger: s.finger,
     }),
   });
   if (!strung) fallbackString(rig, amp, { t, f, v, s, t60 });
@@ -4927,9 +4936,30 @@ function percAcoustic(ctx, destination, note, patch) {
   const { node: tone, out: toned } = mainFilter(rig, p, { type: 'lowpass', freq: 18000, q: 0.7 });
   toned.connect(rig.out);
 
+  const strike = p?.strike ?? d.strike;
+  if (note.buzz) {
+    // The snare's wires, set off by the bass: they part once a cycle of its note.
+    if (!modalReady(ctx)) return rig.finish(t + 0.05);
+    const end = t + 0.5;
+    const amp = rig.gain(SILENCE);
+    amp.connect(tone);
+    const loud = peak * strike.buzz;
+    amp.gain.setValueAtTime(SILENCE, t);
+    amp.gain.linearRampToValueAtTime(loud, t + 0.02);
+    amp.gain.setTargetAtTime(0, t + 0.04, 0.11);
+    const flap = rig.gain(0.5);
+    flap.connect(amp);
+    const rate = rig.osc('sawtooth', note.buzz, t);
+    const depth = rig.gain(0.5);
+    rate.connect(depth);
+    depth.connect(flap.gain);
+    workletModal(ctx, rig, flap, { t, stop: end, makeup: DRUM_MAKEUP.mid, ...kernels.modal.wireBuzz() });
+    return rig.finish(end + 0.03);
+  }
   if (modalReady(ctx)) {
     const adsr = p ? p.adsr : own;
-    const ring = clamp(adsr.decay / own.decay, 0.1, 8);
+    const hit = kernels.modal.drumHit(kind, strike);
+    const ring = clamp(adsr.decay / own.decay, 0.1, 8) * hit.ring;
     const end = t + { low: 0.9, mid: 0.8, high: 0.45 }[kind] * Math.max(1, ring);
     const amp = rig.gain(SILENCE);
     amp.connect(tone);
@@ -4939,7 +4969,7 @@ function percAcoustic(ctx, destination, note, patch) {
     amp.gain.linearRampToValueAtTime(0, end);
     if (workletModal(ctx, rig, amp, {
       t, stop: end + 0.01, makeup: DRUM_MAKEUP[kind],
-      ...kernels.modal.struckDrum(kernels.modal.DRUMS[kind], { velocity: v, pitch: transpose(p), noise: noiseLevel(p), ring }),
+      ...kernels.modal.struckDrum(kernels.modal.DRUMS[kind], { velocity: v, pitch: transpose(p) * hit.pitch, noise: noiseLevel(p) * hit.noise, ring, vary: strike.vary, edge: hit.edge }),
     })) return rig.finish(end + 0.03);
   }
 

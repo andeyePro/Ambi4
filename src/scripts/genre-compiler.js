@@ -811,6 +811,9 @@ function compileKit(grooves, timeSignature, kitComplexity) {
   return compiled;
 }
 
+/** Is this a number above 0, or a `{ min, max }` that reaches above it? */
+const arpAmount = (value) => numberOr(isObject(value) ? value.max : value, 0) > 0;
+
 /** An arp figure a genre writes: `{ rate, pattern, octaves, steps }`, `steps` a mask of 1 to 16; null for none. */
 export function cleanArpFigure(value) {
   if (!isObject(value) || typeof value.steps !== 'string') return null;
@@ -1060,8 +1063,8 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
   }
   if (isObject(over.process)) {
     const process = {};
-    const phase = numberOr(over.process.arpPhase, undefined);
-    if (phase !== undefined && phase > 0) process.arpPhase = phase;
+    if (arpAmount(over.process.arpPhase)) process.arpPhase = over.process.arpPhase;
+    if (arpAmount(over.process.arpGate)) process.arpGate = over.process.arpGate;
     const add = over.process.arpAdditive;
     if (isObject(add) && numberOr(add.every, 0) >= 1) {
       process.arpAdditive = { every: Math.round(numberOr(add.every, 0)), mode: add.mode === 'grow-shrink' ? 'grow-shrink' : 'grow' };
@@ -1245,8 +1248,9 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   // the rng stream every other genre compiles from is untouched; absent, the
   // compiled arp is exactly what it was before the field existed.
   const process = isObject(essence.process) ? essence.process : {};
-  const arpPhase = numberOr(process.arpPhase, undefined);
-  if (arpPhase !== undefined && arpPhase > 0) partial.arp = { phase: arpPhase };
+  if (arpAmount(process.arpPhase)) partial.arp = { phase: process.arpPhase };
+  // How long each arp note lasts, as a share of its step.
+  if (arpAmount(process.arpGate)) partial.arp = { ...(partial.arp ?? {}), gate: process.arpGate };
   // v0.0.228: `process.arpAdditive` is Glass's additive process, `{ every,
   // mode }` (ambient-engine.js § arp.additive) — passed through for the engine
   // to sanitise. No draw either; no stock genre sets it yet (see

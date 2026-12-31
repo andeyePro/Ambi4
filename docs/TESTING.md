@@ -1214,6 +1214,7 @@ The Rules panel holds the whole essence (v0.0.178–179)
       heard within a bar or so, with the panel still open and nothing you are
       typing in losing its place. Undo steps back through them.
 - [ ] Done is in view at the panel's foot wherever you scroll, and closes it.
+- [ ] In a private window open `/#genre=blues`: the picker reads 12-Bar Blues.
 - [ ] In a private window open `/#new-genre=Test`: Rules is open on a blank genre,
       its name box says Test, and answering the cookie question leaves it open.
 - [ ] Give a track two voices, set both weights to 0 and close the panel: a
@@ -1310,12 +1311,20 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       IV in the second bar, some stay on I. In Rules, Line-up "more", Melody
       scale: Follows the chords makes the lead follow each chord, another name
       changes its notes, and cents of your own are kept. Removing the rows of
-      Chord rhythm makes the chords hold; Strum, beside them, spreads or gathers
+      Chord rhythm makes the chords hold; Strum, on the pad's own row, spreads or gathers
       each chord's notes.
 - [ ] Phase Music: a steady run of notes on two marimbas that slip out of step
       and back. In Rules, Line-up "more", Arp process: change a step of the figure
       and both copies change; remove the figure and the arp makes up its own.
-- [ ] Slow Blues: 48 to 60 bpm, the same band softer, with an arp and texture.
+      Phase and Gate there, and in the arp's own editor, sit side by side and
+      take a spread. Turn percussion on: hand drums join in the same pulse.
+- [ ] Slow Blues is not in the genre picker.
+- [ ] 12-Bar Blues, bass alone: no brush on each note. Percussion on as well:
+      the snare rattles softly under the loud bass notes, and Buzz in the kit's
+      editor sets how much. Kicks, snares and hats differ from hit to hit (Vary),
+      and some kicks are short and dry (Bury).
+- [ ] In Rules, change the pad's voice and Apply, change it back and Apply: it
+      sounds as it did.
 - [ ] On any genre, choose Double bass and
       Acoustic kit in the voice lists. The first note is already the instrument.
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two

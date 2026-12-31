@@ -55,13 +55,13 @@ export const DRUMS = Object.freeze({
   // The measured kick was a small open jazz drum at 83 Hz, which reads as a tom.
   // Its beater noise is kept over a larger drum with a pillow in it.
   low: {
-    drop: { cents: 1300, time: 0.022 },
+    drop: { cents: 1000, time: 0.028 },
     modes: [
-      [52, 1, 0.42, 0.7, 0.85],
-      [83, 0.3, 0.12, 0.2, 0.9],
-      [104, 0.34, 0.16, 0.24, 0.9],
-      [168, 0.1, 0.045, 0.08, 0.9],
-      [270, 0.06, 0.03, 0.05, 0.9],
+      [46, 1, 0.5, 0.8, 0.85],
+      [71, 0.55, 0.2, 0.32, 0.9],
+      [96, 0.42, 0.17, 0.26, 0.9],
+      [152, 0.13, 0.06, 0.1, 0.9],
+      [255, 0.07, 0.03, 0.05, 0.9],
       [447, 0.08, 0.012, 0.03, 0.9],
     ],
     noise: [
@@ -216,7 +216,7 @@ const evened = (modes) => {
  * measured), `position` is the finger.
  */
 export function pluckedNote(model, options) {
-  const { freq, velocity = 0.7, tone = 0, vary = 1 } = options;
+  const { freq, velocity = 0.7, tone = 0, vary = 1, finger = 1 } = options;
   // Two plucks of one real string: the finger lands elsewhere, softer or harder.
   // The spread is what eight plucks of each note measured: about 1 dB on the
   // first harmonics, 5 on the fourteenth, and up to a third in how long each rings.
@@ -232,7 +232,7 @@ export function pluckedNote(model, options) {
   const gain = evened(modes);
   // The finger is as loud on a high note as on a middle one: evening the
   // string's level up the neck must not lift the finger with it.
-  const touch = 10 ** ((tilt * 1.5 + 3 * nudge()) / 20) * Math.min(1, evened(stringModes(model, 220, tilt, options)) / gain);
+  const touch = finger * 10 ** ((tilt * 1.5 + 3 * nudge()) / 20) * Math.min(1, evened(stringModes(model, 220, tilt, options)) / gain);
   return { modes: modes.flat(), noise: model.noise.flatMap(([f, q, level, ...rest]) => [f, q, level * touch, ...rest]), gain };
 }
 
@@ -265,15 +265,39 @@ function stringModes(model, freq, tilt, { ring = 1, position = model.pluck }, co
 }
 
 /** One hit: `pitch` a ratio, `noise` 0–1, `ring` scales every decay. */
-export function struckDrum(model, { velocity = 0.7, pitch = 1, noise = 1, ring = 1 }) {
+export function struckDrum(model, { velocity = 0.7, pitch = 1, noise = 1, ring = 1, vary = 0, edge = 0 }) {
   // Harder is brighter: a stick bounces off sooner. Level is the envelope's.
   const bright = (f) => 10 ** ((7 * (velocity - 0.65) * Math.log2(f / 300)) / 20);
-  // No two hits land on quite the same spot.
-  const spot = () => 10 ** (((Math.random() - 0.5) * 3) / 20);
+  // No two hits land on quite the same spot: nearer the rim, the drum's upper
+  // modes speak and its lowest gives way.
+  const spot = (i) => 10 ** (((Math.random() - 0.5) * (3 + 5 * vary) + edge * vary * (i ? 4 * Math.cos(i * 1.7) + 2 : -2)) / 20);
   return {
-    modes: model.modes.flatMap(([f, level, a, b, share]) => [f * pitch, level * bright(f) * spot(), a * ring, b * ring, share]),
+    modes: model.modes.flatMap(([f, level, a, b, share], i) => [f * pitch, level * bright(f) * spot(i), a * ring, b * ring, share]),
     noise: model.noise.flatMap(([f, q, level, a, b, share]) => [f * pitch, q, level * noise * bright(f), a * ring, b * ring, share]),
     gain: 0.6,
     ...(model.drop ? { drop: model.drop } : {}),
+  };
+}
+
+/** What this hit does that the last did not. `bury`: how often the kick's beater stays in the head. */
+export function drumHit(kind, { vary, bury }) {
+  const drift = () => vary * (Math.random() + Math.random() - 1);
+  const buried = kind === 'low' && Math.random() < bury;
+  // A foot that eases off the pedal lets the hats ring a little.
+  const loose = kind === 'high' && Math.random() < 0.2 * vary ? 1.6 + 1.6 * Math.random() : 1;
+  return {
+    ring: Math.exp(0.35 * drift()) * (buried ? 0.38 : 1) * loose,
+    pitch: 2 ** ((25 * drift()) / 1200) * (buried ? 1.05 : 1),
+    noise: 10 ** ((7 * drift()) / 20) * (buried ? 1.25 : 1),
+    edge: drift(),
+  };
+}
+
+/** The snare's wires alone, as a loud bass note sets them going. */
+export function wireBuzz() {
+  return {
+    modes: [],
+    noise: [[1700, 1.6, 0.03, 0.3, 0.5, 0.9], [2900, 1.4, 0.05, 0.3, 0.5, 0.9], [4600, 1.4, 0.04, 0.22, 0.4, 0.9], [7000, 1.6, 0.016, 0.15, 0.3, 0.9]],
+    gain: 0.6,
   };
 }

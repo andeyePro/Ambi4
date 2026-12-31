@@ -12,7 +12,10 @@ import * as sampleMatchApi from '../sample-match.js';
 /** The two modules as shipped inside this file, for the browser proofs of them. */
 export { finderApi as soundFinder, sampleMatchApi as sampleMatch };
 
-const PLUCK_DIALS = [['damping', 'Damping'], ['brightness', 'Brightness'], ['position', 'Position']];
+const PLUCK_DIALS = [['damping', 'Damping'], ['brightness', 'Brightness'], ['position', 'Position'], ['finger', 'Finger']];
+const STRIKE_DIALS = [['vary', 'Vary'], ['bury', 'Bury'], ['buzz', 'Buzz']];
+/** The sections that say how a string is plucked and a kit is hit. */
+const PLAYED_SECTIONS = [['pluck', 'Plucked string', PLUCK_DIALS], ['strike', 'How it is hit', STRIKE_DIALS]];
 
 export function createTrackEditor(page) {
   // Never reassigned on the page, so taken once. What the page can reassign is
@@ -31,7 +34,7 @@ export function createTrackEditor(page) {
     normalisePercLanes, laneListFor, defaultLane, normaliseSequencerList, asHeading, sendPatch, infoButton,
     parseNoteNameToMidi, trackStepBeats, stepsPerBarFor, slotEdgesFor, pulseStartsFor, DEFAULTS,
     ARP_PATTERNS, ARP_PHASE_MAX, ARP_ADDITIVE_MAX, ARP_ADDITIVE_MODES, arpPhaseFormat, arpPhaseHint,
-    arpAdditiveFormat, arpAdditiveHint, ARP_PHASE_REFUSED, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT,
+    arpAdditiveFormat, arpAdditiveHint, arpPhaseOf, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT,
     arpPhaseLabel, arpAdditiveLabel, syncArpUI, isNumberOrRange, SHAPE_NAMES, SHAPE_FROM_STRING, readShape,
     writeShape, OSC_TYPES, FILTER_TYPES, SHAPE_MARK_GLYPHS, voiceSetOf, trackColourClass, engineWordsFor,
     hasOptGrid, patchFieldName, userVoiceById, PATCH_SECTIONS, FALLBACK_PATCH, deepMerge, stockVoiceKey,
@@ -4447,14 +4450,12 @@ export function createTrackEditor(page) {
     arpKnobs.className = 'arp-knobs';
     // Why each arp dial holds one value, said under the dials when a spread
     // gesture reaches it (docs/engine-v2-contract.md, the Arpeggiator
-    // editor). The arp is a repeating figure; these four ARE the figure.
+    // editor). The arp is a repeating figure; these ARE the figure.
     const ARP_REFUSED_WORDS = {
       Octaves: 'Octaves holds one value \u2014 it is the span of the figure the arp repeats, and a figure whose span changed bar to bar would stop being one figure. Set the arp to Auto to let Complexity choose it.',
-      Gate: 'Gate holds one value \u2014 it is the articulation of the figure the arp repeats, every pass alike. Drag it up or down for shorter or longer notes.',
-      Phase: ARP_PHASE_REFUSED,
       Additive: ARP_ADDITIVE_REFUSED,
     };
-    function arpRange(labelText, { min, max, step, value, defaultValue, format, parse, hint, onChange }) {
+    function arpRange(labelText, { min, max, step, value, defaultValue, format, parse, hint, onChange, span = false }) {
       const id = `arp-${labelText.toLowerCase()}`;
       const show = format || ((v) => String(v));
       if (page.knobApi) {
@@ -4473,21 +4474,21 @@ export function createTrackEditor(page) {
             // A single value: the engine takes one octave count, gate,
             // phase and additive count — the figure's own shape — and
             // says why rather than refusing in silence.
-            allowRange: false,
+            allowRange: span,
             onRangeRefused: () => sayUnderDials(ARP_REFUSED_WORDS[labelText] || `${labelText} holds one value.`, undefined, { hold: true }),
             format: show,
             parse,
             defaultValue,
-            onInput: (v) => onChange(String(v)),
+            onInput: (v) => onChange(span ? v : String(v)),
           });
           // The tooltip says it is single-valued, as the refusal line does.
-          if (hint) describe(handle.el, `${hint} It holds one value rather than a range: it is part of the figure the arp repeats.`);
+          if (hint) describe(handle.el, span ? hint : `${hint} It holds one value rather than a range: it is part of the figure the arp repeats.`);
           const labelEl = handle.el.querySelector('.knob-label');
           return {
             el: cell,
             knob: handle,
             show: (v, auto = false) => {
-              handle.set(Number(v));
+              handle.set(isPlainObject(v) ? v : Number(v));
               // The " · auto" tag rides on the dial's own label, so the
               // cell does not grow a line while auto is choosing.
               if (labelEl) labelEl.textContent = auto ? `${labelText} · auto` : labelText;
@@ -4558,9 +4559,10 @@ export function createTrackEditor(page) {
       defaultValue: DEFAULTS.arp.gate,
       format: (v) => pctFormat(v),
       parse: (n) => n / 100, // typed "60" is 60 %, not 60
-      hint: 'How long each note of the arpeggio holds before the next: low is clipped and staccato, high runs the notes into each other.',
+      hint: 'How long each note of the arpeggio holds before the next: low is clipped and staccato, high runs the notes into each other. A spread lets it change as the piece goes on.',
+      span: true,
       onChange: (v) => {
-        page.settings.arp.gate = parseFloat(v);
+        page.settings.arp.gate = mapRV(v, (x) => parseFloat(x));
         engine.setParams({ arp: { gate: page.settings.arp.gate } });
         persistSettings();
       },
@@ -4574,8 +4576,7 @@ export function createTrackEditor(page) {
     // A dial like Octaves and Gate (UI review fix 10); the live line under
     // the dials says how far behind the copy has fallen, read off the
     // engine (getResolved().arpPhase) as it plays.
-    const phaseValue = typeof page.settings.arp.phase === 'number' && page.settings.arp.phase > 0
-      ? page.settings.arp.phase : 0;
+    const phaseValue = arpPhaseOf(page.settings);
     const phaseLive = document.createElement('p');
     phaseLive.className = 'arp-phase-live field-hint';
     phaseLive.id = 'arp-phase-live';
@@ -4587,12 +4588,13 @@ export function createTrackEditor(page) {
       defaultValue: 0,
       format: arpPhaseFormat,
       hint: arpPhaseHint(true),
+      span: true,
       onChange: (v) => {
-        const n = Math.round(parseFloat(v) * 10) / 10;
-        if (n > 0) page.settings.arp.phase = n;
-        else delete page.settings.arp.phase;
+        page.settings.arp.phase = mapRV(v, (x) => Math.round(parseFloat(x) * 10) / 10);
+        const n = arpPhaseOf(page.settings);
+        if (!n) delete page.settings.arp.phase;
         phaseLive.textContent = `Phase: ${arpPhaseLabel(n, null)}`;
-        engine.setParams({ arp: { phase: n > 0 ? n : null } });
+        engine.setParams({ arp: { phase: n || null } });
         persistSettings();
       },
     });
@@ -5407,21 +5409,23 @@ export function createTrackEditor(page) {
 
     // The Plucked-string section (see the knob editor's copy): three
     // plain dials, each its registry row's domain and curve.
-    const pluckSpecS = controlsSectionSpec(controls, 'pluck');
-    const pluckOnS = defaults && isPlainObject(defaults.pluck) && isPlainObject(patch.pluck) && controlsSectionVisible(pluckSpecS);
-    const pluckS = pluckOnS ? veSection(container, 'Plucked string') : null;
-    for (const [key, label] of PLUCK_DIALS) {
-      const dial = registryDial(`pluck.${key}`);
-      if (!pluckS || !dial || !controlsFieldAllowed(pluckSpecS, key)) continue;
+    for (const [section, title, dials] of PLAYED_SECTIONS) {
+    const pluckSpecS = controlsSectionSpec(controls, section);
+    const pluckOnS = defaults && isPlainObject(defaults[section]) && isPlainObject(patch[section]) && controlsSectionVisible(pluckSpecS);
+    const pluckS = pluckOnS ? veSection(container, title) : null;
+    for (const [key, label] of dials) {
+      const dial = registryDial(`${section}.${key}`);
+      if (!pluckS || !dial || !(key in defaults[section]) || !controlsFieldAllowed(pluckSpecS, key)) continue;
       const [lo, hi] = [dial.min, dial.max];
       veRange(pluckS, label, {
-        hint: registryHint(`pluck.${key}`),
+        hint: registryHint(`${section}.${key}`),
         field: dial.field,
         min: lo, max: hi, ...sliderCurve(dial),
-        value: rangeMid(sanitiseRangeValueIn(patch.pluck[key], lo, hi, defaults.pluck[key])),
+        value: rangeMid(sanitiseRangeValueIn(patch[section][key], lo, hi, defaults[section][key])),
         format: pctFormat,
-        onChange: (v) => { patch.pluck[key] = v; commit(); },
+        onChange: (v) => { patch[section][key] = v; commit(); },
       });
+    }
     }
 
     // The Pulse & sync section (see the knob editor's copy): only the
@@ -6204,27 +6208,29 @@ export function createTrackEditor(page) {
     // a voice that publishes `pluck` (the melody's and the arp's Plucked
     // string) and no other: the disclosure rule, as for Modal. Three
     // linear dials, domains, spread and words from their registry rows.
-    const pluckSpec = controlsSectionSpec(controls, 'pluck');
-    const pluckOn = isPlainObject(defaults.pluck) && isPlainObject(patch.pluck) && controlsSectionVisible(pluckSpec);
-    const pluckRow = pluckOn ? knobSection('Plucked string') : null;
+    for (const [section, title, dials] of PLAYED_SECTIONS) {
+    const pluckSpec = controlsSectionSpec(controls, section);
+    const pluckOn = isPlainObject(defaults[section]) && isPlainObject(patch[section]) && controlsSectionVisible(pluckSpec);
+    const pluckRow = pluckOn ? knobSection(title) : null;
     // v0.0.251 merge: the row's own facts (domain, rangeable), as every
     // other registry dial since phase 2c.
-    for (const [key, label] of PLUCK_DIALS) {
-      const dial = registryDial(`pluck.${key}`);
-      if (!pluckRow || !dial || !allowed(pluckSpec, key)) continue;
+    for (const [key, label] of dials) {
+      const dial = registryDial(`${section}.${key}`);
+      if (!pluckRow || !dial || !(key in defaults[section]) || !allowed(pluckSpec, key)) continue;
       const [lo, hi] = [dial.min, dial.max];
       addKnob(pluckRow, {
         label,
         ...facts(dial),
-        value: sanitiseRangeValueIn(patch.pluck[key], lo, hi, defaults.pluck[key]),
+        value: sanitiseRangeValueIn(patch[section][key], lo, hi, defaults[section][key]),
         format: pctFormat,
         parse: pctParse,
-        defaultValue: defaults.pluck[key],
+        defaultValue: defaults[section][key],
         onInput: (v) => {
-          patch.pluck[key] = mapRV(v, (x) => clamp(x, lo, hi));
+          patch[section][key] = mapRV(v, (x) => clamp(x, lo, hi));
           commit();
         },
       });
+    }
     }
 
     // -- Pulse & sync -- a band-limited oscillator on an AudioWorklet,
@@ -6988,7 +6994,7 @@ export function createTrackEditor(page) {
           const live = resolveTrackPatch(track, voice);
           if (live && live.filter && !filterDialLive(live.filter.type, key)) return false;
         }
-        if (['fm', 'additive', 'modal', 'pluck', 'pulse'].includes(section)) return !!(entry.defaults && entry.defaults[section] && key in entry.defaults[section]);
+        if (['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse'].includes(section)) return !!(entry.defaults && entry.defaults[section] && key in entry.defaults[section]);
         if (section === 'source' && !['osc1', 'osc2', 'shape1', 'shape2', 'mix', 'detune', 'octave'].includes(key)) {
           return !!(entry.defaults && entry.defaults.source && key in entry.defaults.source);
         }

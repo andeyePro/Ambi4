@@ -4,7 +4,7 @@
  *
  * `#new-genre=A name` opens New genre, from blank, with Rules open and the name
  * filled in. This opens one as a first visit and as a return visit, builds a
- * genre from it, and reads the ENGINE.
+ * genre from it, and reads the ENGINE. `#genre=blues` opens a stock genre.
  */
 import { boot, forgetDevice, seedWith, waitUntil, adoptGlobals, realError } from './fixtures/page-harness.mjs';
 
@@ -68,6 +68,15 @@ for (const [visit, seed, url, name] of visits) {
   doc.getElementById('genre-rules-save').click();
   await waitUntil(() => options() === 2);
   same([options(), engine.getParams().genre === slug, box.value], [2, false, 'Another'], `${visit}: saved under another name`);
+}
+// `#genre=blues` opens on that genre, for someone new and someone returning.
+for (const [visit, seed] of [['first', () => {}], ['return', visits[1][1]]]) {
+  forgetDevice();
+  const page = await boot('https://ambi4.work/#genre=blues', `genre-link-${visit}`, seed);
+  if (page.failed) { failures.push(`${visit} genre link: the page did not boot: ${page.failed}`); continue; }
+  adoptGlobals(page.win);
+  await waitUntil(() => page.win.__ambi4Engine.getParams().genre === 'blues');
+  same([page.win.__ambi4Engine.getParams().genre, page.win.document.getElementById('genre-select').value, page.win.location.hash], ['blues', 'g:blues', ''], `${visit}: a link to 12-Bar Blues`);
 }
 if (failures.length) {
   realError(`new-genre-link-page FAILED\n- ${failures.join('\n- ')}`);
