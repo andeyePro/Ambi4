@@ -20,12 +20,11 @@
  * listing every failure, iff at least one check failed, the same contract
  * tests/all.mjs expects of every suite it discovers.
  */
-// all.mjs: clock (the audio clock is the wall clock)
 
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { JSDOM } from './lib/jsdom.mjs';
+import { JSDOM } from 'jsdom';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -256,7 +255,7 @@ async function bootScenario(SPEED = 6) {
   const doc = window.document;
   const app = doc.getElementById('generator-app');
   const bootStarted = Date.now();
-  while (app.dataset.parts !== 'ready' && Date.now() - bootStarted < 30000) await sleep(25);
+  while (app.hidden && Date.now() - bootStarted < 8000) await sleep(25);
   if (app.hidden) throw new Error(`page never booted (scenario ${scenarioCounter})`);
 
   const engine = window.__ambi4Engine;

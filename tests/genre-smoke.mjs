@@ -20,7 +20,6 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { installHandTicker } from './fixtures/hand-ticker.mjs';
 
 // --------------------------------------------------------------------------
 // Minimal AudioContext mock — enough surface for the engine's graph and for
@@ -137,7 +136,6 @@ class MockAudioContext {
 
 globalThis.AudioContext = MockAudioContext;
 
-const handTicker = installHandTicker(); // every start() below runs on it, not on real timers
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const {
   sanitiseParams,
@@ -146,7 +144,7 @@ const {
   BASS_POCKET,
   DEFAULT_PARAMS,
   HARMONY_RHYTHMS,
-  HOOK_MAX_CHORDS, HOOK_MAX_WRITTEN,
+  HOOK_MAX_CHORDS,
   PERCUSSION_LANES,
   SCALES,
   SEQUENCER_STEP_COUNT,
@@ -178,8 +176,7 @@ const GENRES = readdirSync(GENRE_DIR)
 // list, and deleting the file breaks every share link and stored preset that
 // names one. All twelve files stay; four are simply never offered (see
 // HIDDEN_GENRES in index.astro).
-// Blues made it thirteen (27.0 beta 16).
-const GENRE_COUNT = 14;
+const GENRE_COUNT = 12;
 
 const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
@@ -638,8 +635,8 @@ test('every genre emits the loop it expanded, or none at all', () => {
       // the progression this compile used.
       const replay = seededRng(seed);
       for (let i = 0; i < 6; i++) replay();
-      const { degrees, asWritten } = expandProgression(genre, replay, params.mode);
-      const playable = degrees.length && degrees.length <= (asWritten ? HOOK_MAX_WRITTEN : HOOK_MAX_CHORDS);
+      const { degrees } = expandProgression(genre, replay, params.mode);
+      const playable = degrees.length && degrees.length <= HOOK_MAX_CHORDS;
       if (!playable) {
         assert.equal(params.harmony.seed, null,
           `${genre.slug} @${seed}: seeded a loop the hook cannot hold`);
@@ -879,26 +876,13 @@ test('v27: no two genres share the same pad/bass/melody line-up', () => {
   }
 });
 
-// A genre's Levels carry its overall loudness as well as its balance
-// (open question 47: the stock genres are levelled to within a few decibels of
-// each other by scaling every Level in a genre by one factor), so the mix
-// rules below are RELATIVE to the genre's own loudest track, which that
-// scaling leaves alone.
-const topLevel = (spec) => (typeof spec.level === 'number' ? spec.level : spec.level.max);
-const loudestTrack = (genre) => Math.max(...Object.values(genre.essence.instrumentation.perTrack).map(topLevel));
-
-// 27.0 beta 4: the floor is 30%, not 65%. A Level is a dial, not a loudness: a
-// sustained sub at the same Level as soft keys measured 22 LU over them in Lofi
-// Beats (docs/listening-by-numbers.md), so the floor was holding the chords
-// down, not the bass back. The ceiling is the rule.
-test('v27: the bass is held back everywhere — level 30–100% of the genre\'s loudest track, randomness under 0.3', () => {
+test('v27: the bass is held back everywhere — level 0.55–0.68, randomness under 0.3', () => {
   for (const genre of GENRES) {
     const bass = genre.essence.instrumentation.perTrack.bass;
     const levels = typeof bass.level === 'number' ? [bass.level] : [bass.level.min, bass.level.max];
-    const loudest = loudestTrack(genre);
     for (const level of levels) {
-      assert.ok(level / loudest >= 0.3 && level / loudest <= 1,
-        `${genre.slug}: bass level ${level} is ${(100 * level / loudest).toFixed(0)}% of its loudest track (${loudest}), outside 30–100%`);
+      assert.ok(level >= 0.55 && level <= 0.68,
+        `${genre.slug}: bass level ${level} is outside the 0.55–0.68 band`);
     }
     const rand = typeof bass.randomness === 'number'
       ? [bass.randomness]
@@ -914,12 +898,8 @@ test('v27: the genres whose bass IS the hook compile that bass on and audible', 
   for (const slug of ['acid-jazz', 'deep-house', 'synthwave', 'techno-tools']) {
     const params = compileGenre(bySlug(slug), { rng: seededRng(7) });
     assert.equal(params.tracks.bass.state, 'on', `${slug}: its signature bass is not forced on`);
-    const loudest = loudestTrack(bySlug(slug));
-    // Half the loudest DIAL, not all of it (27.0 beta 4): in Acid Jazz a bass at
-    // 20% still measures 11 to 13 LU above chords and tune at 33 to 40%
-    // (scripts/listening-by-numbers.mjs); at equal dials it buried them by 20.
-    assert.ok(params.tracks.bass.level >= loudest / 2 - 1e-9,
-      `${slug}: a signature bass at ${params.tracks.bass.level} sits under its loudest track (${loudest}), so it is not the hook`);
+    assert.ok(params.tracks.bass.level >= 0.66,
+      `${slug}: a signature bass at ${params.tracks.bass.level} is not the hook`);
   }
 });
 
@@ -1036,13 +1016,13 @@ function square(slug) {
   return hash || 7;
 }
 
-const FAST = { step: 0.5 };
+const FAST = { step: 0.5, sleep: 6 };
 
-async function advance(seconds, { step = 0.08 } = {}) {
+async function advance(seconds, { step = 0.08, sleep = 15 } = {}) {
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i++) {
     for (const ctx of liveContexts) ctx.currentTime += step;
-    await handTicker.tick();
+    await new Promise((resolve) => setTimeout(resolve, sleep));
   }
 }
 

@@ -446,10 +446,7 @@ test('beats as long as the bar is one chord a bar — note for note what rhythm 
 // both old digests (33239588…, cb20ac59…) reproduce to the byte.
 const TODAY = {
   strict: '1642db615ddd557c4cb37f1f4089e24bef0e39c566d63199bae03ac95a713338',
-  // 27.0 beta 4, on purpose: this fixture's pad rested on its opening chord,
-  // and a piece no longer opens on silence. With that rule alone put back the
-  // old value (944480db...) returns.
-  loose: '266e3c55949fff42c7412c10e7ad829ed630ed6c872f7beefc060e9f9520b60e',
+  loose: '944480db573b5e0e9be64134d6240626e61cf2c14b131258204cab52d42d774a',
 };
 
 function loose() {

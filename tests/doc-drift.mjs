@@ -31,7 +31,6 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { PART_FILES, partSource } from './lib/page-source.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -126,15 +125,7 @@ read('README.md').split('\n').forEach((line, i) => scan(`README.md:${i + 1}`, li
     process.exit(1);
   }
   const source = read('src/pages/index.astro');
-  // Asked for every string on the page, so the line starts are found once.
-  const starts = [0];
-  for (let at = source.indexOf('\n'); at >= 0; at = source.indexOf('\n', at + 1)) starts.push(at + 1);
-  const lineOf = (offset) => {
-    let lo = 0;
-    let hi = starts.length;
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (starts[mid] <= offset) lo = mid; else hi = mid; }
-    return lo + 1;
-  };
+  const lineOf = (offset) => source.slice(0, offset).split('\n').length;
 
   // Every script body: the frontmatter, and each <script> that is not JSON.
   const scripts = [];
@@ -144,9 +135,7 @@ read('README.md').split('\n').forEach((line, i) => scan(`README.md:${i + 1}`, li
     if (/application\/json/.test(m[1]) || !m[2].trim()) continue;
     scripts.push({ start: m.index + m[0].indexOf('>') + 1, code: m[2] });
   }
-  // The parts the page fetches after it is usable speak in the app too.
-  for (const file of PART_FILES) scripts.push({ file, code: partSource(file) });
-  if (scripts.length < 2 + PART_FILES.length || !PART_FILES.length) hits.push(`index.astro: found ${scripts.length} script bodies — the scan lost the page script`);
+  if (scripts.length < 2) hits.push(`index.astro: found ${scripts.length} script bodies — the scan lost the page script`);
 
   // A string's words, located: a literal, a template (its fixed parts, the
   // holes as "…"), or a + chain of them, which is one sentence split for width.
@@ -166,7 +155,7 @@ read('README.md').split('\n').forEach((line, i) => scan(`README.md:${i + 1}`, li
   const TABLES = new Set(['TUTORIAL_STEPS', 'RULE_CHAPTERS', 'LESSON_CHAPTERS']);
   let strings = 0;
   const tableSeen = new Set();
-  const walk = (node, start, table, file) => {
+  const walk = (node, start, table) => {
     if (!node || typeof node.type !== 'string') return;
     if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && TABLES.has(node.id.name)) {
       table = node.id.name;
@@ -175,19 +164,19 @@ read('README.md').split('\n').forEach((line, i) => scan(`README.md:${i + 1}`, li
     const text = words(node);
     if (text !== null && (node.type !== 'BinaryExpression' || /[A-Za-z]{3}/.test(text))) {
       strings += 1;
-      scan(`${file ?? 'index.astro'}:${file ? node.loc.start.line : lineOf(start + node.start)}${table ? ` (${table})` : ''}`, text);
+      scan(`index.astro:${lineOf(start + node.start)}${table ? ` (${table})` : ''}`, text);
       if (node.type !== 'TemplateLiteral') return; // a chain's parts are in its words
     }
     for (const key of Object.keys(node)) {
       if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments' || key === 'innerComments') continue;
       const v = node[key];
-      if (Array.isArray(v)) v.forEach((child) => walk(child, start, table, file));
-      else if (v && typeof v === 'object' && typeof v.type === 'string') walk(v, start, table, file);
+      if (Array.isArray(v)) v.forEach((child) => walk(child, start, table));
+      else if (v && typeof v === 'object' && typeof v.type === 'string') walk(v, start, table);
     }
   };
-  for (const { start, code, file } of scripts) {
+  for (const { start, code } of scripts) {
     const ast = parse(code, { sourceType: 'module', plugins: ['typescript'], errorRecovery: true });
-    walk(ast.program, start, null, file);
+    walk(ast.program, start, null);
   }
   if (strings < 1000) hits.push(`index.astro: only ${strings} strings read — the scan lost the page script`);
   for (const t of TABLES) if (!tableSeen.has(t)) hits.push(`index.astro: ${t} not found — the tour scan lost it`);
