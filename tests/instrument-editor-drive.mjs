@@ -13,7 +13,7 @@ export default async function drive(page) {
   const problems = [];
   const seen = {};
   for (const [width, height] of [[390, 844], [1280, 900]]) {
-    for (const [voice, section, first] of [['rhodes', 'tine', 'bark'], ['drawbar', 'organ', 'bar4'], ['electric', 'electric', 'drive']]) {
+    for (const [voice, section, first] of [['epiano', 'tine', 'bark'], ['drawbar', 'organ', 'bar4'], ['electric', 'electric', 'drive']]) {
       // A boot each: leaving a voice just edited asks a question first.
       await page.goto('about:blank');
       await page.setViewportSize({ width, height });

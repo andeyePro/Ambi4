@@ -195,7 +195,7 @@ export function describePatch({ engineType = '', patch, controls = true, detuneM
         source.push(`a modelled drawbar organ${registration(k) ? `, drawbars ${registration(k)}` : ''}`);
         const perc = mid(k.percussion);
         if (perc !== null && perc > 0.005) source.push(`percussion ${show(k.percussion, fmt.pct)}`);
-        if (k.leslie && k.leslie !== 'off') source.push(`through a rotating speaker turning ${k.leslie === 'fast' ? 'fast' : 'slowly'}`);
+        if (k.rotary && k.rotary !== 'off') source.push(`through a rotating speaker turning ${k.rotary === 'fast' ? 'fast' : 'slowly'}`);
         break;
       }
       // The electric guitar: where it is picked, and how hard the amplifier works.

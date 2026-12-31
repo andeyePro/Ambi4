@@ -1333,7 +1333,7 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       sounds as it did.
 - [ ] On any genre, choose Double bass and
       Acoustic kit in the voice lists. The first note is already the instrument.
-- [ ] Choose Electric piano (Rhodes) for the pads, then the melody. It is mellow
+- [ ] Choose Electric piano for the pads, then the melody. It is mellow
       when soft and barks when loud (turn Bark up); chords ring and thin out. In
       its editor the Electric piano dials each say what you will hear; Tremolo
       swings it slowly from side to side, the whole chord together.

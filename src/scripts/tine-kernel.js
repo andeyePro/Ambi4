@@ -1,5 +1,5 @@
 /**
- * tine-kernel.js: an electric piano of the tine kind (a Rhodes), as the
+ * tine-kernel.js: an electric piano of the tine kind, as the
  * machine it is. A hammer strikes a steel tine; the tine is one arm of a tuning
  * fork whose other arm, the tonebar, keeps it ringing; the tip swings past the
  * pole of a magnetic pickup, and the pickup hears how fast the field through it
@@ -13,7 +13,7 @@
  *
  * The defaults the voice plays (engine-voices.js DEFAULTS, `tine`) were set by
  * MEASUREMENT: each dial was fitted until the model's notes measured closest, by
- * sample-match.js's ruler, to recordings of a 1977 Rhodes Mark I Stage 73:
+ * sample-match.js's ruler, to recordings of a 1977 stage piano of that kind:
  * jRhodes3d by Jeff Learman, https://github.com/sfzinstruments/jlearman.jRhodes3d,
  * samples licensed CC BY 4.0. No recording is in the app or is needed to play it.
  *

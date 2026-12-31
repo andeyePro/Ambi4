@@ -2,8 +2,11 @@
 
 ## 2026-12-31
 
-- [x] **27.0 beta 23: Rhodes, drawbar organ and electric guitar, and players who listen**
-  - Three new voices for the melody, pad and arp: **Electric piano (Rhodes)**, **Drawbar organ** with a rotating speaker in stereo, and **Electric guitar**. Every part of each sound is a dial in its editor.
+- [x] **27.0 beta 24: plain names for the new instruments**
+  - The new electric piano is called **Electric piano**, with no maker's name. Nothing sounds different.
+
+- [x] **27.0 beta 23: electric piano, drawbar organ and electric guitar, and players who listen**
+  - Three new voices for the melody, pad and arp: **Electric piano**, **Drawbar organ** with a rotating speaker in stereo, and **Electric guitar**. Every part of each sound is a dial in its editor.
   - **12-Bar Blues** draws its lead for each piece: electric piano 40%, organ 30%, a synth 20%, guitar 10%. Each is a weight on the melody's row in Rules.
   - **Listens**, a new dial on the melody's and the bass's rows in Rules, for any genre. The melody lands with the bass's beat, starts each chord on one of its notes and moves off notes that would grind against the bass. The bass keeps out of the way while the melody plays, and plays up where it leaves a gap.
   - **12-Bar Blues** has both at 80%. Notes of the two struck together that grind fell from 9% to about 3%.

@@ -78,7 +78,7 @@ for (const section of Object.keys(INSTRUMENT_DIALS)) {
   test(`${section}: as loud whatever its dials say, inside 6 dB of its own defaults`, () => {
     const own = rms(play(section, { seconds: 0.3 }).left, 480, 4800);
     for (const [key, row] of Object.entries(INSTRUMENT_DIALS[section])) {
-      if (key.startsWith('leslie') || key.startsWith('tremolo')) continue;
+      if (key.startsWith('rotary') || key.startsWith('tremolo')) continue;
       for (const value of ends(row)) {
         const db = 20 * Math.log10(rms(play(section, { over: { [key]: value }, seconds: 0.3 }).left, 480, 4800) / own);
         assert.ok(Math.abs(db) < 6, `${section}.${key}=${value}: ${db.toFixed(1)} dB from the defaults`);
@@ -88,7 +88,7 @@ for (const section of Object.keys(INSTRUMENT_DIALS)) {
 
   test(`${section}: every dial moves the sound`, () => {
     // Where a dial works only with another, that one is up.
-    const need = { tremoloRate: { tremolo: 1 }, percussionHarmonic: { percussion: 1 }, percussionRing: { percussion: 1 }, leslieDepth: { leslie: 'fast' } };
+    const need = { tremoloRate: { tremolo: 1 }, percussionHarmonic: { percussion: 1 }, percussionRing: { percussion: 1 }, rotaryDepth: { rotary: 'fast' } };
     for (const [key, row] of Object.entries(INSTRUMENT_DIALS[section])) {
       const [a, b] = [ends(row)[0], ends(row).at(-1)].map((value) => play(section, {
         over: { ...need[key], [key]: value }, midi: 72, velocity: 0.9, seconds: 1.2, stop: 1.1, tail: 0.3,
@@ -101,7 +101,7 @@ for (const section of Object.keys(INSTRUMENT_DIALS)) {
 
   test(`${section}: in tune, and steady: no bend and no vibrato`, () => {
     for (const midi of [40, 55, 64, 76]) {
-      const over = section === 'organ' ? { chorus: 0, leslie: 'off' } : {};
+      const over = section === 'organ' ? { chorus: 0, rotary: 'off' } : {};
       const { left, freq } = play(section, { over, midi, seconds: 1.4 });
       const pitch = (from) => { let best = 0; let cents = 0; for (let c = -40; c <= 40; c += 1) { const a = at(left, freq * 2 ** (c / 1200), from, 24000); if (a > best) { best = a; cents = c; } } return cents; };
       const [early, late] = [pitch(2400), pitch(36000)];
@@ -167,7 +167,7 @@ test('tine: the tremolo swings the sound from side to side, together under every
 });
 
 // -- the organ, with what turns standing still ----------------------------------
-const STILL = { chorus: 0, leslie: 'off', drive: 0, click: 0, percussion: 0, leakage: 0, variation: 0, bar16: 0, bar513: 0, bar8: 0 };
+const STILL = { chorus: 0, rotary: 'off', drive: 0, click: 0, percussion: 0, leakage: 0, variation: 0, bar16: 0, bar513: 0, bar8: 0 };
 const db = (x) => 20 * Math.log10(x + 1e-12);
 
 test('organ: each drawbar brings in its own pitch and only that, 3 dB a step', () => {
@@ -197,17 +197,17 @@ test('organ: a key click is heard above the drawbars, and none at 0', () => {
 });
 
 test('organ: the speaker turns at 0.8 or 6.7 a second, on both sides, together under a chord', () => {
-  for (const [leslie, hz] of [['slow', 0.8], ['fast', 6.7]]) {
+  for (const [rotary, hz] of [['slow', 0.8], ['fast', 6.7]]) {
     const curve = (start, midi) => {
-      const { left, right } = play('organ', { over: { ...STILL, bar4: 8, leslie, leslieDepth: 1 }, midi, start, seconds: 5.2 });
+      const { left, right } = play('organ', { over: { ...STILL, bar4: 8, rotary, rotaryDepth: 1 }, midi, start, seconds: 5.2 });
       const y = []; for (let t = 0.3; t < 5.1; t += 0.02) { const i = Math.round(t * SR); y.push(db(rms(left, i, i + 960)) - db(rms(right, i, i + 960))); } return y;
     };
     const [a, b] = [curve(0.01, 72), curve(0.137, 79)];
     const beat = (y, f) => { let re = 0; let im = 0; y.forEach((v, i) => { const g = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / y.length); re += v * g * Math.cos(2 * Math.PI * f * i * 0.02); im += v * g * Math.sin(2 * Math.PI * f * i * 0.02); }); return [Math.hypot(re, im), Math.atan2(im, re)]; };
     let best = 0; let found = 0; for (let f = 0.3; f < 12; f += 0.05) { const [m] = beat(a, f); if (m > best) { best = m; found = f; } }
-    assert.ok(Math.abs(found - hz) < 0.15, `${leslie}: ${found.toFixed(2)} turns a second`);
-    assert.ok(Math.max(...a) - Math.min(...a) > 4, `${leslie}: only ${(Math.max(...a) - Math.min(...a)).toFixed(1)} dB`);
-    assert.ok(Math.abs(Math.sin((beat(a, hz)[1] - beat(b, hz)[1]) / 2)) < 0.35, `${leslie}: two keys are on two speakers`);
+    assert.ok(Math.abs(found - hz) < 0.15, `${rotary}: ${found.toFixed(2)} turns a second`);
+    assert.ok(Math.max(...a) - Math.min(...a) > 4, `${rotary}: only ${(Math.max(...a) - Math.min(...a)).toFixed(1)} dB`);
+    assert.ok(Math.abs(Math.sin((beat(a, hz)[1] - beat(b, hz)[1]) / 2)) < 0.35, `${rotary}: two keys are on two speakers`);
   }
 });
 
@@ -260,7 +260,7 @@ test('the processor honours a new stop, and ends', () => {
 });
 
 test('the voices: opt-in, and playing the model\'s own defaults', () => {
-  for (const [id, section, tracks] of [['rhodes', 'tine', ['melody', 'pad', 'arp']], ['drawbar', 'organ', ['melody', 'arp']], ['electric', 'electric', ['melody', 'pad', 'arp']]]) {
+  for (const [id, section, tracks] of [['epiano', 'tine', ['melody', 'pad', 'arp']], ['drawbar', 'organ', ['melody', 'arp']], ['electric', 'electric', ['melody', 'pad', 'arp']]]) {
     for (const track of tracks) {
       const voice = VOICES[track][id];
       assert.equal(voice.optIn, true, `${track}.${id}`);

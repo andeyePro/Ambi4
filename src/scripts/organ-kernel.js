@@ -28,8 +28,8 @@
  *   click          the key contacts, clean to ragged
  *   leakage        how much of the wheels not asked for is heard anyway
  *   chorus         the scanner: straight at 0, chorus in the middle, vibrato at 1
- *   leslie         'off', 'slow' or 'fast'
- *   leslieDepth    how close the microphones are to the speaker
+ *   rotary         'off', 'slow' or 'fast'
+ *   rotaryDepth    how close the microphones are to the speaker
  *   drive          how hard the valve amplifier is pushed
  *   variation      how unlike one another the wheels, and the key strokes, are
  */
@@ -98,9 +98,9 @@ export function createOrganNote(options) {
   const scan = num(o.chorus, 0, 0, 1);
   const dry = Math.min(1, 2 - 2 * scan);
   const wet = Math.min(1, 2 * scan);
-  const spin = o.leslie === 'slow' ? 0.8 : o.leslie === 'fast' ? 6.7 : 0;
-  const near = o.leslie === 'slow' || o.leslie === 'fast' ? num(o.leslieDepth, 0.5, 0, 1) : 0;
-  const cabinet = o.leslie === 'slow' || o.leslie === 'fast';
+  const spin = o.rotary === 'slow' ? 0.8 : o.rotary === 'fast' ? 6.7 : 0;
+  const near = o.rotary === 'slow' || o.rotary === 'fast' ? num(o.rotaryDepth, 0.5, 0, 1) : 0;
+  const cabinet = o.rotary === 'slow' || o.rotary === 'fast';
   const TWO = 2 * Math.PI;
 
   const SIZE = 1024; // 21 ms at 48 kHz: more than the scanner or the horn needs

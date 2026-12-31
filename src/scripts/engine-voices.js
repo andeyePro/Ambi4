@@ -4723,8 +4723,8 @@ function sines(rig, dest, t, f, tones) {
  * a track sets differently.
  */
 const INSTRUMENTS = {
-  rhodes: {
-    section: 'tine', label: 'Electric piano (Rhodes)', category: 'keys', engineType: 'physical', makeup: 1.3, release: 0.25, reverb: 0.25,
+  epiano: {
+    section: 'tine', label: 'Electric piano', category: 'keys', engineType: 'physical', makeup: 1.3, release: 0.25, reverb: 0.25,
     stand: (rig, dest, { t, f, v, s }) => sines(rig, dest, t, f, [[1, 0.5, s.ring], [2, Math.min(0.4, 0.15 * s.bark * v * v), s.ring / 2]]),
   },
   drawbar: {
@@ -4771,7 +4771,7 @@ function instrumentNote(ctx, destination, note, patch, track, d, kit) {
 
   const ready = workletEntry(ctx, 'instruments')?.state === 'ready';
   if (!ready || !workletNote(ctx, rig, amp, 'instruments', t, end + 0.05, kit.makeup, {
-    channels: s.tremolo > 0 || (s.leslie && s.leslie !== 'off') ? 2 : 1,
+    channels: s.tremolo > 0 || (s.rotary && s.rotary !== 'off') ? 2 : 1,
     processorOptions: { ...s, kind: kit.section, freq: f, velocity: v, tail: release + 0.05, seed: Math.floor(Math.random() * 2147483647) },
   })) kit.stand(rig, amp, { t, f, v, s });
   return rig.finish(end + 0.05);

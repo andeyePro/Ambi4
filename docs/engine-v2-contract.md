@@ -3812,7 +3812,7 @@ Gated by `tests/band-instruments-drive.mjs` in a browser and `voices-smoke`.
 
 ## The modelled instruments
 
-`rhodes` (melody, pad and arp; Electric piano (Rhodes)) plays `tine-kernel.js`
+`epiano` (melody, pad and arp; Electric piano) plays `tine-kernel.js`
 in an AudioWorklet: a tine and its tonebar, each with its own decay, a second
 mode for the ping, and the tip's swing past a magnetic pickup. Every overtone of
 the note comes from that last step, so a harder strike barks and the bark
@@ -3842,7 +3842,7 @@ from published curves, and no recording has checked them.
 (`patch.tine.*`, `patch.organ.*`,
 `patch.electric.*`), the voice publishes the defaults, the editor draws one dial a
 row, and `patch-hints.js` holds the words. The defaults ARE the instrument as
-tuned: the electric piano's and the guitar's were fitted, by `sample-match.js`'s ruler, to a Rhodes Mark I
+tuned: the electric piano's and the guitar's were fitted, by `sample-match.js`'s ruler, to a tine electric piano
 recorded under CC BY 4.0 (`tine-kernel.js` names it) and to that guitar. No recording is in the
 repository. What is not a dial is listed at the head of the kernel.
 

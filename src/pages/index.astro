@@ -120,7 +120,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['strings', 'Strings'],
     ['choir', 'Choir'],
     ['polysaw', 'Poly saw'],
-    ['rhodes', 'Electric piano (Rhodes)'],
+    ['epiano', 'Electric piano'],
     ['drawbar', 'Drawbar organ'],
     ['electric', 'Electric guitar'],
   ],
@@ -147,7 +147,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['stab', 'Organ stab'],
     ['string', 'Plucked string'],
     ['sync', 'Sync lead'],
-    ['rhodes', 'Electric piano (Rhodes)'],
+    ['epiano', 'Electric piano'],
     ['drawbar', 'Drawbar organ'],
     ['electric', 'Electric guitar'],
   ],
@@ -166,7 +166,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['marimba', 'Marimba'],
     ['muted', 'Muted comp'],
     ['string', 'Plucked string'],
-    ['rhodes', 'Electric piano (Rhodes)'],
+    ['epiano', 'Electric piano'],
     ['drawbar', 'Drawbar organ'],
     ['electric', 'Electric guitar'],
   ],
@@ -1631,9 +1631,9 @@ const VOICES: Record<string, [string, string][]> = {
     // Voice ids → display names, mirroring the frontmatter's <option> labels
     // (the page never imports engine-voices.js just for names).
     const VOICE_LABELS = {
-      pad: { warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
-      arp: { softPluck: 'Soft pluck', crystal: 'Crystal', marimba: 'Marimba', muted: 'Muted comp', string: 'Plucked string', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
-      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', string: 'Plucked string', sync: 'Sync lead', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
+      pad: { warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
+      arp: { softPluck: 'Soft pluck', crystal: 'Crystal', marimba: 'Marimba', muted: 'Muted comp', string: 'Plucked string', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
+      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', string: 'Plucked string', sync: 'Sync lead', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
       bass: { sub: 'Sub', round: 'Round', breath: 'Breath', fingered: 'Fingered', sawbass: 'Saw bass', acid: 'Squelch', upright: 'Upright', double: 'Double bass', pulse: 'Pulse bass' },
       texture: {
         sparkle: 'Sparkle',
@@ -1859,7 +1859,7 @@ const VOICES: Record<string, [string, string][]> = {
       'additive.stretch': 'Stretch', 'modal.material': 'Material', 'modal.hardness': 'Hardness', 'modal.damping': 'Damping',
       'pluck.damping': 'Damping', 'pluck.brightness': 'Brightness', 'pluck.position': 'Position', 'pluck.finger': 'Finger', 'strike.vary': 'Vary', 'strike.bury': 'Bury', 'strike.buzz': 'Buzz',
       'pulse.width': 'Width', 'pulse.ratio': 'Sync ratio', 'pulse.slave': 'Synced wave',
-      'organ.bar16': '16\u2032', 'organ.bar513': '5\u2153\u2032', 'organ.bar8': '8\u2032', 'organ.bar4': '4\u2032', 'organ.bar223': '2\u2154\u2032', 'organ.bar2': '2\u2032', 'organ.bar135': '1\u2157\u2032', 'organ.bar113': '1\u2153\u2032', 'organ.bar1': '1\u2032', 'organ.leslie': 'Rotating speaker', 'organ.leslieDepth': 'Swirl', 'organ.click': 'Key click', 'organ.drive': 'Overdrive',
+      'organ.bar16': '16\u2032', 'organ.bar513': '5\u2153\u2032', 'organ.bar8': '8\u2032', 'organ.bar4': '4\u2032', 'organ.bar223': '2\u2154\u2032', 'organ.bar2': '2\u2032', 'organ.bar135': '1\u2157\u2032', 'organ.bar113': '1\u2153\u2032', 'organ.bar1': '1\u2032', 'organ.rotary': 'Rotating speaker', 'organ.rotaryDepth': 'Swirl', 'organ.click': 'Key click', 'organ.drive': 'Overdrive',
     };
     /** A voice dial's name on screen, from its `section.field`. */
     const patchFieldName = (field) => PATCH_FIELD_NAMES[field]
@@ -3302,7 +3302,7 @@ const VOICES: Record<string, [string, string][]> = {
         || (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.bars === 'number'));
       const own = carried?.[SHARE_GENRE_KEY]?.essence?.instrumentation?.perTrack;
       const sent = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.tracks : params.tracks;
-      const MODELLED = ['rhodes', 'drawbar', 'electric'];
+      const MODELLED = ['epiano', 'drawbar', 'electric'];
       if ([sent, own, params.genreRules?.perTrack].some((t) => t?.bass?.walkingListens > 0 || t?.melody?.listens > 0
         || ['melody', 'pad', 'arp'].some((id) => MODELLED.includes(t?.[id]?.voice) || MODELLED.some((v) => Number(t?.[id]?.voiceWeights?.[v]) > 0)
           || (Array.isArray(t?.[id]?.voiceRule?.pool) && t[id].voiceRule.pool.some((row) => MODELLED.includes(row?.id ?? row)))))) return SHARE_SCHEMA_PLAYERS;
