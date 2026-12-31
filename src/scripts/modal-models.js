@@ -2,9 +2,10 @@
  * modal-models.js — what a double bass and a drum kit do
  * when they are struck, as numbers for modal-kernel.js to play.
  *
- * The numbers are MEASUREMENTS, not sound: each was fitted until the model's
+ * Most of the numbers are MEASUREMENTS, not sound: each was fitted until the model's
  * note measured closest, by sample-match.js's own ruler, to recordings of the
- * real instrument. No recording is in the app or is needed to play it.
+ * real instrument. No recording is in the app or is needed to play it. The kick's
+ * skin, the snare and the bass's finger are set by hand, and say so.
  *
  * Measured from CC0 (public domain) recordings: Karoryfer Samples' Meatbass
  * and Virtuosity Drums by Versilian Studios and
@@ -25,18 +26,17 @@ export const BANDS = Object.freeze([45, 65, 90, 130, 180, 260, 370, 520, 740, 10
 export const STRINGS = Object.freeze({
   bass: {
     pluck: 0.194, share: 0.803, ringBend: [0.15, -0.62],
-    body: [-19.2, -19.8, -14.3, -20.2, -30, -37.8, -32.8, -41.1, -49.3, -55.3, -77.7, -78.7, -94.7, -119, -68.5, -51.3],
+    // Nothing above 4 kHz: what the recordings had there was the finger and the room,
+    // and as a set of sine waves it was a tick at the front of some notes.
+    body: [-19.2, -19.8, -14.3, -20.2, -30, -37.8, -32.8, -41.1, -49.3, -55.3, -77.7, -78.7, -94.7, -119, -119, -119],
     first: [4.42, 3.49, 2.91, 0.408, 0.213, 5.18, 0.5, 2.07, 0.319, 0.936, 1.04, 1.37, 3.51, 0.284, 0.0686, 0.966],
     rest: [17, 4.29, 1.6, 4.15, 10.8, 0.947, 2.88, 0.888, 0.673, 1.45, 1.78, 0.452, 0.835, 0.449, 0.718, 0.5],
+    // The finger, played on an E at velocity 0.65: flesh dragging off the string,
+    // then the thump of the string into the board. Shaped by hand, not measured.
     noise: [
-      [90, 1, 0.0000967, 0.015, 0.0262, 0.8],
-      [180, 1, 0.00221, 0.0253, 0.287, 0.8],
-      [350, 1, 0.000197, 0.0385, 0.0714, 0.8],
-      [700, 1, 0.00288, 0.00516, 0.221, 0.8],
-      [1400, 1, 0.000484, 0.0119, 0.0844, 0.8],
-      [2800, 1, 0.000551, 0.0144, 0.028, 0.8],
-      [5000, 1, 0.000238, 0.0117, 0.0469, 0.8],
-      [9000, 1, 0.00252, 0.0145, 0.0609, 0.8],
+      [115, 1.2, 0.007, 0.09, 0.13, 0.7],
+      [310, 1, 0.011, 0.07, 0.11, 0.7],
+      [560, 1.2, 0.011, 0.055, 0.08, 0.7],
     ],
     grain: [
       [24, -14, 9, -2, 2, 9, 4, -12, -11, -15, -1, -15, -15, -15, -15, -15, -15],
@@ -81,46 +81,26 @@ export const DRUMS = Object.freeze({
       [7140, 3.57, 0.0000622, 0.129, 32.8, 0.51],
     ],
   },
+  // A 14-inch snare tuned low and damped: its pitch from published tuning
+  // ranges, its modes spaced much as a round skin's are, its rings and wires set by
+  // hand. The drum measured was tuned high and rang.
   mid: {
     modes: [
-      [547.9, 0.113, 0.299, 2.61, 0.951],
-      [534.7, 0.182, 0.179, 0.773, 0.929],
-      [372.1, 0.094, 0.629, 1.8, 0.99],
-      [455.6, 0.143, 0.155, 1.21, 0.99],
-      [1223.1, 0.81, 0.0837, 0.14, 0.99],
-      [663.6, 0.0581, 0.371, 1.73, 0.99],
-      [1189.5, 0.368, 0.0852, 0.515, 0.957],
-      [2679.2, 0.0205, 0.00562, 0.575, 0.627],
-      [2953.1, 0.0247, 0.554, 0.683, 0.99],
-      [1992.2, 0.0292, 0.296, 0.829, 0.95],
-      [892.1, 0.0502, 0.0353, 2.22, 0.95],
-      [3565.4, 0.00585, 0.771, 1.52, 0.99],
-      [2403.8, 0.0269, 0.588, 0.636, 0.8],
-      [1025.4, 0.0121, 0.532, 1.44, 0.99],
-      [811.5, 0.00184, 0.0606, 0.132, 0.99],
-      [1882.3, 0.0176, 0.445, 0.767, 0.361],
-      [2217.8, 0.0136, 0.303, 0.987, 0.766],
-      [1677.2, 0.0225, 0.552, 0.526, 0.915],
-      [2644, 0.00489, 0.34, 0.653, 0.908],
-      [1743.2, 0.0249, 0.382, 15, 0.99],
+      [178, 0.62, 0.16, 0.32, 0.85],
+      [276, 0.44, 0.12, 0.22, 0.85],
+      [331, 0.42, 0.11, 0.2, 0.85],
+      [383, 0.34, 0.09, 0.15, 0.85],
+      [472, 0.32, 0.075, 0.12, 0.85],
+      [628, 0.28, 0.055, 0.09, 0.9],
+      [905, 0.16, 0.025, 0.05, 0.9],
     ],
     noise: [
-      [57, 1.77, 0.00278, 0.22, 21.8, 0.785],
-      [100, 2.78, 0.00168, 0.092, 56.8, 0.923],
-      [150, 3.41, 0.000341, 0.0215, 0.248, 0.99],
-      [216, 3.38, 0.249, 0.0806, 0.794, 0.821],
-      [310, 3.52, 0.00261, 0.00811, 0.107, 0.99],
-      [439, 3.66, 0.000109, 0.00296, 0.424, 0.99],
-      [620, 3.52, 0.00000705, 0.0667, 1.39, 0.454],
-      [881, 3.55, 0.0165, 0.412, 0.4, 0.815],
-      [1260, 3.49, 0.043, 0.367, 0.561, 0.643],
-      [1780, 3.7, 0.000703, 0.571, 0.667, 0.99],
-      [2510, 3.49, 0.0144, 0.56, 0.689, 0.3],
-      [3550, 3.7, 0.0128, 0.65, 0.862, 0.769],
-      [5020, 3.49, 0.000016, 0.013, 0.00826, 0.05],
-      [7140, 3.57, 0.000012, 0.00398, 0.0951, 0.99],
-      [10100, 3.61, 0.000739, 0.00882, 0.0939, 0.99],
-      [14300, 3.57, 0.00141, 1.22, 83.6, 0.948],
+      [240, 1.9, 0.08, 0.09, 0.18, 0.85],
+      [500, 1.9, 0.2, 0.1, 0.2, 0.8],
+      [1000, 1.9, 0.15, 0.13, 0.26, 0.75],
+      [2000, 1.9, 0.075, 0.15, 0.3, 0.75],
+      [4000, 1.9, 0.036, 0.15, 0.3, 0.75],
+      [8000, 1.9, 0.015, 0.11, 0.24, 0.8],
     ],
   },
   high: {
@@ -233,7 +213,10 @@ export function pluckedNote(model, options) {
   // The finger is as loud on a high note as on a middle one: evening the
   // string's level up the neck must not lift the finger with it.
   const touch = finger * 10 ** ((tilt * 1.5 + 3 * nudge()) / 20) * Math.min(1, evened(stringModes(model, 220, tilt, options)) / gain);
-  return { modes: modes.flat(), noise: model.noise.flatMap(([f, q, level, ...rest]) => [f, q, level * touch, ...rest]), gain };
+  // A higher or harder note drags the finger off faster: a little higher, and shorter.
+  const drag = (freq / 82.4) ** 0.35 * (0.74 + 0.4 * velocity);
+  const noise = finger > 0 ? model.noise.flatMap(([f, q, level, a, b, share]) => [f * drag, q, level * touch, a / drag, b / drag, share]) : [];
+  return { modes: modes.flat(), noise, dark: 650 * drag, gain };
 }
 
 /** The colour of the note at `midi`, between the measured pitches either side of it. */

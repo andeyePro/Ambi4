@@ -2,6 +2,12 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 29: a bass that plucks, and a lower snare**
+  - **Double bass**: the click at the front of its notes is gone, with **Attack** where it was. The low, heavy part of the note has not changed.
+  - **Finger**, in its editor, is a short, dark scrape and thud, higher and quicker on high or hard notes. It was a bright hiss. At 0 there is none.
+  - **Acoustic kit**: the snare is tuned an octave lower and is fuller and drier. The hard ring at the top of the old one is gone. Noise at 50% is still the real drum, and every dial works as before.
+  - 12-Bar Blues, and links to Slow Blues, use both and sound different. No other genre or preset does, and no notes changed.
+
 - [x] **27.0 beta 28: a noise dial that means what it says**
   - **Acoustic kit**: **Noise** is now a balance. 0% is the drum's pitched skin alone, 50% is the real drum, and 100% is noise alone, with no pitch left in it. It opens at 50%, which is exactly how the kit sounded before. Anything you saved or shared sounds the same: what read 100% reads 50%.
   - **Noise type**, a new dial on every drum kit: White, Pink or Brown. Each is darker than the last and about as loud, so it changes the colour of the snare and hats, not their volume. White is how the kits have always sounded. On a kick, where the noise is a small part of the sound, it is slight.

@@ -120,7 +120,7 @@ const HINTS = {
   'pluck.damping': 'How long the string rings: free and long at the left, muted at the right as if a palm rests on it.',
   'pluck.brightness': 'The tone of the string: dark and soft like a thumb at the left, bright and twangy like a pick at the right.',
   'pluck.position': 'Where the string is plucked: near the bridge at the left is thin and nasal, the middle at the right is round and hollow.',
-  'pluck.finger': 'How much of the finger you hear as it leaves the string: none at the left, a breathy brush on every note at the right.',
+  'pluck.finger': 'How much of the finger you hear as it leaves the string: none at the left, a short, dark scrape and thud on every note at the right.',
   'strike.vary': 'How much one hit differs from the next, in where it lands, how it rings and how bright it is. None at the left repeats the same hit.',
   'strike.bury': 'How often the kick\u2019s beater stays pressed into the head, for a short, dry thump, rather than bouncing off and letting the drum ring.',
   'strike.buzz': 'How loudly the snare\u2019s wires rattle when the bass plays, as they do when a band shares a room. It needs the bass and the kit playing.',
