@@ -4,7 +4,7 @@
  * JavaScript), public/logo/ambi4-mark.svg (static, favicon-sized) and
  * public/logo/ambi4-card.svg (the static 1200x630 social card; ambi4-card.png
  * is it rasterised). The logo is for andeye.com's advert for Ambi4, not the
- * app's own header; public/logo/preview.html shows it at 512, 128 and 32 px.
+ * app's own header; docs/logo-preview.html shows it at 512, 128 and 32 px.
  *
  *   node scripts/build-logo.mjs
  *

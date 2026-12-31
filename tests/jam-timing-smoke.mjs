@@ -12,9 +12,10 @@
  *    pad and bass on the first beat still safely ahead: the barline itself
  *    when it is far enough off (a hidden tab), else the next beat, the old
  *    pad RELEASED, never cut;
- *  - a new chord struck mid-bar moves the bass on the next beat, the note it
- *    lets go of released; the pad waits for the barline; not when the band
- *    listens for a melody;
+ *  - a new chord struck mid-bar moves the pad and the bass on the next beat,
+ *    the notes they let go of released; not when the band listens for a melody; in a hidden tab, where the next bar's bass is
+ *    already booked, the moved bass sounds from that beat (it used to slur
+ *    onto the booked note and stay silent until the barline);
  *  - Follow my tempo nudges the band's barlines toward a player who sits
  *    behind the beat, at most 20 ms a bar, never a jump; off, the grid stays.
  *
@@ -180,11 +181,11 @@ const triadOf = (d) => {
 };
 
 /** Run `bars` bars, calling at(engine, now) at every step. */
-async function run(bars, at = () => {}, { hidden = false, follow = false, listen = null } = {}) {
+async function run(bars, at = () => {}, { hidden = false, follow = false, listen = null, seed = 4242, params = PARAMS } = {}) {
   liveContexts.length = 0;
   globalThis.document = { hidden };
   try {
-    const engine = engineModule.createEngine(PARAMS, { rng: seededRng(4242) });
+    const engine = engineModule.createEngine(params, { rng: seededRng(seed) });
     if (follow) engine.setJamTempo(true);
     if (listen) engine.setJamListen(listen);
     const notes = [];
@@ -196,7 +197,7 @@ async function run(bars, at = () => {}, { hidden = false, follow = false, listen
       if (!ctx) return;
       const made = ctx.nodes.slice(seen);
       seen = ctx.nodes.length;
-      if (e.live || (e.track !== 'pad' && e.track !== 'bass')) return;
+      if (e.live || !Number.isFinite(e.midi)) return;
       notes.push({ ...e, sources: made.filter((n) => SOURCES.has(n.kind)) });
     });
     engine.on('bar', (e) => bars_.push(e));
@@ -265,9 +266,26 @@ async function pick(opts) {
 
 const chordTone = (tones) => (n) => tones.triad.has(pc(n.midi));
 
+/**
+ * The "bass not cut" checks bite only when a bass note is SOUNDING at the
+ * change: with seed 4242 every bass note had ended before the beat Jam moved
+ * on, so they passed with Jam's bass release fade removed. BASS_SEED's groove
+ * holds a bass note across beat 4 of bar 3 and across beat 2 of bar 4, the
+ * two changes below; heldAcross() asserts it, so a groove that stops holding
+ * there fails loudly instead of going quiet. Proved: with jamMoveBass's
+ * JAM.BASS_RELEASE dropped from its jamClear call, both checks fail.
+ */
+const BASS_SEED = 499;
+// Begun before Jam decides the change (DECIDE_AHEAD, 0.2 s, before it), so a
+// cut is a stop called after the note began, which is what cutAt() counts.
+const heldAcross = (r, at) => r.notes.filter((n) => n.track === 'bass'
+  && n.time < at - 0.25 && n.time + n.duration > at + 0.2
+  && n.sources.some((s) => typeof s.startedAt === 'number' && s.startedAt < at - 0.25));
+
 test('visible: a chord struck 50 ms before the barline moves pad and bass on the next beat, the old pad released', async () => {
-  const { reference, d, tones, L } = await pick({});
-  const jam = await run(6, player(triadOf(d), L - 0.05, L + 1.2));
+  const { reference, d, tones, L } = await pick({ seed: BASS_SEED });
+  assert.ok(heldAcross(reference, L + BEAT).length, 'no bass note held across the next beat: the cut check would be vacuous');
+  const jam = await run(6, player(triadOf(d), L - 0.05, L + 1.2), { seed: BASS_SEED });
   // The barline itself was decided before the chord arrived: it plays the reference.
   const padOnBar = heardIn(jam, 'pad', L - 0.05, L + 0.05);
   assert.ok(padOnBar.length >= 2, 'no pad struck at the barline');
@@ -304,30 +322,63 @@ test('hidden tab: a chord struck 150 ms before the barline lands ON it, though t
 });
 
 for (const hidden of [false, true]) {
-  test(`${hidden ? 'hidden' : 'visible'}: a chord changed mid-bar moves the bass on the next beat; the pad waits for the barline`, async () => {
-    const { reference, d, tones, L } = await pick({ hidden });
-    const struck = L - BAR + BEAT + 0.01; // just after beat 2 of bar 3
-    const jam = await run(6, player(triadOf(d), struck, struck + 2.5), { hidden });
+  test(`${hidden ? 'hidden' : 'visible'}: a chord changed mid-bar moves pad and bass on the next beat, released and never cut`, async () => {
+    const { reference, d, tones, L } = await pick({ hidden, seed: BASS_SEED });
+    // Struck just after the beat before one a bass note is held across, so
+    // the bass moves while that note is sounding (beat 3 or 4 of bar 3).
+    const beat = [L - 2 * BEAT, L - BEAT].find((t) => heldAcross(reference, t).length);
+    assert.ok(beat !== undefined, 'no bass note held across beat 3 or 4 of bar 3: the cut check would be vacuous');
+    const struck = beat - BEAT + 0.01;
+    const jam = await run(6, player(triadOf(d), struck, struck + 2.5), { hidden, seed: BASS_SEED });
     const before = (r) => heardIn(r, 'bass', L - BAR, struck).map((n) => [n.midi, +n.time.toFixed(4)]);
     assert.deepEqual(before(jam), before(reference), 'the bass moved before the chord was played');
     const told = jam.jams.find((e) => e.degree === d);
-    assert.ok(told && told.bass === true, 'no jam event saying the bass moved');
+    assert.ok(told, 'no jam event for the chord');
     const change = told.time;
     assert.ok(change > struck && change <= struck + BEAT + 1e-6, `the bass moved at ${change}, not on the beat after ${struck}`);
+    assert.ok(Math.abs(change - beat) < 1e-6, `the bass moved at ${change}, not at ${beat}, where its note is held`);
     assert.ok(change < L - 1e-6, 'the bass waited for the barline');
     const moved = heardIn(jam, 'bass', change, L);
     assert.ok(moved.length >= 1, 'no bass between the next beat and the barline');
     assert.ok(moved.every(chordTone(tones)), `bass ${moved.map((n) => n.midi)} after the next beat is not on degree ${d}`);
     assert.equal(cutAt(jam, 'bass', change, struck).length, 0, 'the bass note sounding at the change was cut, not released');
-    // The pad: as the reference until the barline, the player's chord from it.
-    const padIn = (r) => heardIn(r, 'pad', L - BAR + 0.06, L - 0.06).map((n) => n.midi);
-    assert.deepEqual(padIn(jam), padIn(reference), 'the pad changed mid-bar');
-    const padNext = heardIn(jam, 'pad', L - 0.06, L + 0.06);
-    assert.ok(padNext.filter(chordTone(tones)).length >= 2, `the pad at the barline ${padNext.map((n) => n.midi)} is not degree ${d}`);
+    // The pad: as the reference until the beat, the player's chord from it.
+    const padIn = (r) => heardIn(r, 'pad', L - BAR - 0.06, change - 0.06).map((n) => n.midi);
+    assert.deepEqual(padIn(jam), padIn(reference), 'the pad changed before the beat');
+    const padNow = heardIn(jam, 'pad', change - 0.06, L + BAR).sort((a, b) => a.time - b.time);
+    assert.ok(padNow.length >= 3 && Math.abs(padNow[0].time - change) < 1e-6, `the pad moved at ${padNow[0]?.time}, not ${change}`);
+    assert.ok(padNow.every(chordTone(tones)), `the pad ${padNow.map((n) => n.midi)} is not degree ${d}`);
+    assert.equal(cutAt(jam, 'pad', change, struck).length, 0, 'the old pad was cut at the beat, not released');
   });
 }
 
-test('listening for a melody, a mid-bar chord does not move the bass before the barline', async () => {
+for (const beats of [null, 1]) {
+  test(`hidden tab, a chord outside the key${beats ? ', chords in beats' : ''}: every track is on it from the next beat, though the next bars are booked`, async () => {
+    const on = { state: 'on', dissonance: 0 };
+    const params = {
+      ...PARAMS, complexity: 0.8, harmony: { rhythm: 1, ...(beats ? { beats } : {}) },
+      tracks: { ...PARAMS.tracks, pad: on, bass: on, melody: on, arp: on, texture: on },
+    };
+    const DB7 = [49, 53, 56, 59];
+    const scale = new Set(engineModule.chordScale('ionian', 1, '7').map(pc));
+    const tones = new Set(DB7.map(pc));
+    const sounded = {};
+    for (const seed of [1, 2, 3]) {
+      const struck = 5 * BAR + BEAT + 0.05;
+      const jam = await run(8, player(DB7, struck, 100), { hidden: true, seed, params });
+      const change = jam.jams.find((e) => e.name === 'Db7')?.time;
+      assert.ok(change > struck && change <= struck + BEAT + 0.11, `it landed at ${change}`);
+      for (const n of jam.notes.filter((x) => heard(x) && x.time >= change - 0.02 && x.time < 8 * BAR)) {
+        const allowed = ['pad', 'bass', 'arp'].includes(n.track) ? tones : scale;
+        assert.ok(allowed.has(pc(n.midi)), `seed ${seed}: ${n.track} ${n.midi} at ${n.time.toFixed(2)}, ${n.source}`);
+        sounded[n.track] = (sounded[n.track] ?? 0) + 1;
+      }
+    }
+    for (const track of ['pad', 'bass', 'melody', 'arp', 'texture']) assert.ok(sounded[track] > 2, `${track} played ${sounded[track] ?? 0} notes`);
+  });
+}
+
+test('listening for a melody, a mid-bar chord does not move the band before the barline', async () => {
   const { reference, d, L } = await pick({});
   const struck = L - BAR + BEAT + 0.01;
   const jam = await run(5, player(triadOf(d), struck, struck + 2.5), { listen: 'melody' });

@@ -1,38 +1,28 @@
 /**
- * Follow my chords — the notes a person HOLDS on a keyboard choose the
- * piece's harmony (TODO "Derive a chord sequence from a played MIDI
- * keyboard", the live half; v0.0.155's deriveChordsFromTrack is the
- * after-the-fact half).
+ * What the band hears in the notes a person plays (Jam). Pure: notes, the
+ * piece's root and its scale in, a chord out.
  *
- * Pure: a set of held MIDI notes plus the piece's root and mode in, the best
- * fitting diatonic chord DEGREE out — in the engine's own mode-relative
- * degrees (0 is the tonic), the same numbers the hook's loop is written in.
- * The chord on degree d is the one the engine builds there: scale steps d,
- * d+2, d+4 (the triad) and d+6 (the seventh), taken round the mode, so a
- * pentatonic or a whole-tone piece is scored against the chords it actually
- * plays rather than against a major-key idea of them.
+ *  - recogniseChord names ANY chord, in the key or not, as a root and one of
+ *    the qualities a written chord can have (written-chords.js);
+ *  - followDegree maps notes onto the chords of the piece's own scale, as
+ *    mode-relative degrees (0 is the tonic): what a lone note means;
+ *  - harmoniseMelody and lineTexture are for a single line.
  *
- * The rules, each its own number below so a test can name it:
- *  - every distinct held pitch class scores against each degree: a triad
- *    tone +1, the seventh +SEVENTH, another note of the mode PASSING (it is
- *    not that chord), a note off the mode OUTSIDE (it fits no chord here);
- *  - the LOWEST held note is the bass: when it is the degree's root, +ROOT;
- *    so an inversion still names its chord, but a bass breaks a near tie;
- *  - a lone held note is the degree it is the root of, when it is in the
- *    mode — the plain "play a C, get a C chord" a beginner expects;
- *  - ties go to the CURRENT chord, so a held set two chords share never
- *    yanks the harmony away from what is sounding; otherwise to the lowest
- *    degree, so the answer is deterministic;
- *  - a set that fits nothing — no triad tone of the best degree held, or a
- *    best score that is not above zero — holds the current chord (returns
- *    `current`, which may be null: "nothing to follow").
+ * followDegree's rules, each its own number below so a test can name it:
+ *  - every distinct pitch class scores against each degree: a triad tone +1,
+ *    the seventh +SEVENTH, another note of the mode PASSING (it is not that
+ *    chord), a note off the mode OUTSIDE (it fits no chord here);
+ *  - the LOWEST note is the bass: when it is the degree's root, +ROOT; so an
+ *    inversion still names its chord, but a bass breaks a near tie;
+ *  - a lone note is the degree it is the root of, when it is in the mode;
+ *  - ties go to the CURRENT chord, otherwise to the lowest degree;
+ *  - a set that fits nothing (no triad tone of the best degree, or a best
+ *    score that is not above zero) returns `current`, which may be null.
+ *
+ * The caller passes the mode as its semitone list (SCALES[mode]) and the root
+ * as a pitch class or a note name.
  */
-//
-// No imports, on purpose: the page loads the engine dynamically (so a browser
-// that cannot run it still boots), and this module must not drag the engine
-// into the page's first bundle. The caller passes the mode as its semitone
-// list — SCALES[mode] from the engine — and the root as a pitch class or a
-// note name.
+import { CHORD_QUALITIES, spellRoot, writtenName } from './written-chords.js';
 
 export const FOLLOW_WEIGHTS = Object.freeze({
   TRIAD: 1,
@@ -139,6 +129,144 @@ export function followDegree(held, { root = 'C', mode, current = null } = {}) {
     return mod(hold, scale.length);
   }
   return top[0].degree;
+}
+
+// -- any chord -----------------------------------------------------------------
+
+/**
+ * What each reading costs; the cheapest wins. A played chord's lowest note is
+ * worth more than anything else here, so C E G A is C6 over a C and Am7 over
+ * an A; next what the piece's key would have there, then the chord sounding.
+ */
+export const READING = Object.freeze({
+  BASS: -1, NO_FIFTH: 0.5, NO_ROOT: 1.5, NO_NINTH: 0.1, TENSION: 1.5, OFF_KEY: 0.3, CURRENT: -0.15,
+});
+/** How unusual a quality is: what a tie between two whole chords goes by. */
+const RARITY = Object.freeze({
+  6: 0.1, m6: 0.1, 9: 0.1, maj9: 0.1, m9: 0.1, 13: 0.2, m13: 0.2, sus4: 0.1, '7sus4': 0.1, mmaj7: 0.1, mmaj9: 0.2,
+  '7b9': 0.3, '7#9': 0.3, '7b5': 0.3, '7#5': 0.3, m7b9: 0.6, 'm7#5': 0.6,
+});
+/** One played note a plain chord may carry without becoming another chord. */
+const TENSIONS = Object.freeze({
+  maj: [2, 6, 9], 7: [6, 9], maj7: [6, 9], 6: [2, 6], m: [2, 5], m7: [5, 9], sus4: [2], '7sus4': [2],
+});
+// The two triads with no quality of their own are a seventh chord without its
+// seventh (writtenStack's extension -1).
+const READABLE = Object.freeze([
+  ...Object.entries(CHORD_QUALITIES).map(([quality, { tones, stack }]) => ({ quality, extension: 0, tones, stack })),
+  { quality: 'm7b5', extension: -1, tones: { 2: 3, 4: 6 }, stack: [0, 2, 4] },
+  { quality: '7#5', extension: -1, tones: { 2: 4, 4: 8 }, stack: [0, 2, 4] },
+].map((entry) => Object.freeze({
+  ...entry, pcs: Object.freeze([0, ...Object.values(entry.tones).map((semis) => semis % 12)]),
+})));
+
+/** The pitch classes of a chord recogniseChord returned. */
+export function chordPitches({ root, quality, extension = 0 }) {
+  const entry = READABLE.find((e) => e.quality === quality && e.extension === (extension < 0 ? -1 : 0))
+    ?? READABLE.find((e) => e.quality === quality);
+  return new Set(entry.pcs.map((semis) => (root + semis) % 12));
+}
+
+/** What it costs to read `pcs`, `bass` the lowest (all above the root), as `entry`; null when it cannot be. */
+function readingCost(pcs, entry, inKey, bass) {
+  const { quality, extension, tones, stack } = entry;
+  let cost = extension < 0 ? 0 : RARITY[quality] ?? 0;
+  const foreign = [...pcs].filter((pc) => !entry.pcs.includes(pc));
+  if (foreign.length) {
+    if (extension < 0 || foreign.length > 1 || !TENSIONS[quality]?.includes(foreign[0])) return null;
+    if (!entry.pcs.every((pc) => pcs.has(pc) || (pc === 7 && 6 in tones))) return null;
+    cost += READING.TENSION;
+  }
+  const missing = (step) => step in tones && !pcs.has(tones[step] % 12);
+  if (missing(2) || missing(3) || missing(6) || missing(5)) return null;
+  if (missing(1)) {
+    if (stack.includes(8)) return null;
+    cost += READING.NO_NINTH;
+  }
+  if (!pcs.has(0)) {
+    // Rootless: a ninth or thirteenth standing on its third or its seventh.
+    if ((quality !== '9' && quality !== '13') || (bass !== tones[2] && bass !== tones[6])) return null;
+    cost += READING.NO_ROOT;
+  }
+  if (missing(4)) {
+    if (!(6 in tones) || (tones[4] !== 7 && quality !== 'm7b5')) return null;
+    cost += READING.NO_FIFTH + (inKey(tones[4]) ? 0 : READING.OFF_KEY);
+    // A shell says nothing of its fifth: flat only where the key has it so.
+    if (quality === 'm7b5' && inKey(7)) return null;
+  }
+  if (!inKey(0)) cost += READING.OFF_KEY;
+  return cost;
+}
+
+/** Two notes: a third or a fifth names a triad of the key, when one fits. */
+function readDyad([low, high], bass, inKey, current) {
+  const up = mod(high - low, 12);
+  const root = [3, 4, 7].includes(up) ? low : [5, 8, 9].includes(up) ? high : null;
+  if (root === null) return null;
+  if (bass !== root && current) {
+    const sounding = chordPitches(current);
+    if (sounding.has(low) && sounding.has(high)) return current;
+  }
+  const key = (semis) => inKey(root + semis);
+  if (!key(0)) return null;
+  const third = up === 7 || up === 5 ? (key(4) ? 4 : key(3) ? 3 : null) : root === low ? up : 12 - up;
+  if (third === null || !key(third)) return null;
+  if (key(7)) return { root, quality: third === 4 ? 'maj' : 'm', extension: 0 };
+  if (up === 7 || up === 5) return null;
+  if (third === 3 && key(6)) return { root, quality: 'm7b5', extension: -1 };
+  if (third === 4 && key(8)) return { root, quality: '7#5', extension: -1 };
+  return null;
+}
+
+/**
+ * The chord the notes make, in the key or out of it, or null when they make
+ * none: `{ root, quality, extension, name }`, `root` a pitch class, `quality`
+ * a CHORD_QUALITIES id, `extension` -1 for a bare diminished or augmented
+ * triad. `current` is the chord sounding, in the same shape. One note is no
+ * chord, and neither is a handful of neighbouring keys.
+ */
+export function recogniseChord(held, { root = null, mode = null, current = null } = {}) {
+  const notes = cleanHeld(held);
+  const pcs = [...new Set(notes.map((midi) => midi % 12))];
+  if (pcs.length < 2 || pcs.length > 7) return null;
+  if (notes.length > 2 && notes.every((midi, i) => i === 0 || midi - notes[i - 1] <= 2)) return null;
+  const scale = scaleFor(mode);
+  const keyPc = root === null || !scale ? null : rootPcOf(root);
+  const inKey = (pc) => keyPc === null || scale.some((step) => mod(step + keyPc, 12) === mod(pc, 12));
+  const bass = notes[0] % 12;
+  let best = null;
+  if (pcs.length === 2) best = readDyad(pcs, bass, inKey, current);
+  else {
+    let least = Infinity;
+    for (let at = 0; at < 12; at += 1) {
+      const above = new Set(pcs.map((pc) => mod(pc - at, 12)));
+      for (const entry of READABLE) {
+        let cost = readingCost(above, entry, (semis) => inKey(at + semis), mod(bass - at, 12));
+        if (cost === null) continue;
+        if (bass === at) cost += READING.BASS;
+        if (current && current.root === at && current.quality === entry.quality) cost += READING.CURRENT;
+        if (cost < least - 1e-9) {
+          least = cost;
+          best = { root: at, quality: entry.quality, extension: entry.extension };
+        }
+      }
+    }
+  }
+  if (!best) return null;
+  return { root: best.root, quality: best.quality, extension: best.extension, name: chordName(best, { root, mode }) };
+}
+
+/** A recognised chord's name, spelled for the key. */
+export function chordName({ root, quality, extension = 0 }, { root: key = null, mode = null } = {}) {
+  return writtenName(root, quality, { extension, ...keyContext(key, mode) });
+}
+/** Any pitch class spelled as the root of a chord in this key. */
+export const rootName = (pc, key, mode) => spellRoot(pc, keyContext(key, mode));
+
+function keyContext(key, mode) {
+  const scale = scaleFor(mode);
+  if (key === null || !scale) return {};
+  return { key: rootPcOf(key), minor: scale.includes(3) && !scale.includes(4) };
 }
 
 /**

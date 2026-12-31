@@ -29,10 +29,11 @@
 import assert from 'node:assert/strict';
 import { renderNote } from './wash-saw-render.mjs';
 
+const { STARTING_PATCHES, startingPatchFor } = await import('../src/scripts/starting-patches.js');
 const voicesModule = await import('../src/scripts/engine-voices.js');
 const engineModule = await import('../src/scripts/ambient-engine.js');
 const {
-  VOICES, VOICE_CATEGORIES, CATEGORY_LABELS, STARTING_PATCHES, startingPatchFor,
+  VOICES, VOICE_CATEGORIES, CATEGORY_LABELS,
 } = voicesModule;
 
 const tests = [];
@@ -89,15 +90,15 @@ test('each host exists, is that engine, and has a dial for every field the patch
             `${id}: ${voiceSet}.${host} has no dial for ${section}.${field}`);
         }
       }
-      const made = startingPatchFor(voiceSet, id);
+      const made = startingPatchFor(VOICES, voiceSet, id);
       assert.equal(made?.voice, host, `${id}: startingPatchFor(${voiceSet}) does not name ${host}`);
       assert.deepEqual(made.patch, entry.patch, `${id}: startingPatchFor returns a different patch`);
       made.patch.sends.reverb = 0.99;
       assert.notEqual(entry.patch.sends.reverb, 0.99, `${id}: startingPatchFor hands out the shared object`);
     }
   }
-  assert.equal(startingPatchFor('percussion', 'subtractive'), null, 'the kit has no subtractive host, and must say so');
-  assert.equal(startingPatchFor('melody', 'nonsense'), null, 'an unknown id is null');
+  assert.equal(startingPatchFor(VOICES, 'percussion', 'subtractive'), null, 'the kit has no subtractive host, and must say so');
+  assert.equal(startingPatchFor(VOICES, 'melody', 'nonsense'), null, 'an unknown id is null');
 });
 
 test('Subtractive starts on a plain open sawtooth, not a sine', () => {

@@ -232,7 +232,7 @@ test('sanitise: voicing and hookRule are sparse, clamped, cleared by null, kept 
   assert.deepEqual(junk.harmony.voicing, set.harmony.voicing, 'an unusable voicing keeps the stored one');
   assert.deepEqual(junk.harmony.hookRule, set.harmony.hookRule, 'an unusable rule keeps the stored one');
 
-  const tooLong = sanitiseParams({ harmony: { voicing: new Array(9).fill({ inversion: 1, extension: 0 }) } });
+  const tooLong = sanitiseParams({ harmony: { voicing: new Array(65).fill({ inversion: 1, extension: 0 }) } });
   assert.equal('voicing' in tooLong.harmony, false, 'more slots than a loop can have is refused, not truncated');
 
   const cleared = sanitiseParams({ harmony: { voicing: null, hookRule: null } }, set);

@@ -266,7 +266,7 @@ export default async function drive(page) {
     // Fragment-only navigation does not reload, so about:blank first.
     await page.goto('about:blank');
     await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-    await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 }).catch(() => {});
+    await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 }).catch(() => {});
     await page.click('#consent-slot button:has-text("Save on this device")', { timeout: 1500 }).catch(() => {});
     await page.waitForTimeout(200);
   };
@@ -314,8 +314,8 @@ export default async function drive(page) {
               advisory[k] = { count: Math.max(prev.count, v.count), minW: Math.min(prev.minW, v.minW), minH: Math.min(prev.minH, v.minH) };
             }
           }
-          if (!/^v\d+\.\d+\.\d+$/.test(r.topVersion)) note(where, 'version', { top: r.topVersion });
-          if (!/^v\d+\.\d+\.\d+ /.test(r.footVersion)) note(where, 'version', { footer: r.footVersion });
+          if (!/^Ambi4 \d+\.\d+(\.\d+)?( beta \d+)?$/.test(r.topVersion)) note(where, 'version', { top: r.topVersion });
+          if (!/^Build \d{4}-\d\d-\d\d/.test(r.footVersion)) note(where, 'version', { footer: r.footVersion });
         }
 
         // Leave. Headless Chromium keeps the WINDOW full-screen after the

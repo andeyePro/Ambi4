@@ -58,3 +58,10 @@ export function energyFromComplexity(c) {
   }
   return knots[knots.length - 1][0];
 }
+
+/**
+ * A track's Enters, in the words its Rules dial shows. Shared by the Rules
+ * panel and the Recipe sheet, and kept here because every visit has this file:
+ * see PARTS in index.astro.
+ */
+export const entersText = (bars) => (bars > 0 ? `after ${bars} bar${bars === 1 ? '' : 's'}` : 'at once');

@@ -46,7 +46,7 @@ export default async function drive(page) {
 
   await page.goto('about:blank');
   await page.goto(origin);
-  await page.waitForSelector('#generator-app:not([hidden])');
+  await page.waitForSelector('#generator-app[data-parts="ready"]');
   await page.waitForTimeout(500);
   const listed = await page.evaluate(() => Array.from(document.querySelectorAll('#track-voice-pad optgroup.my-voices option')).map((o) => [o.value, o.textContent]));
   check('the voice survives the reload, in the picker', listed, (v) => Array.isArray(v) && v.length === 1 && v[0][0] === value && v[0][1] === 'Long pad');
