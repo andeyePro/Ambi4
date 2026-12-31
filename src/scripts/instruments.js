@@ -1,9 +1,11 @@
 /**
  * instruments.js: what the modelled instruments play from, fetched when one is
  * first used. One AudioWorklet module holds their kernels, each as its own
- * source text: the electric piano's (tine-kernel.js).
+ * source text: the electric piano's (tine-kernel.js) and the
+ * drawbar organ's (organ-kernel.js).
  */
 import { createTineNote } from './tine-kernel.js';
+import { createOrganNote } from './organ-kernel.js';
 
 /**
  * The AudioWorkletProcessor, called in the worklet scope with the factories.
@@ -61,5 +63,5 @@ function defineInstruments(factories) {
 export const processor = 'ambi4-instrument-note';
 
 export function source() {
-  return `(${defineInstruments.toString()})({tine:${createTineNote.toString()}});\n`;
+  return `(${defineInstruments.toString()})({tine:${createTineNote.toString()},organ:${createOrganNote.toString()}});\n`;
 }

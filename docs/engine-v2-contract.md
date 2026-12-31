@@ -3795,11 +3795,22 @@ mode for the ping, and the tip's swing past a magnetic pickup. Every overtone of
 the note comes from that last step, so a harder strike barks and the bark
 mellows as the swing dies. A tremolo pans it, on one clock for every note.
 
+`drawbar` (melody, pad and arp; Drawbar organ) plays `organ-kernel.js`: nine
+drawbars in 3 dB steps on wheels that never stop (a note's phase is the clock's),
+percussion on the 2nd or 3rd harmonic, contacts that close raggedly (the key
+click), a scanner chorus, a valve amplifier and a rotating speaker, off, slow or
+fast. It is built from the instrument's published workings, not fitted: no
+recording with a licence this project accepts was found. The pad plays it with
+the 5⅓′ drawbar eased and no percussion. It is not the Organ stab: that is six
+sines and a filter, and by `sample-match.js` the two are 25% alike, no more than
+the stab is like Keys. Each note has its own amplifier and speaker, so a chord does
+not growl as one.
+
 `instrument-dials.js` holds every dial of such a voice once, as
 `[default, low, high, how]`. The registry makes the rows of the section from it
-(`patch.tine.*`), the voice publishes the defaults, the editor draws one dial a
+(`patch.tine.*`, `patch.organ.*`), the voice publishes the defaults, the editor draws one dial a
 row, and `patch-hints.js` holds the words. The defaults ARE the instrument as
-measured: they were fitted, by `sample-match.js`'s ruler, to a Rhodes Mark I
+tuned: the electric piano's were fitted, by `sample-match.js`'s ruler, to a Rhodes Mark I
 recorded under CC BY 4.0 (`tine-kernel.js` names it). No recording is in the
 repository. What is not a dial is listed at the head of the kernel.
 

@@ -25,6 +25,27 @@ export const INSTRUMENT_WORDS = {
     tremoloRate: ['Tremolo rate', 'rate', 'How many times a second the tremolo swings from left to right and back.'],
     variation: ['Variation', 'pct', 'How unlike one another the keys are, and two strikes of one key. At 0 every note is exact.'],
   }],
+  organ: ['Drawbar organ', {
+    bar16: ['16\u2032', 'plain', 'The 16\u2032 drawbar, an octave below the note: weight under everything. In at 0, all the way out at 8.'],
+    bar513: ['5\u2153\u2032', 'plain', 'The 5\u2153\u2032 drawbar, a fifth above the note: thickness; with the 16\u2032 it growls. In at 0, all the way out at 8.'],
+    bar8: ['8\u2032', 'plain', 'The 8\u2032 drawbar, the note itself: the body of the sound. In at 0, all the way out at 8.'],
+    bar4: ['4\u2032', 'plain', 'The 4\u2032 drawbar, an octave up: a clearer, brighter tone. In at 0, all the way out at 8.'],
+    bar223: ['2\u2154\u2032', 'plain', 'The 2\u2154\u2032 drawbar, an octave and a fifth up: a hollow, reedy edge. In at 0, all the way out at 8.'],
+    bar2: ['2\u2032', 'plain', 'The 2\u2032 drawbar, two octaves up: shine. In at 0, all the way out at 8.'],
+    bar135: ['1\u2157\u2032', 'plain', 'The 1\u2157\u2032 drawbar, two octaves and a third up: a sweet, major colour. In at 0, all the way out at 8.'],
+    bar113: ['1\u2153\u2032', 'plain', 'The 1\u2153\u2032 drawbar, two octaves and a fifth up: a thin, piercing edge. In at 0, all the way out at 8.'],
+    bar1: ['1\u2032', 'plain', 'The 1\u2032 drawbar, three octaves up: a whistle on top. In at 0, all the way out at 8.'],
+    percussion: ['Percussion', 'pct', 'A struck, dying tone on the front of each note. It gives a line its bite; at 0 there is none.'],
+    percussionHarmonic: ['Percussion on', 'plain', 'Which harmonic is struck: the 2nd is an octave up and rounder, the 3rd a fifth above that and brighter.'],
+    percussionRing: ['Percussion ring', 'sec', 'How long the struck tone takes to die: short is a tick, long is a chime.'],
+    click: ['Key click', 'pct', 'The spit of the key contacts as a note starts. At 0 it is smooth.'],
+    leakage: ['Leakage', 'pct', 'How much of the drawbars that are in is faintly heard anyway: a little is an old organ\u2019s air.'],
+    chorus: ['Chorus', 'pct', 'The organ\u2019s own shimmer: none at 0, thickest in the middle, a plain vibrato at the right.'],
+    leslie: ['Rotating speaker', 'plain', 'The speaker the organ plays through: off, turning slowly for a gentle swirl, or fast for a throb.'],
+    leslieDepth: ['Swirl', 'pct', 'How strongly the rotating speaker is heard to turn: far away at the left, close by at the right.'],
+    drive: ['Overdrive', 'pct', 'How hard the organ\u2019s own amplifier is pushed: clean at 0, then warm, then a growl.'],
+    variation: ['Variation', 'pct', 'How uneven the drawbars\u2019 levels are from key to key, as on an old organ.'],
+  }],
 };
 
 const HINTS = {

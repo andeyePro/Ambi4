@@ -417,7 +417,7 @@ const test = (name, fn) => tests.push([name, fn]);
 
 const EXPECTED = {
   pad: {
-    warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', rhodes: 'Electric piano (Rhodes)',
+    warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ',
   },
   bass: {
     sub: 'Sub', round: 'Round', breath: 'Breath',
@@ -427,7 +427,7 @@ const EXPECTED = {
   melody: {
     pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call',
     tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab',
-    string: 'Plucked string', sync: 'Sync lead', rhodes: 'Electric piano (Rhodes)',
+    string: 'Plucked string', sync: 'Sync lead', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ',
   },
   texture: {
     sparkle: 'Sparkle', grains: 'Grains', chimes: 'Chimes', wash: 'Wash',
@@ -435,7 +435,7 @@ const EXPECTED = {
   },
   arp: {
     softPluck: 'Soft pluck', crystal: 'Crystal', marimba: 'Marimba', muted: 'Muted comp',
-    string: 'Plucked string', rhodes: 'Electric piano (Rhodes)',
+    string: 'Plucked string', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ',
   },
   percussion: {
     soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit',
@@ -957,7 +957,7 @@ const V2_ATTACK = {
     // v27: the one pad whose attack is a fraction of the note rather than
     // seconds of it — clamped at 1.4 for the 12 s note attackNote() plays.
     polysaw: 1.4,
-    rhodes: 0.003,
+    rhodes: 0.003, drawbar: 0.003,
   },
   bass: {
     double: 0.003,
@@ -971,7 +971,7 @@ const V2_ATTACK = {
     tines: 0.005, nylon: 0.005, tape: 0.006, stab: 0.006,
     // No v2 past: the plucked string's own envelope is its published one.
     string: 0.003,
-    sync: 0.006, rhodes: 0.003,
+    sync: 0.006, rhodes: 0.003, drawbar: 0.003,
   },
   // v19: the three new voices have no v2 past to keep, so their unpatched
   // envelope IS their published default — which is what these numbers say.
@@ -979,7 +979,7 @@ const V2_ATTACK = {
     sparkle: 0.02, grains: null, chimes: 0.008, wash: 3, colour: 2.6, cloud: 1.2, call: 0.008,
   },
   arp: {
-    softPluck: 0.006, crystal: 0.003, marimba: 0.003, muted: 0.004, string: 0.003, rhodes: 0.003,
+    softPluck: 0.006, crystal: 0.003, marimba: 0.003, muted: 0.004, string: 0.003, rhodes: 0.003, drawbar: 0.003,
   },
   percussion: {
     soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008, acoustic: 0.002,
@@ -1349,6 +1349,7 @@ test('an inapplicable source field never silences a voice', () => {
     // The plucked string: no oscillator stack, in either branch.
     ['melody', 'string'], ['arp', 'string'],
     ['pad', 'rhodes'], ['melody', 'rhodes'], ['arp', 'rhodes'],
+    ['pad', 'drawbar'], ['melody', 'drawbar'], ['arp', 'drawbar'],
     // One worklet oscillator (or its one-oscillator fallback): octave only.
     ['bass', 'pulse'], ['melody', 'sync'],
   ];
@@ -2924,7 +2925,7 @@ test('v18: every voice declares an engineType from the contract\'s six classes',
   // 21 at v18, plus v19's colour, cloud and the two readings of call, plus
   // v27's eleven signature voices, plus the two plucked strings, plus Pulse
   // bass and Sync lead.
-  assert.equal(declared, 45, `${declared} voices carry an engineType, not 45`);
+  assert.equal(declared, 48, `${declared} voices carry an engineType, not 48`);
 });
 
 // --------------------------------------------------------------------------

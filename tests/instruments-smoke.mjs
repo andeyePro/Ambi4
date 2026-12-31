@@ -166,6 +166,58 @@ test('tine: the tremolo swings the sound from side to side, together under every
   assert.deepEqual(left, right, 'at 0 it is not still');
 });
 
+// -- the organ, with what turns standing still ----------------------------------
+const STILL = { chorus: 0, leslie: 'off', drive: 0, click: 0, percussion: 0, leakage: 0, variation: 0, bar16: 0, bar513: 0, bar8: 0 };
+const db = (x) => 20 * Math.log10(x + 1e-12);
+
+test('organ: each drawbar brings in its own pitch and only that, 3 dB a step', () => {
+  const pitch = { bar16: 0.5, bar513: 1.5, bar8: 1, bar4: 2, bar223: 3, bar2: 4, bar135: 5.04, bar113: 5.99, bar1: 8 };
+  for (const [bar, ratio] of Object.entries(pitch)) {
+    const { left, freq } = play('organ', { over: { ...STILL, bar8: bar === 'bar8' ? 8 : 0, [bar]: 8 }, midi: 60 });
+    const level = (r) => { let best = 0; for (let c = -30; c <= 30; c += 3) best = Math.max(best, at(left, freq * r * 2 ** (c / 1200), 9600, 24000)); return db(best); };
+    for (const [other, r] of Object.entries(pitch)) if (other !== bar && Math.abs(r - ratio) > 0.4) assert.ok(level(r) < level(ratio) - 45, `${bar} also sounds ${other}`);
+  }
+  const pair = (step) => { const { left, freq } = play('organ', { over: { ...STILL, bar8: 8, bar4: step }, midi: 60 }); return db(at(left, freq * 2, 9600, 24000)) - db(at(left, freq, 9600, 24000)); };
+  for (const step of [8, 5, 2]) assert.ok(Math.abs(pair(step) + 3 * (8 - step)) < 0.3, `step ${step}: ${pair(step).toFixed(2)} dB`);
+});
+
+test('organ: the percussion is the harmonic named, dies in its time, and leaves the note', () => {
+  for (const [which, ratio] of [['2nd', 2], ['3rd', 3]]) {
+    const { left, freq } = play('organ', { over: { ...STILL, bar8: 8, percussion: 1, percussionHarmonic: which, percussionRing: 0.5 }, midi: 60, seconds: 1.4 });
+    const [struck, later] = [at(left, freq * ratio, 960, 4800), at(left, freq * ratio, 28800, 4800)];
+    assert.ok(db(struck) - db(later) > 45, `harmonic ${which} fell ${(db(struck) - db(later)).toFixed(1)} dB`);
+    assert.ok(Math.abs(db(at(left, freq, 960, 4800)) - db(at(left, freq, 28800, 4800))) < 1, 'the note itself died');
+  }
+});
+
+test('organ: a key click is heard above the drawbars, and none at 0', () => {
+  const spit = (click) => { const { left } = play('organ', { over: { ...STILL, bar16: 8, bar513: 8, bar8: 8, click }, midi: 60, seconds: 0.4 }); let a = 0; let b = 0; for (let i = 482; i < 1200; i++) a += (left[i] - 2 * left[i - 1] + left[i - 2]) ** 2; for (let i = 9600; i < 10318; i++) b += (left[i] - 2 * left[i - 1] + left[i - 2]) ** 2; return db(Math.sqrt(a / b)); };
+  assert.ok(spit(1) > 15, `click ${spit(1).toFixed(1)} dB`);
+  assert.ok(spit(0) < 8, `no click ${spit(0).toFixed(1)} dB`);
+});
+
+test('organ: the speaker turns at 0.8 or 6.7 a second, on both sides, together under a chord', () => {
+  for (const [leslie, hz] of [['slow', 0.8], ['fast', 6.7]]) {
+    const curve = (start, midi) => {
+      const { left, right } = play('organ', { over: { ...STILL, bar4: 8, leslie, leslieDepth: 1 }, midi, start, seconds: 5.2 });
+      const y = []; for (let t = 0.3; t < 5.1; t += 0.02) { const i = Math.round(t * SR); y.push(db(rms(left, i, i + 960)) - db(rms(right, i, i + 960))); } return y;
+    };
+    const [a, b] = [curve(0.01, 72), curve(0.137, 79)];
+    const beat = (y, f) => { let re = 0; let im = 0; y.forEach((v, i) => { const g = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / y.length); re += v * g * Math.cos(2 * Math.PI * f * i * 0.02); im += v * g * Math.sin(2 * Math.PI * f * i * 0.02); }); return [Math.hypot(re, im), Math.atan2(im, re)]; };
+    let best = 0; let found = 0; for (let f = 0.3; f < 12; f += 0.05) { const [m] = beat(a, f); if (m > best) { best = m; found = f; } }
+    assert.ok(Math.abs(found - hz) < 0.15, `${leslie}: ${found.toFixed(2)} turns a second`);
+    assert.ok(Math.max(...a) - Math.min(...a) > 4, `${leslie}: only ${(Math.max(...a) - Math.min(...a)).toFixed(1)} dB`);
+    assert.ok(Math.abs(Math.sin((beat(a, hz)[1] - beat(b, hz)[1]) / 2)) < 0.35, `${leslie}: two keys are on two speakers`);
+  }
+});
+
+test('organ: nothing above the highest wheel, and no alias, at the top of the keyboard', () => {
+  const { left, freq } = play('organ', { over: { ...STILL, bar8: 8, bar4: 8, bar2: 8, bar113: 8, bar1: 8 }, midi: 96 });
+  const above = [freq * 4, freq * 2 ** (31 / 12), freq * 8];
+  for (let f = 7000; f < 23000; f += 500) above.push(f);
+  for (const f of above) assert.ok(db(at(left, f, 9600, 24000)) < -70, `${f} Hz: ${db(at(left, f, 9600, 24000)).toFixed(0)} dB`);
+});
+
 test('the processor honours a new stop, and ends', () => {
   const { left, node } = play('tine', { seconds: 0.2, stop: 5 });
   assert.ok(peak(left.subarray(4800)) > 0.01);
@@ -175,7 +227,7 @@ test('the processor honours a new stop, and ends', () => {
 });
 
 test('the voices: opt-in, and playing the model\'s own defaults', () => {
-  for (const [id, section, tracks] of [['rhodes', 'tine', ['melody', 'pad', 'arp']]]) {
+  for (const [id, section, tracks] of [['rhodes', 'tine', ['melody', 'pad', 'arp']], ['drawbar', 'organ', ['melody', 'arp']]]) {
     for (const track of tracks) {
       const voice = VOICES[track][id];
       assert.equal(voice.optIn, true, `${track}.${id}`);

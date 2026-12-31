@@ -1323,6 +1323,9 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       when soft and barks when loud (turn Bark up); chords ring and thin out. In
       its editor the Electric piano dials each say what you will hear; Tremolo
       swings it slowly from side to side, the whole chord together.
+- [ ] Choose Drawbar organ for the pads: a held, breathing organ, nothing like
+      Organ stab. On the melody it has a struck front. In its editor pull the
+      nine drawbars in and out, and set Rotating speaker to fast.
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
       loops (one at weight 0), a stand-in, a bass articulation and
       a pocket: "New genre" appears under User and plays only the
@@ -1564,7 +1567,7 @@ owed to the bridge key (open question 13).
 - [ ] Pool…: remove Call (×), reorder with ▲▼, add a voice from the
       list, choose In turn, Done. The melody now steps through your list in
       order; Call never sounds. No pool sets Hold. (v0.0.316: the pool opens
-      WITHOUT Organ stab, Plucked string, Sync lead and Electric piano — opt-in voices the
+      WITHOUT Organ stab, Plucked string, Sync lead, Electric piano and Drawbar organ — opt-in voices the
       wander never draws — unless the melody is on one of them.)
 - [ ] Pool… is the pool's only door (ui-review fix 13): no voice picker lists
       a "Pool of voices…" entry among its voices any more.

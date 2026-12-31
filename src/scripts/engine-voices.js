@@ -4710,11 +4710,23 @@ function sines(rig, dest, t, f, tones) {
 
 /**
  * What each modelled instrument is to the voice library: its label, class and
- * shelf, its makeup into the envelope, and the envelope's own release.
+ * shelf, its makeup into the envelope, the envelope's own release, and any dial
+ * a track sets differently.
  */
 const INSTRUMENTS = {
-  rhodes: { section: 'tine', label: 'Electric piano (Rhodes)', category: 'keys', engineType: 'physical', makeup: 1.3, release: 0.25, reverb: 0.25,
+  rhodes: {
+    section: 'tine', label: 'Electric piano (Rhodes)', category: 'keys', engineType: 'physical', makeup: 1.3, release: 0.25, reverb: 0.25,
     stand: (rig, dest, { t, f, v, s }) => sines(rig, dest, t, f, [[1, 0.5, s.ring], [2, Math.min(0.4, 0.15 * s.bark * v * v), s.ring / 2]]),
+  },
+  drawbar: {
+    section: 'organ', label: 'Drawbar organ', category: 'keys', engineType: 'physical', makeup: 1.1, release: 0.06, reverb: 0.2,
+    // Under a tune the organ is a bed: the first three drawbars, the middle one eased.
+    tracks: { pad: { bar513: 3, percussion: 0 } },
+    stand: (rig, dest, { t, f, s }) => {
+      const out = [[0.5, s.bar16], [1.5, s.bar513], [1, s.bar8], [2, s.bar4], [3, s.bar223]].map(([ratio, bar]) => [ratio, bar > 0 ? 10 ** ((bar - 8) * 0.15) : 0]);
+      const total = Math.hypot(...out.map(([, a]) => a)) || 1;
+      sines(rig, dest, t, f, (total > 0.01 ? out : [[1, 1]]).filter(([, a]) => a > 0).map(([ratio, a]) => [ratio, (0.6 * a) / Math.max(total, 0.01)]));
+    },
   },
 };
 
@@ -5537,7 +5549,7 @@ for (const [id, kit] of Object.entries(INSTRUMENTS)) {
       filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
       adsr: { attack: 0.003, decay: 0.01, sustain: 1, release: kit.release },
       sends: { reverb: kit.reverb, delay: 0 },
-      [kit.section]: Object.fromEntries(Object.entries(INSTRUMENT_DIALS[kit.section]).map(([key, [value]]) => [key, value])),
+      [kit.section]: { ...Object.fromEntries(Object.entries(INSTRUMENT_DIALS[kit.section]).map(([key, [value]]) => [key, value])), ...kit.tracks?.[track] },
     };
     VOICES[track][id] = {
       label: kit.label,

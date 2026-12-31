@@ -115,7 +115,7 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
       Object.keys(family || {}).map((id) => [track, id]));
 
   // A modelled instrument is heard from its worklet, not its stand-in.
-  const ready = (ctx, id) => (id === 'rhodes' ? mod.prepareInstruments(ctx) : null);
+  const ready = (ctx, id) => (['rhodes', 'drawbar'].includes(id) ? mod.prepareInstruments(ctx) : null);
   for (const [track, id] of list) {
     const voice = VOICES?.[track]?.[id];
     if (!voice || typeof voice.play !== 'function') {

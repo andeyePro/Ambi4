@@ -43,7 +43,7 @@ const PROBE = async (url) => {
       rows.push({ voice: `${set}.${id}`, repeat: apart(base, again) });
       for (const [key, value] of Object.entries(own[section])) {
         const patch = JSON.parse(JSON.stringify(own));
-        const other = typeof value === 'number' ? [value * 0.4, value * 1.8, 1] : ['fast', 'off'];
+        const other = typeof value === 'number' ? [value * 0.4, value * 1.8, 1] : key === 'leslie' ? ['fast', 'off'] : ['2nd'];
         if (key === 'tremoloRate') patch[section].tremolo = 1;
         if (key.startsWith('percussion')) patch[section].percussion = 1;
         const [from] = await render(set, id, { midi: 64 }, patch);

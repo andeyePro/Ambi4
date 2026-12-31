@@ -72,6 +72,12 @@ export function numbersOf(v) {
   return Number.isFinite(v) ? [v] : [];
 }
 
+/** An organ's nine drawbars as a player writes them (888000000), or '' if one is a spread. */
+function registration(organ) {
+  const bars = Object.keys(organ).filter((k) => k.startsWith('bar')).map((k) => organ[k]);
+  return bars.length === 9 && bars.every(Number.isFinite) ? bars.map((v) => Math.round(v)).join('') : '';
+}
+
 /** A value or a spread through one formatter: "440 Hz" or "400–900 Hz". */
 function show(v, f) {
   if (isRange(v)) {
@@ -181,6 +187,15 @@ export function describePatch({ engineType = '', patch, controls = true, detuneM
         source.push(`a modelled electric piano, bark ${show(k.bark, fmt.times)}`, `ringing for ${show(k.ring, fmt.sec)}`);
         const trem = mid(k.tremolo);
         if (trem !== null && trem > 0.005) source.push(`swinging ${show(k.tremolo, fmt.pct)} from side to side`);
+        break;
+      }
+      // The organ: its drawbars as a player writes them, then what turns.
+      if (patch.organ && typeof patch.organ === 'object') {
+        const k = patch.organ;
+        source.push(`a modelled drawbar organ${registration(k) ? `, drawbars ${registration(k)}` : ''}`);
+        const perc = mid(k.percussion);
+        if (perc !== null && perc > 0.005) source.push(`percussion ${show(k.percussion, fmt.pct)}`);
+        if (k.leslie && k.leslie !== 'off') source.push(`through a rotating speaker turning ${k.leslie === 'fast' ? 'fast' : 'slowly'}`);
         break;
       }
       // The plucked string publishes `pluck`, not `modal`: a string, not a
@@ -365,6 +380,8 @@ export function printableNumbers(patch) {
   add(plk.damping, fmt.pct); add(plk.brightness, fmt.pct); add(plk.position, fmt.pct);
   const tin = (patch && patch.tine) || {};
   add(tin.bark, fmt.times); add(tin.ring, fmt.sec); add(tin.tremolo, fmt.pct);
+  const org = (patch && patch.organ) || {};
+  add(org.percussion, fmt.pct); if (registration(org)) out.add(registration(org));
   const pls = (patch && patch.pulse) || {};
   add(pls.width, fmt.pct); add(pls.ratio, fmt.times);
   const addp = (patch && patch.additive) || {};

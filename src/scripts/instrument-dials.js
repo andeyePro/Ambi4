@@ -1,7 +1,7 @@
 /**
  * instrument-dials.js: every dial of the modelled instruments, once. The
  * parameter registry makes its rows from this, the voices their defaults, and
- * the kernel (tine-kernel.js) says what each one does. The words a listener reads are in patch-hints.js, which
+ * the kernels (tine-kernel.js, organ-kernel.js) say what each one does. The words a listener reads are in patch-hints.js, which
  * only the editor fetches.
  *
  * A row is [default, low, high, how]: 'log' turns on a logarithmic scale, 'whole'
@@ -26,6 +26,27 @@ export const INSTRUMENT_DIALS = {
     treble: [7.7, -12, 18],
     tremolo: [0, 0, 1],
     tremoloRate: [4, 0.5, 9, 'log'],
+    variation: [0.3, 0, 1],
+  },
+  organ: {
+    bar16: [8, 0, 8, 'whole'],
+    bar513: [8, 0, 8, 'whole'],
+    bar8: [8, 0, 8, 'whole'],
+    bar4: [0, 0, 8, 'whole'],
+    bar223: [0, 0, 8, 'whole'],
+    bar2: [0, 0, 8, 'whole'],
+    bar135: [0, 0, 8, 'whole'],
+    bar113: [0, 0, 8, 'whole'],
+    bar1: [0, 0, 8, 'whole'],
+    percussion: [0.5, 0, 1],
+    percussionHarmonic: ['3rd', ['2nd', '3rd']],
+    percussionRing: [0.5, 0.05, 4, 'log'],
+    click: [0.3, 0, 1],
+    leakage: [0.2, 0, 1],
+    chorus: [0.5, 0, 1],
+    leslie: ['slow', ['off', 'slow', 'fast']],
+    leslieDepth: [0.6, 0, 1],
+    drive: [0.2, 0, 1],
     variation: [0.3, 0, 1],
   },
 };
