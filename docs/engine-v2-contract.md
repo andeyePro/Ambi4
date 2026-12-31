@@ -3695,6 +3695,12 @@ walked chord's last beat is a semitone from the next root) and `walkingSkips`
 Skips under the Line-up's "more". They are on the Recipe sheet and in the
 recipe, and a share link carrying one is stamped schema 7.
 
+Three more, the same way, are a player's turns (`walkTurns`): `walkingHolds` (a
+pair of beats is one long note), `walkingGhosts` (a beat is followed by a damped
+pluck of its own note) and `walkingTriplets` (two quick notes run into the next
+beat). Each has its own draws; a link carrying one is stamped schema 9. A walked
+note's length and timing vary with the bass's Randomness, and not at 0.
+
 `src/scripts/walking-bass.js` is the line, pure and seeded; `walkedEvents` in
 the engine says where it goes and `nextChordFrom` what it is heading for.
 
@@ -3740,11 +3746,15 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
 - **`tracks.pad.stabs`**: one to four step masks (`x-----x---------`, a
   character a sixteenth, up to 20), a bar each, in turn. The pad strikes the
   chord sounding at that step, short, in place of holding it. Swing applies.
+- **`tracks.pad.strum`** (0..120): milliseconds between one note of a chord and
+  the next, low to high; a `stabs` strike off the beat runs high to low. The chord
+  stops as one.
 
-The stock genre **12-Bar Blues** (slug `blues`) is a sung blues scale and a chord
+The stock genre **12-Bar Blues** (slug `blues`) is the piano's blues scale and a chord
 rhythm with written chords (the slow-change
 and quick-change twelve bars, equally likely), a walking double bass and a swung acoustic kit.
-No melody is stored in it: the notes are drawn like any genre's.
+**Slow Blues** (`slow-blues`) is the same band at 48 to 60 bpm. No melody is
+stored in either: the notes are drawn like any genre's.
 
 Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
 

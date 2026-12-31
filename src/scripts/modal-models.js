@@ -55,11 +55,11 @@ export const DRUMS = Object.freeze({
   // The measured kick was a small open jazz drum at 83 Hz, which reads as a tom.
   // Its beater noise is kept over a larger drum with a pillow in it.
   low: {
-    drop: { cents: 700, time: 0.028 },
+    drop: { cents: 1300, time: 0.022 },
     modes: [
-      [50, 1, 0.36, 0.6, 0.85],
-      [79, 0.3, 0.12, 0.2, 0.9],
-      [112, 0.16, 0.07, 0.12, 0.9],
+      [52, 1, 0.42, 0.7, 0.85],
+      [83, 0.3, 0.12, 0.2, 0.9],
+      [104, 0.34, 0.16, 0.24, 0.9],
       [168, 0.1, 0.045, 0.08, 0.9],
       [270, 0.06, 0.03, 0.05, 0.9],
       [447, 0.08, 0.012, 0.03, 0.9],

@@ -1300,16 +1300,19 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       100. From the next bar the bass plays every beat and steps into each new
       chord. "More" under the Line-up, Walking bass: Slide in at 100 makes every
       last beat a semitone from the next root, Skips adds short notes between
-      beats. Hover a bass note's step in its editor: it says it is the walking
+      beats, Holds makes some pairs of beats one long note, Ghosts adds damped
+      plucks, Triplets quick pairs. Hover a bass note's step in its editor: it says it is the walking
       line. Walk back at 0 is the old bass.
 - [ ] 12-Bar Blues: choose it in the genre picker. Twelve bars, one chord a bar,
-      all sevenths; short chords on the first beat and after the second;
-      a walking double bass, an acoustic kit and a plucked lead. The bass stays low, and
+      all sevenths; short strummed chords on the first beat and after the second;
+      a walking double bass, an acoustic kit and an electric piano lead. The bass stays low, and
       repeats of one note differ; the kick is deep, not a tom. Surprise me on it again: some pieces go to
       IV in the second bar, some stay on I. In Rules, Line-up "more", Melody
       scale: Follows the chords makes the lead follow each chord, another name
       changes its notes, and cents of your own are kept. Removing the rows of
-      Chord rhythm makes the chords hold.
+      Chord rhythm makes the chords hold; Strum, beside them, spreads or gathers
+      each chord's notes.
+- [ ] Slow Blues: 48 to 60 bpm, the same band softer, with an arp and texture.
 - [ ] On any genre, choose Double bass and
       Acoustic kit in the voice lists. The first note is already the instrument.
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two

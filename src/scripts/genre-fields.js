@@ -50,7 +50,8 @@
  *   instrumentation.perTrack.<track>   { state, voice, level, randomness,
  *                                      autoThreshold, entersAt (bars),
  *                                      voiceRule, grooveRule (bass),
- *                                      walking, walkingSlide, walkingSkips
+ *                                      walking, walkingSlide, walkingSkips,
+ *                                      walkingHolds, walkingGhosts, walkingTriplets
  *                                      (bass, 0..1; Line-up row's Walk dial and
  *                                      "more": Walking bass),
  *                                      motifRule, motif (melody),
@@ -112,9 +113,13 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.walking',
   'essence.instrumentation.perTrack.*.walkingSlide',
   'essence.instrumentation.perTrack.*.walkingSkips',
+  'essence.instrumentation.perTrack.*.walkingHolds',
+  'essence.instrumentation.perTrack.*.walkingGhosts',
+  'essence.instrumentation.perTrack.*.walkingTriplets',
   'essence.instrumentation.perTrack.*.scaleCents',
   'essence.instrumentation.perTrack.*.restBars',
   'essence.instrumentation.perTrack.*.stabs',
+  'essence.instrumentation.perTrack.*.strum',
   'essence.instrumentation.perTrack.*.motifRule',
   'essence.instrumentation.perTrack.*.motif',
   'essence.instrumentation.perTrack.*.variantRule',

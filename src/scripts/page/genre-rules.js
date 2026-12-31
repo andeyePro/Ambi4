@@ -156,14 +156,15 @@ export function createGenreRules(page) {
   }
 
   // The bass's Walk and what its walked chords do (walking-bass.js).
-  const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips']);
+  const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets']);
   // The melody's bars left free, and the most of them.
   const MELODY_FEEL = Object.freeze({ restBars: 3 });
+  const PAD_FEEL = Object.freeze({ strum: 120 });
   const STABS_MAX = 4;
-  const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL) });
+  const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL), pad: Object.keys(PAD_FEEL) });
   // The Line-up row keys the Rules form models; everything else in a row
   // is carried through it as `extra`.
-  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale', 'stabs', 'scaleCents', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL)]);
+  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale', 'stabs', 'scaleCents', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL), ...Object.keys(PAD_FEEL)]);
   // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
   // compiler's non-groove density tracks (the bass and the kit follow
   // their grooves; the pad has no event rate).
@@ -911,7 +912,7 @@ export function createGenreRules(page) {
         if (id === 'bass') {
           walkingDial(dials, 'walking', {
             label: 'Walk',
-            hint: 'How often the bass walks: a note on every beat, stepping through the chord and arriving on the next one\u2019s root. 0 never, 100 every chord; between, each chord is walked or grooved by chance. A walked chord has every beat however low the Density. "more" below adds slides and skips. Steps you write in the bass grid play instead.',
+            hint: 'How often the bass walks: a note on every beat, stepping through the chord and arriving on the next one\u2019s root. 0 never, 100 every chord; between, each chord is walked or grooved by chance. A walked chord has every beat however low the Density. "more" below adds slides, skips, held notes, ghosts and triplets. Steps you write in the bass grid play instead.',
           });
         }
         if (id === 'melody') {
@@ -934,8 +935,8 @@ export function createGenreRules(page) {
       const { scaleCents } = m.perTrack.melody;
       rulesFold(lineupMore, 'scale', `Melody scale: ${scaleCents.length ? scaleCentsWords(scaleCents) : 'follows the chords'}`, renderMelodyScale);
       const stabs = m.perTrack.pad.stabs;
-      rulesFold(lineupMore, 'stabs', `Chord rhythm: ${stabs.length ? `the pad strikes its chords in ${stabs.length === 1 ? 'one bar' : `${stabs.length} bars, in turn`}` : 'none, so the pad holds each chord'}`, renderChordRhythm);
-      rulesFold(lineupMore, 'walking', 'Walking bass: slides and skips, where Walk is above 0', renderWalkingBass);
+      rulesFold(lineupMore, 'stabs', `Chord rhythm: ${stabs.length ? `the pad strikes its chords in ${stabs.length === 1 ? 'one bar' : `${stabs.length} bars, in turn`}` : 'none, so the pad holds each chord'}${m.perTrack.pad.strum > 0 ? `, strummed ${m.perTrack.pad.strum} ms a note` : ''}`, renderChordRhythm);
+      rulesFold(lineupMore, 'walking', 'Walking bass: slides, skips and a player\u2019s own turns, where Walk is above 0', renderWalkingBass);
     }
     // The mood, beside Save genre: where the picker groups the genre.
     const mood = document.getElementById('genre-rules-mood');
@@ -1024,6 +1025,19 @@ export function createGenreRules(page) {
         stabs.push('x-------x-------');
       }, 'secondary-button rules-add'));
     }
+    renderStrum(box);
+  }
+
+  /** How far apart the notes of a chord are struck. */
+  function renderStrum(box) {
+    const dials = document.createElement('div');
+    dials.className = 'rules-dials';
+    box.append(dials);
+    const { pad } = page.rulesModel.perTrack;
+    rulesSpanDial(dials, 'essence.perTrack.pad.strum', spanOf(pad.strum ?? 0), (pair) => { pad.strum = Math.round(pair[0]); }, {
+      label: 'Strum', min: 0, max: PAD_FEEL.strum, step: 1, span: false, format: (v) => (v ? `${v} ms` : 'together'),
+      hint: 'The time between one note of a chord and the next, as a hand crosses the strings: 0 strikes them together, 15 is brisk, 50 is slow. In a chord rhythm the strikes off the beat are strummed the other way.',
+    });
   }
 
   /** What the walked chords do beyond a note a beat. */
@@ -1038,6 +1052,18 @@ export function createGenreRules(page) {
     walkingDial(dials, 'walkingSkips', {
       label: 'Skips',
       hint: 'How often a walked beat gains a short, quiet note just before it, swung as far as the Swing says. Heard only where the bass walks.',
+    });
+    walkingDial(dials, 'walkingHolds', {
+      label: 'Holds',
+      hint: 'How often a pair of beats is one long note, so the line breathes. The note leading into a new chord is never held. Heard only where the bass walks.',
+    });
+    walkingDial(dials, 'walkingGhosts', {
+      label: 'Ghosts',
+      hint: 'How often a beat is followed by a quiet, damped pluck of the same note. Heard only where the bass walks.',
+    });
+    walkingDial(dials, 'walkingTriplets', {
+      label: 'Triplets',
+      hint: 'How often two quick notes run from one beat into the next. A Swing near 66 makes them even triplets. Heard only where the bass walks.',
     });
   }
 
@@ -1550,6 +1576,15 @@ export function createGenreRules(page) {
       renderRulesUI();
     });
     return select;
+  }
+
+  const RULES_INFO = [
+    ['genre-rules-info', 'the genre rules', 'The rules this genre draws every bar from. Each change plays as you make it: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove every rule in a section and the app decides that part itself. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). In the Line-up, Voices lists every voice a track may play: + voice adds one, the number is how often it is drawn against the others (the percentage beside it is the odds), and the menu after them says whether it is drawn each piece, each section or each bar. With one voice, the menu says whether the track always plays it or slips to others now and then. Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Walk, on the bass row, is how often it walks: a note a beat, stepping into each new chord. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, your first change makes it a New genre of your own, and Save genre keeps it.'],
+    ['genre-rules-save-info', 'Save genre', 'Save genre keeps every rule above, plus the voices and dials you have set, as a genre of your own: it appears in the picker under User, and Next draws fresh pieces from it. It keeps the voice each track plays now and the sound of every voice a track can reach, and nothing else \u2014 so a genre built from blank holds only what you entered. The Mood beside it says where the picker groups it. It stays on this device.'],
+  ];
+  for (const [id, title, body] of RULES_INFO) {
+    const slot = document.getElementById(id);
+    if (slot && !slot.childElementCount) infoButton(slot, title, body);
   }
 
   function renderRulesUI() {
@@ -2184,7 +2219,7 @@ export function createGenreRules(page) {
       // otherwise the sound already built survives" rule as level/randomness.
       if (!sets('autoThreshold') && mine.autoThreshold !== undefined) track.autoThreshold = mine.autoThreshold;
       if (!sets('entersAt') && !landWholeLineUp && mine.entersAt !== undefined) track.entersAt = mine.entersAt;
-      for (const key of id === 'pad' ? ['stabs'] : id === 'melody' ? ['scaleCents', ...FEEL_KEYS.melody] : FEEL_KEYS[id] || []) {
+      for (const key of id === 'pad' ? ['stabs', ...FEEL_KEYS.pad] : id === 'melody' ? ['scaleCents', ...FEEL_KEYS.melody] : FEEL_KEYS[id] || []) {
         // Taken away in the row counts as a change: a chord rhythm has no "off" value.
         const changed = fresh && canonicalJson(row[key] ?? null) !== canonicalJson(before[key] ?? null);
         if (!changed && !landWholeLineUp && mine[key] !== undefined) track[key] = mine[key];

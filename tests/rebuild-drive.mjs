@@ -47,6 +47,7 @@ const GENRES = [
   ['synthwave', 'Synthdrive'],
   ['techno-tools', 'Machine Tools'],
   ['blues', '12-Bar Blues'],
+  ['slow-blues', 'Slow Blues'],
 ];
 const TRACKS = ['pad', 'arp', 'melody', 'bass', 'texture', 'percussion'];
 const WEIGHTED = [

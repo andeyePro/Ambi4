@@ -179,7 +179,7 @@ const GENRES = readdirSync(GENRE_DIR)
 // names one. All twelve files stay; four are simply never offered (see
 // HIDDEN_GENRES in index.astro).
 // Blues made it thirteen (27.0 beta 16).
-const GENRE_COUNT = 13;
+const GENRE_COUNT = 14;
 
 const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 

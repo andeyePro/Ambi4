@@ -102,7 +102,7 @@ await waitUntil(() => read().every((value) => value === null));
 same(read(), [null, null, null], 'the engine with all three off again');
 
 await pick('blues');
-same(read(), [[0, 319, 498, 583, 702, 1038], null, ['x-----x---------', 'x-----x-----x---']], 'the stock 12-Bar Blues');
+same(read(), [[0, 300, 500, 600, 700, 1000], null, ['x-----x---------', 'x-----x-----x---']], 'the stock 12-Bar Blues');
 same(engine.getParams().harmony.seed.length, 12, 'its chords');
 
 forgetDevice();

@@ -46,7 +46,7 @@ import { createKeyFollower, KEY_MODES } from './jam-key.js';
 import {
   CHORD_QUALITIES, chordWords, isWrittenSlot, usualDegree, writtenName, writtenScaleSteps, writtenSlot, writtenStack,
 } from './written-chords.js';
-import { WALKING_FIELDS, walkLine, walkOpening } from './walking-bass.js';
+import { WALKING_FIELDS, walkLine, walkOpening, walkTurns } from './walking-bass.js';
 import { scaleCentsOf } from './melody-scales.js';
 export { WALKING_FIELDS };
 export {
@@ -2946,6 +2946,8 @@ export const MOTIF_RULE_WHEN = Object.freeze(['phrase', 'section', 'piece']);
 /** The melody's own numbers, each with its most; absent for 0. `restBars`: how
  * many bars at the end of every four it leaves free. */
 export const MELODY_FEEL = Object.freeze({ restBars: 3 });
+/** The pad's: `strum`, the milliseconds between one note of a chord and the next. */
+export const PAD_FEEL = Object.freeze({ strum: 120 });
 export const STABS_MAX = 4;
 /**
  * The pad's chord rhythm: one to four bars of steps ("x-----x---------", a
@@ -3166,6 +3168,8 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
     if (name === 'pad') {
       const stabs = cleanStabs(partial && 'stabs' in partial ? partial.stabs : baseTrack.stabs);
       if (stabs) track.stabs = stabs;
+      const strum = Math.round(nullableNumber(partial, baseTrack, 'strum', [0, PAD_FEEL.strum]) ?? 0);
+      if (strum > 0) track.strum = strum;
     }
     // v0.0.198: the auto ladder — owner ruling 2026-09-25, every such
     // decision is a visible, editable rule. Sparse: the KEY is omitted
@@ -4937,7 +4941,7 @@ export const NOTE_SOURCES = Object.freeze({
 });
 
 /** What a walked note is played at: every beat alike, 2 and 4 of 4/4 a little up. */
-const BASS_WALK_VELOCITIES = Object.freeze({ beat: 0.72, lift: 0.79, skip: 0.42 });
+const BASS_WALK_VELOCITIES = Object.freeze({ beat: 0.72, lift: 0.79, skip: 0.42, ghost: 0.26 });
 /** How much of its beat a walked note holds, by feel: clear of the next unless Held. */
 const BASS_WALK_GATES = Object.freeze({ staccato: 0.5, mixed: 0.85, held: 0.98 });
 
@@ -12129,8 +12133,12 @@ export function createEngine(initialParams, options = {}) {
     };
   }
 
-  function attackChord(time, duration, plan, level, source = 'voicing') {
+  function attackChord(time, duration, plan, level, source = 'voicing', up = false) {
     const midis = chordMidis(3, plan.maxNotes);
+    // A strum runs up the strings, or back down them on an off-beat strike, and
+    // slows a little towards its end. The chord still stops as one.
+    const strum = (params.tracks.pad.strum ?? 0) / 1000;
+    const late = (i) => { const n = up ? midis.length - 1 - i : i; return strum * n * (0.9 + 0.07 * n); };
     // Velocity per note shrinks as the voicing thickens, keeping the pad's
     // total contribution roughly constant.
     const velocity = clamp(0.85 / Math.sqrt(midis.length), 0.15, 1)
@@ -12139,8 +12147,8 @@ export function createEngine(initialParams, options = {}) {
       const spread = midis.length > 1 ? (i / (midis.length - 1) - 0.5) * 0.5 : 0;
       playNote('pad', {
         midi,
-        when: time + plan.nudges[i],
-        duration,
+        when: time + plan.nudges[i] + late(i),
+        duration: Math.max(0.05, duration - late(i)),
         velocity: velocity * plan.jitters[i],
         pan: spread + plan.pans[i],
         source,
@@ -12194,7 +12202,7 @@ export function createEngine(initialParams, options = {}) {
       const until = Math.min(beat + 0.5, beats[i + 1] ?? bar.beats);
       const start = swung(beat, 'pad');
       const length = (swung(until, 'pad') - start) * bar.secPerBeat * 0.9;
-      withChordAt(beat, () => attackChord(time + (start - from) * bar.secPerBeat, length, barStabs, beat % 1 ? 0.85 : 1, 'stab'));
+      withChordAt(beat, () => attackChord(time + (start - from) * bar.secPerBeat, length, barStabs, beat % 1 ? 0.85 : 1, 'stab', beat % 1 > 0));
     });
   }
 
@@ -12750,11 +12758,12 @@ export function createEngine(initialParams, options = {}) {
   function walkedEvents(at) {
     // Settled once for a bar inside a repeat, like the rest of its material.
     const rule = once('bassWalk', () => {
-      const { walking = 0, walkingSlide = 0, walkingSkips = 0 } = params.tracks.bass;
+      const { walking = 0, walkingSlide = 0, walkingSkips = 0, walkingHolds = 0, walkingGhosts = 0, walkingTriplets = 0 } = params.tracks.bass;
       return walking > 0 ? {
         chance: walking,
         slide: walkingSlide,
         skips: walkingSkips,
+        turns: { holds: walkingHolds, ghosts: walkingGhosts, triplets: walkingTriplets },
         // On a chord of the player's every bar opens on its root.
         barsIn: jamChord === null ? currentBarNumber - chordStartBar : 0,
         ahead: nextChordFrom(bar.beats),
@@ -12797,18 +12806,36 @@ export function createEngine(initialParams, options = {}) {
         ...WALK_RANGE,
       });
       const jitter = seededStream(where);
+      const turns = walkTurns({
+        seed: where, line: walked.line, target: next.beat === null ? opening(barsIn + 1) : into.root, chord: over, ...rule.turns, ...WALK_RANGE,
+      });
+      // No player gives two notes the same length or lands on the click twice.
+      // How far this goes is the track's Randomness; at 0 every note is alike.
+      const loose = Math.min(1, trackRandomness('bass') * 3);
+      const hand = seededStream(walkHash('hand', at.line, barsIn, from));
       const add = (beat, midi, source, level, held) => events.push({
-        beat, midi, source, gate: held, nudge: at.pocket,
+        beat, midi, source,
+        gate: held * (1 - loose * 0.4 * hand()) * (hand() < 0.14 * loose ? 0.5 : 1),
+        nudge: at.pocket + (hand() + hand() - 1) * 0.014 * (params.tracks.bass.timing === 0 ? 0 : loose),
         velocity: clamp(level * velocityJitter('bass', jitter) * bassCalmScale(params.complexity), 0.05, 1),
       });
       beats.forEach((beat, i) => {
+        if (turns.held.has(i - 1)) return;
         const pulse = pulseAtBeat(beat);
         add(beat, walked.line[i], walked.leads && i === beats.length - 1 ? 'walk-in' : 'walk',
           fourFour && pulse % 2 === 1 ? BASS_WALK_VELOCITIES.lift : BASS_WALK_VELOCITIES.beat,
           gate * lengths[pulse % lengths.length]);
       });
       // An eighth before its beat, where swing plays the off-beat late.
+      const third = (i) => ((beats[i + 1] ?? to) - beats[i]) / 4;
+      for (const { after, midis } of turns.runs) {
+        // A quarter and a half through the beat, which full swing makes its last two thirds.
+        midis.forEach((midi, n) => add(beats[after] + third(after) * (n + 1), midi, 'walk-triplet', BASS_WALK_VELOCITIES.skip * (1 + 0.2 * n), 0.8));
+      }
+      for (const { after, midi } of turns.ghosts) add(beats[after] + third(after) * 2, midi, 'walk-ghost', BASS_WALK_VELOCITIES.ghost, 0.2);
       for (const { before, midi } of walked.skips) {
+        // One turn a beat: a held beat, a run or a ghost has the space already.
+        if (turns.held.has(before - 1) || turns.held.has(before - 2) || turns.runs.some((r) => r.after === before - 1) || turns.ghosts.some((g) => g.after === before - 1)) continue;
         const beat = beats[before] ?? to;
         add(beat - Math.min(0.5, (beat - beats[before - 1]) / 2), midi, 'walk-skip', BASS_WALK_VELOCITIES.skip, 0.6);
       }
@@ -12826,7 +12853,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function rewalk(r, from, target, moving) {
     const notes = moving.filter(({ note }) => isWalkedNote(note) && !note.pinned).sort((a, b) => a.at - b.at);
-    const beats = notes.filter(({ note }) => note.source !== 'walk-skip');
+    const beats = notes.filter(({ note }) => note.source === 'walk' || note.source === 'walk-in');
     const pitches = new Map();
     if (!notes.length) return pitches;
     const chord = walkChord(target, r.bar);

@@ -15,9 +15,10 @@
  * The bass track's own settings, each 0..1 and absent for 0: `walking` is the
  * chance a chord is walked rather than grooved, `walkingSlide` how often its
  * last beat leads into the next root by a semitone, `walkingSkips` how often a
- * beat gains a short note before it.
+ * beat gains a short note before it. `walkingHolds`, `walkingGhosts` and
+ * `walkingTriplets` are the player's own turns: see walkTurns.
  */
-export const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips']);
+export const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets']);
 
 const pc = (n) => ((n % 12) + 12) % 12;
 
@@ -99,6 +100,40 @@ export function walkLine({
     if (wanted && midi !== null) added.push({ before, midi });
   }
   return { line, leads, skips: added };
+}
+
+/**
+ * What a player does with a line besides walk it. Each chance (0..1) is asked
+ * on its own draws, so one never moves another:
+ * `holds`: a pair of beats is one long note; the second beat's pitch is left out.
+ * `ghosts`: a beat is followed by a damped pluck of the same string.
+ * `triplets`: the last two thirds of a beat fall or climb into the next.
+ * The note into a chord change is never held over: it is what leads there.
+ *
+ * Returns `{ held: Set, ghosts: [{ after, midi }], runs: [{ after, midis }] }`,
+ * each beat counted from 0 in `line`.
+ */
+export function walkTurns({ seed, line, target, chord, holds = 0, ghosts = 0, triplets = 0, low, high }) {
+  const random = stream(seed ^ 0x5bd1e995);
+  const turns = { held: new Set(), ghosts: [], runs: [] };
+  line.forEach((midi, i) => {
+    const [hold, ghost, run] = [random(), random(), random()];
+    const way = random();
+    const last = i === line.length - 1;
+    const spoken = turns.held.has(i - 1);
+    if (i % 2 === 0 && i + 1 < line.length - 1 && hold < holds) turns.held.add(i);
+    if (turns.held.has(i) || spoken) return;
+    const into = last ? target : line[i + 1];
+    if (run < triplets) {
+      const near = [];
+      for (let m = Math.max(low, into - 5); m <= Math.min(high, into + 5); m += 1) if (m !== into && chord.scale.includes(pc(m))) near.push(m);
+      const side = near.filter((m) => (way < 0.6 ? m > into : m < into));
+      const steps = (side.length > 1 ? side : near).sort((a, b) => Math.abs(b - into) - Math.abs(a - into)).slice(-2);
+      if (steps.length === 2) { turns.runs.push({ after: i, midis: steps }); return; }
+    }
+    if (ghost < ghosts) turns.ghosts.push({ after: i, midi });
+  });
+  return turns;
 }
 
 /**

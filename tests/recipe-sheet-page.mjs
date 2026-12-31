@@ -343,6 +343,7 @@ const SPARSE = {
   'tracks.bass.grooveRule': { now: { feel: 'held', articulation: 'even', anchor: 'own', cells: ['push'] }, chance: 0.4, when: 'bar', order: 'turn', pool: [{ feel: 'staccato', weight: 2 }] },
   'tracks.pad.stabs': ['x---x---'], 'tracks.melody.scaleCents': [0, 350, 702], 'tracks.melody.restBars': 2,
   'tracks.bass.walking': 0.6, 'tracks.bass.walkingSlide': 0.3, 'tracks.bass.walkingSkips': 0.2,
+  'tracks.bass.walkingHolds': 0.2, 'tracks.bass.walkingGhosts': 0.1, 'tracks.bass.walkingTriplets': 0.1, 'tracks.pad.strum': 30,
   'tracks.percussion.variantRule': { chance: 0.3, when: 'section', order: 'turn', pool: [{ tab: 0, weight: 2 }] },
   'tracks.percussion.fillRule': { chance: 0.3, when: 'section', order: 'turn', pool: [{ tab: 0, weight: 2 }] },
   [`${T}.autoThreshold`]: 0.9, [`${T}.entersAt`]: 7, [`${T}.walkSeed`]: 77, [`${T}.walkHold`]: ['level'], [`${T}.drive`]: 0.6, [`${T}.passingNotes`]: 0.7,

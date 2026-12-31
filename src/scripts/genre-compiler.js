@@ -177,6 +177,7 @@ import {
   ENTERS_AT_RANGE,
   WALKING_FIELDS,
   MELODY_FEEL,
+  PAD_FEEL,
   cleanStabs,
   STRUCTURES,
   TIME_SIGNATURES,
@@ -1113,6 +1114,7 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
         if (amount !== undefined) clean[key] = clamp(amount, 0, 1);
       }
       if (name === 'pad' && cleanStabs(spec.stabs)) clean.stabs = cleanStabs(spec.stabs);
+      if (name === 'pad' && numberOr(spec.strum, undefined) !== undefined) clean.strum = clamp(numberOr(spec.strum, 0), 0, PAD_FEEL.strum);
       // The melody's motif rule and cell: the same sparse pass-through.
       if (name === 'melody') {
         for (const [key, top] of Object.entries(MELODY_FEEL)) {
@@ -1272,6 +1274,7 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
         for (const key of WALKING_FIELDS) if (spec[key] !== undefined) track[key] = spec[key];
       }
       if (name === 'pad' && spec.stabs !== undefined) track.stabs = spec.stabs;
+      if (name === 'pad' && spec.strum !== undefined) track.strum = spec.strum;
       if (name === 'melody') {
         for (const key of Object.keys(MELODY_FEEL)) if (spec[key] !== undefined) track[key] = spec[key];
         if (spec.scaleCents !== undefined) track.scaleCents = spec.scaleCents;

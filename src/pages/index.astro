@@ -27,7 +27,7 @@ const modeGroups: [string, [string, string][]][] = [
     ['aeolian', 'Natural minor (Aeolian)'],
     ['majorPentatonic', 'Major pentatonic'],
     ['minorPentatonic', 'Minor pentatonic'],
-    ['blues', '12-Bar Blues'],
+    ['blues', 'Blues'],
     ['dorian', 'Dorian'],
     ['mixolydian', 'Mixolydian'],
     ['harmonicMinor', 'Harmonic minor'],
@@ -1828,7 +1828,8 @@ const VOICES: Record<string, [string, string][]> = {
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
       walking: 'Walk', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
-      scaleCents: 'Melody scale', restBars: 'Leaves free', stabs: 'Chord rhythm',
+      walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets',
+      scaleCents: 'Melody scale', restBars: 'Leaves free', stabs: 'Chord rhythm', strum: 'Strum',
       driftShape: 'Spread shape', driftBars: 'Spread length', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
     const PATCH_FIELD_NAMES = {
@@ -1949,9 +1950,10 @@ const VOICES: Record<string, [string, string][]> = {
      * that its bass is repetitive, which he then said may simply be the genre.
      * Every other genre drew a criticism in his listening notes, so every other
      * genre is off the list until its own note is answered. 12-Bar Blues joined them
-     * on 2026-12-30, made because the owner asked for it.
+     * on 2026-12-30 and Slow Blues a day later, each made because the owner
+     * asked for it.
      */
-    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues']);
+    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues', 'slow-blues']);
 
     const HIDDEN_GENRES = new Set(
       GENRES.map((genre) => genre.slug).filter((slug) => !PUBLIC_GENRE_SLUGS.has(slug))
@@ -3271,7 +3273,8 @@ const VOICES: Record<string, [string, string][]> = {
       const own = carried?.[SHARE_GENRE_KEY]?.essence?.instrumentation?.perTrack;
       const sent = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.tracks : params.tracks;
       if ([sent, own, params.genreRules?.perTrack].some((t) => t?.melody?.scaleCents?.length > 0 || t?.melody?.restBars > 0
-        || t?.pad?.stabs?.length > 0)) return SHARE_SCHEMA_FEEL;
+        || t?.pad?.stabs?.length > 0 || t?.pad?.strum > 0
+        || t?.bass?.walkingHolds > 0 || t?.bass?.walkingGhosts > 0 || t?.bass?.walkingTriplets > 0)) return SHARE_SCHEMA_FEEL;
       if (formed) return SHARE_SCHEMA_FORM;
       if (written) return SHARE_SCHEMA_WRITTEN;
       const routed = Array.isArray(params.routing) && params.routing.length > 0;
@@ -5354,7 +5357,7 @@ const VOICES: Record<string, [string, string][]> = {
             for (const key of ['voiceRule', 'voiceWeights', 'grooveRule', 'variantRule', 'fillRule']) {
               if (!isPlainObject(t[key])) t[key] = null;
             }
-            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips'] : t === p.tracks.melody ? ['restBars'] : [])]) {
+            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets'] : t === p.tracks.melody ? ['restBars'] : t === p.tracks.pad ? ['strum'] : [])]) {
               if (typeof t[key] !== 'number') t[key] = null;
             }
             if (t === p.tracks.melody && !Array.isArray(t.scaleCents) && !(t.blueNotes > 0)) t.scaleCents = null;
@@ -13640,14 +13643,6 @@ const VOICES: Record<string, [string, string][]> = {
       {
         const slot = document.getElementById('preset-submit-info');
         if (slot) infoButton(slot, 'submitting a preset', 'Submitting opens our contact form prefilled with the preset (one too long for a web address goes on your clipboard instead, to paste in); if that doesn\u2019t load, press Copy JSON and send the text however suits.');
-      }
-      {
-        const slot = document.getElementById('genre-rules-info');
-        if (slot) infoButton(slot, 'the genre rules', 'The rules this genre draws every bar from. Each change plays as you make it: the piece is re-drawn from YOUR rules with the same dice, so only what you change, changes. + adds a rule, \u00d7 removes one \u2014 remove every rule in a section and the app decides that part itself. Each chord progression has a weight, like the modes: how often it is drawn. A section\u2019s finer rules sit behind its \u201cmore\u201d: the modes\u2019 stand-ins (in aeolian, II plays as iv; a mode you add that puts a written chord on its diminished chord plays the chord a third below instead, and the panel says so under the modes, until a stand-in of yours chooses another), the loop\u2019s own rule, the bass\u2019s articulation and pocket beside the syncopation cells, and beside the Line-up the melody\u2019s opening cells (one is drawn per piece, written as the Motif rule writes a cell: its shape, its steps up the scale from the chord\u2019s root, the beats they start on and how long they last) and the arp\u2019s process (Phase and Additive, as in the arp editor). In the Line-up, Voices lists every voice a track may play: + voice adds one, the number is how often it is drawn against the others (the percentage beside it is the odds), and the menu after them says whether it is drawn each piece, each section or each bar. With one voice, the menu says whether the track always plays it or slips to others now and then. Share, on the arp, melody and texture rows, is that track\u2019s part of the Density. Walk, on the bass row, is how often it walks: a note a beat, stepping into each new chord. Mood, beside Save genre, is where the picker groups the genre; it does not change the sound. With no genre in play (or New genre, from blank, in the genre list) the panel holds a blank genre: every value in it is on show, your first change makes it a New genre of your own, and Save genre keeps it.');
-      }
-      {
-        const slot = document.getElementById('genre-rules-save-info');
-        if (slot) infoButton(slot, 'Save genre', 'Save genre keeps every rule above, plus the voices and dials you have set, as a genre of your own: it appears in the picker under User, and Next draws fresh pieces from it. It keeps the voice each track plays now and the sound of every voice a track can reach, and nothing else \u2014 so a genre built from blank holds only what you entered. The Mood beside it says where the picker groups it. It stays on this device.');
       }
       {
         const slot = document.getElementById('submit-terms-info');

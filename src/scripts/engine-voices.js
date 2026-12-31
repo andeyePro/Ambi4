@@ -4845,7 +4845,7 @@ function melodySync(ctx, destination, note, patch) {
 // ---------------------------------------------------------------------------
 
 const KIND_TRIM = { low: 1, mid: 0.85, high: 0.5 };
-const DRUM_MAKEUP = { low: 1.7, mid: 1.1, high: 1.2 };
+const DRUM_MAKEUP = { low: 3.6, mid: 1.1, high: 1.2 };
 const DOUBLE_MAKEUP = 1.6;
 
 function kindOf(note) {

@@ -40,7 +40,7 @@ const SEEDS = [1001, 20260];
 const LOUDNESS_REFERENCE = ['synthwave', 'techno-tools'];
 const LOUDNESS_SPREAD_DB = 4;
 const GENRES = [
-  'acid-jazz', 'ambient', 'blues', 'bossa', 'cinematic', 'deep-house', 'downtempo',
+  'acid-jazz', 'ambient', 'blues', 'slow-blues', 'bossa', 'cinematic', 'deep-house', 'downtempo',
   'lofi-beats', 'minimalism', 'new-age', 'soul-groove', 'synthwave', 'techno-tools',
 ];
 

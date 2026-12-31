@@ -4236,7 +4236,7 @@ try {
       // v0.0.64: only the two genres the owner did not criticise are offered.
       // The rest still exist as files — that is what keeps old share links
       // playing — and must not appear in the picker.
-      const PUBLIC = new Set(['synthwave', 'techno-tools', 'blues']);
+      const PUBLIC = new Set(['synthwave', 'techno-tools', 'blues', 'slow-blues']);
       const HIDDEN = new Set(genres.map((g) => g.slug).filter((s) => !PUBLIC.has(s)));
       const shownButHidden = genres
         .filter((genre) => HIDDEN.has(genre.slug) && values().includes(`g:${genre.slug}`))
@@ -7572,10 +7572,11 @@ try {
         if (!/Reprise/.test(copy.textContent)) failures.push(`pins: the pinned copy is not labelled Reprise (${JSON.stringify(copy.textContent)})`);
         // The copy moves the engine and the original.
         const before = engine.getParams().repetition;
-        for (let i = 0; i < 5; i++) press('ArrowDown', copy);
+        // Down, unless the piece drawn already sits at the bottom.
+        for (let i = 0; i < 5; i++) press(before > 0 ? 'ArrowDown' : 'ArrowUp', copy);
         await settle();
         const after = engine.getParams().repetition;
-        if (!(after < before)) failures.push(`pins: moving the pinned copy did not move the engine's repetition (${before} -> ${after})`);
+        if (!(before > 0 ? after < before : after > before)) failures.push(`pins: moving the pinned copy did not move the engine's repetition (${before} -> ${after})`);
         if (readout(original) !== readout(copy)) failures.push(`pins: the original Reprise dial reads ${readout(original)} after the pinned copy moved to ${readout(copy)}`);
         // And the original moves the copy.
         for (let i = 0; i < 3; i++) press('ArrowUp', original);

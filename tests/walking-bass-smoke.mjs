@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { recordPiece } from './fixtures/genre-equivalence.mjs';
-import { walkLine, walkOpening } from '../src/scripts/walking-bass.js';
+import { walkLine, walkTurns, walkOpening } from '../src/scripts/walking-bass.js';
 import { NOTE_SOURCES, SCALES, chordScale, parseWrittenChord, sanitiseParams } from '../src/scripts/ambient-engine.js';
 
 // A visible tab: a hidden one plans further ahead.
@@ -158,7 +158,7 @@ const near = (from, root) => [1, 2].includes(Math.abs(from - root)) || [7, -5].i
 
 test('Dm7 G7 Cmaj7 A7b9 at Walk 100: every beat, every root on its downbeat, every change led into', async () => {
   for (const seed of [1, 2, 3, 4, 5]) {
-    const { lines } = await basslines(piece({ bass: { walking: 1, walkingSlide: 0.4 } }), { seed });
+    const { lines } = await basslines(piece({ bass: { walking: 1, randomness: 0, walkingSlide: 0.4 } }), { seed });
     for (const [i, bar] of lines.entries()) {
       const [root, scale] = CHORDS[bar.index % 4];
       const text = `seed ${seed}, bar ${bar.index}: ${bar.notes.map((n) => n.midi)}`;
@@ -260,6 +260,39 @@ test('swing: skips fall late, on the off-beat; the beats stay', async () => {
     }
     assert.ok(skips > 20, `${skips} skips`);
   }
+});
+
+test('Holds, Ghosts and Triplets: each on its own draws, none over the note into the next chord', async () => {
+  let seen = [0, 0, 0];
+  for (const c of cases(600)) {
+    const { line } = walk(c);
+    const all = { seed: c.seed, line, target: c.into.root, chord: c.chord, low: LOW, high: HIGH };
+    const none = walkTurns(all);
+    assert.deepEqual([none.held.size, none.ghosts.length, none.runs.length], [0, 0, 0]);
+    const held = walkTurns({ ...all, holds: 1 }).held;
+    for (const i of held) assert.ok(i + 1 < line.length - 1, 'the last beat is held over');
+    const { ghosts } = walkTurns({ ...all, ghosts: 1 });
+    for (const g of ghosts) assert.equal(g.midi, line[g.after]);
+    const { runs } = walkTurns({ ...all, triplets: 1 });
+    for (const r of runs) for (const m of r.midis) assert.ok(c.chord.scale.includes(pc(m)) && m >= LOW && m <= HIGH);
+    seen = [seen[0] + held.size, seen[1] + ghosts.length, seen[2] + runs.length];
+  }
+  assert.ok(seen.every((n) => n > 300), `${seen}`);
+  const play = async (bass) => (await basslines(piece({ swing: 0.66, bass: { walking: 1, ...bass } }))).bass;
+  const plain = await play({});
+  const long = await play({ walkingHolds: 1 });
+  const longest = (notes) => Math.max(...notes.map((n) => n.duration));
+  assert.ok(long.length < plain.length * 0.8 && longest(long) > longest(plain) * 1.5, 'a held pair is one long note');
+  assert.ok((await play({ walkingGhosts: 1 })).length > plain.length * 1.7 && (await play({ walkingTriplets: 1 })).length > plain.length * 2);
+});
+
+test('Randomness: a walked line played by a hand, no two notes alike in length; at 0 they are', async () => {
+  const lengths = async (randomness) => {
+    const { bass } = await basslines(piece({ bass: { walking: 1, randomness } }));
+    return new Set(bass.map((n) => n.duration.toFixed(3))).size / bass.length;
+  };
+  assert.ok(await lengths(0.3) > 0.6, 'the notes are alike');
+  assert.ok(await lengths(0) < 0.2, 'Randomness 0 still varies them');
 });
 
 test('steps written by hand win over Walk', async () => {

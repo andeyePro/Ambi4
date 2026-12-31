@@ -122,6 +122,7 @@ test('what a chord rhythm may be, and each setting absent for none', () => {
   assert.ok(!('scaleCents' in cleared.melody) && !('restBars' in cleared.melody) && !('stabs' in cleared.pad));
 });
 
+const KEYS = [0, 300, 500, 600, 700, 1000];
 const BLUES = JSON.parse(readFileSync(new URL('../src/data/genres/blues.json', import.meta.url), 'utf8'));
 test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung band and a sung scale', async () => {
   const forms = new Set();
@@ -139,10 +140,10 @@ test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung ba
     for (let i = 0; i < 24; i += 1) {
       const chord = form[i % 12];
       for (const n of inBar(i, 'pad')) assert.ok(chord.includes(pc(n.midi)), `seed ${seed} bar ${i + 1}: the chord has ${pc(n.midi)}`);
-      assert.ok(inBar(i, 'bass').length >= 4, `seed ${seed} bar ${i + 1}: the bass walks`);
+      assert.ok(inBar(i, 'bass').length >= 3, `seed ${seed} bar ${i + 1}: the bass walks`);
     }
     // The band stays the band: no track drifts to another voice.
-    for (const [track, voice] of Object.entries({ pad: 'polysaw', bass: 'double', melody: 'string', percussion: 'acoustic' })) {
+    for (const [track, voice] of Object.entries({ pad: 'polysaw', bass: 'double', melody: 'tines', percussion: 'acoustic' })) {
       assert.deepEqual(params.tracks[track].voiceRule?.pool.map((v) => v.id), [voice], `${track} may leave its ${voice}`);
     }
     // A double bass's lower strings: the line never climbs out of them.
@@ -150,10 +151,31 @@ test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung ba
     assert.ok(low.length && Math.min(...low) >= 28 && Math.max(...low) <= 47, `the bass spans ${Math.min(...low)} to ${Math.max(...low)}`);
     const tune = notes.filter((n) => n.track === 'melody');
     assert.ok(tune.length > 20);
-    const outside = tune.filter((n) => !SUNG.some((c) => Math.abs(c - centsOf(n.midi)) < 0.2)).length;
+    const outside = tune.filter((n) => !KEYS.some((c) => Math.abs(c - centsOf(n.midi)) < 0.2)).length;
     assert.ok(outside / tune.length < 0.1, `seed ${seed}: ${outside} of ${tune.length} off the blues scale`);
   }
   assert.equal(forms.size, 2, 'both forms are drawn');
+});
+
+test('Strum: a chord runs up its notes, back down off the beat, and stops as one', async () => {
+  const strikes = async (strum) => {
+    const { notes } = await recordPiece(piece({ pad: { ...steady, randomness: 0, stabs: ['x-----x---------'], strum } }), { bars: 5, seed: 3 });
+    const out = [];
+    for (const n of notes.filter((note) => note.track === 'pad').sort((x, y) => x.time - y.time)) {
+      if (out.length && n.time - out.at(-1)[0].time < 0.4) out.at(-1).push(n); else out.push([n]);
+    }
+    return out;
+  };
+  const ways = new Set();
+  for (const chord of await strikes(40)) {
+    const gaps = chord.slice(1).map((n, i) => n.time - chord[i].time);
+    assert.ok(chord.length >= 3 && gaps.every((g) => g > 0.02 && g < 0.08), `${gaps}`);
+    const ends = chord.map((n) => n.time + n.duration);
+    assert.ok(Math.max(...ends) - Math.min(...ends) < 0.03, `the chord ends over ${ends}`);
+    ways.add(Math.sign(chord.at(-1).midi - chord[0].midi));
+  }
+  assert.equal(ways.size, 2, 'down strokes and up strokes');
+  for (const chord of await strikes(0)) assert.ok(chord.at(-1).time - chord[0].time < 0.001);
 });
 
 test('Rules: each setting reaches the compiled piece, and a row without them has none', () => {

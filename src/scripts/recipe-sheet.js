@@ -324,11 +324,12 @@ export function buildRecipeSheet(ctx) {
       add('Groove pool', poolText(g.pool, g.order, grooveText, { empty: 'empty, the groove holds' }), inEditor('#groove-rule-pool'));
     }
     if (id === 'bass') {
-      for (const [key, name] of [['walking', 'Walk'], ['walkingSlide', 'Walk slide in'], ['walkingSkips', 'Walk skips']]) {
+      for (const [key, name] of [['walking', 'Walk'], ['walkingSlide', 'Walk slide in'], ['walkingSkips', 'Walk skips'], ['walkingHolds', 'Walk holds'], ['walkingGhosts', 'Walk ghosts'], ['walkingTriplets', 'Walk triplets']]) {
         if (t[key] > 0) add(name, pct(t[key]), ctx.walking(key));
       }
     }
     if (id === 'pad' && t.stabs) add('Chord rhythm', t.stabs.join(' then '), ctx.stabs());
+    if (id === 'pad' && t.strum) add('Strum', `${t.strum} ms a note`, ctx.strum());
     if (id === 'melody') {
       if (t.scaleCents) add('Melody scale', scaleCentsWords(t.scaleCents), ctx.melodyScale());
       if (t.restBars > 0) add('Leaves free', `${t.restBars} of every 4 bars`, ctx.feel('restBars'));

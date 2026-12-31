@@ -2,6 +2,16 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 19: Slow Blues, strummed chords and a bass player's habits**
+  - A new genre, **Slow Blues**: 48 to 60 bpm, a soft electric piano, slow strummed chords, a quiet arp and texture, and a long reverb.
+  - **12-Bar Blues** has an electric piano for its lead, on the piano's blues scale, in place of the plucked string.
+  - **Strum** (Rules, Line-up, more, Chord rhythm): how far apart the notes of a chord are struck, for any genre. Strikes off the beat are strummed the other way.
+  - The walking bass has three more dials (Rules, Line-up, more, Walking bass): **Holds**, **Ghosts** and **Triplets**. Its note lengths and timing now vary with the bass's Randomness.
+  - The drum patterns of both blues genres include bars that leave beats out, and bars that lead into the next.
+  - The **Acoustic kit**'s kick is louder, with a harder drop in pitch.
+  - Fixed: the Blues scale was listed in the Scale menu as "12-Bar Blues".
+  - The frozen sound digests of 12-Bar Blues moved on purpose, and Slow Blues joins them. No other genre or preset changed.
+
 - [x] **27.0 beta 18: a deeper, more varied double bass, a real kick, and no Electric guitar**
   - The **Electric guitar** voices are gone: they did not pass for a guitar. 12-Bar Blues has its earlier short chords and plucked lead back.
   - **Double bass**: every note now has its own colour, as on a real one, and no two plucks of a note are the same. It has more reverb.
