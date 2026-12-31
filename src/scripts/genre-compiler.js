@@ -1168,6 +1168,9 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
       // How many pieces in a hundred the track sits out.
       const sitsOut = numberOr(spec.sitsOut, undefined);
       if (sitsOut !== undefined) clean.sitsOut = clamp(sitsOut, 0, 1);
+      // The bars its spread dials hold a value before jumping to another.
+      const spreadSteps = Math.round(clamp(numberOr(spec.spreadSteps, 0), 0, 16));
+      if (spreadSteps) clean.spreadSteps = spreadSteps;
       // The kit's tab rules ride through like the voice rule; the engine's
       // sanitiser holds their pools to the tabs the compiled kit has.
       for (const key of KIT_RULE_KEYS) {
@@ -1329,6 +1332,7 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
       if (name === 'melody' && spec.motif !== undefined) track.motif = spec.motif;
       if (spec.autoThreshold !== undefined) track.autoThreshold = spec.autoThreshold;
       if (spec.entersAt !== undefined) track.entersAt = spec.entersAt;
+      if (spec.spreadSteps) Object.assign(track, { driftShape: 'step', driftBars: spec.spreadSteps });
       if (name === 'percussion') {
         for (const key of KIT_RULE_KEYS) if (spec[key] !== undefined) track[key] = spec[key];
       }

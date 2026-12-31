@@ -63,6 +63,7 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `perTrack.melody.restBars` | the bars the melody leaves free in every four | yes — the melody row's Leaves free |
 | `chordLanguage.intro` | the opening bars | yes — Rules, Intro and ending |
 | `chordLanguage.ending` | the last chords, and how much they slow | yes — Rules, Intro and ending |
+| `perTrack.*.spreadSteps` | how many bars the track's spreads hold a value before jumping | yes — the line-up's more, Spreads |
 | `perTrack.*.sitsOut` | how many pieces leave the track off | yes — each row's Sits out |
 | `perTrack.melody.listens`, `perTrack.bass.walkingListens` | how much the melody and the bass take notice of each other | yes — each row's Listens |
 | `perTrack.pad.stabs[]` | the steps the pad strikes its chord on, a bar each, in turn | yes — Line-up "more", Chord rhythm |

@@ -7835,14 +7835,20 @@ export function createEngine(initialParams, options = {}) {
     // because a patched amount can open the Randomness walk (one rng draw).
     const nudge = between(-TIMING_SPREAD, TIMING_SPREAD, rng) * spreadAmount(track, 'timing');
     const centre = spreadCentre(track, 'timing');
-    return centre === 0 ? nudge : centre * TIMING_SPREAD + nudge;
+    const at = centre === 0 ? nudge : centre * TIMING_SPREAD + nudge;
+    lastDraws[`${track}:timing`] = at / TIMING_SPREAD;
+    return at;
   }
+
+  // Pan and Timing are drawn for every note rather than walked: the latest
+  // draw, in the dial's own units, for the dial's live mark.
+  const lastDraws = {};
 
   /** Per-note stereo placement: the Pan dial's centre plus its spread's scatter. */
   function panSpread(track) {
     const scatter = between(-PAN_SPREAD, PAN_SPREAD, rng) * spreadAmount(track, 'pan');
     const centre = spreadCentre(track, 'pan');
-    return centre === 0 ? scatter : centre + scatter;
+    return (lastDraws[`${track}:pan`] = centre === 0 ? scatter : centre + scatter);
   }
 
   /**
@@ -12455,6 +12461,8 @@ export function createEngine(initialParams, options = {}) {
     // v0.0.275: the Timing dial's centre moves the whole line; its spread is
     // the pocket's depth, as vary.timing was.
     const centre = spreadCentre('bass', 'timing');
+    // The pocket's depth is the spread: from its near end to its far one.
+    lastDraws['bass:timing'] = centre + amount * ((2 * bassPocket) / BASS_POCKET - 1);
     return centre === 0 ? bassPocket : bassPocket + centre * TIMING_SPREAD;
   }
 
@@ -16054,6 +16062,18 @@ export function createEngine(initialParams, options = {}) {
         },
       };
       if (config.dissonance !== undefined) resolved.dissonance = trackDissonance(name);
+      // Where the dials with no field above stand. A walk no note has opened
+      // is left shut: opening one draws from the piece.
+      const at = (param, value) => (value && typeof value === 'object'
+        && (walkPhases.has(`${name}:${param}`) || routedPositions.has(`${name}:${param}`))
+        ? resolveRange(name, param, value) : null);
+      resolved.now = {
+        pan: lastDraws[`${name}:pan`],
+        timing: lastDraws[`${name}:timing`],
+        glide: at('glide', config.glide),
+        passingNotes: at('passingNotes', config.passingNotes),
+        ...(name === 'arp' ? { gate: at('gate', params.arp.gate), phase: at('phase', params.arp.phase) } : {}),
+      };
       // The kit as the grid is currently keyed: a dynamic lane list is the one
       // readout a percussion UI cannot derive from anything else.
       if (config.lanes) resolved.lanes = config.lanes.map((lane) => ({ ...lane }));
@@ -16072,6 +16092,10 @@ export function createEngine(initialParams, options = {}) {
       const patch = patchFor(name);
       patches[name] = patch ? copyPatch(patch) : null;
     }
+    // The kit's sounds with settings of their own, as last struck this bar.
+    const kinds = {};
+    const struck = `percussion:${effectiveVoice('percussion')}:`;
+    for (const [key, patch] of resolvedPatches) if (key.startsWith(struck)) kinds[key.slice(struck.length)] = patch;
     // v0.0.56: the global dials the user has spread, at the value this bar is
     // actually playing. Only the spread ones are reported — a dial that is not
     // drifting has nothing to show that its own pointer does not already say,
@@ -16093,6 +16117,7 @@ export function createEngine(initialParams, options = {}) {
       jamDynamics,
       tracks,
       patches,
+      kinds,
       arp: resolvedArpSettings(),
       // "Chord loop as voiced": the loop as it is sounding NOW — mutation,
       // recall and pool draws included — so a page can show the live voicing

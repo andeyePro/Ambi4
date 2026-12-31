@@ -53,6 +53,7 @@
  *   grooveGrammar.pocketMs             [lo, hi] milliseconds
  *   instrumentation.perTrack.<track>   { state, voice, level, randomness,
  *                                      autoThreshold, entersAt (bars), sitsOut 0..1,
+ *                                      spreadSteps (bars; Line-up "more": Spreads),
  *                                      voiceRule, grooveRule (bass),
  *                                      walking, walkingSlide, walkingSkips,
  *                                      walkingHolds, walkingGhosts, walkingTriplets
@@ -116,6 +117,7 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.autoThreshold',
   'essence.instrumentation.perTrack.*.entersAt',
   'essence.instrumentation.perTrack.*.sitsOut',
+  'essence.instrumentation.perTrack.*.spreadSteps',
   // The per-track RULES (Now / Chance / Pool), each set in its own editor.
   'essence.instrumentation.perTrack.*.voiceRule',
   'essence.instrumentation.perTrack.*.grooveRule',

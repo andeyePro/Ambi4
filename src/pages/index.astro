@@ -1851,7 +1851,7 @@ const VOICES: Record<string, [string, string][]> = {
       walking: 'Walk', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
       walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets', walkingListens: 'Listens', listens: 'Listens',
       scaleCents: 'Melody scale', restBars: 'Leaves free', stabs: 'Chord rhythm', strum: 'Strum',
-      driftShape: 'Spread shape', driftBars: 'Spread length', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
+      driftShape: 'Spread shape', driftBars: 'Spread length', spreadSteps: 'Spreads step', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
     const PATCH_FIELD_NAMES = {
       'source.shape1': 'OSC 1', 'source.shape2': 'OSC 2', 'source.pitch': 'Pitch', 'source.noise': 'Noise', 'source.mix': 'Mix', 'source.detune': 'Detune', 'source.fold': 'Fold',
@@ -3312,7 +3312,7 @@ const VOICES: Record<string, [string, string][]> = {
       const sentHarmony = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.harmony : params.harmony;
       if ([sentHarmony?.ending, params.genreRules?.ending, carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.ending,
         sentHarmony?.intro, params.genreRules?.intro, carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.intro].some(Boolean)
-        || [own, params.genreRules?.perTrack].some((t) => Object.values(t ?? {}).some((row) => row?.sitsOut > 0))) return SHARE_SCHEMA_ENDING;
+        || [own, params.genreRules?.perTrack].some((t) => Object.values(t ?? {}).some((row) => row?.sitsOut > 0 || row?.spreadSteps > 0))) return SHARE_SCHEMA_ENDING;
       const MODELLED = ['epiano', 'drawbar', 'electric'];
       if ([sent, own, params.genreRules?.perTrack].some((t) => t?.bass?.walkingListens > 0 || t?.melody?.listens > 0
         || ['melody', 'pad', 'arp'].some((id) => MODELLED.includes(t?.[id]?.voice) || MODELLED.some((v) => Number(t?.[id]?.voiceWeights?.[v]) > 0)
@@ -12556,7 +12556,7 @@ const VOICES: Record<string, [string, string][]> = {
        * engine actually was. `getResolved().tracks` has carried exactly that
        * number since v14; nothing was reading it for this.
        */
-      function applyResolvedTracks(tracks) {
+      function applyResolvedTracks(tracks, resolved) {
         if (!isPlainObject(tracks)) return;
         for (const [id, control] of levelControls) {
           const live = tracks[id];
@@ -12570,19 +12570,18 @@ const VOICES: Record<string, [string, string][]> = {
           const value = live && typeof live.randomness === 'number' ? live.randomness : null;
           for (const inst of set) inst?.setLive?.(value);
         }
+        // Change and Variation set every track at once: the middle of the band.
+        const all = TRACK_IDS.map((id) => tracks[id]?.randomness).filter(Number.isFinite);
+        const mid = all.length ? all.reduce((sum, v) => sum + v, 0) / all.length : null;
+        randomnessDial?.setLive?.(mid === null ? null : changeTFromRandomness(mid));
+        variationDial?.setLive?.(mid);
         for (const [id, ed] of openEditors) {
           const live = tracks[id];
           if (!live || !ed || !Array.isArray(ed.knobs)) continue;
           for (const handle of ed.knobs) {
-            if (!handle || typeof handle.setLive !== 'function') continue;
-            const field = handle.liveField;
-            if (!field) continue;
-            const value = live[field];
-            if (typeof value !== 'number') {
-              handle.setLive(null);
-              continue;
-            }
-            handle.setLive(typeof handle.liveMap === 'function' ? handle.liveMap(value) : value);
+            // Each dial says where it stands; undefined leaves its mark be.
+            const value = handle?.live?.(live, resolved);
+            if (value !== undefined) handle.setLive(value);
           }
         }
         // The auto ladder: the energy an Auto track joins at, on the lamp that
@@ -12621,8 +12620,10 @@ const VOICES: Record<string, [string, string][]> = {
             energyDial?.setLive?.(clamp(base + lift, 0, 1));
           }
         }
-        applyResolvedTracks(resolved && resolved.tracks);
+        applyResolvedTracks(resolved && resolved.tracks, resolved);
+        partReady.rules?.rulesLive(resolved);
         applyResolvedArp(resolved && resolved.arp);
+        if (arpUI) for (const key of ['gate', 'phase']) arpUI[key].knob?.setLive?.(resolved?.tracks?.arp?.now[key]);
         // The motif rule's Now follows the cell actually playing.
         {
           const melody = resolved && resolved.tracks && resolved.tracks.melody;

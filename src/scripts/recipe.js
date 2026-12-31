@@ -16,7 +16,7 @@
  * What a recipe is NOT: it is not every field getParams() returns. Fields
  * left out on purpose — spans, sampling, routing, lfo1, macro1, userTracks,
  * genre, volume, speed, tempoLanding, customStructure, per-track swing/hold/
- * mono/glide/driftRate/driftShape/driftBars/voiceWeights/lanes/stepBeats —
+ * mono/glide/driftRate/voiceWeights/lanes/stepBeats —
  * are either UI/session state, superseded by the voice rule, or outside the
  * eight decision layers the "Reconstructible Ambi4" diagnosis names. Adding
  * one is a deliberate edit to this file, not an omission to silently patch.
@@ -70,6 +70,8 @@ function trackFields(track) {
     // the walks it holds still.
     { path: `tracks.${track}.walkSeed`, label: `${label} walk seed`, kind: 'number' },
     { path: `tracks.${track}.walkHold`, label: `${label} walk hold`, kind: 'json' },
+    { path: `tracks.${track}.driftShape`, label: `${label} spread shape`, kind: 'enum' },
+    { path: `tracks.${track}.driftBars`, label: `${label} spread length, in bars`, kind: 'number' },
   ];
   if (TUNED_TRACKS.includes(track)) {
     rows.push({ path: `tracks.${track}.dissonance`, label: `${label} dissonance`, kind: 'range' });

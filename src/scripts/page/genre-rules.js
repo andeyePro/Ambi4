@@ -167,7 +167,7 @@ export function createGenreRules(page) {
   const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL), pad: Object.keys(PAD_FEEL) });
   // The Line-up row keys the Rules form models; everything else in a row
   // is carried through it as `extra`.
-  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'sitsOut', 'densityScale', 'stabs', 'scaleCents', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL), ...Object.keys(PAD_FEEL)]);
+  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'sitsOut', 'spreadSteps', 'densityScale', 'stabs', 'scaleCents', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL), ...Object.keys(PAD_FEEL)]);
   // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
   // compiler's non-groove density tracks (the bass and the kit follow
   // their grooves; the pad has no event rate).
@@ -447,6 +447,7 @@ export function createGenreRules(page) {
           // The same for the bar it enters: null shows the staged turn.
           entersAt: Number.isFinite(spec.entersAt) ? spec.entersAt : null,
           sitsOut: Number.isFinite(spec.sitsOut) ? spec.sitsOut : null,
+          spreadSteps: Number.isFinite(spec.spreadSteps) ? spec.spreadSteps : null,
           // Rebuild gaps: the track's share of the density. null is none
           // written — the dial shows 1, the compiler's own reading.
           densityScale: Number.isFinite(spec.densityScale) ? spec.densityScale : null,
@@ -461,6 +462,13 @@ export function createGenreRules(page) {
     };
     page.rulesModelDirty = false;
   }
+
+  /** What the piece playing drew from inside each span, marked on its dial. */
+  const rulesLive = (resolved) => {
+    for (const cell of document.querySelectorAll('#genre-rules .rules-dial')) {
+      for (const el of cell.children) el.__ambi4Live?.(resolved);
+    }
+  };
 
   /**
    * v0.0.178: a spread dial for a genre range (tempo, swing) — the same
@@ -478,7 +486,7 @@ export function createGenreRules(page) {
    * essence ranges, and each line-up row's level and randomness. `span`
    * false makes it a single-value dial (extension bias, density, hall).
    */
-  function rulesSpanDial(parent, field, current, store, { label, min, max, format, parse = null, hint, step, span = true, refused }) {
+  function rulesSpanDial(parent, field, current, store, { label, min, max, format, parse = null, hint, step, span = true, refused, live }) {
     const cell = document.createElement('div');
     cell.className = 'knob-cell rules-dial';
     cell.dataset.field = field;
@@ -515,6 +523,7 @@ export function createGenreRules(page) {
           onInput: write,
         });
         describe(handle.el, hint);
+        if (live) handle.el.__ambi4Live = (resolved) => handle.setLive(page.rulesModelDirty ? null : live(resolved));
         return;
       } catch {
         cell.innerHTML = '';
@@ -730,7 +739,7 @@ export function createGenreRules(page) {
     dials.className = 'rules-dials';
     box.append(dials);
     rulesSpanDial(dials, 'essence.pocketMs', m.pocketMs, (pair) => { m.pocketMs = pair; }, {
-      label: 'Pocket', min: 0, max: 40, step: 1, format: (v) => `${Math.round(v)} ms`,
+      label: 'Pocket', live: () => (m.pocketMs ? (m.pocketMs[0] + m.pocketMs[1]) / 2 : null), min: 0, max: 40, step: 1, format: (v) => `${Math.round(v)} ms`,
       hint: 'How far the bass may sit behind the beat, in milliseconds: 0 is machine-tight, more lays it back. The middle of the span sets the bass\u2019s Timing spread.',
     });
   }
@@ -793,11 +802,11 @@ export function createGenreRules(page) {
     if (tempo) {
       tempo.innerHTML = '';
       rulesRangeDial(tempo, 'bpm', {
-        label: 'Tempo', min: 20, max: 220, step: 1, format: (v) => `${Math.round(v)} bpm`,
+        label: 'Tempo', live: () => engine.getParams().bpm, min: 20, max: 220, step: 1, format: (v) => `${Math.round(v)} bpm`,
         hint: 'The tempos this genre draws between. Drag sideways to widen the span; each new piece lands somewhere inside it.',
       });
       rulesRangeDial(tempo, 'swing', {
-        label: 'Swing', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
+        label: 'Swing', live: () => engine.getParams().swing, min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
         hint: 'How much the off-beats lean, drawn from inside the span: none is straight, a little is a lilt, a lot is a shuffle.',
       });
     }
@@ -840,7 +849,7 @@ export function createGenreRules(page) {
         hint: 'How coloured the chords lean: plain triads at the left, sevenths and extensions at the right. It feeds the Complexity dial.',
       });
       rulesSpanDial(colour, 'essence.dissonanceRange', m.dissonanceRange, (pair) => { m.dissonanceRange = pair; }, {
-        label: 'Dissonance', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
+        label: 'Dissonance', live: (r) => r.tracks.melody.dissonance, min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
         hint: 'How far the tuned tracks may clash with the chord, drawn from inside the span: none stays sweet, more lets rubs in.',
       });
       rulesSpanDial(colour, 'essence.densityBias', spanOf(m.densityBias), (pair) => { m.densityBias = pair[0]; }, {
@@ -885,11 +894,11 @@ export function createGenreRules(page) {
         dials.className = 'rules-dials';
         row.append(dials);
         rulesSpanDial(dials, `essence.perTrack.${id}.level`, spec.level, (pair) => { spec.level = pair; }, {
-          label: 'Level', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
+          label: 'Level', live: (r) => r.tracks[id].level, min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
           hint: 'How loud this track sits in the mix, drawn from inside the span. Together the levels also set how loud the genre plays: the stock genres are levelled to within a few decibels of each other.',
         });
         rulesSpanDial(dials, `essence.perTrack.${id}.randomness`, spec.randomness, (pair) => { spec.randomness = pair; }, {
-          label: 'Variation', min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
+          label: 'Variation', live: (r) => r.tracks[id].randomness, min: 0, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
           hint: 'How much this track re-rolls its own material, drawn from inside the span.',
         });
         // v0.0.198: the auto ladder (owner ruling 2026-09-25 — every such
@@ -958,6 +967,8 @@ export function createGenreRules(page) {
       rulesFold(lineupMore, 'scale', `Melody scale: ${scaleCents.length ? scaleCentsWords(scaleCents) : 'follows the chords'}`, renderMelodyScale);
       const stabs = m.perTrack.pad.stabs;
       rulesFold(lineupMore, 'stabs', `Chord rhythm: ${stabs.length ? `the pad strikes its chords in ${stabs.length === 1 ? 'one bar' : `${stabs.length} bars, in turn`}` : 'none, so the pad holds each chord'}`, renderChordRhythm);
+      const stepping = TRACK_IDS_BUILTIN.filter((id) => m.perTrack[id].spreadSteps > 0);
+      rulesFold(lineupMore, 'steps', `Spreads: ${stepping.length ? `${stepping.map((id) => page.TRACK_LABELS[id]).join(', ')} jump${stepping.length === 1 ? 's' : ''} to new values` : 'every one drifts'}`, renderSpreadSteps);
       rulesFold(lineupMore, 'walking', 'Walking bass: slides, skips and a player\u2019s own turns, where Walk is above 0', renderWalkingBass);
     }
     // The mood, beside Save genre: where the picker groups the genre.
@@ -981,6 +992,20 @@ export function createGenreRules(page) {
         describe(mood, 'Where the genre picker groups this genre among your favourites: Calm, Groove, Drive or Other. It does not change the sound. Save genre keeps it.');
       }
     }
+  }
+
+  /** How often each track's spreads jump to a new value, instead of drifting. */
+  function renderSpreadSteps(box) {
+    const dials = document.createElement('div');
+    dials.className = 'rules-row';
+    for (const id of TRACK_IDS_BUILTIN) {
+      const spec = page.rulesModel.perTrack[id];
+      rulesSpanDial(dials, `essence.perTrack.${id}.spreadSteps`, spanOf(spec.spreadSteps ?? 0), (pair) => { spec.spreadSteps = Math.round(pair[0]); }, {
+        label: page.TRACK_LABELS[id], min: 0, max: 16, step: 1, span: false, format: (v) => (v ? `${v} bar${v === 1 ? '' : 's'}` : 'drifts'),
+        hint: 'How many bars each of this track\u2019s spread dials stands still before it jumps to a new value from anywhere in its spread. At 0 they drift gently instead.',
+      });
+    }
+    box.append(dials);
   }
 
   /** One of the walking bass's dials: a plain chance, unset shown as 0. */
@@ -1201,10 +1226,10 @@ export function createGenreRules(page) {
     dials.className = 'rules-dials';
     box.append(dials);
     rulesSpanDial(dials, 'essence.process.arpPhase', m.process.phase, (pair) => { m.process.phase = pair; }, {
-      label: 'Phase', min: 0, max: ARP_PHASE_MAX, step: 0.1, format: arpPhaseFormat, hint: arpPhaseHint(false),
+      label: 'Phase', live: (r) => r.tracks.arp.now.phase, min: 0, max: ARP_PHASE_MAX, step: 0.1, format: arpPhaseFormat, hint: arpPhaseHint(false),
     });
     rulesSpanDial(dials, 'essence.process.arpGate', m.process.gate ?? spanOf(0.6), (pair) => { m.process.gate = pair; }, {
-      label: 'Gate', min: 0.1, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
+      label: 'Gate', live: (r) => r.tracks.arp.now.gate, min: 0.1, max: 1, step: 0.01, format: pctFormat, parse: pctParse,
       hint: 'How long each note of the arp lasts, as a share of its step: low is clipped, high runs the notes together. A spread lets it change as the piece goes on.',
     });
     let shapeRow = null;
@@ -1953,6 +1978,7 @@ export function createGenreRules(page) {
         if (Number.isFinite(spec.autoThreshold)) out.autoThreshold = spec.autoThreshold;
         if (Number.isFinite(spec.entersAt)) out.entersAt = spec.entersAt;
         if (Number.isFinite(spec.sitsOut)) out.sitsOut = spec.sitsOut;
+        if (spec.spreadSteps > 0) out.spreadSteps = spec.spreadSteps;
         if (Number.isFinite(spec.densityScale)) out.densityScale = spec.densityScale;
         if (id === 'pad' && spec.stabs?.some((mask) => /x/i.test(mask))) out.stabs = spec.stabs.slice();
         if (id === 'melody' && spec.scaleCents?.length) out.scaleCents = spec.scaleCents.slice();
@@ -2588,5 +2614,5 @@ export function createGenreRules(page) {
     watch.observe(slot, { childList: true, subtree: true });
   }
 
-  return { buildRulesModel, renderRulesUI, applyGenreRules, saveAsMyGenre };
+  return { rulesLive, buildRulesModel, renderRulesUI, applyGenreRules, saveAsMyGenre };
 }

@@ -78,12 +78,15 @@ test('12-Bar Blues opens on its intro, player by player, then starts its twelve 
   for (let seed = 1; seed <= 6; seed += 1) {
     const params = compileGenre(BLUES, { rng: mulberry(seed) });
     params.tracks.pad.state = seed % 3 ? 'on' : 'off';
-    const { bars, chords, notes } = await recordPiece(params, { seed, bars: 9 });
+    params.tracks.arp.state = 'on';
+    const { bars, chords, notes } = await recordPiece(params, { seed, bars: 19 });
     const at = (i) => chords.filter((c) => c.time > bars[i].time - 0.01 && c.time < bars[i + 1].time - 0.01).map((c) => c.name);
     const [five, four, [one, fourAgain], [oneAgain, fiveAgain], home] = [at(0), at(1), at(2), at(3), at(4)];
     assert.ok(five[0] === fiveAgain && four[0] === fourAgain && one === oneAgain && home[0] === one && new Set([five[0], four[0], one]).size === 3, `seed ${seed}: ${[five, four, one, fourAgain, home]}`);
     const first = (track) => bars.findIndex((b, i) => notes.some((n) => n.track === track && n.time > b.time - 0.06 && n.time < (bars[i + 1]?.time ?? Infinity) - 0.06));
-    assert.deepEqual([first('melody') < 2, first('bass'), first('percussion')], [true, 2, 4], `seed ${seed}`);
+    const [bass, kit, lead, arp, pad] = ['bass', 'percussion', 'melody', 'arp', 'pad'].map(first);
+    assert.deepEqual([bass, kit], [0, 2], `seed ${seed}`);
+    assert.ok(lead >= 4 && lead < 8 && arp >= 8 && arp < 12 && (seed % 3 ? pad >= 12 : pad === -1), `seed ${seed}: ${[lead, arp, pad]}`);
   }
 });
 

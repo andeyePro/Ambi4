@@ -521,6 +521,18 @@ File ownership for this wave (nobody touches another's files):
 - Base.astro header gains nav: "Generator" (/) · "Playlists" (/playlists/).
 
 ## Streaming services (free tiers CAN create playlists)
+
+ids: `youtube`, `spotify`, `deezer`, `soundcloud`, `apple` (legacy — needs paid sub).
+Content frontmatter replaces `playlist:` with:
+```yaml
+services:
+  apple: 'ambi4-work-ambient-eno/pl.u-oZyl4BYtRpW092'  # keep existing values
+  youtube: null      # PL… playlist id (also serves YouTube Music)
+  spotify: null      # playlist id
+  deezer: null       # numeric playlist id
+  soundcloud: null   # user/sets/slug path
+```
+Embed URL templates (ServiceEmbed component, replaces AppleMusicEmbed):
 - youtube: `https://www.youtube-nocookie.com/embed/videoseries?list=<id>` (h≈360)
 - spotify: `https://open.spotify.com/embed/playlist/<id>` (h≈380)
 - deezer: `https://widget.deezer.com/widget/auto/playlist/<id>` (h≈380)
@@ -3761,6 +3773,14 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   fade starts 1.5 s after the last chord, and never later than half the fade.
   Absent, the closing bar is the tonic on pad and bass, as it was. Genre field
   `chordLanguage.ending`. Gated by `tests/ending-smoke.mjs`.
+- **`perTrack.*.spreadSteps`** (0..16 bars, genre only): the track's spreads hold a
+  value for that many bars, then jump to another from anywhere in the span. It compiles
+  to `driftShape: 'step'` and `driftBars`; 0 or unset leaves them drifting. In Rules it
+  is under the line-up's more, Spreads.
+- **Live marks.** `getResolved().tracks[t].now` holds pan and timing (the latest note
+  drawn), glide, passingNotes and, on the arp, gate and phase, each null until a note
+  has used it; `getResolved().kinds` holds the kit sounds struck this bar. Reading them
+  opens no walk, so watching a piece never changes it.
 - **`perTrack.*.sitsOut`** (0..1, genre only): the chance a compiled piece has the
   track off. One draw a track that asks, after every other draw.
 - **Players who listen.** `tracks.melody.listens` and `tracks.bass.walkingListens`
@@ -3816,7 +3836,7 @@ tuned to 46 Hz, lower than the drum recorded.
 `pluck.finger` (0..1, 0.3) scales the finger's noise. The kit publishes `strike`:
 `vary` (0.6) is how far one hit differs from the next in place, ring, pitch and brightness;
 `bury` (0.4) how often the kick's beater stays in the head, a shorter, drier note; `buzz`
-(0.4) how loudly the snare's wires answer a bass note, which they do only while percussion
+(0.12) how loudly the snare's wires answer a bass note, which they do only while percussion
 plays on this kit. The bass's Randomness also spreads how loud each walked note is. A walking line keeps to `WALK_RANGE`
 (MIDI 28 to 47), its roots in the bottom octave. The kit has no `shape1`: its sounds are not
 oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first bar;
