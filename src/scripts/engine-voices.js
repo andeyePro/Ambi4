@@ -17,10 +17,11 @@
  *   - a patch can change the sound but never the level guarantees: nothing a
  *     patch sets adds gain, and resonance is paid for with a matching trim
  *
- * Pure module: it imports the Vowel filter's formant table and the plucked
- * string's decay law, fetches the AudioWorklet kernels (KERNELS) when a voice
- * first needs one, and touches no AudioContext until a voice is played, so
- * importing this outside a browser is safe.
+ * Pure module: three imports — pluck-kernel.js and pulse-kernel.js (the
+ * plucked string's and the pulse/sync oscillator's DSP) and vowel-formants.js
+ * (the Vowel filter's formant table), all pure — and nothing touches an
+ * AudioContext until a voice is played, so importing this outside a browser
+ * is safe.
  *
  * Layout:
  *   1. constants + pure helpers
@@ -34,8 +35,9 @@
  *   5. VOICES export
  */
 
-import { pluckT60 } from './pluck-decay.js';
+import { pluckWorkletSource, PLUCK_PROCESSOR, pluckT60 } from './pluck-kernel.js';
 import { VOWEL_HOME, vowelBank } from './vowel-formants.js';
+import { pulseWorkletSource, PULSE_PROCESSOR } from './pulse-kernel.js';
 
 // ---------------------------------------------------------------------------
 // 1. Constants and pure helpers
@@ -49,13 +51,6 @@ const SILENCE = 1e-4;
 
 /** How long cancel() takes to fade a note out. Short, but not a click. */
 const CANCEL_FADE = 0.05;
-/**
- * open question 49: the shortest ramp a slur takes to a NEW level (the slurred
- * note's own velocity), so a quiet-to-loud slur swells rather than steps, and
- * the velocity floor that keeps the (v'/v)^2 scale finite for a v=0 note.
- */
-const SLUR_LEVEL_RAMP = 0.02;
-const SLUR_VELOCITY_FLOOR = 0.01;
 /**
  * The longest fade a caller may ask cancel() for. 2026-12-15: a 50 ms fade
  * does not click, but on a sustained chord it is still a CUT — the owner heard
@@ -624,13 +619,7 @@ function createRig(ctx, destination, note) {
      */
     legato({ freq, amp, level: holdLevel, release, until }) {
       if (!(holdLevel > SILENCE * 2) || !Number.isFinite(freq) || freq <= 0) return;
-      // `velocity` is the one this level was struck for: every sustaining
-      // voice holds level(base, v) x sustain, so a slurred note of another
-      // velocity holds this level x (v'/v)^2 (open question 49, see glide()).
-      held = {
-        freq, amp, level: holdLevel, release: Math.max(release, 0.01), until,
-        velocity: Math.max(velOf(note), SLUR_VELOCITY_FLOOR),
-      };
+      held = { freq, amp, level: holdLevel, release: Math.max(release, 0.01), until };
     },
 
     /**
@@ -642,14 +631,9 @@ function createRig(ctx, destination, note) {
      * slurred run). Melody and bass both ship mono+glide by default, so this
      * was every legato note of two shipped voices.
      */
-    holdAlso(param, { level, release, at }) {
+    holdAlso(param, { level, release }) {
       if (!param || !(level > SILENCE * 2)) return;
-      // `at(v)`, when given, is the level this layer holds for a note of
-      // velocity v; a slur re-holds it there. Without it the layer keeps its
-      // own level and only follows the main amp it feeds.
-      alsoHeld.push({
-        param, level, release: Math.max(release, 0.01), at: typeof at === 'function' ? at : null,
-      });
+      alsoHeld.push({ param, level, release: Math.max(release, 0.01) });
     },
 
     /** Retire one source early — used by grains and one-shot transients. */
@@ -680,37 +664,7 @@ function createRig(ctx, destination, note) {
     },
   };
 
-  const handle = () => ({ cancel, glide, extend });
-
-  /**
-   * Hold this still-sounding note on to `until`, at the level it has: a tempo
-   * that slows mid-bar moves the end a held note was given (see retimeHeld in
-   * the engine). Only the release is re-timed, from the moment it was due, so
-   * the note is untouched up to there and nothing steps. True when it took.
-   *
-   * False for a struck voice (it has no hold), for a note already releasing or
-   * cancelled, and without cancelAndHoldAtTime (Firefox): that is glide()'s
-   * rule, and there a mono line re-strikes at every note as it is.
-   */
-  function extend(until) {
-    if (cleaned || cancelled || !held || !(until > held.until)) return false;
-    if (held.until <= ctx.currentTime) return false;
-    const params = [{ param: held.amp, release: held.release }, ...alsoHeld];
-    if (params.some(({ param }) => typeof param.cancelAndHoldAtTime !== 'function')) return false;
-    for (const { param, release } of params) {
-      param.cancelAndHoldAtTime(held.until);
-      param.setTargetAtTime(SILENCE, until, release / 5);
-    }
-    held.until = until;
-    const stopAt = until + held.release + 0.05;
-    for (const source of sources) {
-      // A layer that ends by itself (a pluck's click) keeps its own end.
-      if (source.stop !== null || source.stopTime >= stopAt) continue;
-      source.stopTime = stopAt;
-      source.node.stop(stopAt);
-    }
-    return true;
-  }
+  const handle = () => ({ cancel, glide });
 
   /**
    * Take this still-sounding note over at a new pitch (v12 mono legato):
@@ -719,7 +673,7 @@ function createRig(ctx, destination, note) {
    * continuous sound. Returns a handle for the note that now sounds, or null
    * when there is nothing left to take over — the caller then plays normally.
    */
-  function glide({ freq, when, duration, glide: seconds, velocity }) {
+  function glide({ freq, when, duration, glide: seconds }) {
     if (cleaned || cancelled || !held) return null;
     if (!Number.isFinite(freq) || freq <= 0) return null;
     const at = Math.max(Number.isFinite(when) ? when : ctx.currentTime, ctx.currentTime);
@@ -765,44 +719,14 @@ function createRig(ctx, destination, note) {
     // amplitude should arrive the way its pitch does. Where the method is
     // missing, glide() has already refused the takeover (above).
     // Never past the note's own end (2026-11-06): a slurred note shorter than
-    // the move (a swung off-16th at 220 bpm is ~20 ms) must still be released
-    // on time (tests/onset-render.mjs, short slur: nine voices red).
-    //
-    // 27.0 beta 4: the move is setTargetAtTime, NOT a linear ramp. A ramp is
-    // measured from the PREVIOUS event, and cancelAndHoldAtTime inserts none
-    // while the envelope is simply holding — which is where nearly every slur
-    // lands. The ramp was therefore anchored where the first note's decay had
-    // ended, so the FIRST note crept towards the second one's level for its
-    // whole length (0.1 into 1 rendered at 0.43 half a second early), and a
-    // slur booked while that note was already sounding stepped the level on the
-    // spot. The outro learned the same lesson on 2026-10-30. setTargetAtTime
-    // starts from whatever the gain IS at `at` and needs no anchor
-    // (tests/slur-level-render.mjs).
-    //
-    // open question 49 (2026-12-18): the slurred note arrives at ITS OWN level.
-    // `held.level` was the level of the note that BEGAN the chain, so a quiet
-    // approach note (0.25) slurred over a downbeat (0.92) held every note
-    // after it 22.6 dB down until the chain broke — New Age seed 1001 played
-    // 19 dB apart on two runs. The new level is reached by the same move, and
-    // a level change gets at least SLUR_LEVEL_RAMP of it (where the note is
-    // that long), so a 22 dB move is a swell, never a step.
-    let settle = Math.min(constant * 3, 0.03, sustainEnd - at);
-    if (Number.isFinite(velocity)) {
-      const v = Math.max(clamp(velocity, 0, 1), SLUR_VELOCITY_FLOOR);
-      const scale = (v * v) / (held.velocity * held.velocity);
-      if (Math.abs(scale - 1) > 1e-6) {
-        held.level = Math.max(held.level * scale, SILENCE * 2);
-        for (const layer of alsoHeld) {
-          if (layer.at) layer.level = Math.max(layer.at(v), SILENCE * 2);
-        }
-        held.velocity = v;
-        settle = Math.min(Math.max(settle, SLUR_LEVEL_RAMP), sustainEnd - at);
-      }
-    }
-    // 95 % of the way there after `settle`, like the pitch.
-    const approach = settle / 3;
+    // the ramp (a swung off-16th at 220 bpm is ~20 ms) put the ramp's end
+    // AFTER the release, so the ramp was the last event and the level stuck
+    // until the sources stopped — a held note ending in a hard cut
+    // (tests/onset-render.mjs, short slur: nine voices red).
+    const settle = Math.min(constant * 3, 0.03, sustainEnd - at);
     held.amp.cancelAndHoldAtTime(at);
-    held.amp.setTargetAtTime(held.level, at, approach);
+    held.amp.linearRampToValueAtTime(held.level, at + settle);
+    held.amp.setValueAtTime(held.level, sustainEnd);
     // An RC release rather than a ramp to a floor: the envelope is being
     // re-held here, not re-struck, and a target decay cannot collide with
     // whatever the next takeover schedules on top of it. A fifth of the
@@ -815,7 +739,8 @@ function createRig(ctx, destination, note) {
       // A layer param lacking the method in a browser that has it on the main
       // amp does not exist; the guard keeps a stand-in param from throwing.
       if (typeof layer.param.cancelAndHoldAtTime === 'function') layer.param.cancelAndHoldAtTime(at);
-      layer.param.setTargetAtTime(layer.level, at, approach);
+      layer.param.linearRampToValueAtTime(layer.level, at + settle);
+      layer.param.setValueAtTime(layer.level, sustainEnd);
       layer.param.setTargetAtTime(SILENCE, sustainEnd, layer.release / 5);
     }
     held.until = sustainEnd;
@@ -866,10 +791,8 @@ function createRig(ctx, destination, note) {
         out.gain.cancelAndHoldAtTime(t);
       } else {
         out.gain.cancelScheduledValues(t);
+        out.gain.setValueAtTime(v, t);
       }
-      // Both ways: before the first fade begins the hold inserts no event, and
-      // a ramp with no anchor would start fading at once instead of at `t`.
-      out.gain.setValueAtTime(v, t);
       out.gain.exponentialRampToValueAtTime(SILENCE, t + span);
       cancelRamp = { t0: t, v0: v, t1: t + span };
       stopSourcesBy(t + span + 0.01);
@@ -921,8 +844,6 @@ function takeOver(ctx, note, freq) {
     when: timeOf(ctx, note),
     duration: durOf(note, 1),
     glide: typeof from.glide === 'number' ? from.glide : 0.05,
-    // open question 49: the new note's own velocity, which the engine books.
-    velocity: velOf(note),
   });
 }
 
@@ -1321,9 +1242,9 @@ const summed = (defaults) => defaults.additive !== undefined;
 const struck = (defaults) => defaults.modal !== undefined;
 
 /**
- * True for a voice that publishes the Plucked-string section (a string on an
- * AudioWorklet — docs/synthesis-programme.md § 2). Declared by publishing
- * `pluck`: the Plucked strings and the Double bass.
+ * True for a voice that publishes the Plucked-string section (a Karplus–Strong
+ * string on an AudioWorklet — docs/synthesis-programme.md § 2). Declared by
+ * publishing `pluck`; only the two Plucked string voices do.
  */
 const plucked = (defaults) => defaults.pluck !== undefined;
 
@@ -1995,16 +1916,6 @@ const DEFAULTS = {
       adsr: { attack: 0.012, decay: 0.9, sustain: 0, release: 0.05 },
       sends: { reverb: 0.12, delay: 0.03 },
     },
-    // The double bass, plucked (modal-models.js): measured from recordings.
-    // Damping 0.4 and Brightness 0.5 are the instrument as it was. Opt-in, like
-    // the plucked string.
-    double: {
-      source: { osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, octave: 0 },
-      filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
-      adsr: { attack: 0.003, decay: 0.01, sustain: 1, release: 0.1 },
-      sends: { reverb: 0.4, delay: 0 },
-      pluck: { damping: 0.4, brightness: 0.5, position: 0.194 },
-    },
     // A band-limited pulse on an AudioWorklet oscillator, with its Width on a
     // dial (docs/synthesis-programme.md § 2). Opt-in: no genre or preset
     // names it, and the voice wander never lands on it (see `optIn` on its
@@ -2314,21 +2225,6 @@ const DEFAULTS = {
         high: { adsr: { attack: 0.002, decay: 0.028, sustain: 0, release: 0.05 } },
       },
     },
-    // A kick, a snare and a closed hi-hat, measured (modal-models.js). Each
-    // sound's Decay scales the ring it was measured with.
-    acoustic: {
-      source: {
-        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1,
-      },
-      filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
-      adsr: { attack: 0.002, decay: 0.3, sustain: 0, release: 0.05 },
-      sends: { reverb: 0.14, delay: 0 },
-      perKind: {
-        low: { adsr: { attack: 0.002, decay: 0.3, sustain: 0, release: 0.05 } },
-        mid: { adsr: { attack: 0.001, decay: 0.2, sustain: 0, release: 0.05 } },
-        high: { adsr: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.05 } },
-      },
-    },
   },
 };
 
@@ -2428,7 +2324,6 @@ const CONTROLS = {
       source: ['shape1', 'octave', 'fold'], filter: true, adsr: true, sends: true,
     },
     upright: { source: true, filter: true, adsr: true, sends: true },
-    double: { source: ['octave'], pluck: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
     // One worklet oscillator: no second oscillator to blend or detune, and no
     // morph (its shape is the pulse); octave is its source control.
     pulse: { source: ['octave'], pulse: true, filter: true, adsr: true, sends: true },
@@ -2477,8 +2372,6 @@ const CONTROLS = {
     string: { source: ['octave'], pluck: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
   },
   percussion: {
-    // Its skins and cymbal are modes, not an oscillator: no shape to pick.
-    acoustic: { source: ['pitch', 'noise'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
     // membrane() reads shape1+pitch for the pitched skin; noiseBurst() (hat/
     // click layers) has no oscillator, but since v18 it does read `noise` —
     // between them the two cover every layer a kit builds. Each is a per-kind
@@ -2552,8 +2445,6 @@ const ENGINE_TYPES = {
     polysaw: 'subtractive',
   },
   bass: {
-    // Every harmonic of the string with its own decay, as measured.
-    double: 'physical',
     // Sine plus an octave partial through a lowpass; static, but a filter stack.
     sub: 'subtractive',
     // Triangle and sine under a resonant lowpass falling over the note.
@@ -2648,8 +2539,6 @@ const ENGINE_TYPES = {
     string: 'physical',
   },
   percussion: {
-    // The modes of a real kick, snare and hat.
-    acoustic: 'physical',
     // Membranes whose skins bend as they relax, with beater and brush noise
     // over them: two of its three kinds are a modelled drum.
     soft: 'physical',
@@ -3118,7 +3007,7 @@ function bassBreath(ctx, destination, note, patch) {
     peak: airPeak,
   });
   // The voice is NAMED for this layer: a slur must carry it too.
-  rig.holdAlso(airGain.gain, { level: airPeak, release, at: (vel) => 0.08 + 0.06 * vel });
+  rig.holdAlso(airGain.gain, { level: airPeak, release });
   lfo(rig, band.frequency, { t, rate: 0.23, depth: f * 0.5 });
 
   const peak = level(PEAK.bass * 0.95, v);
@@ -3465,9 +3354,7 @@ function melodyFlute(ctx, destination, note, patch) {
   airGain.gain.exponentialRampToValueAtTime(SILENCE, t + attack + hold + release);
   // The breath is half of what makes this a flute: a slur must carry it, or
   // notes 2+ of a legato phrase are a bare sine (melody ships mono+glide).
-  rig.holdAlso(airGain.gain, {
-    level: breathSustain, release, at: (vel) => Math.max(0.025 + 0.035 * vel, SILENCE * 2),
-  });
+  rig.holdAlso(airGain.gain, { level: breathSustain, release });
 
   // Loudness match, not peak match: the flute HOLDS its level where pluck,
   // bell and keys decay away from theirs, so an equal peak reads several dB
@@ -4369,34 +4256,22 @@ function arpMuted(ctx, destination, note, patch) {
  */
 const WORKLETS = new WeakMap();
 
-/**
- * The worklet string's makeup into the envelope. The kernel leaves every pluck
- * at a peak of 0.62 and never passes ±0.95 (pluck-smoke's bounded grid): this
- * brings its RMS near the fallback stack's while the worst case stays under the
- * house ceiling, 0.95 x 1.55 x the melody's 0.166 envelope peak = 0.244.
- */
+/** The worklet string's makeup into the envelope — see workletString. */
 const STRING_MAKEUP = 1.55;
 
 /**
- * One Blob URL per module, each built from its kernel's own source text. The
- * kernels are fetched when a voice first asks for one, so a piece that never
- * plays one never downloads it.
+ * One Blob URL per module, each built from its kernel's own source text: the
+ * plucked string's and the pulse/sync oscillator's are separate modules, so a
+ * piece that never plays one never loads it.
  */
-const KERNELS = {
-  pluck: () => import('./pluck-kernel.js'),
-  pulse: () => import('./pulse-kernel.js'),
-  // The double bass and the acoustic kit.
-  modal: () => import('./modal-band.js'),
-};
-/** The kernels that have arrived, by name. */
-const kernels = {};
+const WORKLET_SOURCES = { pluck: pluckWorkletSource, pulse: pulseWorkletSource };
 const workletUrls = {};
 
 function workletUrl(name) {
   if (workletUrls[name]) return workletUrls[name];
   if (typeof Blob !== 'function' || typeof URL === 'undefined'
     || typeof URL.createObjectURL !== 'function') return null;
-  workletUrls[name] = URL.createObjectURL(new Blob([kernels[name].source()], { type: 'text/javascript' }));
+  workletUrls[name] = URL.createObjectURL(new Blob([WORKLET_SOURCES[name]()], { type: 'text/javascript' }));
   return workletUrls[name];
 }
 
@@ -4424,12 +4299,6 @@ export function preparePulseOscillator(ctx) {
   return entry ? entry.promise : Promise.resolve(false);
 }
 
-/** The same for the band instruments (double bass, acoustic kit). */
-export function prepareModalNotes(ctx) {
-  const entry = workletEntry(ctx, 'modal');
-  return entry ? entry.promise : Promise.resolve(false);
-}
-
 function workletEntry(ctx, name) {
   if (!ctx || typeof ctx !== 'object') return null;
   let modules = WORKLETS.get(ctx);
@@ -4442,19 +4311,12 @@ function workletEntry(ctx, name) {
   entry = { state: 'failed', promise: Promise.resolve(false) };
   try {
     const worklet = ctx.audioWorklet;
-    if (worklet && typeof worklet.addModule === 'function' && typeof AudioWorkletNode === 'function') {
+    const url = worklet && typeof worklet.addModule === 'function'
+      && typeof AudioWorkletNode === 'function' ? workletUrl(name) : null;
+    if (url) {
       entry.state = 'loading';
-      entry.promise = (kernels[name] ? Promise.resolve(kernels[name]) : KERNELS[name]())
-        .then((kernel) => { kernels[name] = kernel; }, () => {
-          // Not downloaded: the next note asks again.
-          modules.delete(name);
-          throw new Error(`the ${name} kernel did not arrive`);
-        })
-        .then(() => {
-          const url = workletUrl(name);
-          if (!url) throw new Error('no Blob URLs here');
-          return worklet.addModule(url);
-        })
+      entry.promise = Promise.resolve()
+        .then(() => worklet.addModule(url))
         .then(() => { entry.state = 'ready'; return true; })
         .catch(() => { entry.state = 'failed'; return false; });
     }
@@ -4480,44 +4342,35 @@ const pluckReady = (ctx) => {
  * cannot be made, so the caller falls back.
  */
 function workletString(ctx, rig, dest, { t, stop, f, v, s }) {
-  return Boolean(workletNote(ctx, rig, dest, 'pluck', t, stop, STRING_MAKEUP, {
-    processorOptions: {
-      freq: f,
-      damping: s.damping,
-      brightness: s.brightness,
-      position: s.position,
-      velocity: v,
-      // From Math.random, so a seeded performance seeds its strings too.
-      seed: Math.floor(Math.random() * 2147483647),
-    },
-  }));
-}
-
-/**
- * One note of a kernel: a node under a source the rig can start and stop. The
- * node, or null (and nothing left behind) where it cannot be made. An
- * AudioWorkletNode has no start or stop, so a zero-offset ConstantSource is the
- * rig's source, and every stop the rig schedules (the note's end, a glide that
- * holds it longer, a cancel) reaches the processor through its port.
- */
-function workletNote(ctx, rig, dest, name, start, stop, makeup, { parameterData, processorOptions }) {
   let node;
   let life;
   try {
-    node = new AudioWorkletNode(ctx, kernels[name].processor, {
+    node = new AudioWorkletNode(ctx, PLUCK_PROCESSOR, {
       numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [1],
-      ...(parameterData ? { parameterData } : {}),
-      processorOptions: { ...processorOptions, start, stop },
+      processorOptions: {
+        freq: f,
+        damping: s.damping,
+        brightness: s.brightness,
+        position: s.position,
+        velocity: v,
+        // From Math.random, so a seeded performance seeds its strings too.
+        seed: Math.floor(Math.random() * 2147483647),
+        start: t,
+        stop,
+      },
     });
     life = ctx.createConstantSource();
   } catch {
     if (node && typeof node.disconnect === 'function') node.disconnect();
-    return null;
+    return false;
   }
   life.offset.value = 0;
   rig.adopt(node);
+  // Every stop the rig schedules reaches the processor too, as the pulse
+  // oscillator's does, so a cancel ends the string itself, not only its
+  // envelope (review, 2026-10-23 evening).
   const port = node.port && typeof node.port.postMessage === 'function' ? node.port : null;
   rig.track({
     start: (when) => life.start(when),
@@ -4528,12 +4381,16 @@ function workletNote(ctx, rig, dest, name, start, stop, makeup, { parameterData,
     get onended() { return life.onended; },
     set onended(fn) { life.onended = fn; },
     disconnect: () => life.disconnect(),
-  }, start);
+  }, t);
   life.connect(node);
-  const gain = rig.gain(makeup);
-  node.connect(gain);
-  gain.connect(dest);
-  return node;
+  // The kernel leaves every pluck at a peak of 0.62 and never passes ±0.95
+  // (pluck-smoke's bounded grid). This makeup brings its RMS near the
+  // fallback stack's while the worst case stays under the house ceiling:
+  // 0.95 x 1.55 x the melody's 0.166 envelope peak = 0.244.
+  const makeup = rig.gain(STRING_MAKEUP);
+  node.connect(makeup);
+  makeup.connect(dest);
+  return true;
 }
 
 /**
@@ -4622,54 +4479,6 @@ function stringVoice(ctx, destination, note, patch, d, basePeak) {
   return rig.finish(end + 0.05);
 }
 
-// -- the band instruments: modal-kernel.js playing modal-models.js ----------------
-
-const modalReady = (ctx) => workletEntry(ctx, 'modal')?.state === 'ready';
-
-/** One note or hit in the worklet; false when the node cannot be made. */
-function workletModal(ctx, rig, dest, { t, stop, makeup, ...sound }) {
-  return Boolean(workletNote(ctx, rig, dest, 'modal', t, stop, makeup, {
-    processorOptions: { ...sound, seed: Math.floor(Math.random() * 2147483647) },
-  }));
-}
-
-/**
- * Double bass, plucked: the same path and envelope as stringVoice, with the
- * modal note where the Karplus–Strong string is. Until the worklet has loaded,
- * and where there is none, fallbackString plays. Damping scales the measured
- * ring (0.4 leaves it), Brightness tilts the harmonics by up to 6 dB an octave
- * each way (0.5 leaves them).
- */
-function bassDouble(ctx, destination, note, patch) {
-  const rig = createRig(ctx, destination, note);
-  const d = DEFAULTS.bass.double;
-  const p = patchFor(d, patch);
-  const s = p ? p.pluck : d.pluck;
-  const f = shifted(p, freqOf(note, 440));
-  const v = velOf(note);
-  const t = timeOf(ctx, note);
-  const t60 = pluckT60(s.damping);
-
-  const amp = rig.gain(SILENCE);
-  const { node: filter, out: filtered } = mainFilter(rig, p, { type: 'lowpass', freq: 12000, q: 0.7 });
-  amp.connect(filter);
-  filtered.connect(rig.out);
-  const end = sustainEnv(amp.gain, t, {
-    attack: 0.003, hold: Math.min(durOf(note, 1), t60), release: d.adsr.release, peak: level(PEAK.bass, v),
-  }, p);
-
-  const strung = modalReady(ctx) && workletModal(ctx, rig, amp, {
-    t,
-    stop: end + 0.05,
-    makeup: DOUBLE_MAKEUP,
-    ...kernels.modal.pluckedNote(kernels.modal.STRINGS.bass, {
-      freq: f, velocity: v, ring: t60 / pluckT60(0.4), tone: 12 * (s.brightness - 0.5), position: s.position,
-    }),
-  });
-  if (!strung) fallbackString(rig, amp, { t, f, v, s, t60 });
-  return rig.finish(end + 0.05);
-}
-
 /** The melody's plucked string, at the nylon guitar's level. */
 function melodyString(ctx, destination, note, patch) {
   return stringVoice(ctx, destination, note, patch, DEFAULTS.melody.string, PEAK.melody * 0.92);
@@ -4707,16 +4516,49 @@ const pulseShape = (width) => 3 - Math.abs(2 * width - 1);
  * The oscillator itself, in the worklet: one AudioWorkletNode per note
  * (processor `ambi4-pulse-osc`), its a-rate `frequency`, `width` and `ratio`
  * set from the dials through parameterData, its frequency registered with the
- * rig so a legato glide slides it. False when the node cannot be made.
+ * rig so a legato glide slides it. An AudioWorkletNode has no start or stop,
+ * so a zero-offset ConstantSource is the rig's source for the note; the
+ * source the rig is handed WRAPS it, so every stop the rig schedules — the
+ * note's end, a glide that holds the note longer, a cancel that ends it
+ * sooner — also reaches the processor through its port. Returns false, and
+ * builds nothing that outlives the note, when the node cannot be made.
  */
 function workletPulse(ctx, rig, dest, { t, stop, f, mode, slave, width, ratio }) {
-  const node = workletNote(ctx, rig, dest, 'pulse', t, stop, PULSE_MAKEUP[mode] || 1, {
-    parameterData: { frequency: f, width, ratio },
-    processorOptions: { mode, slave },
-  });
-  if (!node) return false;
+  let node;
+  let life;
+  try {
+    node = new AudioWorkletNode(ctx, PULSE_PROCESSOR, {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+      parameterData: { frequency: f, width, ratio },
+      processorOptions: { mode, slave, start: t, stop },
+    });
+    life = ctx.createConstantSource();
+  } catch {
+    if (node && typeof node.disconnect === 'function') node.disconnect();
+    return false;
+  }
+  life.offset.value = 0;
+  rig.adopt(node);
+  const port = node.port && typeof node.port.postMessage === 'function' ? node.port : null;
+  const lifetime = {
+    start: (when) => life.start(when),
+    stop(when) {
+      life.stop(when);
+      if (port) port.postMessage({ stop: when });
+    },
+    get onended() { return life.onended; },
+    set onended(fn) { life.onended = fn; },
+    disconnect: () => life.disconnect(),
+  };
+  rig.track(lifetime, t);
+  life.connect(node);
   const params = node.parameters;
   rig.retune(params && typeof params.get === 'function' ? params.get('frequency') : null, f);
+  const makeup = rig.gain(PULSE_MAKEUP[mode] || 1);
+  node.connect(makeup);
+  makeup.connect(dest);
   return true;
 }
 
@@ -4845,8 +4687,6 @@ function melodySync(ctx, destination, note, patch) {
 // ---------------------------------------------------------------------------
 
 const KIND_TRIM = { low: 1, mid: 0.85, high: 0.5 };
-const DRUM_MAKEUP = { low: 1.7, mid: 1.1, high: 1.2 };
-const DOUBLE_MAKEUP = 1.6;
 
 function kindOf(note) {
   return note.kind === 'low' || note.kind === 'high' ? note.kind : 'mid';
@@ -4903,59 +4743,6 @@ function percSoft(ctx, destination, note, patch) {
     });
   }
 
-  return rig.finish(end + 0.03);
-}
-
-/**
- * Acoustic kit: a kick, a snare and a closed hi-hat as they measured
- * (modal-models.js), in the worklet. Each sound's own Decay scales its ring,
- * the kit's Pitch and Noise do what they say. Until the worklet has loaded, and
- * where there is none, a skin and a burst of noise stand in.
- */
-function percAcoustic(ctx, destination, note, patch) {
-  const rig = createRig(ctx, destination, note);
-  const kind = kindOf(note);
-  const d = DEFAULTS.percussion.acoustic;
-  const asked = patchFor(d, patch, kind);
-  // The Cutoff dial's top is no filter at all: a hat has more above it.
-  const p = asked && asked.filter.cutoff >= 12000 ? { ...asked, filter: { ...asked.filter, cutoff: 18000 } } : asked;
-  const own = d.perKind[kind].adsr;
-  const t = timeOf(ctx, note);
-  const v = velOf(note);
-  const dur = durOf(note, 0.25);
-  const peak = level(PEAK.percussion * KIND_TRIM[kind], v);
-  const { node: tone, out: toned } = mainFilter(rig, p, { type: 'lowpass', freq: 18000, q: 0.7 });
-  toned.connect(rig.out);
-
-  if (modalReady(ctx)) {
-    const adsr = p ? p.adsr : own;
-    const ring = clamp(adsr.decay / own.decay, 0.1, 8);
-    const end = t + { low: 0.9, mid: 0.8, high: 0.45 }[kind] * Math.max(1, ring);
-    const amp = rig.gain(SILENCE);
-    amp.connect(tone);
-    amp.gain.setValueAtTime(SILENCE, t);
-    amp.gain.linearRampToValueAtTime(peak, t + adsr.attack);
-    amp.gain.setValueAtTime(peak, end - 0.06);
-    amp.gain.linearRampToValueAtTime(0, end);
-    if (workletModal(ctx, rig, amp, {
-      t, stop: end + 0.01, makeup: DRUM_MAKEUP[kind],
-      ...kernels.modal.struckDrum(kernels.modal.DRUMS[kind], { velocity: v, pitch: transpose(p), noise: noiseLevel(p), ring }),
-    })) return rig.finish(end + 0.03);
-  }
-
-  let end = t;
-  if (kind !== 'high') {
-    // The kit has no shape dial, so a shape on the patch is not heard here either.
-    const skin = p && { ...p, source: { ...p.source, shape1: d.source.shape1 } };
-    end = membrane(rig, tone, {
-      t, from: kind === 'low' ? 105 : 230, to: kind === 'low' ? 62 : 185, bend: 0.03, attack: own.attack, decay: own.decay,
-      peak: peak * (kind === 'low' ? 1 : 0.5), p: skin, hold: dur,
-    });
-  }
-  end = Math.max(end, noiseBurst(rig, tone, {
-    t, freq: { low: 900, mid: 2600, high: 8500 }[kind], q: 0.7, decay: kind === 'low' ? 0.02 : own.decay, span: kind === 'low' ? 0.02 / own.decay : 1,
-    peak: peak * { low: 0.15, mid: 0.5, high: 1 }[kind], attack: own.attack, p, hold: dur,
-  }));
   return rig.finish(end + 0.03);
 }
 
@@ -5213,15 +5000,6 @@ export const VOICES = {
       // or preset names it either), so every shipped piece sounds as it did.
       optIn: true,
     },
-    double: {
-      label: 'Double bass',
-      play: bassDouble,
-      engineType: ENGINE_TYPES.bass.double,
-      defaults: DEFAULTS.bass.double,
-      controls: CONTROLS.bass.double,
-      // Opt-in: the engine's voice wander never draws it.
-      optIn: true,
-    },
   },
   melody: {
     pluck: {
@@ -5286,9 +5064,9 @@ export const VOICES = {
       engineType: ENGINE_TYPES.melody.stab,
       defaults: DEFAULTS.melody.stab,
       controls: CONTROLS.melody.stab,
-      // Opt-in since v0.0.316. Requirement: the organ stab must not turn up
-      // uninvited, because it sounds jarring in most genres. It was heard in
-      // Synthwave, which never names it: the melody's voice wander drew it. No stock genre or
+      // Opt-in since v0.0.316. The owner, by ear on v0.0.314: "I HATE YOUR
+      // ORGAN STAB. It's jarring, garish and awful" — heard in Synthwave, which
+      // never names it: the melody's voice wander drew it. No stock genre or
       // preset names it now (Deep House's lead moved to tines) and the wander
       // never lands on it. It stays in the picker because it is the only host
       // the New additive door has, and stored pieces and share links name it.
@@ -5434,15 +5212,6 @@ export const VOICES = {
       defaults: DEFAULTS.percussion.dust,
       controls: CONTROLS.percussion.dust,
     },
-    acoustic: {
-      label: 'Acoustic kit',
-      play: percAcoustic,
-      engineType: ENGINE_TYPES.percussion.acoustic,
-      defaults: DEFAULTS.percussion.acoustic,
-      controls: CONTROLS.percussion.acoustic,
-      // Opt-in: the engine's voice wander never draws it.
-      optIn: true,
-    },
   },
 };
 
@@ -5517,7 +5286,7 @@ const CATEGORIES = {
   pad: { warm: 'synth', glass: 'synth', strings: 'strings', choir: 'voice', polysaw: 'synth' },
   bass: {
     sub: 'synth', round: 'synth', breath: 'synth', fingered: 'plucked', sawbass: 'synth',
-    acid: 'synth', upright: 'plucked', double: 'plucked', pulse: 'synth',
+    acid: 'synth', upright: 'plucked', pulse: 'synth',
   },
   melody: {
     pluck: 'synth', bell: 'mallets', flute: 'wind', keys: 'keys', call: 'nature', tines: 'keys',
@@ -5528,7 +5297,7 @@ const CATEGORIES = {
     cloud: 'noise', call: 'nature',
   },
   arp: { softPluck: 'synth', crystal: 'synth', marimba: 'mallets', muted: 'plucked', string: 'plucked' },
-  percussion: { soft: 'drums', hand: 'drums', tick: 'drums', dust: 'drums', acoustic: 'drums' },
+  percussion: { soft: 'drums', hand: 'drums', tick: 'drums', dust: 'drums' },
 };
 for (const [track, bank] of Object.entries(CATEGORIES)) {
   for (const [id, category] of Object.entries(bank)) {
@@ -5536,11 +5305,155 @@ for (const [track, bank] of Object.entries(CATEGORIES)) {
   }
 }
 
-const BAND = new Set([VOICES.bass.double, VOICES.percussion.acoustic]);
+/**
+ * The starting patch per synthesis engine, and the three noise colours — what
+ * New… → Synth and New… → Noise put on a track. Blank slate's init patch (his
+ * 117: one oscillator, no spread, the filter open, resonance and filter
+ * envelope at their floors) is the precedent; his brief for these adds "the
+ * simplest voice that still sounds good: a plain open sawtooth for
+ * Subtractive, not a sine". So each is one source at its plainest audible
+ * setting, the filter open, an envelope that plays a held note as held and
+ * lets it go without a click, and a little room — never a factory voice's
+ * character.
+ *
+ * Every entry is a COMPLETE patch for the sections it names, so laying it over
+ * a cleared voice gives exactly this sound whatever was there before. It is
+ * played by a HOST: an existing voice of the track's own bank whose engine is
+ * the one named and whose dials reach every field the patch sets
+ * (new-voice-smoke holds that, and voices-smoke plays each one). A track with
+ * no such voice has no host for it, and New… says so rather than offering a
+ * door that does nothing — the kit, for one, has no oscillator voice, and
+ * Additive is only the melody's organ.
+ *
+ * The noise colours are the Coloured noise voice with its weather taken out:
+ * no sweep, no gusts, no droplets, the band as wide as it goes, and the bed's
+ * tilt and band centre set so its slope across 125 Hz-8 kHz measures close to
+ * white (flat), pink (-3 dB per octave) and brown (-6 dB per octave) —
+ * new-voice-smoke renders them and measures it. They are approximations by a
+ * bandpassed pink bed, which is the only noise this voice has; nothing new is
+ * synthesised for them.
+ */
+const PLAIN_ROOM = { reverb: 0.2, delay: 0 };
+const OPEN_FILTER = { type: 'lowpass', cutoff: 12000, q: 0.7 };
+const HELD = { attack: 0.01, decay: 0.3, sustain: 0.8, release: 0.3 };
+const STRUCK = { attack: 0.003, decay: 0.8, sustain: 0, release: 0.05 };
+const NOISE_SOURCE = {
+  octave: 0, bandWidth: 4, sweepRate: 0, sweepDepth: 0, gust: 0, burst: 0, swell: 0,
+};
+const NOISE_BED = { attack: 1, decay: 0.01, sustain: 1, release: 1.5 };
 
-/** Load what these tracks' voices play from, before a note asks: a promise, or null for nothing to load. */
-export function prepareVoices(ctx, tracks) {
-  const wanted = Object.entries(tracks || {})
-    .some(([track, spec]) => spec && spec.state !== 'off' && BAND.has(VOICES[track]?.[spec.voice]));
-  return wanted && !modalReady(ctx) ? prepareModalNotes(ctx) : null;
+const deepFreeze = (value) => {
+  if (value && typeof value === 'object') {
+    for (const inner of Object.values(value)) deepFreeze(inner);
+    Object.freeze(value);
+  }
+  return value;
+};
+
+export const STARTING_PATCHES = deepFreeze({
+  subtractive: {
+    door: 'synth',
+    engine: 'subtractive',
+    name: 'New subtractive',
+    words: 'A plain open sawtooth: one oscillator, the filter wide open.',
+    hosts: { pad: 'warm', bass: 'round', melody: 'pluck', arp: 'softPluck' },
+    patch: {
+      source: { shape1: 2, shape2: null, mix: 0, detune: 0, octave: 0, fold: 0 },
+      filter: { ...OPEN_FILTER, q: 0.1, envAmount: 0 },
+      adsr: { ...HELD },
+      sends: { ...PLAIN_ROOM },
+    },
+  },
+  fm: {
+    door: 'synth',
+    engine: 'fm',
+    name: 'New FM',
+    words: 'One sine wobbling another at the same pitch: bright at the start, mellowing as it holds.',
+    hosts: { melody: 'keys', arp: 'crystal', texture: 'sparkle' },
+    patch: {
+      source: { octave: 0 },
+      fm: { ratio: 1, depth: 1, bite: 0.5 },
+      filter: { ...OPEN_FILTER },
+      adsr: { attack: 0.005, decay: 1.2, sustain: 0.3, release: 0.4 },
+      sends: { ...PLAIN_ROOM },
+    },
+  },
+  additive: {
+    door: 'synth',
+    engine: 'additive',
+    name: 'New additive',
+    words: 'The sawtooth again, built from its partials: each a sine at 1/n of the first.',
+    hosts: { melody: 'stab' },
+    patch: {
+      source: { octave: 0 },
+      additive: { p1: 1, p2: 0.5, p3: 0.33, p4: 0.25, p5: 0.2, p6: 0.17, stretch: 0 },
+      filter: { ...OPEN_FILTER },
+      adsr: { ...HELD },
+      sends: { ...PLAIN_ROOM },
+    },
+  },
+  modal: {
+    door: 'synth',
+    engine: 'physical',
+    name: 'New modal',
+    words: 'A wooden bar struck by an even mallet, ringing at its own overtones.',
+    hosts: { arp: 'marimba', texture: 'chimes' },
+    patch: {
+      source: { octave: 0 },
+      modal: { material: 'wood', hardness: 1, damping: 1 },
+      filter: { ...OPEN_FILTER },
+      adsr: { ...STRUCK },
+      sends: { ...PLAIN_ROOM },
+    },
+  },
+  white: {
+    door: 'noise',
+    engine: 'noise',
+    name: 'White noise',
+    words: 'Flat: as much at the top as the bottom, a radio between stations.',
+    hosts: { texture: 'colour' },
+    patch: {
+      source: { ...NOISE_SOURCE, tilt: 0.35, bandCentre: 4000 },
+      filter: { ...OPEN_FILTER },
+      adsr: { ...NOISE_BED },
+      sends: { reverb: 0.3, delay: 0 },
+    },
+  },
+  pink: {
+    door: 'noise',
+    engine: 'noise',
+    name: 'Pink noise',
+    words: 'Softer at the top: steady rain, a waterfall.',
+    hosts: { texture: 'colour' },
+    patch: {
+      source: { ...NOISE_SOURCE, tilt: 0, bandCentre: 1000 },
+      filter: { ...OPEN_FILTER },
+      adsr: { ...NOISE_BED },
+      sends: { reverb: 0.3, delay: 0 },
+    },
+  },
+  brown: {
+    door: 'noise',
+    engine: 'noise',
+    name: 'Brown noise',
+    words: 'Mostly low: a rumble, like distant traffic or surf heard from indoors.',
+    hosts: { texture: 'colour' },
+    patch: {
+      source: { ...NOISE_SOURCE, tilt: -0.3, bandCentre: 450 },
+      filter: { ...OPEN_FILTER },
+      adsr: { ...NOISE_BED },
+      sends: { reverb: 0.3, delay: 0 },
+    },
+  },
+});
+
+/**
+ * The voice that plays a starting patch on a track of this voice set, and the
+ * patch itself (a fresh copy), or null when the set has no host for it.
+ */
+export function startingPatchFor(voiceSet, id) {
+  const entry = Object.prototype.hasOwnProperty.call(STARTING_PATCHES, id) ? STARTING_PATCHES[id] : null;
+  const voice = entry ? entry.hosts[voiceSet] : null;
+  if (!voice || !VOICES[voiceSet]?.[voice]) return null;
+  return { voice, patch: structuredClone(entry.patch) };
 }

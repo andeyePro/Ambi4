@@ -82,7 +82,7 @@ const boxOf = (page, sel, label) =>
       x: r.left + r.width / 2,
       y: r.top + (knob ? r.width / 2 : r.height / 2),
       left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height,
-      valuetext: el.querySelector('.knob-dial')?.getAttribute('aria-valuetext'),
+      valuetext: el.getAttribute('aria-valuetext'),
       text: knob ? el.querySelector('.knob-value')?.textContent?.trim() : el.textContent.trim().slice(0, 40),
       scrollY: window.scrollY,
     };
@@ -94,7 +94,7 @@ const peek = (page, scope, label) =>
     const k = [...document.querySelectorAll(`${s} .knob`)].find((e) => e.getAttribute('aria-label') === name && !e.closest('[hidden]') && e.getClientRects().length);
     if (!k) return null;
     const r = k.getBoundingClientRect();
-    return { top: r.top, valuetext: k.querySelector('.knob-dial')?.getAttribute('aria-valuetext') };
+    return { top: r.top, valuetext: k.getAttribute('aria-valuetext') };
   }, [scope, label]);
 
 const engineJSON = (page) => page.evaluate(() => JSON.stringify(window.__ambi4Engine.getParams()));
@@ -134,7 +134,7 @@ export default async function drive(harnessPage) {
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
     await page.goto('about:blank');
     await page.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
-    await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
+    await page.waitForSelector('#generator-app:not([hidden])', { timeout: 20000 });
     await page.waitForTimeout(600);
     const cdp = await ctx.newCDPSession(page);
 
@@ -536,7 +536,7 @@ export default async function drive(harnessPage) {
       await page.waitForTimeout(100);
       await tap(cdp, ...at(play));
       await page.waitForTimeout(900);
-      const playing = await page.evaluate(() => ({ pressed: document.getElementById('toggle-play').getAttribute('data-on'), running: !!window.__ambi4Engine.isPlaying?.() || !!window.__ambi4Engine.isRunning?.() || document.getElementById('toggle-play').getAttribute('data-on') === 'true' }));
+      const playing = await page.evaluate(() => ({ pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'), running: !!window.__ambi4Engine.isPlaying?.() || !!window.__ambi4Engine.isRunning?.() || document.getElementById('toggle-play').getAttribute('aria-pressed') === 'true' }));
       notes.push({ P, playing });
       check(`${P} Play starts the engine by touch`, playing.running, true);
     }
