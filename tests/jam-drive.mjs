@@ -3,10 +3,9 @@
  *
  *   npm run build && .vibe/measure.sh local drive tests/jam-drive.mjs
  *
- * Jam (v0.0.314: Create -> Musical typing -> Jam; the band follows the
- * player's chord at the next bar line, says "Following you: Dm7", and goes
- * back to its own chords after two quiet bars) had only ever run in jsdom
- * (tests/jam-smoke.mjs). Nothing had driven the status line or the MIDI door.
+ * Jam (Create -> Musical typing -> Jam): the band plays the chord the player
+ * plays, in the key or not, from the next beat, says so on the status line, and
+ * goes back to its own chords after two quiet bars.
  *
  * A fake navigator.requestMIDIAccess is installed BEFORE Keys is pressed
  * (Keys is what calls attachMidi), exposing one input, "Virtual wind", whose
@@ -83,7 +82,11 @@ export default async function drive(page) {
     e.on('bar', (b) => log.bars.push({ bar: b.bar, time: b.time, beats: b.beatsPerBar }));
     e.on('jam', (j) => log.jam.push({ ...j, status: null, at: e.now() }));
     e.on('chord', (c) => log.chords.push({ name: c.name, midis: c.midis, bar: c.bar, time: c.time }));
-    e.on('note', (n) => { if (Number.isFinite(n.midi)) log.notes.push({ track: n.track, midi: n.midi, time: n.time }); });
+    e.on('note', (n) => { if (Number.isFinite(n.midi)) log.notes.push({ track: n.track, midi: n.midi, time: n.time, source: n.source }); });
+    // What was heard from `t0`: a note already queued there when Jam moved its
+    // track is taken back before it sounds, though its event has gone out.
+    window.__heard = (t0) => log.notes.filter((n, i) => n.time >= t0 - 1e-6 && /pad|bass/i.test(n.track)
+      && (n.source === 'jam' || !log.notes.some((m, k) => k > i && m.source === 'jam' && m.track === n.track && m.time <= n.time + 1e-3 && m.time >= t0 - 1e-3)));
   });
 
   // ---- 2. Pin genre, key and scale (a fresh visit draws a RANDOM genre). --
@@ -127,7 +130,7 @@ export default async function drive(page) {
     status: document.getElementById('jam-status').textContent,
   }));
   check('Jam on: button, engine and status agree',
-    jamOn, (v) => v.pressed === 'true' && v.engine === true && /^Jam: listening/.test(v.status));
+    jamOn, (v) => v.pressed === 'true' && v.engine === true && v.status === 'Play a chord');
   note('status on arming', jamOn.status);
 
   // Helpers on the engine clock.
@@ -144,8 +147,8 @@ export default async function drive(page) {
   for (const m of [62, 65, 69]) await send([0x90, m, 96]);
   const routed = await page.evaluate(() => window.__jd.on.slice(-3).map((n) => [n.midi, n.r]));
   check('the three MIDI note-ons reach engine.noteOn', routed.map((r) => r[0]), [62, 65, 69]);
-  // The jam event lands at the first bar SCHEDULED after the notes; allow
-  // three bars for lookahead and a busy Mac.
+  // The jam event is sent just before the beat it lands on; allow three bars
+  // for a busy machine.
   const startBars = await barCount();
   await page.waitForFunction(
     ({ j, b }) => window.__jd.jam.slice(j).some((e) => e.following) || window.__jd.bars.length >= b + 4,
@@ -155,7 +158,9 @@ export default async function drive(page) {
   const following = await page.evaluate((j) => {
     const e = window.__ambi4Engine;
     return {
-      events: window.__jd.jam.slice(j).map((x) => ({ following: x.following, degree: x.degree, name: x.name, bar: x.bar })),
+      events: window.__jd.jam.slice(j).map((x) => ({ following: x.following, degree: x.degree, name: x.name, bar: x.bar, time: x.time })),
+      struck: Math.max(...window.__jd.on.slice(-3).map((n) => n.at)),
+      beat: 60 / e.getParams().bpm,
       state: e.getJam(),
       resolved: e.getResolved?.()?.jam || null,
       status: document.getElementById('jam-status').textContent,
@@ -166,30 +171,34 @@ export default async function drive(page) {
   check('engine: getJam follows degree 1 (ii) named Dm…',
     { following: following.state.following, degree: following.state.degree, name: following.state.name },
     (v) => v.following === true && v.degree === 1 && /^Dm/.test(v.name || ''));
-  check('status line: "Following you: Dm…", the same name the engine holds',
-    following.status, (v) => v === `Following you: ${following.state.name}` && /^Following you: Dm/.test(v));
+  check('the Jam button looks on while it is on', await page.evaluate(() => {
+    const css = (id) => getComputedStyle(document.getElementById(id)).borderColor;
+    return css('play-along-jam') === css('play-along-toggle');
+  }), true);
+  check('status line: "The band is on D minor"', following.status, 'The band is on D minor');
+  check('…on the next beat: at most one beat and the scheduling margin after the chord',
+    followEvent ? +(followEvent.time - following.struck).toFixed(3) : null,
+    (v) => v !== null && v > 0 && v <= following.beat + 0.3);
   check('getResolved().jam agrees with getJam()', following.resolved?.degree, following.state.degree);
   note('jam events while holding', following.events);
 
-  // What the band PLAYED from that barline: the chord event and pad/bass pcs.
+  // What the band PLAYED from that beat: the chord event and pad/bass pcs.
   await waitBars(2).catch(() => {});
-  const band = await page.evaluate((bar) => {
+  const band = await page.evaluate((t0) => {
     const log = window.__jd;
-    const barRow = log.bars.find((b) => b.bar === bar);
-    const t0 = barRow ? barRow.time : -Infinity;
-    const chords = log.chords.filter((c) => c.bar >= bar).slice(0, 3);
-    const pitched = log.notes.filter((n) => n.time >= t0 - 1e-6 && /pad|bass/i.test(n.track));
+    const chords = log.chords.filter((c) => c.time >= t0 - 1e-6).slice(0, 3);
+    const pitched = window.__heard(t0);
     const pcs = {};
     for (const n of pitched) (pcs[n.track] ||= new Set()).add(((n.midi % 12) + 12) % 12);
     return { t0, chords, pcs: Object.fromEntries(Object.entries(pcs).map(([k, v]) => [k, [...v].sort((a, b) => a - b)])) };
-  }, followEvent ? followEvent.bar : -1);
+  }, followEvent ? followEvent.time : Infinity);
   note('band after the follow', band);
   const dmPcs = new Set([2, 5, 9, 0]); // D F A (+ C for Dm7)
-  check('engine: the band\'s chord from that bar is Dm…', band.chords.map((c) => c.name),
+  check('engine: the band\'s chord from that beat is Dm…', band.chords.map((c) => c.name),
     (v) => v.length > 0 && /^Dm/.test(v[0]));
   const padBass = Object.entries(band.pcs);
   if (padBass.length) {
-    check('engine: pad/bass pitches from that bar are tones of Dm(7)',
+    check('engine: pad/bass pitches from that beat are tones of Dm(7)',
       band.pcs, (v) => Object.values(v).every((pcs) => pcs.every((pc) => dmPcs.has(pc))));
   } else {
     note('pad/bass pitches', 'no pad or bass notes in the window (genre has none sounding yet)');
@@ -215,7 +224,7 @@ export default async function drive(page) {
   }), { j: jamAtRelease, b: relBars });
   check('engine: after two quiet bars Jam is back to the loop',
     { following: back.state.following, degree: back.state.degree }, { following: false, degree: null });
-  check('status line: "back to its own chords"', back.status, (v) => /back to its own chords/.test(v));
+  check('status line: back to its own chords', back.status, "Back to the band's own chords");
   // The contract (docs/engine-v2-contract.md, Jam): "nothing held and no
   // onset for JAM.RETURN_BARS (2) bars" -- counted from the last ONSET, so a
   // chord held for several bars returns at the first barline after release.
@@ -228,6 +237,22 @@ export default async function drive(page) {
       +((returnEvent.time - back.release) / back.barDur).toFixed(2));
   }
   note('return', back);
+
+  // ---- 3b. A chord outside the key, tapped: F minor 7 over C major. ----
+  const jamAtTap = await page.evaluate(() => window.__jd.jam.length);
+  for (const m of [53, 56, 60, 63]) await send([0x90, m, 96]);
+  await page.waitForTimeout(150);
+  for (const m of [53, 56, 60, 63]) await send([0x80, m, 0]);
+  await page.waitForFunction((j) => window.__jd.jam.slice(j).some((e) => e.following), jamAtTap, { timeout: 60000 }).catch(() => {});
+  await waitBars(1).catch(() => {});
+  const tapped = await page.evaluate((j) => {
+    const landed = window.__jd.jam.slice(j).find((e) => e.following) || null;
+    const pcs = new Set((landed ? window.__heard(landed.time) : []).map((n) => n.midi % 12));
+    return { name: landed?.name ?? null, pcs: [...pcs].sort((a, b) => a - b), status: document.getElementById('jam-status').textContent };
+  }, jamAtTap);
+  check('a tapped chord outside the key: the band is on Fm7', [tapped.name, tapped.status], ['Fm7', 'The band is on F minor 7']);
+  check('…and pad and bass play only its notes', tapped.pcs, (v) => v.every((pc) => [5, 8, 0, 3].includes(pc)));
+  note('tapped', tapped);
 
   // ---- 4. A monophonic line with CC2 breath rising. ----
   const wind = await page.evaluate(() => ({

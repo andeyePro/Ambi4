@@ -75,7 +75,7 @@ function makeParam(name, initial) {
       checkTime(name, 'setTargetAtTime', t);
       assert.ok(Number.isFinite(constant) && constant > 0,
         `${name}: setTargetAtTime constant ${constant}`);
-      automation.push({ name, paramId: id, kind: 'target', value: v, time: t });
+      automation.push({ name, paramId: id, kind: 'target', value: v, time: t, constant });
       this.note(v);
       return this;
     },
@@ -220,7 +220,8 @@ class MockAudioContext {
   }
 }
 
-const { VOICES, shapeWave, VOICE_CATEGORIES, STARTING_PATCHES } = await import('../src/scripts/engine-voices.js');
+const { VOICES, shapeWave, VOICE_CATEGORIES } = await import('../src/scripts/engine-voices.js');
+const { STARTING_PATCHES } = await import('../src/scripts/starting-patches.js');
 
 // --------------------------------------------------------------------------
 // Harness
@@ -418,7 +419,7 @@ const EXPECTED = {
   bass: {
     sub: 'Sub', round: 'Round', breath: 'Breath',
     fingered: 'Fingered', sawbass: 'Saw bass', acid: 'Squelch', upright: 'Upright',
-    pulse: 'Pulse bass',
+    pulse: 'Pulse bass', double: 'Double bass',
   },
   melody: {
     pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call',
@@ -435,6 +436,7 @@ const EXPECTED = {
   },
   percussion: {
     soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit',
+    acoustic: 'Acoustic kit',
   },
 };
 
@@ -952,6 +954,7 @@ const V2_ATTACK = {
     polysaw: 1.4,
   },
   bass: {
+    double: 0.003,
     sub: 0.12, round: 0.05, breath: 0.18,
     fingered: 0.008, sawbass: 0.012, acid: 0.006, upright: 0.012,
     // No v2 past: the pulse bass's envelope is its published one.
@@ -973,7 +976,7 @@ const V2_ATTACK = {
     softPluck: 0.006, crystal: 0.003, marimba: 0.003, muted: 0.004, string: 0.003,
   },
   percussion: {
-    soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008,
+    soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008, acoustic: 0.002,
   },
 };
 
@@ -1073,6 +1076,77 @@ test('audit: a legato takeover carries a voice\'s parallel layers, not just its 
       + `layer was abandoned (touched: ${[...touched].join(', ')})`);
     for (const source of startedSources) source.onended?.();
   }
+});
+
+test('open question 49: a slurred note takes its OWN velocity\'s level, by a ramp, on every voice that slurs', () => {
+  // New Age seed 1001 played 19 dB apart on two runs: glide() re-held the
+  // level of the note that BEGAN the slur, so a 0.25 approach note slurred
+  // over a 0.92 downbeat held the whole chain 22.6 dB down. Compared here:
+  // the same slur from a quiet note and from a loud one must arrive at the
+  // same level (each re-held envelope, main amp and parallel layers alike),
+  // and the move must be a ramp of real length, not a set.
+  const slurInto = (track, id, v1, v2) => withSeed(49, () => {
+    const voice = VOICES[track][id];
+    const ctx = new MockAudioContext();
+    const destination = makeNode('gain');
+    created = []; startedSources = []; automation.length = 0;
+    const midi = track === 'bass' ? 40 : 67;
+    const note1 = { midi, freq: null, kind: null, when: 0.5, duration: 0.6, velocity: v1, pan: 0 };
+    const handle1 = voice.play(ctx, destination, note1);
+    ctx.currentTime = 0.9;
+    const note2 = {
+      ...note1, midi: midi + 2, when: 0.9, duration: 0.6, velocity: v2,
+      legatoFrom: { handle: handle1, glide: 0.02, freq: freqOf(midi + 2) }, // the engine's shortest
+    };
+    const before = automation.length;
+    const handle2 = voice.play(ctx, destination, note2);
+    const events = automation.slice(before).filter((a) => a.name.includes('gain'));
+    for (const source of startedSources) source.onended?.();
+    return handle2 && handle2.legato === true ? events : null;
+  });
+  const db = (a, b) => 20 * Math.log10(a / b);
+  let slurring = 0;
+  for (const track of Object.keys(VOICES)) {
+    for (const id of Object.keys(VOICES[track])) {
+      const rising = slurInto(track, id, 0.25, 0.92);
+      if (!rising) continue;
+      slurring += 1;
+      const loud = slurInto(track, id, 0.92, 0.92);
+      const falling = slurInto(track, id, 0.92, 0.25);
+      const quiet = slurInto(track, id, 0.25, 0.25);
+      // The level's move is a setTargetAtTime at the takeover (27.0 beta 4: a
+      // ramp there is measured from the first note's own decay, so it moved the
+      // FIRST note). What it does to the sound: tests/slur-level-render.mjs.
+      const ramps = (events) => events.filter((e) => e.kind === 'target' && Math.abs(e.time - 0.9) < 1e-9);
+      for (const [label, got, want] of [['0.25 -> 0.92', rising, loud], ['0.92 -> 0.25', falling, quiet]]) {
+        const a = ramps(got);
+        const b = ramps(want);
+        assert.ok(a.length > 0 && a.length === b.length, `${track}.${id} ${label}: re-held ${a.length} envelopes, `
+          + `against ${b.length} for the same velocity`);
+        for (let i = 0; i < a.length; i++) {
+          const off = db(a[i].value, b[i].value);
+          assert.ok(Math.abs(off) < 0.5, `${track}.${id} ${label}: the slurred note holds ${off.toFixed(1)} dB `
+            + `from where a note of its own velocity holds (envelope ${i}: ${a[i].value.toFixed(4)} vs `
+            + `${b[i].value.toFixed(4)}) — it kept the level of the note that began the slur`);
+        }
+        // A swell, never a step: each re-held envelope is held where it IS at
+        // the takeover and reaches its new level (95 % of it, three time
+        // constants) no sooner than 15 ms later, with nothing set at the
+        // takeover instant and no ramp anywhere in the re-hold.
+        for (const ramp of a) {
+          const hold = got.find((e) => e.paramId === ramp.paramId && e.kind === 'hold');
+          assert.ok(hold, `${track}.${id} ${label}: an envelope was ramped without being held first`);
+          assert.ok(3 * ramp.constant >= 0.015, `${track}.${id} ${label}: the level moved in `
+            + `${(3000 * ramp.constant).toFixed(1)} ms — a step, not a slur`);
+          assert.ok(!got.some((e) => e.paramId === ramp.paramId && (e.kind === 'linear' || e.kind === 'exponential')),
+            `${track}.${id} ${label}: a ramp re-held the envelope — it starts at the first note's last event`);
+          assert.ok(!got.some((e) => e.paramId === ramp.paramId && e.kind === 'set' && e.time <= hold.time + 1e-9),
+            `${track}.${id} ${label}: a level was SET at the takeover`);
+        }
+      }
+    }
+  }
+  assert.ok(slurring >= 8, `only ${slurring} voices slurred — the shipped bass and melody voices should`);
 });
 
 test('2026-10-30: without cancelAndHoldAtTime (Firefox) a mono takeover is refused, so it re-strikes instead of stepping the gain', () => {
@@ -2843,7 +2917,7 @@ test('v18: every voice declares an engineType from the contract\'s six classes',
   // 21 at v18, plus v19's colour, cloud and the two readings of call, plus
   // v27's eleven signature voices, plus the two plucked strings, plus Pulse
   // bass and Sync lead.
-  assert.equal(declared, 40, `${declared} voices carry an engineType, not 40`);
+  assert.equal(declared, 42, `${declared} voices carry an engineType, not 42`);
 });
 
 // --------------------------------------------------------------------------
@@ -3218,14 +3292,14 @@ for (const [id, entry] of Object.entries(STARTING_PATCHES)) {
 // are the voice's wiring, on both branches.
 // --------------------------------------------------------------------------
 
-const STRINGS = [['melody', 'string'], ['arp', 'string']];
+const STRINGS = [['melody', 'string'], ['arp', 'string'], ['bass', 'double']];
 const PULSES = [['bass', 'pulse'], ['melody', 'sync']];
 const stringNote = { midi: 69, freq: null, kind: null, duration: 1, when: 0.5, velocity: 0.8, pan: 0 };
 const pluckPatch = (track, id, pluck) => ({
   ...VOICES[track][id].defaults, pluck: { ...VOICES[track][id].defaults.pluck, ...pluck },
 });
 
-test('pluck: only the two plucked strings publish the section, and they are opt-in', () => {
+test('pluck: only the strings publish the section, and they are opt-in', () => {
   for (const [track, bank] of Object.entries(VOICES)) {
     for (const [id, voice] of Object.entries(bank)) {
       const isString = STRINGS.some(([t, i]) => t === track && i === id);
@@ -3235,7 +3309,8 @@ test('pluck: only the two plucked strings publish the section, and they are opt-
       // the owner hates it, and the wander kept drawing it into pieces that
       // never named it). Nothing else is.
       const isStab = track === 'melody' && id === 'stab';
-      assert.equal(voice.optIn === true, isString || isPulse || isStab, `${track}.${id}: optIn`);
+      const isKit = track === 'percussion' && id === 'acoustic';
+      assert.equal(voice.optIn === true, isString || isPulse || isStab || isKit, `${track}.${id}: optIn`);
       if (voice.optIn !== undefined) assert.equal(voice.optIn, true, `${track}.${id}: optIn is true or absent`);
     }
   }

@@ -108,7 +108,10 @@ export default async function drive(page) {
       bytes: r.transferSize,
       start: Math.round(r.startTime),
       end: Math.round(r.responseEnd),
-    })).sort((a, b) => a.start - b.start);
+    }))
+      // Fetched one by one in idle time, after the app is on screen: not the boot.
+      .filter((r) => !/\/(track-editor|genre-rules|create-doors|recipe-view|tour-text)\./.test(r.name))
+      .sort((a, b) => a.start - b.start);
     // How many of the fetches could only START once an earlier one had
     // finished: a dynamic import awaited in sequence costs one network round
     // trip each, and on a 400 ms link the round trips, not the bytes, are
@@ -158,7 +161,7 @@ export default async function drive(page) {
   timings.push({ phase: '4x + Slow 3G', step: 'navigation → playing (sum)', ms: tApp + tFirstBar });
   const playState = await page.evaluate(() => ({
     label: document.querySelector('.play-toggle-label')?.textContent.trim(),
-    pressed: document.getElementById('toggle-play').getAttribute('aria-pressed'),
+    pressed: document.getElementById('toggle-play').getAttribute('data-on'),
     readout: document.getElementById('processor-readout')?.textContent,
     stats: window.__ambi4Governor?.stats?.() || null,
   }));
@@ -288,7 +291,7 @@ export default async function drive(page) {
       const k = [...document.querySelectorAll('#panel-advanced .knob')].find((el) => el.getAttribute('aria-label') === 'Tempo');
       return {
         readout: k.querySelector('.knob-value')?.textContent.trim(),
-        valuenow: k.getAttribute('aria-valuenow'),
+        valuenow: k.querySelector('.knob-dial')?.getAttribute('aria-valuenow'),
         bpm: window.__ambi4Engine.getParams().bpm,
       };
     });
