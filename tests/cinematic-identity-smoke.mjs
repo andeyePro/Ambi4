@@ -239,7 +239,9 @@ async function measurePiece(genre, seed) {
   const sounding = tuned.map((note) => ({ v: note.midi + 12 * octaveOf(note.track), w: Math.max(0.01, note.duration) }));
   const span = weightedQuantile(sounding, 0.95) - weightedQuantile(sounding, 0.05);
   const total = sounding.reduce((s, x) => s + x.w, 0);
-  const outer = total ? sounding.filter((x) => x.v < LOW_EDGE || x.v >= HIGH_EDGE).reduce((s, x) => s + x.w, 0) / total : NaN;
+  // A share of the registers between parts: one part alone (Phase Music's
+  // marimba) sits wherever that instrument does, and says nothing of a band.
+  const outer = total && new Set(tuned.map((note) => note.track)).size > 1 ? sounding.filter((x) => x.v < LOW_EDGE || x.v >= HIGH_EDGE).reduce((s, x) => s + x.w, 0) / total : NaN;
 
   // Harmonic rhythm and root motion, from the chord stream after the entry.
   // The root is the one the chord's NAME carries (nameChord is handed the
