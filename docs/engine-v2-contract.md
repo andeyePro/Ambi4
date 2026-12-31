@@ -4639,6 +4639,34 @@ no download.
   on both) and page-boot (both dials type a value that the
   ENGINE then holds, and 0 clears it).
 
+## The master level
+
+The last three stages of the master are the fader (Volume), one gain called `level`, and the
+limiter. `loudness.js`, fetched with the players, moves `level` so that every piece leaves the page
+near -16 LUFS at the Volume it opens at, down to about -18 where sharp hits hold it back.
+
+- **It listens** at the fader through one AnalyserNode, 16384 samples three times a second, on the
+  main thread from the scheduler's own tick: BS.1770's K weighting, with Volume divided out, so
+  turning Volume down is never undone. A block 10 dB under the running average is a pause and is
+  not counted.
+- **It moves slowly.** A 15 s average; nothing for the first 5 s of music; 0.25 dB a second up,
+  0.5 down; no more than 6 dB from its resting place. It starts to move when it is over 1 dB off
+  and then goes all the way. So it is not a compressor: a beat, a bar or a section keeps its shape.
+- **It stops for peaks.** It will not lift a piece until its usual beat goes more than half a dB into the
+  limiter at the opening Volume (`TOP_DB`). A sparse piece of sharp hits stays quieter.
+- **The limiter** is the browser's compressor at threshold -6 dB, ratio 20, knee 0. That node adds
+  its own makeup, 3.4 dB here, and a hit gets through its 1 ms attack by up to 1.7 dB; the
+  threshold leaves room for both, so the true peak stays under full scale.
+
+A track's Level is untouched: only the whole piece moves. With no AnalyserNode that reads floats,
+or before the players load, `level` rests and nothing else changes.
+Gated by `tests/mix-balance-drive.mjs` in a browser and `tests/loudness-smoke.mjs`.
+
+**The modelled instruments' velocity.** `played()` in `engine-voices.js` gives the Double bass, the Acoustic
+kit, the electric piano, the drawbar organ and the electric guitar a level in proportion to
+velocity. The other voices use `level()`, its square, which spread one walking bass line over 16 dB.
+These models also brighten with a harder strike, so they need less.
+
 ## Polish: Glue, Drive and Tone
 
 TODO.md "Default-sound improvements that are actually cheap": master-bus
@@ -4664,7 +4692,7 @@ not two — so Polish adds two stages, the glue compressor and the tilt EQ.
   (compared under the mock, three configurations), and
   `tests/audio-reference.mjs` is unmoved 24/24.
 - **Where.** `master ─(drive)─► safety compressor ─(tone)─► makeup
-  ─(glue)─► fader ─► limiter`. Tone hangs beside the compressor → makeup
+  ─(glue)─► fader ─► level ─► limiter`. Tone hangs beside the compressor → makeup
   wire, Glue beside makeup → fader, so the three run in SERIES (Tone feeds
   the node Glue hangs off) while each keeps Drive's crossfade beside an
   untouched wire. The scope's master tap is on the safety compressor, so it

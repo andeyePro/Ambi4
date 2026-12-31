@@ -2,6 +2,15 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 30: a mix that holds up in a car and on a phone**
+  - **12-Bar Blues** is mixed again, against models of headphones, a small speaker, a phone and a car at speed. The drums were far louder than anything else and the chords and arp were lost under them. The drums and bass now sit with the others, and the chords and arp stand well clear on everything but a noisy road, where the chords are still the softest part.
+  - The organ chords in 12-Bar Blues play an octave higher. It is the **Octave** dial in the Drawbar organ's editor, so you can put them back.
+  - **Every genre plays at about the same loudness.** A slow hand on the level, a quarter to half a decibel a second and never more than 6 dB, brings each genre to about the level music apps use. Most are 5 to 10 dB louder than before, so you may want your device's own volume lower. The balance between tracks, and every Level and Volume you set, stay as they are.
+  - A piece of sharp hits stays a little quieter instead of being squashed, and Phase Music, two marimbas alone, stays quieter than the rest. Peaks no longer clip.
+  - **Double bass**, **Electric piano**, **Drawbar organ**, **Electric guitar** and **Acoustic kit**: a soft note is nearer in level to a hard one. They were nearly twice as far apart, in decibels, as they are now.
+  - **Acoustic kit**: the kick is 10 dB quieter and hard-played hats 9 dB quieter, level with the other kits. **Drawbar organ**: about as loud as the electric piano, and its top notes are no longer weaker than the rest.
+  - Saved and shared pieces that use these five instruments keep their Levels but play with the new balance. The frozen sound digest of 12-Bar Blues moved on purpose. No other public genre's balance changed.
+
 - [x] **27.0 beta 29: a band with a theme, on a phone too**
   - **Phase Music** moves through four chords, changing every four or eight bars. Half its pieces had one chord and never left it.
   - **12-Bar Blues** has a bass line you recognise. Each piece makes one figure from the notes of the chord, repeats it with the same rhythm, moves it as the chords move and turns it round when a chord lasts. Now and then a bar goes its own way, most often the last of four.

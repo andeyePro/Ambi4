@@ -116,6 +116,12 @@ function level(base, velocity) {
   return Math.max(base * velocity * velocity, SILENCE * 2);
 }
 
+/**
+ * The modelled instruments' velocity: in proportion, not squared, and as loud as
+ * level() at the velocity `at`. Their models already brighten with a harder hand.
+ */
+const played = (base, velocity, at) => Math.max(base * velocity * at, SILENCE * 2);
+
 /** 0.4–1 multiplier for cutoffs: harder notes are brighter, not just louder. */
 const brightness = (velocity) => 0.4 + 0.6 * velocity;
 
@@ -4803,7 +4809,7 @@ function bassDouble(ctx, destination, note, patch) {
   filtered.connect(rig.out);
   const open = modalReady(ctx);
   const end = sustainEnv(amp.gain, t, {
-    open, attack: 0.003, hold: Math.min(durOf(note, 1), t60), release: d.adsr.release, peak: level(PEAK.bass, v),
+    open, attack: 0.003, hold: Math.min(durOf(note, 1), t60), release: d.adsr.release, peak: played(PEAK.bass, v, 0.7),
   }, p);
 
   const strung = open && workletModal(ctx, rig, amp, {
@@ -4845,7 +4851,7 @@ const INSTRUMENTS = {
     stand: (rig, dest, { t, f, v, s }) => sines(rig, dest, t, f, [[1, 0.5, s.ring], [2, Math.min(0.4, 0.15 * s.bark * v * v), s.ring / 2]]),
   },
   drawbar: {
-    section: 'organ', label: 'Drawbar organ', category: 'keys', engineType: 'physical', makeup: 1.1, release: 0.06, reverb: 0.2,
+    section: 'organ', label: 'Drawbar organ', category: 'keys', engineType: 'physical', makeup: 0.66, release: 0.06, reverb: 0.2,
     // Under a tune the organ is a bed: the first three drawbars, the middle one eased.
     tracks: { pad: { bar513: 3, percussion: 0 } },
     stand: (rig, dest, { t, f, s }) => {
@@ -4883,7 +4889,7 @@ function instrumentNote(ctx, destination, note, patch, track, d, kit) {
   amp.connect(filter);
   filtered.connect(rig.out);
   const end = sustainEnv(amp.gain, t, {
-    attack: 0.003, hold: Math.min(durOf(note, 1), 24), release, peak: level(PEAK[track], v),
+    attack: 0.003, hold: Math.min(durOf(note, 1), 24), release, peak: played(PEAK[track], v, track === 'arp' ? 0.65 : 0.5),
   }, p);
 
   const ready = workletEntry(ctx, 'instruments')?.state === 'ready';
@@ -5069,7 +5075,7 @@ function melodySync(ctx, destination, note, patch) {
 // ---------------------------------------------------------------------------
 
 const KIND_TRIM = { low: 1, mid: 0.85, high: 0.5 };
-const DRUM_MAKEUP = { low: 3.6, mid: 1.1, high: 1.2 };
+const DRUM_MAKEUP = { low: 1.15, mid: 1.1, high: 1.2 };
 const DOUBLE_MAKEUP = 1.6;
 
 function kindOf(note) {
@@ -5148,7 +5154,7 @@ function percAcoustic(ctx, destination, note, patch) {
   const t = timeOf(ctx, note);
   const v = velOf(note);
   const dur = durOf(note, 0.25);
-  const peak = level(PEAK.percussion * KIND_TRIM[kind], v);
+  const peak = played(PEAK.percussion * KIND_TRIM[kind], v, 0.65);
   const { node: tone, out: toned } = mainFilter(rig, p, { type: 'lowpass', freq: 18000, q: 0.7 });
   toned.connect(rig.out);
 

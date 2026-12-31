@@ -5757,6 +5757,7 @@ const MASTER_HEADROOM = 0.7; // keeps the compressor's input where it was
 // — the mix peaked at −32.6 dBFS, so this lands it near −9 dBFS with the
 // limiter below catching whatever a dense bar adds on top.
 const MASTER_MAKEUP = 16;
+const MASTER_LEVEL = 1.28; // where loudness.js starts from
 
 /** Pitches the fallback percussion voice uses for each hit kind. */
 const PERCUSSION_TONES = { low: 72, mid: 220, high: 1500 };
@@ -6419,7 +6420,7 @@ function dropDriveStage(from) {
 // lazily, the first time a dial leaves zero.
 //
 // WHERE. The chain on the master is now
-//   master ─(drive)─► safety compressor ─(tone)─► makeup ─(glue)─► fader ─► limiter
+//   master ─(drive)─► safety compressor ─(tone)─► makeup ─(glue)─► fader ─► level ─► limiter
 // Tone hangs beside the compressor → makeup wire and Glue beside makeup →
 // fader, so the three compose in SERIES (each hears the one before it) while
 // each still uses the Drive stage's crossfade beside the untouched wire:
@@ -6760,12 +6761,20 @@ function buildGraph(ctx, tracks = TRACK_ORDER, mixFor = floorMix, rng = Math.ran
   makeup.connect(output);
 
   const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = -1;
+  // Its own makeup lifts all it passes by 0.6 of the range it takes away, 3.4 dB
+  // here, so what it holds is held at -2.6 dBFS: the start of a hard hit gets
+  // through its attack by up to 1.7 dB, and that must fit under full scale too.
+  limiter.threshold.value = -6;
   limiter.knee.value = 0;
   limiter.ratio.value = 20;
   limiter.attack.value = 0.001;
   limiter.release.value = 0.08;
-  output.connect(limiter);
+  // Between the fader and the limiter: the one gain the leveller moves
+  // (loudness.js). Its resting place is worth 2.1 dB.
+  const level = ctx.createGain();
+  level.gain.value = MASTER_LEVEL;
+  output.connect(level);
+  level.connect(limiter);
 
   /**
    * A second analyser, on what actually LEAVES the engine.
@@ -6826,7 +6835,7 @@ function buildGraph(ctx, tracks = TRACK_ORDER, mixFor = floorMix, rng = Math.ran
   // `convolver`, `reverbReturn` and `reverbSeconds` are the LIVE tail: a swap
   // replaces all three, which is why nothing else holds a reference to them.
   const graph = {
-    master, compressor, makeup, output, limiter, masterAnalyser, outputAnalyser, reverbBus, convolver, reverbReturn,
+    master, compressor, makeup, output, level, limiter, masterAnalyser, outputAnalyser, reverbBus, convolver, reverbReturn,
     reverbSeconds: DEFAULT_PARAMS.reverbTail, delay, feedback, tracks: {},
   };
   for (const name of tracks) graph.tracks[name] = createTrackChain(ctx, graph, mixFor(name));
@@ -15055,6 +15064,7 @@ export function createEngine(initialParams, options = {}) {
       leadUntil = now + LEAD_HOLD;
     } else if (now > leadUntil) lead = LOOKAHEAD;
     schedulePass();
+    if (graph) (graph.leveller ??= players?.createLeveller?.(ctx, graph))?.();
     if (ticker === null) return;
     const ms = nextWakeMs();
     ticker.every(ms);

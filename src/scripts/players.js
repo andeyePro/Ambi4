@@ -4,3 +4,4 @@
  */
 export * from './walking-bass.js';
 export * from './listening.js';
+export { createLeveller } from './loudness.js';

@@ -252,16 +252,15 @@ export default async function drive(page) {
     if ('cents' in r && Math.abs(r.cents) > 12) problems.push(`${name}: ${r.cents} cents off`);
     if ('nothing' in r && !(r.moved > r.nothing + (r.dial === 'finger' ? 0.004 : 0.05))) problems.push(`${name}: the dial moved ${r.moved.toFixed(3)}, two plays alike differ by ${r.nothing.toFixed(3)}`);
   }
-  // Beside the loudest of the other kits' own, at the strength a groove plays at the
-  // snare and hats are level with it. The kick is 12 dB over it, and the hats 13 at full
-  // strength, where they are brighter too. Both are as they were made: held there.
+  // Beside the loudest of the other kits' own: level with it, but for the hats at full
+  // strength, where they are brighter too.
   for (const velocity of [0.7, 1]) {
     const kits = rows.filter((r) => r.loud && r.velocity === velocity);
     const ours = kits.find((r) => r.voice === 'kits.acoustic').loud;
     ours.forEach((loud, i) => {
       const over = loud - Math.max(...kits.filter((r) => r.voice !== 'kits.acoustic').map((r) => r.loud[i]));
       console.log(`over the loudest other kit at ${velocity}, ${['kick', 'snare', 'hats'][i]}: ${over.toFixed(1)} dB`);
-      if (!(over < (velocity === 1 ? [9, 5, 15] : [14, 4, 4])[i])) problems.push(`kits.acoustic at ${velocity} ${['kick', 'snare', 'hats'][i]}: ${over.toFixed(1)} dB over the loudest other kit`);
+      if (!(over < (velocity === 1 ? [4, 4, 8] : [4, 4, 4])[i])) problems.push(`kits.acoustic at ${velocity} ${['kick', 'snare', 'hats'][i]}: ${over.toFixed(1)} dB over the loudest other kit`);
     });
   }
   for (const { voice, dial, levels, pitched, off, moved, types, hz } of rows) {
