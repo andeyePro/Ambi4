@@ -804,6 +804,8 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-form-ui" class="rules-rows" role="group" aria-label="Song form" hidden></div>
           <div id="genre-rules-progressions-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-progressions-label"></div>
           <div id="genre-rules-progressions-more" class="rules-more-slot"></div>
+          <span class="genre-rules-label" id="genre-rules-ending-label">Intro and ending — the chords a piece opens and finishes on, with | between bars</span>
+          <div id="genre-rules-ending-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-ending-label"></div>
           <span class="genre-rules-label" id="genre-rules-subs-label">Substitutions — sometimes swap one chord for another, at the odds you set</span>
           <div id="genre-rules-subs-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-subs-label"></div>
           <span class="genre-rules-label" id="genre-rules-anchors-label">Kit patterns</span>
@@ -1849,7 +1851,7 @@ const VOICES: Record<string, [string, string][]> = {
       walking: 'Walk', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
       walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets', walkingListens: 'Listens', listens: 'Listens',
       scaleCents: 'Melody scale', restBars: 'Leaves free', stabs: 'Chord rhythm', strum: 'Strum',
-      driftShape: 'Spread shape', driftBars: 'Spread length', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
+      driftShape: 'Spread shape', driftBars: 'Spread length', spreadSteps: 'Spreads step', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
     const PATCH_FIELD_NAMES = {
       'source.shape1': 'OSC 1', 'source.shape2': 'OSC 2', 'source.pitch': 'Pitch', 'source.noise': 'Noise', 'source.mix': 'Mix', 'source.detune': 'Detune', 'source.fold': 'Fold',
@@ -2746,6 +2748,8 @@ const VOICES: Record<string, [string, string][]> = {
       if (!Array.isArray(s.harmony.voicing) || !s.harmony.voicing.length) delete s.harmony.voicing;
       if (!isPlainObject(s.harmony.hookRule)) delete s.harmony.hookRule;
       if (!isPlainObject(s.harmony.changes)) delete s.harmony.changes;
+      if (!isPlainObject(s.harmony.ending)) delete s.harmony.ending;
+      if (typeof s.harmony.intro !== 'string') delete s.harmony.intro;
       // v23: identity before anything keyed by it, exactly as the engine's own
       // sanitiser orders it — the surviving user tracks define the id set the
       // per-track repair below then runs over, and each one is seeded with a
@@ -3235,7 +3239,10 @@ const VOICES: Record<string, [string, string][]> = {
     // a drawbar organ or an electric guitar. An older build plays its default
     // voice, and neither player listens, in silence.
     const SHARE_SCHEMA_PLAYERS = 10;
-    const SHARE_SCHEMA_LATEST = 10;
+    // 11: a link with an intro or an ending written for it, or a track that sits pieces out.
+    // An older build closes plainly, and draws every track in, in silence.
+    const SHARE_SCHEMA_ENDING = 11;
+    const SHARE_SCHEMA_LATEST = 11;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
     const SHARE_VERSION_KEY = 'v';
@@ -3302,6 +3309,10 @@ const VOICES: Record<string, [string, string][]> = {
         || (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.bars === 'number'));
       const own = carried?.[SHARE_GENRE_KEY]?.essence?.instrumentation?.perTrack;
       const sent = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.tracks : params.tracks;
+      const sentHarmony = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.harmony : params.harmony;
+      if ([sentHarmony?.ending, params.genreRules?.ending, carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.ending,
+        sentHarmony?.intro, params.genreRules?.intro, carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.intro].some(Boolean)
+        || [own, params.genreRules?.perTrack].some((t) => Object.values(t ?? {}).some((row) => row?.sitsOut > 0 || row?.spreadSteps > 0))) return SHARE_SCHEMA_ENDING;
       const MODELLED = ['epiano', 'drawbar', 'electric'];
       if ([sent, own, params.genreRules?.perTrack].some((t) => t?.bass?.walkingListens > 0 || t?.melody?.listens > 0
         || ['melody', 'pad', 'arp'].some((id) => MODELLED.includes(t?.[id]?.voice) || MODELLED.some((v) => Number(t?.[id]?.voiceWeights?.[v]) > 0)
@@ -3321,7 +3332,7 @@ const VOICES: Record<string, [string, string][]> = {
       // change rates) is a genreRules key a pre-178 build reads past — the
       // link would play with only the chord rules — so it carries the stamp.
       const essenceRuled = isPlainObject(params.genreRules)
-        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'chordsAs', 'changes', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
+        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'chordsAs', 'changes', 'intro', 'ending', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
       const driven = (typeof params.drive === 'number' && params.drive > 0)
         || (isPlainObject(params.tracks) && Object.values(params.tracks)
           .some((t) => isPlainObject(t) && typeof t.drive === 'number' && t.drive > 0));
@@ -3445,11 +3456,14 @@ const VOICES: Record<string, [string, string][]> = {
     // The five autoThreshold paths (v0.0.319, integration): the compiler
     // writes an Auto track's rung when the drawn arc never reaches it
     // (reachAutoTracks), so a rung moves with the drawn structure too.
+    // The six states: which tracks sit this piece out (the genre's Sits out).
     const SHARE_PIN_PATHS = Object.freeze([
       'root', 'mode', 'timeSignature', 'bpm', 'swing', 'structure',
       'harmony.rhythm', 'harmony.seed', 'repetition', 'complexity', 'tracks.melody.motif',
       'tracks.bass.autoThreshold', 'tracks.melody.autoThreshold', 'tracks.texture.autoThreshold',
       'tracks.arp.autoThreshold', 'tracks.percussion.autoThreshold',
+      'tracks.pad.state', 'tracks.arp.state', 'tracks.melody.state',
+      'tracks.bass.state', 'tracks.texture.state', 'tracks.percussion.state',
     ]);
     const pinAt = (tree, path) => path.split('.').reduce((node, key) => (isPlainObject(node) && Object.hasOwn(node, key) ? node[key] : undefined), tree);
     /** The pins of a base: its value at every pin path, null where it has none. */
@@ -5467,6 +5481,8 @@ const VOICES: Record<string, [string, string][]> = {
           if (!Array.isArray(p.harmony.voicing)) p.harmony.voicing = null;
           if (!isPlainObject(p.harmony.hookRule)) p.harmony.hookRule = null;
           if (!isPlainObject(p.harmony.changes)) p.harmony.changes = null;
+          if (!isPlainObject(p.harmony.ending)) p.harmony.ending = null;
+          if (typeof p.harmony.intro !== 'string') p.harmony.intro = null;
           // Chord length in beats, by the same law: absent would keep the
           // last piece's, so an absent one is said as null (cleared).
           if (!Number.isInteger(p.harmony.beats)) p.harmony.beats = null;
@@ -12540,7 +12556,7 @@ const VOICES: Record<string, [string, string][]> = {
        * engine actually was. `getResolved().tracks` has carried exactly that
        * number since v14; nothing was reading it for this.
        */
-      function applyResolvedTracks(tracks) {
+      function applyResolvedTracks(tracks, resolved) {
         if (!isPlainObject(tracks)) return;
         for (const [id, control] of levelControls) {
           const live = tracks[id];
@@ -12554,19 +12570,18 @@ const VOICES: Record<string, [string, string][]> = {
           const value = live && typeof live.randomness === 'number' ? live.randomness : null;
           for (const inst of set) inst?.setLive?.(value);
         }
+        // Change and Variation set every track at once: the middle of the band.
+        const all = TRACK_IDS.map((id) => tracks[id]?.randomness).filter(Number.isFinite);
+        const mid = all.length ? all.reduce((sum, v) => sum + v, 0) / all.length : null;
+        randomnessDial?.setLive?.(mid === null ? null : changeTFromRandomness(mid));
+        variationDial?.setLive?.(mid);
         for (const [id, ed] of openEditors) {
           const live = tracks[id];
           if (!live || !ed || !Array.isArray(ed.knobs)) continue;
           for (const handle of ed.knobs) {
-            if (!handle || typeof handle.setLive !== 'function') continue;
-            const field = handle.liveField;
-            if (!field) continue;
-            const value = live[field];
-            if (typeof value !== 'number') {
-              handle.setLive(null);
-              continue;
-            }
-            handle.setLive(typeof handle.liveMap === 'function' ? handle.liveMap(value) : value);
+            // Each dial says where it stands; undefined leaves its mark be.
+            const value = handle?.live?.(live, resolved);
+            if (value !== undefined) handle.setLive(value);
           }
         }
         // The auto ladder: the energy an Auto track joins at, on the lamp that
@@ -12605,8 +12620,10 @@ const VOICES: Record<string, [string, string][]> = {
             energyDial?.setLive?.(clamp(base + lift, 0, 1));
           }
         }
-        applyResolvedTracks(resolved && resolved.tracks);
+        applyResolvedTracks(resolved && resolved.tracks, resolved);
+        partReady.rules?.rulesLive(resolved);
         applyResolvedArp(resolved && resolved.arp);
+        if (arpUI) for (const key of ['gate', 'phase']) arpUI[key].knob?.setLive?.(resolved?.tracks?.arp?.now[key]);
         // The motif rule's Now follows the cell actually playing.
         {
           const melody = resolved && resolved.tracks && resolved.tracks.melody;
@@ -17971,6 +17988,8 @@ const VOICES: Record<string, [string, string][]> = {
         // it is given instead of turning over on its own every pass.
         delete blank.harmony.voicing;
         delete blank.harmony.changes;
+        delete blank.harmony.ending;
+        delete blank.harmony.intro;
         blank.harmony.hookRule = { chance: 0, when: 'pass', pool: [], order: 'weight' };
         blank.arp.mode = 'manual';
         // v0.0.89 (his 103): blank means the FX too — he pressed Blank slate

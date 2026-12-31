@@ -2346,7 +2346,7 @@ const DEFAULTS = {
       filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
       adsr: { attack: 0.002, decay: 0.3, sustain: 0, release: 0.05 },
       sends: { reverb: 0.14, delay: 0 },
-      strike: { vary: 0.6, bury: 0.4, buzz: 0.4 },
+      strike: { vary: 0.6, bury: 0.4, buzz: 0.12 },
       perKind: {
         low: { adsr: { attack: 0.002, decay: 0.3, sustain: 0, release: 0.05 } },
         mid: { adsr: { attack: 0.001, decay: 0.2, sustain: 0, release: 0.05 } },
@@ -5036,7 +5036,8 @@ function percAcoustic(ctx, destination, note, patch) {
 
   const strike = p?.strike ?? d.strike;
   if (note.buzz) {
-    // The snare's wires, set off by the bass: they part once a cycle of its note.
+    // The snare's wires, set off by the bass: they part a little once a cycle of its
+    // note. Any deeper, or as loud as the bass's own top, and the bass sounds distorted.
     if (!modalReady(ctx)) return rig.finish(t + 0.05);
     const end = t + 0.5;
     const amp = rig.gain(SILENCE);
@@ -5048,7 +5049,7 @@ function percAcoustic(ctx, destination, note, patch) {
     const flap = rig.gain(0.5);
     flap.connect(amp);
     const rate = rig.osc('sawtooth', note.buzz, t);
-    const depth = rig.gain(0.5);
+    const depth = rig.gain(0.15);
     rate.connect(depth);
     depth.connect(flap.gain);
     workletModal(ctx, rig, flap, { t, stop: end, makeup: DRUM_MAKEUP.mid, ...kernels.modal.wireBuzz() });

@@ -49,6 +49,7 @@ import {
 import { WALKING_FIELDS, walkLine, walkOpening, walkTurns } from './walking-bass.js';
 import { scaleCentsOf } from './melody-scales.js';
 import { bassHears, leadHears } from './listening.js';
+import { chordBars, cleanEnding, cleanIntro } from './ending.js';
 export { WALKING_FIELDS };
 export {
   CHORD_QUALITIES, WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, isWrittenSlot, parseWrittenChord, splitWrittenChord,
@@ -2176,6 +2177,13 @@ function sanitiseHarmony(value, base, mode) {
   const changes = v && 'changes' in v && v.changes === null ? null
     : (v && 'changes' in v ? cleanChanges(v.changes) : null) ?? cleanChanges(from.changes);
   if (changes) out.changes = changes;
+  // How it ends (ending.js), sparse by the same law.
+  const ending = v && 'ending' in v && v.ending === null ? null
+    : (v && 'ending' in v ? cleanEnding(v.ending) : null) ?? cleanEnding(from.ending);
+  if (ending) out.ending = ending;
+  const intro = v && 'intro' in v && v.intro === null ? null
+    : (v && 'intro' in v ? cleanIntro(v.intro) : null) ?? cleanIntro(from.intro);
+  if (intro) out.intro = intro;
   return out;
 }
 
@@ -4068,6 +4076,8 @@ const copyHarmony = (harmony) => {
   };
   if (harmony.voicing) out.voicing = copyVoicing(harmony.voicing);
   if (harmony.changes) out.changes = structuredClone(harmony.changes);
+  if (harmony.ending) out.ending = { ...harmony.ending };
+  if (harmony.intro) out.intro = harmony.intro;
   if (harmony.hookRule) {
     out.hookRule = {
       ...harmony.hookRule,
@@ -5702,6 +5712,7 @@ export const KEY_RELEASE_FADE = 0.75;
 const FADE_IN = 1.2;         // start() fade
 const FINISH_FADE = 8;       // finish() default outro fade
 const FINISH_FADE_RANGE = [1, 30];
+const ENDING_RING = 1.5;     // how long a written ending's last chord rings before the fade
 const FINISH_TAIL = 0.6;     // reverb/delay allowance after the outro fade
 const SILENCE = 0.0001;      // exponential ramps cannot reach zero
 // 2026-10-30: how long pause() takes to fade the mix out before it suspends,
@@ -6905,6 +6916,9 @@ export function createEngine(initialParams, options = {}) {
   // Graceful ending state
   let finishRequest = null;    // { promise, resolve, fadeSeconds } while finishing
   let outroStarted = false;    // the closing bar has begun and the fade is running
+  // The written ending being played: `{ bars, at, slows }`, `at` the bar of it
+  // sounding, its last bar the closing one. Null with none.
+  let ending = null;
   // The last exponential ramp written to the output gain ({t0, v0, t1, v1}),
   // or null when something else (a pause's or a resume's target decay) wrote
   // it since. beginOutro's Firefox fallback reads the ramp's own value at the
@@ -7821,14 +7835,20 @@ export function createEngine(initialParams, options = {}) {
     // because a patched amount can open the Randomness walk (one rng draw).
     const nudge = between(-TIMING_SPREAD, TIMING_SPREAD, rng) * spreadAmount(track, 'timing');
     const centre = spreadCentre(track, 'timing');
-    return centre === 0 ? nudge : centre * TIMING_SPREAD + nudge;
+    const at = centre === 0 ? nudge : centre * TIMING_SPREAD + nudge;
+    lastDraws[`${track}:timing`] = at / TIMING_SPREAD;
+    return at;
   }
+
+  // Pan and Timing are drawn for every note rather than walked: the latest
+  // draw, in the dial's own units, for the dial's live mark.
+  const lastDraws = {};
 
   /** Per-note stereo placement: the Pan dial's centre plus its spread's scatter. */
   function panSpread(track) {
     const scatter = between(-PAN_SPREAD, PAN_SPREAD, rng) * spreadAmount(track, 'pan');
     const centre = spreadCentre(track, 'pan');
-    return centre === 0 ? scatter : centre + scatter;
+    return (lastDraws[`${track}:pan`] = centre === 0 ? scatter : centre + scatter);
   }
 
   /**
@@ -12441,6 +12461,8 @@ export function createEngine(initialParams, options = {}) {
     // v0.0.275: the Timing dial's centre moves the whole line; its spread is
     // the pocket's depth, as vary.timing was.
     const centre = spreadCentre('bass', 'timing');
+    // The pocket's depth is the spread: from its near end to its far one.
+    lastDraws['bass:timing'] = centre + amount * ((2 * bassPocket) / BASS_POCKET - 1);
     return centre === 0 ? bassPocket : bassPocket + centre * TIMING_SPREAD;
   }
 
@@ -12692,12 +12714,14 @@ export function createEngine(initialParams, options = {}) {
    * an approach note: a leading tone into the wrong chord is a wrong note.
    */
   function nextChordAhead() {
-    if (!hook || hookFresh) return null;
+    const bars = writtenBars();
+    if (bars?.next) return writtenFrameChord(bars.next[0]);
+    if (!hook || (hookFresh && !bars)) return null;
     // Following the hands, the next chord is whatever they hold next: unknown.
     if (jamChord !== null) return null;
     // The next bar opens on more of this one.
     if (chordRest > 0) return null;
-    const at = hookIndex + 1;
+    const at = bars ? 0 : hookIndex + 1; // an intro leads into the loop's first
     if (at >= hook.degrees.length) return null;
     const n = modeScale().length;
     return { degree: ((hook.degrees[at] % n) + n) % n, written: hook.written ? hook.written[at] : null };
@@ -12724,6 +12748,7 @@ export function createEngine(initialParams, options = {}) {
   function nextChordFrom(beat) {
     const inBar = barChords?.find((chord) => chord.beat > beat + 1e-9);
     if (inBar) return { beat: inBar.beat, chord: inBar };
+    if (writtenBars()) return { beat: bar.beats, chord: nextChordAhead() };
     const turns = loopRegion && currentBarNumber === loopRegion.end - 1;
     if ((chordBarsLeft > 0 || chordRest > 0) && !turns) return { beat: null, chord: chordAtBeat(beat) };
     let chord = null;
@@ -13801,6 +13826,61 @@ export function createEngine(initialParams, options = {}) {
     return buildArpSequence(chordMidis(4, 4), plan.pattern, plan.octaves);
   }
 
+  /** A written chord as the harmony frame holds one. */
+  const writtenFrameChord = (written) => ({ degree: written.degree, inversion: 0, extension: 0, written });
+
+  /** This bar of the written ending or intro, and the one after it, or null. */
+  function writtenBars() {
+    if (ending) return { now: ending.bars[ending.at], next: ending.bars[ending.at + 1] };
+    const { intro } = params.harmony;
+    // The player's chords go before an intro's.
+    if (!intro || jamChord !== null || currentBarNumber > 7) return null;
+    const bars = chordBars(intro);
+    return bars[currentBarNumber] ? { now: bars[currentBarNumber], next: bars[currentBarNumber + 1] } : null;
+  }
+
+  /** The bar of the ending or intro being played, as a harmony frame. */
+  function writtenBarsFrame({ now, next }) {
+    const chords = now.map((written, i) => ({ beat: (i * bar.beats) / now.length, ...writtenFrameChord(written) }));
+    chordRest = 0;
+    if (!next && !hook) establishHook(); // so the band knows where it is going
+    return { fresh: true, ...chords[0], span: 1, chords };
+  }
+
+  /** How much longer a beat is than the tempo says: the ending slowing down. */
+  function endingStretch(done) {
+    return ending && ending.slows > 0 && ending.at === ending.bars.length - 2 ? 1 / (1 - ending.slows * done) : 1;
+  }
+
+  /**
+   * The last chord of a written ending, struck once by everyone playing: the
+   * chord on the pad (or the arp, or the melody, where the pad sits out), its
+   * root in the bass and on top, and the kit's low and high drums.
+   */
+  function landEnding(time, hold) {
+    const chord = writtenFrameChord(ending.bars[ending.at][0]);
+    chordWritten = chord.written;
+    chordDegree = chord.degree;
+    const rootPc = pitchClass(params.root);
+    const home = scaleDegreeToMidi(chordDegree, scale(), rootPc, 4);
+    const strike = (track, midi, velocity, late = 0, pan = 0) => playNote(track, {
+      midi, when: time + late, duration: hold, velocity, pan, source: 'closing',
+    });
+    const carrier = ['pad', 'arp', 'melody'].find((name) => isActive(name));
+    if (carrier) {
+      const midis = [...new Set(chordMidis(carrier === 'pad' ? 3 : 4, 4))];
+      const apart = Math.max(params.tracks.pad.strum ?? 0, 12) / 1000;
+      midis.forEach((midi, i) => strike(carrier, midi, 0.62, i * apart, (i / Math.max(1, midis.length - 1) - 0.5) * 0.5));
+    }
+    if (carrier !== 'melody' && isActive('melody')) strike('melody', home + 12 * melodyShift, 0.8);
+    if (isActive('bass')) strike('bass', bassRoot(chord, rootPc), 0.9);
+    if (isActive('percussion')) {
+      for (const [kind, velocity, duration] of [['low', 0.9, 0.4], ['high', 0.7, 0.14]]) {
+        playNote('percussion', { midi: null, freq: null, kind, lane: laneForKind(kind), when: time, duration, velocity });
+      }
+    }
+  }
+
   /**
    * The tonic a written loop comes home to: major or minor as its own chord on
    * the tonic is (a blues in I7 ends on I), else as the mode's third is. Null
@@ -13850,6 +13930,10 @@ export function createEngine(initialParams, options = {}) {
     // resolves before it is silent.
     releaseSoundingPad(time, Math.min(PAD_RELEASE, (finishRequest ? finishRequest.fadeSeconds : FINISH_FADE) / 2));
 
+    if (ending) {
+      landEnding(time, hold);
+      return;
+    }
     if (isActive('pad')) {
       const midis = [0, 2, 4].map((degree) => scaleDegreeToMidi(degree, scale(), rootPc, 3));
       const velocity = clamp(0.85 / Math.sqrt(midis.length), 0.15, 1);
@@ -14245,6 +14329,12 @@ export function createEngine(initialParams, options = {}) {
     const intensity = sectionIntensity();
 
     if (finishRequest && !outroStarted) {
+      // A written ending plays its bars first, and closes on its last.
+      const written = params.harmony.ending;
+      if (ending) ending.at += 1;
+      else if (written) ending = { bars: chordBars(written.chords), at: 0, slows: written.slows };
+    }
+    if (finishRequest && !outroStarted && (!ending || ending.at >= ending.bars.length - 1)) {
       beginOutro(time);
       scheduleClosingBar(time);
       emitChord(barIndex, time);
@@ -14264,6 +14354,7 @@ export function createEngine(initialParams, options = {}) {
     applyHolds();
     // v0.0.167: will this bar start a fresh chord? The harmony frame below
     // decides with exactly this comparison, after the walks have stepped.
+    if (ending) chordBarsLeft = 0;
     samplingChordFresh = chordBarsLeft <= 0;
     advanceWalks();
     // v0.0.216: a recipe's walk positions land here, after the step, so this
@@ -14310,7 +14401,9 @@ export function createEngine(initialParams, options = {}) {
     // The chord frame of the bar, which under a repeat is the frame that bar
     // sounded on the first traversal: inside the brackets the hook does not
     // advance at all, so the range's harmony is frozen with its material.
-    const frame = once('harmony', () => {
+    const frame = ending ? writtenBarsFrame(writtenBars()) : once('harmony', () => {
+      const opening = chordBarsLeft <= 0 && writtenBars();
+      if (opening) return writtenBarsFrame(opening);
       // Harmony advances even under hold: a held track keeps following the hook,
       // it just stops re-drawing its own material (ruling 5).
       const fresh = chordBarsLeft <= 0;
@@ -14457,6 +14550,8 @@ export function createEngine(initialParams, options = {}) {
     // and the cell it would develop or replace — stands still inside the
     // brackets rather than evolving where nothing can be heard of it.
     if (!replaying) advanceMelodyPhrase(intensity);
+    // An ending is sung through, and its last bar before the close is a cadence.
+    if (ending) phraseBar = ending.at === ending.bars.length - 2 ? PHRASE_BARS - 1 - (params.tracks.melody.restBars ?? 0) : 0;
 
     // Each bar of the phrase freezes separately, so a held melody loops at the
     // phrase's own length instead of collapsing to one bar. A manual grid has
@@ -14899,9 +14994,10 @@ export function createEngine(initialParams, options = {}) {
         // musical decision. Both exist because the immediate one is better for
         // attribution and the quantised one is better musically, and which
         // matters depends on who is turning the dial.
-        const live = params.tempoLanding === 'bar'
+        const slowing = endingStretch(pulseIndex / Math.max(1, bar.pulses.length - 1));
+        const live = params.tempoLanding === 'bar' && slowing === 1
           ? bar.secPerBeat
-          : 60 / clamp(params.bpm * params.speed, 10, 400);
+          : (60 / clamp(params.bpm * params.speed, 10, 400)) * slowing;
         if (live !== bar.secPerBeat) {
           retimeHeld(nextPulseTime, live / bar.secPerBeat);
           bar.secPerBeat = live;
@@ -15055,6 +15151,7 @@ export function createEngine(initialParams, options = {}) {
       finishTimer = null;
     }
     outroStarted = false;
+    ending = null;
     outroScheduled = false;
     if (!finishRequest) return;
     const { resolve } = finishRequest;
@@ -15088,10 +15185,12 @@ export function createEngine(initialParams, options = {}) {
     // gain IS at `time`, held ramp or steady value, and needs no anchor; the
     // constant lands it at SILENCE × the start level after `fade` seconds,
     // exactly where the ramp ended.
-    gain.setTargetAtTime(SILENCE, time, fade / Math.log(1 / SILENCE));
+    // A chord the band has landed on rings before it goes.
+    const ring = ending ? Math.min(ENDING_RING, fade / 2) : 0;
+    gain.setTargetAtTime(SILENCE, time + ring, fade / Math.log(1 / SILENCE));
     // Pad and bass may have been an inactive auto track a moment ago.
     applyTracks(0.6, time);
-    finishDeadline = time + fade + FINISH_TAIL;
+    finishDeadline = time + ring + fade + FINISH_TAIL;
     if (finishTimer === null) finishTimer = setInterval(checkOutro, TICK_MS);
   }
 
@@ -15963,6 +16062,18 @@ export function createEngine(initialParams, options = {}) {
         },
       };
       if (config.dissonance !== undefined) resolved.dissonance = trackDissonance(name);
+      // Where the dials with no field above stand. A walk no note has opened
+      // is left shut: opening one draws from the piece.
+      const at = (param, value) => (value && typeof value === 'object'
+        && (walkPhases.has(`${name}:${param}`) || routedPositions.has(`${name}:${param}`))
+        ? resolveRange(name, param, value) : null);
+      resolved.now = {
+        pan: lastDraws[`${name}:pan`],
+        timing: lastDraws[`${name}:timing`],
+        glide: at('glide', config.glide),
+        passingNotes: at('passingNotes', config.passingNotes),
+        ...(name === 'arp' ? { gate: at('gate', params.arp.gate), phase: at('phase', params.arp.phase) } : {}),
+      };
       // The kit as the grid is currently keyed: a dynamic lane list is the one
       // readout a percussion UI cannot derive from anything else.
       if (config.lanes) resolved.lanes = config.lanes.map((lane) => ({ ...lane }));
@@ -15981,6 +16092,10 @@ export function createEngine(initialParams, options = {}) {
       const patch = patchFor(name);
       patches[name] = patch ? copyPatch(patch) : null;
     }
+    // The kit's sounds with settings of their own, as last struck this bar.
+    const kinds = {};
+    const struck = `percussion:${effectiveVoice('percussion')}:`;
+    for (const [key, patch] of resolvedPatches) if (key.startsWith(struck)) kinds[key.slice(struck.length)] = patch;
     // v0.0.56: the global dials the user has spread, at the value this bar is
     // actually playing. Only the spread ones are reported — a dial that is not
     // drifting has nothing to show that its own pointer does not already say,
@@ -16002,6 +16117,7 @@ export function createEngine(initialParams, options = {}) {
       jamDynamics,
       tracks,
       patches,
+      kinds,
       arp: resolvedArpSettings(),
       // "Chord loop as voiced": the loop as it is sounding NOW — mutation,
       // recall and pool draws included — so a page can show the live voicing

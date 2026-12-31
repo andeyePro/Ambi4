@@ -16,7 +16,7 @@
  * What a recipe is NOT: it is not every field getParams() returns. Fields
  * left out on purpose — spans, sampling, routing, lfo1, macro1, userTracks,
  * genre, volume, speed, tempoLanding, customStructure, per-track swing/hold/
- * mono/glide/driftRate/driftShape/driftBars/voiceWeights/lanes/stepBeats —
+ * mono/glide/driftRate/voiceWeights/lanes/stepBeats —
  * are either UI/session state, superseded by the voice rule, or outside the
  * eight decision layers the "Reconstructible Ambi4" diagnosis names. Adding
  * one is a deliberate edit to this file, not an omission to silently patch.
@@ -70,6 +70,8 @@ function trackFields(track) {
     // the walks it holds still.
     { path: `tracks.${track}.walkSeed`, label: `${label} walk seed`, kind: 'number' },
     { path: `tracks.${track}.walkHold`, label: `${label} walk hold`, kind: 'json' },
+    { path: `tracks.${track}.driftShape`, label: `${label} spread shape`, kind: 'enum' },
+    { path: `tracks.${track}.driftBars`, label: `${label} spread length, in bars`, kind: 'number' },
   ];
   if (TUNED_TRACKS.includes(track)) {
     rows.push({ path: `tracks.${track}.dissonance`, label: `${label} dissonance`, kind: 'range' });
@@ -155,6 +157,8 @@ export const RECIPE_FIELDS = Object.freeze([
   // The song form the chords are made from as the piece plays. Sparse: only on
   // a piece whose chords are made from one; the loop above is what it opens on.
   { path: 'harmony.changes', label: 'Song form', kind: 'json' },
+  { path: 'harmony.intro', label: 'Intro', kind: 'json' },
+  { path: 'harmony.ending', label: 'Ending', kind: 'json' },
   { path: 'harmony.rhythm', label: 'Harmonic rhythm', kind: 'enum' },
   // Chord length in beats — sparse: absent (bar-level harmony) on every piece
   // that does not ask for it; when present it governs the harmonic rhythm.

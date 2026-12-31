@@ -19,7 +19,7 @@ drawn notes under swing, Save or share in the transport.
 Still to build:
 
 - [ ] The double bass's and acoustic kit's own numbers (each harmonic's level and ring, each drum mode) cannot be read or changed in the app. Show them, editable.
-- [ ] An electric piano, a drawbar organ and a guitar for 12-Bar Blues, each editable and measured against recordings.
+- [x] An electric piano, a drawbar organ and a guitar for 12-Bar Blues, each editable (27.0 beta 23). The genre no longer plays the guitar.
 - [ ] Two tabs share one current setup, and the last write wins (saved lists merge).
 - [ ] Links do not pin track levels, so a later relevelling moves them.
 - [ ] Safari may forget the consent answer after about a week: owner to say if a
@@ -126,6 +126,7 @@ History audit and UX brief: tracked privately. Dial plan: `docs/dial-control-pla
 
 
 ## Opened by the v0.0.319 sweep, 2026-12-18
+- [ ] **The kit's full-strength hits are over the peak its browser check allows** — `tests/band-instruments-drive.mjs` reads 0.71 (kick), 0.55 (snare) and 0.66 (hats) against a 0.26 ceiling. It read the same on beta 25. Find out whether the ceiling is out of date or the drums are too hot before moving either.
 - [ ] Step-grid drawn notes still overlap under swing (the grid draws straight slots; the engine plays them swung).
 - [ ] 7/16 and 11/16 play unswung since v0.0.319 (no eighth inside their short beats): the owner may want sixteenth swing there.
 - [ ] The mono hand-over's 0.5 s (v0.0.317) is too short for texture/call by the 30 dB per 100 ms rule that set steals to 0.75 s.
@@ -970,6 +971,7 @@ critical path, and can run concurrently with any build version.**
 
 ## Should not be built
 
+- [!] Greyed (plus)/(pro) editor buttons — superseded by the "hidden until purchasable" owner rule (commit 60217c0)
 - [!] Bass on by default — attempted twice (v14 groove, v24 craft pass), failed the owner's listening verdict both times
 - [!] Simultaneous value-and-spread drag at exactly 45° — see the axis re-arm item in v0.0.35 for the reasoning; superseded rather than rejected outright
 
