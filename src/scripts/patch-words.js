@@ -72,6 +72,12 @@ export function numbersOf(v) {
   return Number.isFinite(v) ? [v] : [];
 }
 
+/** An organ's nine drawbars as a player writes them (888000000), or '' if one is a spread. */
+function registration(organ) {
+  const bars = Object.keys(organ).filter((k) => k.startsWith('bar')).map((k) => organ[k]);
+  return bars.length === 9 && bars.every(Number.isFinite) ? bars.map((v) => Math.round(v)).join('') : '';
+}
+
 /** A value or a spread through one formatter: "440 Hz" or "400–900 Hz". */
 function show(v, f) {
   if (isRange(v)) {
@@ -175,6 +181,31 @@ export function describePatch({ engineType = '', patch, controls = true, detuneM
     }
     case 'physical': {
       if (kit) { source.push('a drum model: a bending skin over noise'); break; }
+      // The electric piano: what gives it its bark, and how long it rings.
+      if (patch.tine && typeof patch.tine === 'object') {
+        const k = patch.tine;
+        source.push(`a modelled electric piano, bark ${show(k.bark, fmt.times)}`, `ringing for ${show(k.ring, fmt.sec)}`);
+        const trem = mid(k.tremolo);
+        if (trem !== null && trem > 0.005) source.push(`swinging ${show(k.tremolo, fmt.pct)} from side to side`);
+        break;
+      }
+      // The organ: its drawbars as a player writes them, then what turns.
+      if (patch.organ && typeof patch.organ === 'object') {
+        const k = patch.organ;
+        source.push(`a modelled drawbar organ${registration(k) ? `, drawbars ${registration(k)}` : ''}`);
+        const perc = mid(k.percussion);
+        if (perc !== null && perc > 0.005) source.push(`percussion ${show(k.percussion, fmt.pct)}`);
+        if (k.leslie && k.leslie !== 'off') source.push(`through a rotating speaker turning ${k.leslie === 'fast' ? 'fast' : 'slowly'}`);
+        break;
+      }
+      // The electric guitar: where it is picked, and how hard the amplifier works.
+      if (patch.electric && typeof patch.electric === 'object') {
+        const k = patch.electric;
+        source.push('a modelled electric guitar', `picked ${show(k.pick, fmt.pct)} along`, `heard ${show(k.pickup, fmt.pct)} along`);
+        const push = mid(k.drive);
+        if (push !== null && push > 0.005) source.push(`the amplifier pushed ${show(k.drive, fmt.pct)}`);
+        break;
+      }
       // The plucked string publishes `pluck`, not `modal`: a string, not a
       // struck object. Each dial is named only off its published middle.
       if (patch.pluck && typeof patch.pluck === 'object') {
@@ -355,6 +386,12 @@ export function printableNumbers(patch) {
   add(modp.hardness, fmt.times); add(modp.damping, fmt.times);
   const plk = (patch && patch.pluck) || {};
   add(plk.damping, fmt.pct); add(plk.brightness, fmt.pct); add(plk.position, fmt.pct);
+  const tin = (patch && patch.tine) || {};
+  add(tin.bark, fmt.times); add(tin.ring, fmt.sec); add(tin.tremolo, fmt.pct);
+  const org = (patch && patch.organ) || {};
+  add(org.percussion, fmt.pct); if (registration(org)) out.add(registration(org));
+  const gtr = (patch && patch.electric) || {};
+  add(gtr.pick, fmt.pct); add(gtr.pickup, fmt.pct); add(gtr.drive, fmt.pct);
   const pls = (patch && patch.pulse) || {};
   add(pls.width, fmt.pct); add(pls.ratio, fmt.times);
   const addp = (patch && patch.additive) || {};

@@ -324,7 +324,7 @@ export function buildRecipeSheet(ctx) {
       add('Groove pool', poolText(g.pool, g.order, grooveText, { empty: 'empty, the groove holds' }), inEditor('#groove-rule-pool'));
     }
     if (id === 'bass') {
-      for (const [key, name] of [['walking', 'Walk'], ['walkingSlide', 'Walk slide in'], ['walkingSkips', 'Walk skips'], ['walkingHolds', 'Walk holds'], ['walkingGhosts', 'Walk ghosts'], ['walkingTriplets', 'Walk triplets']]) {
+      for (const [key, name] of [['walking', 'Walk'], ['walkingSlide', 'Walk slide in'], ['walkingSkips', 'Walk skips'], ['walkingHolds', 'Walk holds'], ['walkingGhosts', 'Walk ghosts'], ['walkingTriplets', 'Walk triplets'], ['walkingListens', 'Bass listens']]) {
         if (t[key] > 0) add(name, pct(t[key]), ctx.walking(key));
       }
     }
@@ -332,6 +332,7 @@ export function buildRecipeSheet(ctx) {
     if (id === 'pad' && t.strum) add('Strum', `${t.strum} ms a note`, ctx.strum());
     if (id === 'melody') {
       if (t.scaleCents) add('Melody scale', scaleCentsWords(t.scaleCents), ctx.melodyScale());
+      if (t.listens > 0) add('Melody listens', pct(t.listens), ctx.feel('listens'));
       if (t.restBars > 0) add('Leaves free', `${t.restBars} of every 4 bars`, ctx.feel('restBars'));
       const cell = rt.motif;
       add('Motif', cell ? `${MOTIF_SHAPES[cell.shape] || cell.shape} · ${cell.steps.join(' ')}, beats ${cell.beats.map(plain).join(' ')}, lengths ${cell.lengths.map(plain).join(' ')}`

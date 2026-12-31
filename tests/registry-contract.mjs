@@ -16,6 +16,7 @@
  * checking.
  */
 
+import { patchHint } from '../src/scripts/patch-hints.js';
 import assert from 'node:assert/strict';
 import { wholePageSource } from './lib/page-source.mjs';
 import {
@@ -324,8 +325,11 @@ test('the page offers exactly the oscillator and filter types the engine accepts
 
 test('every registry row carries a hint that reads as one plain sentence', () => {
   for (const [path, row] of Object.entries(PARAM_REGISTRY)) {
-    assert.equal(typeof row.hint, 'string', `${path}: hint is not a string`);
-    const hint = row.hint.trim();
+    // A patch dial's words are in patch-hints.js, fetched with the editor; any
+    // other row carries its own.
+    const patch = /^patch\.(.+)$/.exec(path);
+    assert.ok(!patch || !row.hint, `${path}: words in both the row and patch-hints.js, or in the first visit's bundle`);
+    const hint = (patch ? patchHint(patch[1]) : row.hint).trim();
     assert.ok(hint.length >= 20 && hint.length <= 180,
       `${path}: hint is ${hint.length} characters (20–180 reads as a tooltip): ${JSON.stringify(hint)}`);
     assert.ok(/[.!?]$/.test(hint), `${path}: hint does not end as a sentence: ${JSON.stringify(hint)}`);
