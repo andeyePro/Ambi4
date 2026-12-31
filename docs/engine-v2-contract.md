@@ -573,7 +573,10 @@ a refused Save names that reason (never "full", which only a store that takes th
   one to make room"); saving over an existing name still works.
 - "Submit preset" button → opens `https://contact.andeye.com/?subject=<enc>&message=<enc JSON>`
   in a new tab AND offers a copy-to-clipboard of the JSON (the domain may not exist yet —
-  the copy path is the reliable one; keep the URL in ONE const at the top of the page script).
+  the copy path is the reliable one; keep the URL in ONE const, in `src/scripts/page/submit-preset.js`).
+  27.0: the message (`reference`) and the subject carry a random reference, also shown under
+  the button. A published preset holds its SHA-256 as `submission`; `scripts/takedown.mjs`
+  matches on it (docs/deploying.md, "Taking a preset down").
 
 ---
 
@@ -1346,7 +1349,9 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
 - Factory presets move to src/data/factory-presets.json (page imports it):
   [{slug, name, oneLiner, rationale, params}] — psychology-informed (arousal/
   tempo mapping vs use-case; rationale field documents the reasoning, shown as
-  a tooltip). Slugs are URL-safe.
+  a tooltip). Slugs are URL-safe. 27.0: a submitted preset also has `submission`,
+  and `src/data/removed-presets.json` ([{slug, removed}]) lists those taken down:
+  never shipped again, their addresses say they were removed.
 - Preset URL routes: ambi4.work/[slug] for every factory preset (Astro static
   route per slug from the JSON — src/pages/[preset].astro with getStaticPaths;
   loads the generator with that preset applied, canonical → /). User presets

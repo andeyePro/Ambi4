@@ -80,7 +80,7 @@ export const TUTORIAL_STEPS = [
   {
     tab: 'advanced',
     target: '#preset-share',
-    text: 'Advanced comes in three sections — Sound, Music, Presets — with more beside each heading for the rest. Sound\'s ends on Polish: Glue, Drive and Tone for the whole mix, off until you turn them. Presets\' holds Share, a link of your changes under a three-word name: nothing is uploaded. Save keeps a setup on this device; a link you open is stored only once you Save it. Save or share, by Play, can put everything you saved in one file, under its own more.',
+    text: 'Advanced comes in three sections — Sound, Music, Presets — with more beside each heading for the rest. Sound\'s ends on Polish: Glue, Drive and Tone for the whole mix, off until you turn them. Presets\' holds Share, a link of your changes under a three-word name: nothing is uploaded. Submit preset sends us one to publish, and gives you a reference to quote if you want it taken down. Save keeps a setup on this device, as Save or share, by Play, does.',
   },
   {
     target: null,

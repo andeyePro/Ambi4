@@ -409,6 +409,7 @@ Worst-first within each section: if a step fails, note it and keep going.
 
 - [ ] (Consented window; Advanced → Presets → more) Name + Save a preset; change settings; Load it — settings restored. Delete removes it. (A damaged stored list — `tests/hostile-prefs.mjs` — boots with only its well-formed entries; the list holds 100.)
 - [ ] (Advanced → Presets → more) "Submit" opens the contact form with the preset filled in; only a preset too long for a web address goes on the clipboard instead (paste somewhere to check it is valid-looking JSON).
+- [ ] Same place: "By submitting, you agree to the preset terms." is always in view beside Submit preset; one press on "preset terms" opens all six paragraphs, and "contact form" in them opens the form. After Submit, a line under the row gives a reference (four groups of four), and the form's subject has the same one. Automated: `tests/submit-preset-page.mjs`; taking a preset down: `tests/takedown-smoke.mjs`.
 
 ## 11. Routes
 

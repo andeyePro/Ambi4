@@ -75,6 +75,55 @@ The empty `--env ""` is deliberate: with several environments defined in
 `wrangler.jsonc`, omitting the flag makes wrangler guess, and it warns about
 exactly that.
 
+## Taking a preset down
+
+The preset terms promise that a maker who asks can have their preset removed.
+The request comes through the contact form. **The owner decides each one**:
+nothing is removed by a message arriving, because anyone could ask for somebody
+else's preset to go. Once he has, one command does the rest:
+
+```
+node scripts/takedown.mjs <reference>
+```
+
+The reference (four groups of four, like `K7QM-2XPD-9RTA-HV4C`) is what the page
+showed the maker when they pressed Submit. It is random, it is in the message
+they sent, and only its hash is published, so quoting it is the evidence that
+the preset is theirs. Add `--check` to see which preset it is before deciding.
+
+The command takes the preset out of the list, the gallery, its page and the test
+tables, makes its address say "This preset was removed at its maker's request",
+builds the site, checks the build no longer holds it, and commits. If the build
+fails or still holds it, everything is put back. The record it leaves
+(`src/data/removed-presets.json`) is the address and the day, never a name or
+who asked, and a preset on that list is not built even if it is put back in the
+data. It also names any other file that mentions the preset, for a person to
+look at.
+
+**It does not push.** The preset is on the live site until the commit is
+deployed, by the gate above. If `dev` is not ready to go live, run the command
+on a branch taken from `origin/main`, deploy that, then merge it into `dev`.
+
+If the maker has lost the reference, or sent the preset as copied JSON, which
+has none, and the owner is sure it is theirs, name the preset instead:
+
+```
+node scripts/takedown.mjs "<name or address>" --without-reference
+```
+
+A name that could mean two presets is refused, with the addresses to choose
+between. The command removes presets only. What it cannot undo, the terms say:
+copies people have saved or shared, and genres and presets made from several
+people's work. A share link that holds only changes to a removed preset says so
+when it opens. The old version also stays in this repository's git history.
+
+**When publishing a submitted preset**, tie it to its submission in the same
+commit, or its maker's reference will not find it:
+
+```
+node scripts/takedown.mjs --stamp <slug> <reference>
+```
+
 ## Node version — and the silent way a deploy goes stale
 
 Astro 7 refuses to build on anything below Node 22.12, and **a failed
