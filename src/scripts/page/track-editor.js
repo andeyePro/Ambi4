@@ -12,7 +12,7 @@ import * as sampleMatchApi from '../sample-match.js';
 /** The two modules as shipped inside this file, for the browser proofs of them. */
 export { finderApi as soundFinder, sampleMatchApi as sampleMatch };
 
-const PLUCK_DIALS = [['damping', 'Damping'], ['brightness', 'Brightness'], ['position', 'Position'], ['drive', 'Drive'], ['vibrato', 'Vibrato'], ['bend', 'Bend']];
+const PLUCK_DIALS = [['damping', 'Damping'], ['brightness', 'Brightness'], ['position', 'Position']];
 
 export function createTrackEditor(page) {
   // Never reassigned on the page, so taken once. What the page can reassign is
@@ -5412,7 +5412,6 @@ export function createTrackEditor(page) {
     const pluckS = pluckOnS ? veSection(container, 'Plucked string') : null;
     for (const [key, label] of PLUCK_DIALS) {
       const dial = registryDial(`pluck.${key}`);
-      if (!(key in (defaults?.pluck || {}))) continue;
       if (!pluckS || !dial || !controlsFieldAllowed(pluckSpecS, key)) continue;
       const [lo, hi] = [dial.min, dial.max];
       veRange(pluckS, label, {
@@ -6212,7 +6211,6 @@ export function createTrackEditor(page) {
     // other registry dial since phase 2c.
     for (const [key, label] of PLUCK_DIALS) {
       const dial = registryDial(`pluck.${key}`);
-      if (!(key in (defaults?.pluck || {}))) continue;
       if (!pluckRow || !dial || !allowed(pluckSpec, key)) continue;
       const [lo, hi] = [dial.min, dial.max];
       addKnob(pluckRow, {

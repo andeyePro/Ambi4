@@ -142,9 +142,12 @@ test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung ba
       assert.ok(inBar(i, 'bass').length >= 4, `seed ${seed} bar ${i + 1}: the bass walks`);
     }
     // The band stays the band: no track drifts to another voice.
-    for (const [track, voice] of Object.entries({ pad: 'guitar', bass: 'double', melody: 'guitar', percussion: 'acoustic' })) {
+    for (const [track, voice] of Object.entries({ pad: 'polysaw', bass: 'double', melody: 'string', percussion: 'acoustic' })) {
       assert.deepEqual(params.tracks[track].voiceRule?.pool.map((v) => v.id), [voice], `${track} may leave its ${voice}`);
     }
+    // A double bass's lower strings: the line never climbs out of them.
+    const low = notes.filter((n) => n.track === 'bass').map((n) => n.midi);
+    assert.ok(low.length && Math.min(...low) >= 28 && Math.max(...low) <= 47, `the bass spans ${Math.min(...low)} to ${Math.max(...low)}`);
     const tune = notes.filter((n) => n.track === 'melody');
     assert.ok(tune.length > 20);
     const outside = tune.filter((n) => !SUNG.some((c) => Math.abs(c - centsOf(n.midi)) < 0.2)).length;

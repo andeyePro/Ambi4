@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-31
+
+- [x] **27.0 beta 18: a deeper, more varied double bass, a real kick, and no Electric guitar**
+  - The **Electric guitar** voices are gone: they did not pass for a guitar. 12-Bar Blues has its earlier short chords and plucked lead back.
+  - **Double bass**: every note now has its own colour, as on a real one, and no two plucks of a note are the same. It has more reverb.
+  - A **walking bass** stays on a double bass's lower strings (E1 to B2), in any genre.
+  - The **Acoustic kit**'s kick is a deep bass drum. It was tuned like a tom.
+  - The frozen sound digests of 12-Bar Blues moved on purpose. No other genre or preset changed.
+
 ## 2026-12-30
 
 - [x] **27.0 beta 17: 12-Bar Blues, with a band that sounds like one**

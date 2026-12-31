@@ -1303,17 +1303,15 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       beats. Hover a bass note's step in its editor: it says it is the walking
       line. Walk back at 0 is the old bass.
 - [ ] 12-Bar Blues: choose it in the genre picker. Twelve bars, one chord a bar,
-      all sevenths; short guitar chords on the first beat and after the second;
-      a walking double bass, an acoustic kit and a lead guitar that bends some
-      notes and shakes the long ones. Surprise me on it again: some pieces go to
+      all sevenths; short chords on the first beat and after the second;
+      a walking double bass, an acoustic kit and a plucked lead. The bass stays low, and
+      repeats of one note differ; the kick is deep, not a tom. Surprise me on it again: some pieces go to
       IV in the second bar, some stay on I. In Rules, Line-up "more", Melody
-      scale: Follows the chords makes the guitar follow each chord, another name
+      scale: Follows the chords makes the lead follow each chord, another name
       changes its notes, and cents of your own are kept. Removing the rows of
       Chord rhythm makes the chords hold.
-- [ ] On any genre, choose Electric guitar (pad or melody), Double bass and
+- [ ] On any genre, choose Double bass and
       Acoustic kit in the voice lists. The first note is already the instrument.
-      In the editor, Drive, Vibrato and Bend are the guitars' own dials (the
-      pad's has Drive).
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
       loops (one at weight 0), a stand-in, a bass articulation and
       a pocket: "New genre" appears under User and plays only the

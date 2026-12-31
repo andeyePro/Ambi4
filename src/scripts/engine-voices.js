@@ -1323,7 +1323,7 @@ const struck = (defaults) => defaults.modal !== undefined;
 /**
  * True for a voice that publishes the Plucked-string section (a string on an
  * AudioWorklet — docs/synthesis-programme.md § 2). Declared by publishing
- * `pluck`: the Plucked strings, the Electric guitars and the Double bass.
+ * `pluck`: the Plucked strings and the Double bass.
  */
 const plucked = (defaults) => defaults.pluck !== undefined;
 
@@ -1352,16 +1352,13 @@ const pulseOf = (patch, d) => {
   };
 };
 
-/** The string's dials, patch over defaults, clamped to the registry; Drive,
- * Vibrato and Bend only where the voice publishes them (the guitars). */
+/** The string's three dials, patch over defaults, clamped to the registry. */
 const pluckOf = (patch, d) => {
   const asked = part(patch, 'pluck');
   return {
     damping: inRange(asked.damping, 0, 1, d.pluck.damping),
     brightness: inRange(asked.brightness, 0, 1, d.pluck.brightness),
     position: inRange(asked.position, 0.05, 0.5, d.pluck.position),
-    ...Object.fromEntries(['drive', 'vibrato', 'bend'].filter((key) => key in d.pluck)
-      .map((key) => [key, inRange(asked[key], 0, 1, d.pluck[key])])),
   };
 };
 
@@ -1930,16 +1927,6 @@ const DEFAULTS = {
       adsr: { attack: 1.2, decay: 0.01, sustain: 1, release: 3.6 },
       sends: { reverb: 0.5, delay: 0.3 },
     },
-    // The band instruments (modal-models.js): measured from recordings of the
-    // real thing. Damping 0.4 and Brightness 0.5 are the instrument as it was
-    // measured. Opt-in, like the plucked string.
-    guitar: {
-      source: { osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, octave: 0 },
-      filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
-      adsr: { attack: 0.003, decay: 0.01, sustain: 1, release: 0.09 },
-      sends: { reverb: 0.2, delay: 0.05 },
-      pluck: { damping: 0.4, brightness: 0.5, position: 0.209, drive: 0.2 },
-    },
   },
   bass: {
     sub: {
@@ -2008,12 +1995,14 @@ const DEFAULTS = {
       adsr: { attack: 0.012, decay: 0.9, sustain: 0, release: 0.05 },
       sends: { reverb: 0.12, delay: 0.03 },
     },
-    // The double bass, plucked: see the pad's guitar.
+    // The double bass, plucked (modal-models.js): measured from recordings.
+    // Damping 0.4 and Brightness 0.5 are the instrument as it was. Opt-in, like
+    // the plucked string.
     double: {
       source: { osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, octave: 0 },
       filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
       adsr: { attack: 0.003, decay: 0.01, sustain: 1, release: 0.1 },
-      sends: { reverb: 0.08, delay: 0 },
+      sends: { reverb: 0.4, delay: 0 },
       pluck: { damping: 0.4, brightness: 0.5, position: 0.194 },
     },
     // A band-limited pulse on an AudioWorklet oscillator, with its Width on a
@@ -2124,14 +2113,6 @@ const DEFAULTS = {
       adsr: { attack: 0.003, decay: 0.01, sustain: 1, release: 0.4 },
       sends: { reverb: 0.35, delay: 0.25 },
       pluck: { damping: 0.4, brightness: 0.5, position: 0.18 },
-    },
-    // The electric guitar, through a small valve amplifier: see the pad's.
-    guitar: {
-      source: { osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, octave: 0 },
-      filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
-      adsr: { attack: 0.003, decay: 0.01, sustain: 1, release: 0.14 },
-      sends: { reverb: 0.25, delay: 0.1 },
-      pluck: { damping: 0.4, brightness: 0.5, position: 0.164, drive: 0.4, vibrato: 0.4, bend: 0.3 },
     },
     // A hard-synced pair on an AudioWorklet oscillator: a saw (or pulse)
     // slave reset by a master at the note, its own pitch Sync ratio × the
@@ -2431,7 +2412,6 @@ const CONTROLS = {
     strings: { source: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
     choir: { source: true, filter: true, adsr: true, sends: true },
     polysaw: { source: true, filter: true, adsr: true, sends: true },
-    guitar: { source: ['octave'], pluck: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
   },
   bass: {
     sub: { source: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
@@ -2469,7 +2449,6 @@ const CONTROLS = {
     // its only source control, the Pluck section is its voice, and the patch
     // filter sits after the string (type, cutoff, Q — it does not move).
     string: { source: ['octave'], pluck: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
-    guitar: { source: ['octave'], pluck: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
     // The sync pair is one source; Ratio, Slave and Width are its section.
     // The filter sits still (envAmount 0 published), so its envelope dial is
     // left off rather than shown doing nothing.
@@ -2571,10 +2550,9 @@ const ENGINE_TYPES = {
     // Six detuned saws through one opening lowpass and a two-tap chorus; the
     // chorus is an effect on the output, not a synthesis method.
     polysaw: 'subtractive',
-    // Every harmonic of the string with its own decay, as measured.
-    guitar: 'physical',
   },
   bass: {
+    // Every harmonic of the string with its own decay, as measured.
     double: 'physical',
     // Sine plus an octave partial through a lowpass; static, but a filter stack.
     sub: 'subtractive',
@@ -2625,7 +2603,6 @@ const ENGINE_TYPES = {
     // class because drawbars are the one engine a listener can read at a
     // glance, and the editor chip would otherwise teach the wrong word.
     stab: 'additive',
-    guitar: 'physical',
     // A Karplus–Strong string: a delay line one period long, fed a burst of
     // noise and read back through a lossy, darkening loop — a physical model
     // of a vibrating string. Where no AudioWorklet can run, the voice falls
@@ -4408,7 +4385,7 @@ const STRING_MAKEUP = 1.55;
 const KERNELS = {
   pluck: () => import('./pluck-kernel.js'),
   pulse: () => import('./pulse-kernel.js'),
-  // The guitars, the double bass and the acoustic kit.
+  // The double bass and the acoustic kit.
   modal: () => import('./modal-band.js'),
 };
 /** The kernels that have arrived, by name. */
@@ -4447,7 +4424,7 @@ export function preparePulseOscillator(ctx) {
   return entry ? entry.promise : Promise.resolve(false);
 }
 
-/** The same for the band instruments (guitar, double bass, acoustic kit). */
+/** The same for the band instruments (double bass, acoustic kit). */
 export function prepareModalNotes(ctx) {
   const entry = workletEntry(ctx, 'modal');
   return entry ? entry.promise : Promise.resolve(false);
@@ -4657,25 +4634,20 @@ function workletModal(ctx, rig, dest, { t, stop, makeup, ...sound }) {
 }
 
 /**
- * A string of the band: the same path and envelope as stringVoice, with the
+ * Double bass, plucked: the same path and envelope as stringVoice, with the
  * modal note where the Karplus–Strong string is. Until the worklet has loaded,
- * and where there is none, fallbackString plays.
- *
- * Damping scales the measured ring (0.4 leaves it), Brightness tilts the
- * harmonics by up to 6 dB an octave each way (0.5 leaves them). Vibrato comes
- * in on a note held a third of a second, as a player's does, and Bend is how
- * often a note is pushed up to from a tone or a semitone below.
+ * and where there is none, fallbackString plays. Damping scales the measured
+ * ring (0.4 leaves it), Brightness tilts the harmonics by up to 6 dB an octave
+ * each way (0.5 leaves them).
  */
-function bandString(ctx, destination, note, patch, d, model, basePeak, { cab = false, strum = 0 } = {}) {
+function bassDouble(ctx, destination, note, patch) {
   const rig = createRig(ctx, destination, note);
+  const d = DEFAULTS.bass.double;
   const p = patchFor(d, patch);
   const s = p ? p.pluck : d.pluck;
   const f = shifted(p, freqOf(note, 440));
   const v = velOf(note);
-  const dur = durOf(note, 1);
   const t = timeOf(ctx, note);
-  // A chord is strummed: its low strings speak first.
-  const after = strum * clamp(Math.log2(f / 130), 0, 2);
   const t60 = pluckT60(s.damping);
 
   const amp = rig.gain(SILENCE);
@@ -4683,41 +4655,19 @@ function bandString(ctx, destination, note, patch, d, model, basePeak, { cab = f
   amp.connect(filter);
   filtered.connect(rig.out);
   const end = sustainEnv(amp.gain, t, {
-    attack: 0.003, hold: Math.min(dur, t60), release: d.adsr.release, peak: level(basePeak, v),
+    attack: 0.003, hold: Math.min(durOf(note, 1), t60), release: d.adsr.release, peak: level(PEAK.bass, v),
   }, p);
 
-  const bent = s.bend > 0 && dur > 0.18 && Math.random() < s.bend;
   const strung = modalReady(ctx) && workletModal(ctx, rig, amp, {
-    t: t + after,
-    makeup: STRING_BAND_MAKEUP,
-    ...(after > 0 ? { fade: 0.003 } : {}),
+    t,
     stop: end + 0.05,
-    ...kernels.modal.pluckedNote(kernels.modal.STRINGS[model], {
+    makeup: DOUBLE_MAKEUP,
+    ...kernels.modal.pluckedNote(kernels.modal.STRINGS.bass, {
       freq: f, velocity: v, ring: t60 / pluckT60(0.4), tone: 12 * (s.brightness - 0.5), position: s.position,
     }),
-    drive: s.drive || 0,
-    cab,
-    ...(bent ? { bend: { cents: Math.random() < 0.4 ? 200 : 100, time: clamp(dur * 0.3, 0.07, 0.16) } } : {}),
-    ...(s.vibrato > 0 && dur > 0.35
-      ? { vibrato: { cents: 70 * s.vibrato, rate: between(4.8, 5.8), delay: Math.max(0.16, dur * 0.3) } } : {}),
   });
   if (!strung) fallbackString(rig, amp, { t, f, v, s, t60 });
   return rig.finish(end + 0.05);
-}
-
-/** Electric guitar, the chords. */
-function padGuitar(ctx, destination, note, patch) {
-  return bandString(ctx, destination, note, patch, DEFAULTS.pad.guitar, 'rhythm', PEAK.pad, { cab: true, strum: 0.012 });
-}
-
-/** Electric guitar, the lead. */
-function melodyGuitar(ctx, destination, note, patch) {
-  return bandString(ctx, destination, note, patch, DEFAULTS.melody.guitar, 'lead', PEAK.melody, { cab: true });
-}
-
-/** Double bass, plucked. */
-function bassDouble(ctx, destination, note, patch) {
-  return bandString(ctx, destination, note, patch, DEFAULTS.bass.double, 'bass', PEAK.bass);
 }
 
 /** The melody's plucked string, at the nylon guitar's level. */
@@ -4896,7 +4846,7 @@ function melodySync(ctx, destination, note, patch) {
 
 const KIND_TRIM = { low: 1, mid: 0.85, high: 0.5 };
 const DRUM_MAKEUP = { low: 1.7, mid: 1.1, high: 1.2 };
-const STRING_BAND_MAKEUP = 1.6;
+const DOUBLE_MAKEUP = 1.6;
 
 function kindOf(note) {
   return note.kind === 'low' || note.kind === 'high' ? note.kind : 'mid';
@@ -5202,15 +5152,6 @@ export const VOICES = {
       defaults: DEFAULTS.pad.polysaw,
       controls: CONTROLS.pad.polysaw,
     },
-    guitar: {
-      label: 'Electric guitar',
-      play: padGuitar,
-      engineType: ENGINE_TYPES.pad.guitar,
-      defaults: DEFAULTS.pad.guitar,
-      controls: CONTROLS.pad.guitar,
-      // Opt-in: the engine's voice wander never draws it.
-      optIn: true,
-    },
   },
   bass: {
     sub: {
@@ -5370,15 +5311,6 @@ export const VOICES = {
       defaults: DEFAULTS.melody.sync,
       controls: CONTROLS.melody.sync,
       // Opt-in, as above.
-      optIn: true,
-    },
-    guitar: {
-      label: 'Electric guitar',
-      play: melodyGuitar,
-      engineType: ENGINE_TYPES.melody.guitar,
-      defaults: DEFAULTS.melody.guitar,
-      controls: CONTROLS.melody.guitar,
-      // Opt-in: the engine's voice wander never draws it.
       optIn: true,
     },
   },
@@ -5582,14 +5514,14 @@ export const CATEGORY_LABELS = Object.freeze({
 });
 
 const CATEGORIES = {
-  pad: { warm: 'synth', glass: 'synth', strings: 'strings', choir: 'voice', polysaw: 'synth', guitar: 'plucked' },
+  pad: { warm: 'synth', glass: 'synth', strings: 'strings', choir: 'voice', polysaw: 'synth' },
   bass: {
     sub: 'synth', round: 'synth', breath: 'synth', fingered: 'plucked', sawbass: 'synth',
     acid: 'synth', upright: 'plucked', double: 'plucked', pulse: 'synth',
   },
   melody: {
     pluck: 'synth', bell: 'mallets', flute: 'wind', keys: 'keys', call: 'nature', tines: 'keys',
-    nylon: 'plucked', tape: 'keys', stab: 'keys', string: 'plucked', guitar: 'plucked', sync: 'synth',
+    nylon: 'plucked', tape: 'keys', stab: 'keys', string: 'plucked', sync: 'synth',
   },
   texture: {
     sparkle: 'synth', grains: 'noise', chimes: 'mallets', wash: 'noise', colour: 'noise',
@@ -5604,7 +5536,7 @@ for (const [track, bank] of Object.entries(CATEGORIES)) {
   }
 }
 
-const BAND = new Set([VOICES.pad.guitar, VOICES.melody.guitar, VOICES.bass.double, VOICES.percussion.acoustic]);
+const BAND = new Set([VOICES.bass.double, VOICES.percussion.acoustic]);
 
 /** Load what these tracks' voices play from, before a note asks: a promise, or null for nothing to load. */
 export function prepareVoices(ctx, tracks) {

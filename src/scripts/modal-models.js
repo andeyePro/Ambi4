@@ -1,5 +1,5 @@
 /**
- * modal-models.js — what a double bass, an electric guitar and a drum kit do
+ * modal-models.js — what a double bass and a drum kit do
  * when they are struck, as numbers for modal-kernel.js to play.
  *
  * The numbers are MEASUREMENTS, not sound: each was fitted until the model's
@@ -7,14 +7,16 @@
  * real instrument. No recording is in the app or is needed to play it.
  *
  * Measured from CC0 (public domain) recordings: Karoryfer Samples' Meatbass
- * and Black And Green Guitars, and Virtuosity Drums by Versilian Studios and
+ * and Virtuosity Drums by Versilian Studios and
  * Karoryfer Samples.
  *
  * A STRING is laws, so it plays any pitch: `body` (dB) is how strongly the
  * instrument speaks at each frequency of BANDS, `first` and `rest` how long the
  * two parts of the decay take to fall 60 dB there (`ringBend`: how both change
  * an octave above A2), `share` how much is in the first part, `pluck` where the
- * finger is and `pickup` where the pickup is, both as a fraction of the string.
+ * finger is as a fraction of the string. `grain` is what those laws smooth away:
+ * no two notes of a wooden box speak alike, so each measured pitch (MIDI, then
+ * dB a harmonic) has its own colour, blended between neighbours.
  * A DRUM is its modes and its noise as they are: modal-kernel.js says what the
  * columns mean.
  */
@@ -22,7 +24,7 @@ export const BANDS = Object.freeze([45, 65, 90, 130, 180, 260, 370, 520, 740, 10
 
 export const STRINGS = Object.freeze({
   bass: {
-    pluck: 0.194, pickup: 0, share: 0.803, ringBend: [0.15, -0.62],
+    pluck: 0.194, share: 0.803, ringBend: [0.15, -0.62],
     body: [-19.2, -19.8, -14.3, -20.2, -30, -37.8, -32.8, -41.1, -49.3, -55.3, -77.7, -78.7, -94.7, -119, -68.5, -51.3],
     first: [4.42, 3.49, 2.91, 0.408, 0.213, 5.18, 0.5, 2.07, 0.319, 0.936, 1.04, 1.37, 3.51, 0.284, 0.0686, 0.966],
     rest: [17, 4.29, 1.6, 4.15, 10.8, 0.947, 2.88, 0.888, 0.673, 1.45, 1.78, 0.452, 0.835, 0.449, 0.718, 0.5],
@@ -36,59 +38,31 @@ export const STRINGS = Object.freeze({
       [5000, 1, 0.000238, 0.0117, 0.0469, 0.8],
       [9000, 1, 0.00252, 0.0145, 0.0609, 0.8],
     ],
-  },
-  /** Round, from the neck pickup: the lead. */
-  lead: {
-    pluck: 0.164, pickup: 0.0718, share: 0.461, ringBend: [0.16, 0.08],
-    body: [-62, -23.6, -4.68, -18.4, -13.8, -22.6, -24.8, -32, -37.1, -47, -47, -50.1, -58.8, -59.3, -83.4, -98.3],
-    first: [0.218, 2.38, 20, 20, 1.34, 7.49, 6.06, 9.86, 0.546, 7.07, 1.89, 4.27, 2.72, 0.809, 1.41, 2.36],
-    rest: [0.887, 6.2, 13.8, 19.8, 20, 16.6, 18.5, 6.27, 9.49, 3.87, 5.05, 1.53, 1.27, 2.23, 1.41, 1.12],
-    noise: [
-      [90, 1, 0.00631, 0.0191, 0.0236, 0.8],
-      [180, 1, 0.00116, 0.0203, 0.0526, 0.8],
-      [350, 1, 0.000498, 0.0279, 0.0673, 0.8],
-      [700, 1, 0.00067, 0.00344, 0.0522, 0.8],
-      [1400, 1, 0.000473, 0.0228, 0.169, 0.8],
-      [2800, 1, 0.00134, 0.011, 0.0921, 0.8],
-      [5000, 1, 0.000751, 0.0168, 0.453, 0.8],
-      [9000, 1, 0.000964, 0.0156, 0.0279, 0.8],
-    ],
-  },
-  /** Brighter: the chords. */
-  rhythm: {
-    pluck: 0.209, pickup: 0.077, share: 0.621, ringBend: [0.66, 0.15],
-    body: [-66.6, -50.6, -9.62, -29.2, -20.8, -30.5, -29.3, -34.1, -36.1, -40.4, -47.6, -48, -70.8, -94.4, -107, -103],
-    first: [0.139, 4.77, 20, 20, 1.98, 20, 3.38, 7.49, 2.74, 3.54, 1.15, 1.77, 1.52, 0.463, 1.51, 0.503],
-    rest: [0.997, 9.85, 15.2, 20, 12.3, 20, 12.6, 2.97, 6.16, 2.53, 1.92, 0.62, 3.04, 5.42, 1.05, 0.864],
-    noise: [
-      [90, 1, 0.00473, 0.017, 0.0325, 0.8],
-      [180, 1, 0.00114, 0.0158, 0.239, 0.8],
-      [350, 1, 0.00016, 0.0277, 0.082, 0.8],
-      [700, 1, 0.000598, 0.00386, 0.0731, 0.8],
-      [1400, 1, 0.000358, 0.0264, 0.17, 0.8],
-      [2800, 1, 0.00114, 0.0157, 0.369, 0.8],
-      [5000, 1, 0.00323, 0.00821, 0.543, 0.8],
-      [9000, 1, 0.00148, 0.0242, 0.0463, 0.8],
+    grain: [
+      [24, -14, 9, -2, 2, 9, 4, -12, -11, -15, -1, -15, -15, -15, -15, -15, -15],
+      [27, -7, 7, -3, 5, 12, 2, -2, -8, -11, 1, -5, -15, -15, -15, -15, -1],
+      [30, 1, -3, 6, 12, 12, -12, -1, -5, -1, 0, -10, -15, -15, -15, -9, 2],
+      [33, 1, -8, 1, 2, -1, 5, -3, -15, -8, -8, -3, -15, 1, -14, -2, -10],
+      [36, 8, -7, 5, -1, 12, 1, -12, -15, -8, -4, 10, -1, -10, -10, -3, -13],
+      [39, -2, 2, 2, 4, 10, -9, -10, -8, -4, 10, 2, -15, -7, -15, -6, -4],
+      [42, -15, 12, -7, -13, 12, 7, -8, 7, 1, 6, 2, -14, -11, -5, 0, 6],
+      [45, 3, -11, -3, -7, 7, 7, 3, -6, -12, -4, -7, -11, -10, -12, -4, -3],
     ],
   },
 });
 
 export const DRUMS = Object.freeze({
+  // The measured kick was a small open jazz drum at 83 Hz, which reads as a tom.
+  // Its beater noise is kept over a larger drum with a pillow in it.
   low: {
+    drop: { cents: 700, time: 0.028 },
     modes: [
-      [83.5, 0.945, 0.509, 1.23, 0.9],
-      [228.5, 0.225, 0.526, 1.92, 0.951],
-      [152.3, 0.369, 0.155, 3.37, 0.817],
-      [312, 0.115, 0.473, 3.5, 0.98],
-      [446.8, 0.162, 0.0122, 1.06, 0.78],
-      [547.9, 0.0451, 0.532, 2.57, 0.932],
-      [607.9, 0.0379, 0.101, 0.822, 0.896],
-      [537.6, 0.0283, 0.448, 0.99, 0.99],
-      [599.1, 0.0316, 0.0904, 0.0984, 0.99],
-      [675.3, 0.000316, 2.81, 1.52, 0.795],
-      [836.4, 0.0146, 0.516, 1.88, 0.99],
-      [924.3, 0.024, 0.0186, 2.22, 0.99],
-      [757.3, 0.014, 0.58, 0.931, 0.869],
+      [50, 1, 0.36, 0.6, 0.85],
+      [79, 0.3, 0.12, 0.2, 0.9],
+      [112, 0.16, 0.07, 0.12, 0.9],
+      [168, 0.1, 0.045, 0.08, 0.9],
+      [270, 0.06, 0.03, 0.05, 0.9],
+      [447, 0.08, 0.012, 0.03, 0.9],
     ],
     noise: [
       [57, 1.77, 0.0006, 0.0391, 0.344, 0.809],
@@ -242,23 +216,43 @@ const evened = (modes) => {
  * measured), `position` is the finger.
  */
 export function pluckedNote(model, options) {
-  const { freq, velocity = 0.7, tone = 0 } = options;
-  const tilt = tone + 5 * (velocity - 0.65);
-  const modes = stringModes(model, freq, tilt, options);
+  const { freq, velocity = 0.7, tone = 0, vary = 1 } = options;
+  // Two plucks of one real string: the finger lands elsewhere, softer or harder.
+  // The spread is what eight plucks of each note measured: about 1 dB on the
+  // first harmonics, 5 on the fourteenth, and up to a third in how long each rings.
+  const nudge = () => vary * (Math.random() + Math.random() + Math.random() - 1.5) * 2;
+  const tilt = tone + 5 * (velocity - 0.65) + 0.8 * nudge();
+  const position = (options.position ?? model.pluck) * (1 + 0.1 * nudge());
+  const grain = grainAt(model.grain, 69 + 12 * Math.log2(freq / 440));
+  const modes = stringModes(model, freq * 2 ** ((1.5 * nudge()) / 1200), tilt, { ...options, position }, (k) => grain[k - 1] ?? grain[grain.length - 1])
+    .map(([hz, level, a, b, share], i) => {
+      const ring = Math.exp(nudge() * Math.min(0.3, 0.08 + 0.02 * i));
+      return [hz, level * 10 ** ((nudge() * Math.min(5, 1 + 0.3 * i)) / 20), a * ring, b * ring, share];
+    });
   const gain = evened(modes);
   // The finger is as loud on a high note as on a middle one: evening the
   // string's level up the neck must not lift the finger with it.
-  const touch = 10 ** ((tilt * 1.5) / 20) * Math.min(1, evened(stringModes(model, 220, tilt, options)) / gain);
+  const touch = 10 ** ((tilt * 1.5 + 3 * nudge()) / 20) * Math.min(1, evened(stringModes(model, 220, tilt, options)) / gain);
   return { modes: modes.flat(), noise: model.noise.flatMap(([f, q, level, ...rest]) => [f, q, level * touch, ...rest]), gain };
 }
 
-function stringModes(model, freq, tilt, { ring = 1, position = model.pluck }) {
+/** The colour of the note at `midi`, between the measured pitches either side of it. */
+function grainAt(rows, midi) {
+  const after = rows.findIndex(([at]) => at >= midi);
+  if (after < 0) return rows[rows.length - 1].slice(1);
+  if (after === 0) return rows[0].slice(1);
+  const [low, high] = [rows[after - 1], rows[after]];
+  const u = (midi - low[0]) / (high[0] - low[0]);
+  return low.slice(1).map((db, i) => db * (1 - u) + high[i + 1] * u);
+}
+
+function stringModes(model, freq, tilt, { ring = 1, position = model.pluck }, colour = () => 0) {
   const octaves = Math.log2(freq / 110);
   const modes = [];
   for (let k = 1; k <= 48; k += 1) {
     const hz = freq * k * Math.sqrt(1 + 2e-5 * k * k);
     if (hz > 9500) break;
-    const db = read(model.body, hz) + comb(k, position) + comb(k, model.pickup) + tilt * Math.log2(k);
+    const db = read(model.body, hz) + comb(k, position) + tilt * Math.log2(k) + colour(k);
     if (db < -90) continue;
     modes.push([
       hz, 10 ** (db / 20),
@@ -280,5 +274,6 @@ export function struckDrum(model, { velocity = 0.7, pitch = 1, noise = 1, ring =
     modes: model.modes.flatMap(([f, level, a, b, share]) => [f * pitch, level * bright(f) * spot(), a * ring, b * ring, share]),
     noise: model.noise.flatMap(([f, q, level, a, b, share]) => [f * pitch, q, level * noise * bright(f), a * ring, b * ring, share]),
     gain: 0.6,
+    ...(model.drop ? { drop: model.drop } : {}),
   };
 }

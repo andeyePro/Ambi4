@@ -15,10 +15,6 @@
  *   noise   flat, six numbers a band: centre Hz, Q, level, T60 of the first
  *           part, T60 of the rest, share in the first part
  *   drop    { cents, time }: the pitch starts this far above and falls (a drum)
- *   bend    { cents, time }: the pitch starts this far below and rises (a string)
- *   vibrato { cents, rate, delay }
- *   drive   0–1: a valve amplifier, from clean to breaking up
- *   cab     true for a guitar loudspeaker after it
  *   gain    the level out
  */
 export function createModalNote(options) {
@@ -81,56 +77,15 @@ export function createModalNote(options) {
     nb[at + 8] = fall(b[i * 6 + 4]);
   }
 
-  // -- the loudspeaker: three biquads in series.
-  const cab = [];
-  const biquad = (type, f, q, db) => {
-    const w = (2 * Math.PI * Math.min(f, sr * 0.45)) / sr;
-    const c = Math.cos(w);
-    const alpha = Math.sin(w) / (2 * q);
-    const A = Math.pow(10, (db || 0) / 40);
-    let n;
-    let a0 = 1 + alpha;
-    let a2 = 1 - alpha;
-    if (type === 'low') n = [(1 - c) / 2, 1 - c, (1 - c) / 2];
-    else if (type === 'high') n = [(1 + c) / 2, -(1 + c), (1 + c) / 2];
-    else { n = [1 + alpha * A, -2 * c, 1 - alpha * A]; a0 = 1 + alpha / A; a2 = 1 - alpha / A; }
-    cab.push({ b0: n[0] / a0, b1: n[1] / a0, b2: n[2] / a0, a1: (-2 * c) / a0, a2: a2 / a0, z1: 0, z2: 0 });
-  };
-  if (o.cab) {
-    biquad('high', 85, 0.8);
-    biquad('peak', 2300, 1.1, 5);
-    biquad('peak', 420, 0.9, -3);
-    biquad('low', 4700, 0.75);
-    biquad('low', 5600, 0.6);
-  }
-
-  const drive = Math.min(1, Math.max(0, o.drive || 0));
-  const push = 1 + 14 * drive * drive + 3 * drive;
-  const lean = 0.18 * drive; // a valve is not even: it adds second harmonic
-  const settle = Math.tanh(lean);
-  const makeup = drive > 0 ? 1 / (Math.pow(push, 0.72) * (1 + 1.3 * drive)) : 1;
   const drop = o.drop || null;
-  const bend = o.bend || null;
-  const vib = o.vibrato || null;
-  const moving = Boolean((drop && drop.cents) || (bend && bend.cents) || (vib && vib.cents));
+  const moving = Boolean(drop && drop.cents);
   const gain = o.gain > 0 ? o.gain : 1;
   let n = 0;
-  let dcIn = 0;
-  let dcOut = 0;
 
   const tune = () => {
     const t = n / sr;
     let cents = 0;
     if (drop && drop.cents) cents += drop.cents * Math.exp(-t / Math.max(0.002, drop.time));
-    if (bend && bend.cents) {
-      const u = Math.min(1, t / Math.max(0.01, bend.time));
-      cents -= bend.cents * (1 - u * u * (3 - 2 * u));
-    }
-    if (vib && vib.cents) {
-      const u = Math.min(1, Math.max(0, (t - vib.delay) / 0.25));
-      // A finger pushes a string sharp and lets it back; it cannot go flat.
-      cents += vib.cents * u * (0.5 - 0.5 * Math.cos(2 * Math.PI * vib.rate * (t - vib.delay)));
-    }
     const ratio = Math.pow(2, cents / 1200);
     for (let i = 0; i < live; i++) {
       const w = (2 * Math.PI * Math.min(hz[i] * ratio, sr * 0.48)) / sr;
@@ -161,19 +116,6 @@ export function createModalNote(options) {
         nb[at + 5] *= nb[at + 7];
         nb[at + 6] *= nb[at + 8];
       }
-    }
-    if (drive > 0) {
-      const v = (Math.tanh(y * push + lean) - settle) * makeup;
-      dcOut = v - dcIn + 0.9985 * dcOut;
-      dcIn = v;
-      y = dcOut;
-    }
-    for (let i = 0; i < cab.length; i++) {
-      const s = cab[i];
-      const v = s.b0 * y + s.z1;
-      s.z1 = s.b1 * y - s.a1 * v + s.z2;
-      s.z2 = s.b2 * y - s.a2 * v;
-      y = v;
     }
     return y * gain;
   };
@@ -211,9 +153,7 @@ export function defineModalProcessor(factory) {
         const t = currentTime + i / sampleRate;
         if (t < this.start || t >= this.stop) { out[i] = 0; continue; }
         if (!this.note) this.note = factory(Object.assign({}, this.o, { sampleRate }));
-        // `fade`: a string of a strummed chord starts after the envelope has opened.
-        const fade = this.o.fade > 0 ? Math.min(1, (t - this.start) / this.o.fade) : 1;
-        out[i] = this.note.next() * fade;
+        out[i] = this.note.next();
       }
       return currentTime < this.stop;
     }

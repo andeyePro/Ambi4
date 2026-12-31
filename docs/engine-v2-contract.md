@@ -3750,18 +3750,19 @@ Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
 
 ## The band instruments
 
-`pad.guitar`, `melody.guitar`, `bass.double` and `percussion.acoustic` play
+`bass.double` and `percussion.acoustic` play
 `modal-kernel.js` in an AudioWorklet: every harmonic of a string, and every mode
 of a drum, is a sine wave with its own two-part decay, over short bands of noise
 for the finger or stick. `modal-models.js` holds the numbers, fitted to CC0
 recordings with `sample-match.js`'s ruler and listed there with their sources. No
-recording is in the repository. All four are opt-in, so no other genre's voice
+recording is in the repository. Both are opt-in, so no other genre's voice
 wander draws one.
 
-The strings publish `pluck`: Damping 0.4 and Brightness 0.5 are the instrument as
-measured, and the guitars add `drive` (a valve amplifier), and the melody's
-`vibrato` (notes held over 0.35 s) and `bend` (the chance a note is pushed up from
-a semitone or a tone below). The kit has no `shape1`: its sounds are not
+The bass publishes `pluck`: Damping 0.4 and Brightness 0.5 are the instrument as
+measured. `grain` in its model is each measured pitch's own mix of harmonics, and
+every pluck varies by the spread measured between plucks of one note. The kick is
+tuned to 50 Hz, lower than the drum recorded. A walking line keeps to `WALK_RANGE`
+(MIDI 28 to 47), its roots in the bottom octave. The kit has no `shape1`: its sounds are not
 oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first bar;
 until it is there, or with no AudioWorklet, a plain stand-in plays.
 

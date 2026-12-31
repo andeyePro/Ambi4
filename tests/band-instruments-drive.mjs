@@ -1,5 +1,5 @@
 /**
- * The Electric guitars, the Double bass and the Acoustic kit, rendered by the
+ * The Double bass and the Acoustic kit, rendered by the
  * browser's own AudioWorklet:
  *
  *   npm run build && .vibe/measure.sh local drive tests/band-instruments-drive.mjs
@@ -28,11 +28,10 @@ const PROBE = async (url) => {
   };
   const peakOf = (x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   const rows = [];
-  for (const [set, id, midis] of [['bass', 'double', [28, 40, 52]], ['pad', 'guitar', [48, 60, 72]], ['melody', 'guitar', [55, 69, 84]]]) {
+  for (const [set, id, midis] of [['bass', 'double', [28, 40, 52]]]) {
     for (const midi of midis) {
       const freq = 440 * 2 ** ((midi - 69) / 12);
       const still = JSON.parse(JSON.stringify(VOICES[set][id].defaults));
-      if ('bend' in still.pluck) Object.assign(still.pluck, { bend: 0, vibrato: 0 });
       let peak = 0;
       for (const velocity of [0.2, 0.7, 1]) peak = Math.max(peak, peakOf(await render(set, id, { midi, velocity }, still)));
       const x = await render(set, id, { midi }, still);
@@ -43,14 +42,13 @@ const PROBE = async (url) => {
     }
     const difference = async (over) => {
       const base = JSON.parse(JSON.stringify(VOICES[set][id].defaults));
-      if ('bend' in base.pluck) Object.assign(base.pluck, { bend: 0, vibrato: 0 });
       const moved = JSON.parse(JSON.stringify(base)); Object.assign(moved.pluck, over);
       const [a, b] = [await render(set, id, { midi: midis[1] }, base), await render(set, id, { midi: midis[1] }, moved)];
       let d = 0; let p = 0; for (let i = 0; i < a.length; i++) { d += (a[i] - b[i]) ** 2; p += a[i] ** 2; }
       return Math.sqrt(d / p);
     };
     const nothing = await difference({});
-    for (const over of [{ damping: 1 }, { brightness: 1 }, { position: 0.5 }, ...(set === 'bass' ? [] : [{ drive: 1 }]), ...(set === 'melody' ? [{ vibrato: 1 }, { bend: 1 }] : [])]) {
+    for (const over of [{ damping: 1 }, { brightness: 1 }, { position: 0.5 }]) {
       rows.push({ voice: `${set}.${id}`, dial: Object.keys(over)[0], moved: await difference(over), nothing });
     }
   }

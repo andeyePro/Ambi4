@@ -186,9 +186,6 @@ export function describePatch({ engineType = '', patch, controls = true, detuneM
         if (allowed(controls, 'pluck', 'brightness') && br !== null) source.push(`brightness ${show(k.brightness, fmt.pct)}`);
         const ps = mid(k.position);
         if (allowed(controls, 'pluck', 'position') && ps !== null) source.push(`plucked ${show(k.position, fmt.pct)} along`);
-        for (const [key, word] of [['drive', 'amplifier driven'], ['vibrato', 'vibrato'], ['bend', 'bent up to']]) {
-          if (allowed(controls, 'pluck', key) && mid(k[key]) !== null) source.push(`${word} ${show(k[key], fmt.pct)}`);
-        }
         break;
       }
       const m = patch.modal || {};
@@ -358,7 +355,6 @@ export function printableNumbers(patch) {
   add(modp.hardness, fmt.times); add(modp.damping, fmt.times);
   const plk = (patch && patch.pluck) || {};
   add(plk.damping, fmt.pct); add(plk.brightness, fmt.pct); add(plk.position, fmt.pct);
-  add(plk.drive, fmt.pct); add(plk.vibrato, fmt.pct); add(plk.bend, fmt.pct);
   const pls = (patch && patch.pulse) || {};
   add(pls.width, fmt.pct); add(pls.ratio, fmt.times);
   const addp = (patch && patch.additive) || {};

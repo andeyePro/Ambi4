@@ -116,7 +116,6 @@ const VOICES: Record<string, [string, string][]> = {
     ['strings', 'Strings'],
     ['choir', 'Choir'],
     ['polysaw', 'Poly saw'],
-    ['guitar', 'Electric guitar'],
   ],
   bass: [
     ['sub', 'Sub'],
@@ -140,7 +139,6 @@ const VOICES: Record<string, [string, string][]> = {
     ['tape', 'Worn keys'],
     ['stab', 'Organ stab'],
     ['string', 'Plucked string'],
-    ['guitar', 'Electric guitar'],
     ['sync', 'Sync lead'],
   ],
   texture: [
@@ -1614,9 +1612,9 @@ const VOICES: Record<string, [string, string][]> = {
     // Voice ids → display names, mirroring the frontmatter's <option> labels
     // (the page never imports engine-voices.js just for names).
     const VOICE_LABELS = {
-      pad: { warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', guitar: 'Electric guitar' },
+      pad: { warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw' },
       arp: { softPluck: 'Soft pluck', crystal: 'Crystal', marimba: 'Marimba', muted: 'Muted comp', string: 'Plucked string' },
-      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', string: 'Plucked string', guitar: 'Electric guitar', sync: 'Sync lead' },
+      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', string: 'Plucked string', sync: 'Sync lead' },
       bass: { sub: 'Sub', round: 'Round', breath: 'Breath', fingered: 'Fingered', sawbass: 'Saw bass', acid: 'Squelch', upright: 'Upright', double: 'Double bass', pulse: 'Pulse bass' },
       texture: {
         sparkle: 'Sparkle',
@@ -1840,7 +1838,6 @@ const VOICES: Record<string, [string, string][]> = {
       'fm.ratio': 'Ratio', 'fm.depth': 'Depth', 'fm.bite': 'Bite',
       'additive.stretch': 'Stretch', 'modal.material': 'Material', 'modal.hardness': 'Hardness', 'modal.damping': 'Damping',
       'pluck.damping': 'Damping', 'pluck.brightness': 'Brightness', 'pluck.position': 'Position',
-      'pluck.drive': 'Drive', 'pluck.vibrato': 'Vibrato', 'pluck.bend': 'Bend',
       'pulse.width': 'Width', 'pulse.ratio': 'Sync ratio', 'pulse.slave': 'Synced wave',
     };
     /** A voice dial's name on screen, from its `section.field`. */

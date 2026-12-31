@@ -4902,6 +4902,8 @@ const BASS_MIN_NOTE = 0.06;
  * a bass at all.
  */
 const BASS_RANGE = Object.freeze({ low: 28, high: 55 });
+/** Where a walking line lives: a double bass's lower strings, E1 to B2, with every root in its bottom octave. */
+const WALK_RANGE = Object.freeze({ low: 28, high: 47 });
 
 /**
  * v0.0.245 — why a pitched note was chosen: the `source` on a 'note' event,
@@ -12727,7 +12729,8 @@ export function createEngine(initialParams, options = {}) {
   /** `chord` as walking-bass.js reads it, in the bar `shape` ({ mode, scale, rootPc }). */
   function walkChord(chord, shape = bar) {
     const steps = scaleOf(chord, shape.mode, shape.scale);
-    const root = bassRoot(chord, shape.rootPc, steps);
+    let root = bassRoot(chord, shape.rootPc, steps);
+    while (root >= WALK_RANGE.low + 12) root -= 12;
     const fifth = bassFifth(chord, steps);
     const pcOf = (n) => ((n % 12) + 12) % 12;
     const third = scaleDegreeToMidi(chord.degree + triadSteps(chord)[1], steps, shape.rootPc);
@@ -12776,7 +12779,7 @@ export function createEngine(initialParams, options = {}) {
       const beats = [from, ...bar.starts.filter((start) => start > from + 0.2 && start < to - 0.2)];
       const over = walkChord(chord);
       const barsIn = from === 0 ? rule.barsIn : 0;
-      const opening = (n) => walkOpening({ seed: walkHash('opening', at.line, n), chord: over, barsIn: n, ...BASS_RANGE });
+      const opening = (n) => walkOpening({ seed: walkHash('opening', at.line, n), chord: over, barsIn: n, ...WALK_RANGE });
       const next = last ? rule.ahead : nextChordFrom(from);
       // Where nobody can know the next chord the line comes back to this one.
       const into = next.beat !== null && next.chord ? walkChord(next.chord) : over;
@@ -12791,7 +12794,7 @@ export function createEngine(initialParams, options = {}) {
         arrives: next.beat !== null,
         slide: rule.slide,
         skips: rule.skips,
-        ...BASS_RANGE,
+        ...WALK_RANGE,
       });
       const jitter = seededStream(where);
       const add = (beat, midi, source, level, held) => events.push({
@@ -12829,7 +12832,7 @@ export function createEngine(initialParams, options = {}) {
     const chord = walkChord(target, r.bar);
     const { line, skips } = walkLine({
       seed: walkHash('jam', r.number, Math.round((from - r.time) / r.spb)),
-      count: Math.max(1, beats.length), start: chord.root, target: chord.root, chord, targetFifth: chord.fifth, skips: 1, ...BASS_RANGE,
+      count: Math.max(1, beats.length), start: chord.root, target: chord.root, chord, targetFifth: chord.fifth, skips: 1, ...WALK_RANGE,
     });
     beats.forEach(({ note }, i) => pitches.set(note, line[i]));
     for (const { note, at } of notes) {
@@ -15397,7 +15400,7 @@ export function createEngine(initialParams, options = {}) {
           if (isRunning || !ctx) return;
         }
       }
-      // A guitar's first note must be a guitar: its sound is ready before bar 1.
+      // A double bass's first note must be one: its sound is ready before bar 1.
       const loading = prepareVoices?.(ctx, params.tracks);
       if (loading) {
         await Promise.race([loading, new Promise((done) => { setTimeout(done, PREPARE_WAIT_MS); })]);
