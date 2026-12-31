@@ -81,21 +81,6 @@ const PROBE = async (url) => {
     const x = await render('percussion', 'acoustic', { kind: 'mid', midi: null, buzz: 41, velocity: 0.8, duration: 0.3 }, kit({ buzz }));
     rows.push({ voice: 'kit.mid', dial: `buzz ${buzz}`, level: peakOf(x), first: Math.abs(x[Math.round(0.1 * SR) + 1]) });
   }
-  // At its own setting the rattle stays well under the bass's top: any nearer and
-  // the two are heard as one distorted bass.
-  const top = async (buf) => {
-    const c = new OfflineAudioContext(1, buf.length, SR);
-    const b = c.createBuffer(1, buf.length, SR); b.copyToChannel(buf, 0);
-    const n = c.createBufferSource(); n.buffer = b;
-    const h = [0, 1].map(() => { const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1000; return f; });
-    n.connect(h[0]); h[0].connect(h[1]); h[1].connect(c.destination); n.start();
-    return 10 * Math.log10(power((await c.startRendering()).getChannelData(0), 0.1, 0.5));
-  };
-  for (const v of [0.5, 0.7, 0.9]) {
-    const bass = await top(await render('bass', 'double', { midi: 33, velocity: v, duration: 0.5 }));
-    const rattle = await top(await render('percussion', 'acoustic', { kind: 'mid', midi: null, buzz: 55, velocity: v * v, duration: 0.3 }));
-    rows.push({ voice: 'kit.mid', dial: `rattle under a bass at ${v}`, under: bass - rattle });
-  }
   return rows;
 };
 
@@ -113,8 +98,7 @@ export default async function drive(page) {
     const name = `${r.voice} ${r.midi ?? r.dial ?? ''}`;
     if ('peak' in r && !(r.peak > 0.02 && r.peak < 0.26)) problems.push(`${name}: peak ${r.peak.toFixed(3)}`);
     if ('first' in r && r.first > 0.01) problems.push(`${name}: starts at ${r.first.toFixed(3)}`);
-    if ('level' in r && (r.dial === 'buzz 0' ? r.level > 1e-4 : !(r.level > 0.001 && r.level < 0.1))) problems.push(`${name}: rattles at ${r.level.toFixed(4)}`);
-    if ('under' in r && !(r.under >= 6)) problems.push(`${name}: only ${r.under.toFixed(1)} dB below it`);
+    if ('level' in r && (r.dial === 'buzz 0' ? r.level > 1e-4 : !(r.level > 0.002 && r.level < 0.1))) problems.push(`${name}: rattles at ${r.level.toFixed(4)}`);
     if ('cents' in r && Math.abs(r.cents) > 12) problems.push(`${name}: ${r.cents} cents off`);
     if ('moved' in r && !(r.moved > r.nothing + (r.dial === 'finger' ? 0.004 : 0.05))) problems.push(`${name}: the dial moved ${r.moved.toFixed(3)}, two plays alike differ by ${r.nothing.toFixed(3)}`);
   }

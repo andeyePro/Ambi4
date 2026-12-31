@@ -941,7 +941,6 @@ export function createTrackEditor(page) {
             handle.el,
             `Chance: how likely ${page.TRACK_LABELS[track]} is to move to another voice from its pool, at each bar, section or piece (the When beside it). 0 reads Hold and keeps the voice you picked for good; at the left detent it follows this track's Randomness dial.`
           );
-          handle.live = (now) => 1 + now.spreads.voiceWander * 20;
           if (knobs) knobs.push(handle);
           built = true;
         } catch {
@@ -1079,7 +1078,6 @@ export function createTrackEditor(page) {
           bays: spec.spread ? undefined : walkBays(track, DIAL_WALK_KEY[dial]),
         });
         describe(handle.el, hint);
-        handle.live = ({ now, spreads }) => (dial in now ? now[dial] : spreads[dial]) ?? null;
         if (knobs) knobs.push(handle);
         return;
       } catch {
@@ -1245,7 +1243,6 @@ export function createTrackEditor(page) {
           bays: walkBays(track, 'glide'),
         });
         describe(handle.el, GLIDE_HINT);
-        handle.live = ({ now }) => now.glide;
         if (knobs) knobs.push(handle);
         return;
       } catch {
@@ -1500,9 +1497,10 @@ export function createTrackEditor(page) {
         describe(handle.el, hint);
         // v0.0.272: the live mark on a spread Swing/Density. The engine
         // reports the value in the param's own units; this dial's are the
-        // 22-position raw scale, so `live` carries it across (unrounded
+        // 22-position raw scale, so liveMap carries it across (unrounded
         // — a walk sits between steps).
-        handle.live = (now) => 1 + (clamp(now[key], 0, max) / max) * (FEEL_STEPS - 1);
+        handle.liveField = key;
+        handle.liveMap = (v) => 1 + (clamp(v, 0, max) / max) * (FEEL_STEPS - 1);
         if (knobs) knobs.push(handle);
         return;
       } catch {
@@ -1601,7 +1599,6 @@ export function createTrackEditor(page) {
           bays: walkBays(track, 'dissonance'),
         });
         describe(handle.el, DISSONANCE_HINT);
-        handle.live = ({ dissonance }) => dissonance ?? null;
         if (knobs) knobs.push(handle);
         return;
       } catch {
@@ -4496,8 +4493,7 @@ export function createTrackEditor(page) {
               handle.set(isPlainObject(v) ? v : Number(v));
               // The " · auto" tag rides on the dial's own label, so the
               // cell does not grow a line while auto is choosing.
-              // The first node only: the live "now" sits inside the label too.
-              if (labelEl) labelEl.firstChild.textContent = auto ? `${labelText} · auto` : labelText;
+              if (labelEl) labelEl.textContent = auto ? `${labelText} · auto` : labelText;
             },
           };
         } catch {
@@ -5675,18 +5671,6 @@ export function createTrackEditor(page) {
         cell,
         ghostValue === null ? withBays : { ...withBays, ghostValue }
       );
-      // Where a spread stands in the note being played, in this dial's own
-      // units. A sound of the kit reports only once it has been struck.
-      if (field && track) {
-        const [section, key] = field.split('.');
-        const kind = ghost?.kind;
-        handle.live = (_, resolved) => {
-          const patch = kind ? resolved.kinds[kind] : resolved.patches[track];
-          if (!patch) return undefined;
-          const at = (kind && section === 'adsr' ? patch.kindAdsr?.[key] : undefined) ?? patch[section]?.[key];
-          return typeof at === 'number' ? (ghostMap ? ghostMap(at) : at) : null;
-        };
-      }
       knobs.push(handle);
       // v0.0.172: every dial says what you will hear, from its registry
       // row — the same tooltip-and-description the sculpt dials have had
@@ -7615,7 +7599,6 @@ export function createTrackEditor(page) {
           return box ? box[key] : undefined;
         };
         ghost = {
-          kind: kitKind,
           refreshers: ghostRefreshers,
           get: (field) => readPath(common, field),
           isOverridden: (field) => readPath(kindOverride(kitKind), field) !== undefined,

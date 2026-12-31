@@ -1326,9 +1326,6 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       the snare rattles softly under the loud bass notes, and Buzz in the kit's
       editor sets how much. Kicks, snares and hats differ from hit to hit (Vary),
       and some kicks are short and dry (Bury).
-- [ ] 12-Bar Blues: press Finish. The band plays two bars of turnaround, slows,
-      and lands on one chord together, which rings and fades. In Rules, clear
-      Ending: Finish now closes on a plain chord at the next bar.
 - [ ] 12-Bar Blues: the lead and the bass sound like one band. In Rules, Listens
       on the melody and bass rows at 0 lets each play its own part; at 100 the
       lead lands with the bass, and the bass fills where the lead rests.

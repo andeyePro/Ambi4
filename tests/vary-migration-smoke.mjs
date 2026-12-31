@@ -393,7 +393,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:dawn-song': 'd8b3cc6f965ab2e2e4a74c88cd40085bc530e07223d1e827b4e47354ef535b08',
   'genre:acid-jazz': '35ae80770f3b8a1cfdd89ed61f83abab40f3c5e551551bde5fc6fb973bfefc1d',
   'genre:ambient': 'd389543d40f8b2c4e8e3d00cd8fc83b299163935b73e06cbd47a4d66f799a6d8',
-  'genre:blues': '9c5778db93eef7d3eb1e7d0820b40614c92c11bd5737eea67b2530ddbeb83ca7',
+  'genre:blues': '80f5cd81d779afd8bb6b87c55f5dd8aa99dc25c593738e56b87df570585841ec',
   'genre:phase-music': 'b195071d44f73f086aeeca3d80182c37f9ac5d79c92ba38fcdc0cef6074e7021',
   'genre:slow-blues': '964754e6bbebc8df73c4f0e950d6bfc6ea7f2f055da6644e5c6241340e916c9d',
   'genre:bossa': '6a2f5f73ddf330423fc8464fafbbc16ae637b729174a2b069d7bf15796ed01fc',

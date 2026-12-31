@@ -1141,7 +1141,7 @@ export function createKnob(container, options) {
     liveStale = false;
     // Only meaningful inside a span: in single mode the main pointer already
     // IS the live value, and a second mark on top of it would be noise.
-    if (liveValue == null || mode !== 'range' || value === valueMax) {
+    if (liveValue == null || mode !== 'range') {
       // Most dials have no live mark, and every redraw of every dial passes here.
       if (liveDrawn) {
         liveDrawn = false;
