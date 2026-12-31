@@ -31,7 +31,8 @@
  *                (every patch field is 'voice'; v0.0.249 added the first
  *                'master' and 'track' rows, `master.drive` and `track.drive`,
  *                keyed by their own prefix rather than `patch.` — bus rows
- *                join the table as their phases land)
+ *                join the table as their phases land; `polish.glue` and
+ *                `polish.tone` are 'master' rows living at params.polish)
  * - `sampling` — when a stepped modulation source fires for this parameter
  *                ('bar' is the walk every build has had; the four legal
  *                values are reserved below)
@@ -79,7 +80,7 @@ const SYNC_SLAVES = Object.freeze(['saw', 'pulse']);
  */
 export const RESERVED_TOKENS = Object.freeze({
   pathLevels: Object.freeze(['dial', 'voice', 'instrument', 'track', 'bus', 'master']),
-  modulationSources: Object.freeze(['env', 'lfo', 'macro']),
+  modulationSources: Object.freeze(['env', 'lfo', 'macro', 'param']),
   utilityModules: Object.freeze(['sh', 'mix', 'mul', 'slew']),
   sampling: Object.freeze(['note', 'bar', 'chord', 'section']),
   stepRules: Object.freeze(['absolute', 'walk', 'up', 'down', 'pingpong', 'cycle']),
@@ -173,7 +174,7 @@ export const PARAM_REGISTRY = Object.freeze({
   // index law (`f * (1.5 + 2.5 * v)` and the like), so 1 is the voice as
   // shipped and no flat field could have reproduced it.
   'patch.fm.ratio': number(0.25, 16, { curve: 'log', hint: 'How fast the modulator wobbles the carrier, as a multiple of the note: whole numbers sound harmonic and organ-like, in-between numbers ring like bells and metal.' }),
-  'patch.fm.depth': number(0, 4, { hint: 'How hard the wobble drives the tone: none is a plain sine, 1 is the voice as shipped, more adds brightness and grit.' }),
+  'patch.fm.depth': number(0, 4, { hint: 'How hard the wobble drives the tone: none is a plain sine, 1 is this voice’s own sound, more adds brightness and grit.' }),
   'patch.fm.bite': number(0.02, 4, { curve: 'log', unit: 's', hint: 'How long the brightness lasts after the note starts: short is a snap that mellows at once, long stays bright into the tail.' }),
   // v0.0.176 — the Additive engine section (docs/synthesis-programme.md § 2,
   // unit 5): drawbars. Read only by a voice whose defaults publish
@@ -195,7 +196,7 @@ export const PARAM_REGISTRY = Object.freeze({
   'patch.additive.p6': number(0, 2, { hint: 'The sixth partial this voice is built from (three octaves up on the organ stab): pure top, air and edge.' }),
   'patch.additive.p7': number(0, 2, { hint: 'The seventh partial this voice is built from, higher still: more edge.' }),
   'patch.additive.p8': number(0, 2, { hint: 'The eighth partial this voice is built from, the highest: pure top and air.' }),
-  'patch.additive.stretch': number(-0.1, 0.1, { hint: 'Pulls the upper partials further from where this voice puts them: zero is the voice as made, right goes sharp and bell-like, left flat and dull.' }),
+  'patch.additive.stretch': number(-0.1, 0.1, { hint: 'Pulls the upper partials further from where this voice puts them: zero is this voice’s own sound, right goes sharp and bell-like, left flat and dull.' }),
   // v0.0.177 — the Modal engine section (docs/synthesis-programme.md § 2,
   // unit 6): a struck object. Read only by a voice whose defaults publish
   // `modal` (chimes, marimba). Material picks the overtone table — the
@@ -216,12 +217,17 @@ export const PARAM_REGISTRY = Object.freeze({
   'patch.pluck.damping': number(0, 1, { hint: 'How long the string rings: free and long at the left, muted at the right as if a palm rests on it.' }),
   'patch.pluck.brightness': number(0, 1, { hint: 'The tone of the string: dark and soft like a thumb at the left, bright and twangy like a pick at the right.' }),
   'patch.pluck.position': number(0.05, 0.5, { hint: 'Where the string is plucked: near the bridge at the left is thin and nasal, the middle at the right is round and hollow.' }),
+  'patch.pluck.finger': number(0, 1, { hint: 'How much of the finger you hear as it leaves the string: none at the left, a breathy brush on every note at the right.' }),
+  // How the acoustic kit is played.
+  'patch.strike.vary': number(0, 1, { hint: 'How much one hit differs from the next, in where it lands, how it rings and how bright it is. None at the left repeats the same hit.' }),
+  'patch.strike.bury': number(0, 1, { hint: 'How often the kick\u2019s beater stays pressed into the head, for a short, dry thump, rather than bouncing off and letting the drum ring.' }),
+  'patch.strike.buzz': number(0, 1, { hint: 'How loudly the snare\u2019s wires rattle when the bass plays, as they do when a band shares a room. It needs the bass and the kit playing.' }),
   // The Pulse & sync section (docs/synthesis-programme.md § 2, the "PWM,
   // hard sync" row): a band-limited oscillator on an AudioWorklet
   // (src/scripts/pulse-kernel.js). Read only by a voice whose defaults
   // publish `pulse`, and only the fields it publishes: Pulse bass has Width,
-  // Sync lead has Ratio, Slave and Width (which shapes it only on a pulse
-  // slave, as its hint says). Ratio is the slave's frequency over the note,
+  // Sync lead has Ratio, Synced wave (`slave` on the wire) and Width (which
+  // shapes it only on a synced pulse, as its hint says). Ratio is the slave's frequency over the note,
   // three octaves on a log dial.
   'patch.pulse.width': number(0.05, 0.95, { hint: 'How wide the pulse is: thin and nasal near either end, hollow and square in the middle. On a synced saw it does nothing.' }),
   'patch.pulse.ratio': number(1, 8, { curve: 'log', hint: 'The synced pitch over the note: 1 is a plain tone, higher drags a bright, vocal peak up through the harmonics.' }),
@@ -251,6 +257,15 @@ export const PARAM_REGISTRY = Object.freeze({
   'track.octaveWander': number(...DIAL_DOMAIN.octaveWander, { scope: 'track', hint: 'How often a note jumps an octave up or down. At Auto it follows the track\'s Randomness.' }),
   'track.voiceWander': number(...DIAL_DOMAIN.voiceWander, { scope: 'track', hint: 'How likely the track is to wander to another of its voices at each bar, when no voice rule says otherwise. At Auto it follows the track\'s Randomness.' }),
   'track.passingNotes': number(...DIAL_DOMAIN.passingNotes, { scope: 'track', hint: 'How often a note steps to its neighbour in the scale on the way: a passing tone, always in key. Dissonance decides first; this adds in-key steps to the notes it leaves alone.' }),
+  // Polish (TODO.md "Default-sound improvements that are actually cheap"):
+  // the master's glue compressor and tilt EQ, `params.polish.glue` and
+  // `params.polish.tone`. Sparse like Drive — absent at 0, and 0 builds no
+  // node — and the third Polish dial, warmth, IS master.drive: one saturator
+  // on the master, not two. Not rangeable, for Drive's reason: a compressor
+  // or a tilt that wandered bar to bar would pump the mix, and a refused span
+  // says so rather than playing its midpoint.
+  'polish.glue': number(0, 1, { scope: 'master', rangeable: false, hint: 'Gently squeezes the whole mix so it sits together: off at the left, the loud moments pulled down further to the right. Quiet passages keep their level.' }),
+  'polish.tone': number(-1, 1, { scope: 'master', rangeable: false, hint: 'Tilts the whole mix: darker and fuller to the left, brighter and lighter to the right, untouched in the middle.' }),
 });
 
 /** The rows of one patch section, as [field, row] pairs in table order. */

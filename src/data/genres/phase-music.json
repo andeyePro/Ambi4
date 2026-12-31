@@ -1,0 +1,189 @@
+{
+  "slug": "phase-music",
+  "name": "Phase Music",
+  "cluster": 1,
+  "oneLiner": "One short pattern on two marimbas, one a shade faster, so they drift apart and come back together.",
+  "essence": {
+    "bpm": [
+      66,
+      84
+    ],
+    "swing": [
+      0,
+      0
+    ],
+    "timeSignatures": [
+      {
+        "value": "4/4",
+        "weight": 1
+      }
+    ],
+    "modes": [
+      {
+        "value": "dorian",
+        "weight": 0.4
+      },
+      {
+        "value": "mixolydian",
+        "weight": 0.3
+      },
+      {
+        "value": "lydian",
+        "weight": 0.3
+      }
+    ],
+    "chordLanguage": {
+      "progressionGrammar": [
+        "I",
+        "I ii"
+      ],
+      "substitutionRules": [],
+      "extensionBias": 0.2,
+      "harmonicRhythm": [
+        {
+          "value": 8,
+          "weight": 1
+        }
+      ]
+    },
+    "grooveGrammar": {
+      "anchorPatterns": [
+        "x-x-x-x-x-x-x-x-",
+        "xxxxxxxxxxxxxxxx"
+      ],
+      "syncopationCells": [],
+      "articulation": [
+        "even"
+      ],
+      "pocketMs": [
+        0,
+        3
+      ]
+    },
+    "instrumentation": {
+      "perTrack": {
+        "pad": {
+          "state": "auto",
+          "voice": "warm",
+          "voiceRule": {
+            "chance": null,
+            "when": "section",
+            "order": "weight",
+            "pool": [
+              {
+                "id": "warm",
+                "weight": 1
+              }
+            ]
+          },
+          "level": 0.45,
+          "randomness": 0.15
+        },
+        "arp": {
+          "state": "on",
+          "voice": "marimba",
+          "voiceRule": {
+            "chance": null,
+            "when": "section",
+            "order": "weight",
+            "pool": [
+              {
+                "id": "marimba",
+                "weight": 1
+              }
+            ]
+          },
+          "level": 1,
+          "randomness": 0.1,
+          "entersAt": 0
+        },
+        "melody": {
+          "state": "off",
+          "voice": "keys",
+          "voiceRule": {
+            "chance": null,
+            "when": "section",
+            "order": "weight",
+            "pool": [
+              {
+                "id": "keys",
+                "weight": 1
+              }
+            ]
+          },
+          "level": 0.3,
+          "randomness": 0.2
+        },
+        "bass": {
+          "state": "off",
+          "voice": "sub",
+          "level": 0.3,
+          "randomness": 0.1
+        },
+        "texture": {
+          "state": "off",
+          "voice": "sparkle",
+          "level": 0.09,
+          "randomness": 0.2
+        },
+        "percussion": {
+          "state": "off",
+          "voice": "hand",
+          "voiceRule": {
+            "chance": null,
+            "when": "section",
+            "order": "weight",
+            "pool": [
+              {
+                "id": "hand",
+                "weight": 1
+              }
+            ]
+          },
+          "level": 0.3,
+          "randomness": 0.1
+        }
+      },
+      "reverbTail": 1.5
+    },
+    "energyArc": [
+      {
+        "value": "waves",
+        "weight": 1
+      }
+    ],
+    "dissonanceRange": [
+      0,
+      0.1
+    ],
+    "densityBias": 1,
+    "process": {
+      "arpPhase": 0.8,
+      "arpFigure": {
+        "rate": "1/16",
+        "pattern": "updown",
+        "octaves": 2,
+        "steps": "xxxxxxxxxxxxxxxx"
+      }
+    }
+  },
+  "fallbackLists": {
+    "grooves": [
+      {
+        "low": "x--x---x--x-x---",
+        "mid": "--x-xx--x--x--xx",
+        "high": "x-xx-xx-x-xx-xx-"
+      },
+      {
+        "low": "x--x---x--x-x---",
+        "mid": "x-xx--x--x--xx--",
+        "high": "x-xx-xx-x-xx-xx-"
+      },
+      {
+        "low": "x--x---x--x-x---",
+        "mid": "x--x--x--xx--x-x",
+        "high": "x-xx-xx-x-xx-xx-"
+      }
+    ]
+  }
+}

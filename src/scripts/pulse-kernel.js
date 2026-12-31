@@ -292,3 +292,6 @@ export const PULSE_PROCESSOR = 'ambi4-pulse-osc';
 export function pulseWorkletSource() {
   return `(${definePulseProcessor.toString()})(${createPulseOscillator.toString()});\n`;
 }
+
+/** What engine-voices asks every kernel for. */
+export { pulseWorkletSource as source, PULSE_PROCESSOR as processor };

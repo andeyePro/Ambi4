@@ -47,14 +47,34 @@
  *   chordLanguage.extensionBias  → params.complexity, blended with the colour
  *                                  the expanded progression actually asks for
  *   chordLanguage.modeNumerals   → the seed's numerals rewritten in the drawn
- *                                  mode only (v0.0.317; no draw — modeNumeral)
+ *                                  mode only (v0.0.317; no draw — modeNumeral);
+ *                                  a numeral the map does not name that lands
+ *                                  on the mode's diminished chord is steered
+ *                                  a third down (v0.0.319; no draw — steerNumeral)
+ *   chordLanguage.chordsAs       → how the grammar is read (no draw). 'scale',
+ *                                  or absent: every chord stacked from the
+ *                                  drawn mode, as all of the above. 'written':
+ *                                  every symbol sounds as it says
+ *                                  (written-chords.js); each seed slot carries
+ *                                  its root and quality, and modeNumerals and
+ *                                  the diminished steer do not apply
+ *   chordLanguage.changes        → params.harmony.changes, a song form and the
+ *                                  odds of its rules (chord-changes.js), and
+ *                                  params.harmony.seed, the first chords made
+ *                                  from it (one draw, last of all; only where
+ *                                  chordsAs is 'written', and then the
+ *                                  grammar's rows are drawn but not played)
  *   chordLanguage.hookRule       → params.harmony.hookRule (v0.0.316; pass-
  *                                  through, no draw — the engine sanitises it)
  *   grooveGrammar                → the kit grid and the bass's params — below
  *   instrumentation.perTrack     → params.tracks[*].state/voice/level/randomness
+ *                                  (an Auto track with no rung of its own that
+ *                                  the drawn arc never reaches gets one it can:
+ *                                  reachAutoTracks, open question 50; no draw)
  *   instrumentation.reverbTail   → params.reverbTail
  *   essence.process.arpPhase     → params.arp.phase (v0.0.217; sparse, no draw)
  *   essence.process.arpAdditive  → params.arp.additive (v0.0.228; sparse, no draw)
+ *   essence.process.arpFigure    → params.arp's mode, rate, pattern, octaves, steps
  *   instrumentation.patches      → params.patches (pass-through; engine clamps)
  *   essence.dissonanceRange      → params.tracks[tuned].dissonance, as a RANGE
  *   essence.densityBias          → params.tracks[*].density on the five tracks
@@ -147,6 +167,7 @@
  */
 
 import {
+  AUTO_THRESHOLDS,
   BASS_POCKET,
   HARMONY_RHYTHMS,
   HOOK_MAX_CHORDS,
@@ -154,15 +175,32 @@ import {
   PERCUSSION_LANES,
   SCALES,
   SEQUENCER_STEP_COUNT,
+  ENTERS_AT_RANGE,
+  WALKING_FIELDS,
+  ARP_PATTERNS,
+  ARP_RATES,
+  MELODY_FEEL,
+  PAD_FEEL,
+  cleanStabs,
   STRUCTURES,
   TIME_SIGNATURES,
   TRACK_ORDER,
   TRACK_STATES,
   TUNED_TRACKS,
+  consonantDegree,
   diminishedDegree,
+  ladderEnergy,
+  parseWrittenChord,
+  resolveStructure,
+  writtenSlot,
   sanitiseParams,
+  seededStream,
+  sectionAtBar,
   sequencerStepsPerBar,
 } from './ambient-engine.js';
+import { scaleCentsOf } from './melody-scales.js';
+import { cleanChanges, makeChanges } from './chord-changes.js';
+import { complexityFromEnergy } from './energy-map.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const round3 = (v) => Math.round(v * 1000) / 1000;
@@ -337,11 +375,15 @@ function seedPool(grammar) {
  * new age's "this chord must never survive"). One consequence is deliberate
  * and left alone: bossa's `V7 → V13` now fires on its `v7`, which is the rule
  * its director wrote.
+ *
+ * As written, case and accidental are part of the chord (VI7 is not vi7), so
+ * `from` must name the same chord.
  */
-function substituteToken(token, rules, rng) {
+function substituteToken(token, rules, rng, written = false) {
+  const plain = (text) => (written ? parseWrittenChord(text)?.token ?? String(text) : String(text).toLowerCase());
   for (const rule of rules) {
     if (!isObject(rule) || typeof rule.from !== 'string' || typeof rule.to !== 'string') continue;
-    if (rule.from.toLowerCase() !== String(token).toLowerCase()) continue;
+    if (plain(rule.from) !== plain(token)) continue;
     if (rng() < numberOr(rule.prob, 0)) return rule.to;
   }
   return token;
@@ -367,14 +409,84 @@ function modeNumeral(token, map) {
 }
 
 /**
+ * v0.0.319 (added-mode dim): the same answer for a mode NOBODY wrote a
+ * stand-in for. A person who adds dorian to Lofi Beats in the Rules panel
+ * gets its vi7 on C dorian's diminished sixth degree, Am7b5 — the chord the
+ * owner called "unlistenable" — because modeNumerals only names the modes the
+ * genre's author thought of. So a numeral the drawn mode's map does NOT name,
+ * landing on a diminished chord, is steered the way the engine steers its own
+ * walk (ambient-engine.js consonantDegree): to the chord a third below, the
+ * one it is the upper three notes of (dorian vi → IV, ionian vii → V), then
+ * the nearest neighbours. Numeral only, case and suffix kept, no draw.
+ * Generic: no mode, genre or numeral is named here.
+ *
+ * Returns `{ token, from, to, named }`: the token to play, and when it was
+ * steered the degrees it moved between (else `to` is null). `written` is the
+ * token before the map, which is what the map is keyed on. A numeral the map
+ * DOES name (`named`) is the person's own answer and is played as the map
+ * says, even onto a diminished chord. Degree 0 is never moved (a person who picks locrian
+ * picked its tonic), nor is a chord in a mode with no consonant degree left.
+ */
+function steerNumeral(token, scale, map, written = token) {
+  const chord = parseChordToken(token);
+  const asWritten = parseChordToken(written);
+  const named = Boolean(asWritten) && isObject(map)
+    && Object.keys(map).some((from) => from.toLowerCase() === ORDINAL_NUMERALS[asWritten.degree]);
+  if (!chord || !Array.isArray(scale) || !scale.length) return { token, from: null, to: null, named };
+  const from = chord.degree % scale.length;
+  if (named || from === 0 || !diminishedDegree(from, scale)) return { token, from, to: null, named };
+  const to = consonantDegree(from, -1, scale);
+  if (to === from || to >= ORDINAL_NUMERALS.length) return { token, from, to: null, named };
+  const numeral = ORDINAL_NUMERALS[to];
+  return { token: (chord.minor ? numeral : numeral.toUpperCase()) + chord.suffix, from, to, named };
+}
+
+/**
+ * A written loop taken into another mode: the Main page's scale picker asks
+ * this for a loop the genre or preset wrote, so choosing dorian there meets
+ * the same steer as adding dorian in Rules (steerNumeral). `seed` is the
+ * engine's `{ degree, extension }` slots; only a chord the new mode makes
+ * diminished moves, first to the genre's own stand-in for that mode
+ * (modeNumerals) and else to the chord a third below; every other slot is
+ * returned as it was. `moved` lists `{ from, to }` degrees, one per chord
+ * changed. A loop the mode has no degrees for is parked by the engine and is
+ * returned whole, and so is a loop of written chords, which no mode recolours.
+ */
+export function loopInMode(seed, mode, genreJson = null) {
+  const scale = SCALES[mode];
+  const slots = Array.isArray(seed) ? seed : [];
+  const moved = [];
+  if (!scale || slots.some((slot) => !isObject(slot) || slot.quality !== undefined || !(slot.degree < scale.length))) return { seed: slots, moved };
+  const language = isObject(genreJson) && isObject(genreJson.essence) ? genreJson.essence.chordLanguage : null;
+  const map = isObject(language) && isObject(language.modeNumerals) ? language.modeNumerals[mode] : null;
+  const out = slots.map((slot) => {
+    const from = slot.degree;
+    if (from === 0 || !diminishedDegree(from, scale)) return slot;
+    const written = ORDINAL_NUMERALS[from];
+    const played = modeNumeral(written, map);
+    const to = parseChordToken(steerNumeral(played, scale, map, written).token).degree % scale.length;
+    if (to === from) return slot;
+    moved.push({ from, to });
+    return { ...slot, degree: to };
+  });
+  return { seed: moved.length ? out : slots, moved };
+}
+
+/**
  * Every chord a genre can WRITE that the engine would stack as diminished:
  * each mode it lists, each seed of the grammar, each token as
  * every substitution rule that can fire on it may leave it, after the mode's
- * numeral map. `[{ mode, seed, token, chord }]`, empty for a clean genre.
+ * numeral map. `[{ mode, seed, token, chord, playsAs, standIn }]`, empty for
+ * a clean genre. `playsAs` is what the compiler plays instead (steerNumeral,
+ * v0.0.319), or null when nothing steers it: a stand-in that chose that chord
+ * (`standIn` true), or a mode with no consonant chord to go to. The Rules
+ * panel says each one in words (diminishedChordWords).
  * tests/genre-half-dim-smoke.mjs holds every shipped genre to empty, which is
- * the gate a new genre cannot ship past. Not thrown at compile: a person's
+ * the gate a new genre cannot ship past: a stock genre answers its own modes,
+ * the steer is for the ones a person adds. Not thrown at compile: a person's
  * Rules-panel override (a mode, a loop) is theirs to make, and the page reads
- * a compile that throws as "this genre will not play".
+ * a compile that throws as "this genre will not play". Empty too for a genre
+ * whose chords are as written: a diminished chord there is one asked for.
  */
 export function genreChordFaults(genreJson) {
   const genre = isObject(genreJson) ? genreJson : {};
@@ -394,6 +506,7 @@ export function genreChordFaults(genreJson) {
     return [...out, token];
   };
   const faults = [];
+  if (language.chordsAs === 'written') return faults;
   const modes = new Set();
   for (const entry of Array.isArray(essence.modes) ? essence.modes : []) {
     const weight = numberOr(isObject(entry) ? entry.weight : 1, 1);
@@ -411,7 +524,11 @@ export function genreChordFaults(genreJson) {
           if (!chord) continue;
           const degree = chord.degree % scale.length;
           if (degree !== 0 && diminishedDegree(degree, scale)) {
-            faults.push({ mode, seed, token: written, chord: played });
+            const steered = steerNumeral(played, scale, map, written);
+            faults.push({
+              mode, seed, token: written, chord: played,
+              playsAs: steered.to === null ? null : steered.token, standIn: steered.named,
+            });
           }
         }
       }
@@ -421,11 +538,50 @@ export function genreChordFaults(genreJson) {
 }
 
 /**
+ * genreChordFaults in words, one line per (mode, numeral), for the Rules
+ * panel: "In dorian, vi falls on a diminished chord, so it plays as IV." The
+ * page shows these under the modes, so a person who adds a mode is told what
+ * it does to the loop and can write a stand-in of their own.
+ */
+export function diminishedChordWords(genreJson) {
+  const numeralOf = (token) => {
+    const chord = parseChordToken(token ?? '');
+    if (!chord) return null;
+    return chord.minor ? ORDINAL_NUMERALS[chord.degree] : ORDINAL_NUMERALS[chord.degree].toUpperCase();
+  };
+  const seen = new Map();
+  for (const fault of genreChordFaults(genreJson)) {
+    const written = numeralOf(fault.token);
+    if (!written) continue;
+    const key = `${fault.mode}|${written.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    // The stand-in's numeral in the case of the chord it IS in this mode
+    // (a major third up from its root is upper case), not the written hint.
+    const scale = SCALES[fault.mode];
+    const target = parseChordToken(fault.playsAs ?? '');
+    let as = null;
+    if (target && scale) {
+      const d = target.degree % scale.length;
+      const step = (i) => scale[i % scale.length] + 12 * Math.floor(i / scale.length);
+      as = step(d + 2) - step(d) === 4 ? ORDINAL_NUMERALS[d].toUpperCase() : ORDINAL_NUMERALS[d];
+    }
+    let words;
+    if (as) words = `In ${fault.mode}, ${written} falls on a diminished chord, so it plays as ${as}. A stand-in can choose another.`;
+    else if (fault.standIn) words = `In ${fault.mode}, ${written} plays as ${numeralOf(fault.chord)}, a diminished chord, because its stand-in says so.`;
+    else words = `In ${fault.mode}, ${written} falls on a diminished chord, and this mode has no other chord to play there.`;
+    seen.set(key, words);
+  }
+  return [...seen.values()];
+}
+
+/**
  * A genre's chord language, expanded once: a seed drawn from the pool, its
  * substitutions rolled, and the result parsed into degrees. Pure and
  * deterministic under `rng`; `compileGenre` calls it as draw 7, and hands the
  * parsed symbols on to the engine as `harmony.seed`. Given the drawn `mode`,
- * the genre's modeNumerals for it are applied (no draw).
+ * the genre's modeNumerals for it are applied, and a numeral they do not name
+ * that lands on the mode's diminished chord is steered off it (no draw). With
+ * `chordsAs: 'written'` neither happens, and each chord has a root and quality.
  */
 export function expandProgression(genreJson, rng = Math.random, mode = null) {
   const genre = isObject(genreJson) ? genreJson : {};
@@ -436,9 +592,13 @@ export function expandProgression(genreJson, rng = Math.random, mode = null) {
     .filter(isObject);
   const numerals = isObject(language.modeNumerals) && typeof mode === 'string'
     ? language.modeNumerals[mode] : null;
-  const tokens = String(seed).split(/\s+/).filter(Boolean)
-    .map((token) => modeNumeral(substituteToken(token, rules, rng), numerals));
-  const chords = tokens.map(parseChordToken).filter(Boolean);
+  const scale = typeof mode === 'string' ? SCALES[mode] : null;
+  const asWritten = language.chordsAs === 'written';
+  const drawn = String(seed).split(/\s+/).filter(Boolean)
+    .map((token) => substituteToken(token, rules, rng, asWritten));
+  const tokens = asWritten ? drawn
+    : drawn.map((written) => steerNumeral(modeNumeral(written, numerals), scale, numerals, written).token);
+  const chords = tokens.map(asWritten ? parseWrittenChord : parseChordToken).filter(Boolean);
   const colour = chords.length
     ? chords.reduce((sum, chord) => sum + chordColour(chord.suffix), 0) / chords.length
     : chordColour('');
@@ -446,6 +606,7 @@ export function expandProgression(genreJson, rng = Math.random, mode = null) {
     seed,
     tokens,
     chords,
+    asWritten,
     degrees: chords.map((chord) => chord.degree),
     colour: round3(colour),
   };
@@ -650,6 +811,22 @@ function compileKit(grooves, timeSignature, kitComplexity) {
   return compiled;
 }
 
+/** Is this a number above 0, or a `{ min, max }` that reaches above it? */
+const arpAmount = (value) => numberOr(isObject(value) ? value.max : value, 0) > 0;
+
+/** An arp figure a genre writes: `{ rate, pattern, octaves, steps }`, `steps` a mask of 1 to 16; null for none. */
+export function cleanArpFigure(value) {
+  if (!isObject(value) || typeof value.steps !== 'string') return null;
+  const steps = [...value.steps.slice(0, 16)].map((c) => (/x/i.test(c) ? 'x' : '-')).join('');
+  if (!steps.includes('x')) return null;
+  return {
+    rate: value.rate in ARP_RATES ? value.rate : '1/8',
+    pattern: ARP_PATTERNS.includes(value.pattern) ? value.pattern : 'up',
+    octaves: Math.round(clamp(numberOr(value.octaves, 1), 1, 3)),
+    steps,
+  };
+}
+
 /** The kit's tab rules (ambient-engine.js sanitiseTabRule), carried per track. */
 const KIT_RULE_KEYS = Object.freeze(['variantRule', 'fillRule']);
 
@@ -779,6 +956,8 @@ export const ESSENCE_CHOICES = Object.freeze({
   // unit 11 (v0.0.179): the structure draw, and the track states a genre may set.
   energyArc: Object.freeze(STRUCTURES.filter((s) => s !== 'custom')),
   trackStates: Object.freeze([...TRACK_STATES]),
+  // How the chord grammar is read: from the drawn mode, or as the symbols say.
+  chordsAs: Object.freeze(['scale', 'written']),
 });
 
 /** A number or a `{ min, max }` span, cleaned inside `[lo, hi]`; undefined when neither. */
@@ -846,6 +1025,16 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     essence.chordLanguage.progressionGrammar = over.progressionGrammar;
   }
+  if (ESSENCE_CHOICES.chordsAs.includes(over.chordsAs)) {
+    essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
+    essence.chordLanguage.chordsAs = over.chordsAs;
+  }
+  // A song form, or null for the chord loops again.
+  if (over.changes === null || cleanChanges(over.changes)) {
+    essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
+    if (over.changes === null) delete essence.chordLanguage.changes;
+    else essence.chordLanguage.changes = cleanChanges(over.changes);
+  }
   if (Array.isArray(over.substitutionRules)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     essence.chordLanguage.substitutionRules = over.substitutionRules;
@@ -874,12 +1063,14 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
   }
   if (isObject(over.process)) {
     const process = {};
-    const phase = numberOr(over.process.arpPhase, undefined);
-    if (phase !== undefined && phase > 0) process.arpPhase = phase;
+    if (arpAmount(over.process.arpPhase)) process.arpPhase = over.process.arpPhase;
+    if (arpAmount(over.process.arpGate)) process.arpGate = over.process.arpGate;
     const add = over.process.arpAdditive;
     if (isObject(add) && numberOr(add.every, 0) >= 1) {
       process.arpAdditive = { every: Math.round(numberOr(add.every, 0)), mode: add.mode === 'grow-shrink' ? 'grow-shrink' : 'grow' };
     }
+    const figure = cleanArpFigure(over.process.arpFigure);
+    if (figure) process.arpFigure = figure;
     if (Object.keys(process).length) essence.process = process;
     else delete essence.process;
   }
@@ -938,8 +1129,20 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
       // v0.0.203: the bass groove rule, the same pass-through (the engine
       // sanitises it and keeps it on the bass only).
       if (name === 'bass' && (spec.grooveRule === null || isObject(spec.grooveRule))) clean.grooveRule = spec.grooveRule;
+      // The walking bass: how often a chord is walked, slid into, skipped through.
+      for (const key of name === 'bass' ? WALKING_FIELDS : []) {
+        const amount = numberOr(spec[key], undefined);
+        if (amount !== undefined) clean[key] = clamp(amount, 0, 1);
+      }
+      if (name === 'pad' && cleanStabs(spec.stabs)) clean.stabs = cleanStabs(spec.stabs);
+      if (name === 'pad' && numberOr(spec.strum, undefined) !== undefined) clean.strum = clamp(numberOr(spec.strum, 0), 0, PAD_FEEL.strum);
       // The melody's motif rule and cell: the same sparse pass-through.
       if (name === 'melody') {
+        for (const [key, top] of Object.entries(MELODY_FEEL)) {
+          const amount = numberOr(spec[key], undefined);
+          if (amount !== undefined) clean[key] = clamp(amount, 0, top);
+        }
+        if (scaleCentsOf(spec)) clean.scaleCents = scaleCentsOf(spec);
         if (spec.motifRule === null || isObject(spec.motifRule)) clean.motifRule = spec.motifRule;
         if (spec.motif === null || isObject(spec.motif)) clean.motif = spec.motif;
       }
@@ -947,6 +1150,9 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
       // number 0..1 rather than an object.
       const autoThreshold = numberOr(spec.autoThreshold, undefined);
       if (autoThreshold !== undefined) clean.autoThreshold = clamp(autoThreshold, 0, 1);
+      // 27.0 beta 5: the bars before the track may enter, over its staged turn.
+      const entersAt = numberOr(spec.entersAt, undefined);
+      if (entersAt !== undefined) clean.entersAt = Math.round(clamp(entersAt, ...ENTERS_AT_RANGE));
       // The kit's tab rules ride through like the voice rule; the engine's
       // sanitiser holds their pools to the tabs the compiled kit has.
       for (const key of KIT_RULE_KEYS) {
@@ -998,8 +1204,17 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   const scaleLength = (SCALES[mode] ?? SCALES.ionian).length;
   partial.harmony = {
     rhythm: rhythm ?? 'auto',
-    seed: progression.chords.map((chord) => foldChordToken(chord, scaleLength)),
+    // Any mode can play a written chord, so none is folded.
+    seed: progression.chords.map((chord) => (progression.asWritten
+      ? writtenSlot(chord) : foldChordToken(chord, scaleLength))),
   };
+  // The song form, and the chords the piece opens with: its own stream, seeded
+  // by one draw, after every other draw this function makes of the chords.
+  const changes = progression.asWritten ? cleanChanges(language.changes) : null;
+  if (changes) {
+    partial.harmony.seed = makeChanges(changes, seededStream(Math.floor(rng() * 4294967296))).map(writtenSlot);
+    partial.harmony.changes = changes;
+  }
   // v0.0.316: a genre may say how its loop MOVES. Without a rule the hook's
   // own mutation can walk any slot onto any degree, which is how Lofi Beats'
   // I-vi-ii-V turned up a Bm7b5 one bar in a few hundred: lofi's loop is the
@@ -1011,13 +1226,18 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   }
 
   // The hook's loop length, inverted out of buildHook's own law, and the colour
-  // the expanded grammar is asking the chord stack for.
-  const length = clamp(progression.chords.length || HOOK_MIN_CHORDS, HOOK_MIN_CHORDS, HOOK_MAX_CHORDS);
+  // the expanded grammar is asking the chord stack for. A song form's are read
+  // off the form as written, not off one set of chords made from it.
+  const written = changes ? [...changes.order].flatMap((id) => changes.parts[id])
+    .map(({ chord }) => parseWrittenChord(chord)) : progression.chords;
+  const colour = changes
+    ? round3(written.reduce((sum, chord) => sum + chordColour(chord.suffix), 0) / written.length) : progression.colour;
+  const length = clamp(written.length || HOOK_MIN_CHORDS, HOOK_MIN_CHORDS, HOOK_MAX_CHORDS);
   partial.repetition = round3(clamp(
     1 - (length - HOOK_MIN_CHORDS) / (HOOK_MAX_CHORDS - HOOK_MIN_CHORDS), 0, 1,
   ));
   partial.complexity = round3(clamp(
-    (numberOr(language.extensionBias, 0.5) + progression.colour) / 2, 0, 1,
+    (numberOr(language.extensionBias, 0.5) + colour) / 2, 0, 1,
   ));
 
   const reverbTail = numberOr(instrumentation.reverbTail, undefined);
@@ -1028,14 +1248,22 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   // the rng stream every other genre compiles from is untouched; absent, the
   // compiled arp is exactly what it was before the field existed.
   const process = isObject(essence.process) ? essence.process : {};
-  const arpPhase = numberOr(process.arpPhase, undefined);
-  if (arpPhase !== undefined && arpPhase > 0) partial.arp = { phase: arpPhase };
+  if (arpAmount(process.arpPhase)) partial.arp = { phase: process.arpPhase };
+  // How long each arp note lasts, as a share of its step.
+  if (arpAmount(process.arpGate)) partial.arp = { ...(partial.arp ?? {}), gate: process.arpGate };
   // v0.0.228: `process.arpAdditive` is Glass's additive process, `{ every,
   // mode }` (ambient-engine.js § arp.additive) — passed through for the engine
   // to sanitise. No draw either; no stock genre sets it yet (see
   // docs/engine-v2-contract.md for why Minimalism keeps phase alone).
   if (isObject(process.arpAdditive) && numberOr(process.arpAdditive.every, 0) >= 1) {
     partial.arp = { ...(partial.arp ?? {}), additive: { ...process.arpAdditive } };
+  }
+  // `process.arpFigure`: the arp plays this one pattern throughout, in place of
+  // Auto's own. No draw.
+  const figure = cleanArpFigure(process.arpFigure);
+  if (figure) {
+    const { steps, ...how } = figure;
+    partial.arp = { ...(partial.arp ?? {}), mode: 'manual', ...how, steps: Array.from({ length: 16 }, (_, i) => steps[i % steps.length] === 'x') };
   }
   // AUDIT FIX: a DEEP COPY, so nothing downstream can write through to the
   // imported genre module's own patches (the retired defiance overlay once
@@ -1071,9 +1299,19 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
       if (spec.randomness !== undefined) track.randomness = spec.randomness;
       if (spec.voiceRule !== undefined) track.voiceRule = spec.voiceRule;
       if (name === 'bass' && spec.grooveRule !== undefined) track.grooveRule = spec.grooveRule;
+      if (name === 'bass') {
+        for (const key of WALKING_FIELDS) if (spec[key] !== undefined) track[key] = spec[key];
+      }
+      if (name === 'pad' && spec.stabs !== undefined) track.stabs = spec.stabs;
+      if (name === 'pad' && spec.strum !== undefined) track.strum = spec.strum;
+      if (name === 'melody') {
+        for (const key of Object.keys(MELODY_FEEL)) if (spec[key] !== undefined) track[key] = spec[key];
+        if (spec.scaleCents !== undefined) track.scaleCents = spec.scaleCents;
+      }
       if (name === 'melody' && spec.motifRule !== undefined) track.motifRule = spec.motifRule;
       if (name === 'melody' && spec.motif !== undefined) track.motif = spec.motif;
       if (spec.autoThreshold !== undefined) track.autoThreshold = spec.autoThreshold;
+      if (spec.entersAt !== undefined) track.entersAt = spec.entersAt;
       if (name === 'percussion') {
         for (const key of KIT_RULE_KEYS) if (spec[key] !== undefined) track[key] = spec[key];
       }
@@ -1096,7 +1334,63 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
     if (name === 'percussion' && kit) track.sequencers = kit;
     if (Object.keys(track).length) tracks[name] = track;
   }
+  reachAutoTracks(tracks, perTrack, partial.structure, partial.complexity);
   if (Object.keys(tracks).length) partial.tracks = tracks;
 
   return sanitiseParams(partial);
+}
+
+/**
+ * open question 50 (2026-12-18): a track the genre puts on Auto gets in.
+ *
+ * The auto ladder compares each section's energy (ladderEnergy: intensity and
+ * complexity blended) with a track's rung, and a genre's complexity is its
+ * CHORD COLOUR. So a genre of plain triads sat low on the ladder whatever it
+ * asked for: Minimalism's Auto percussion never entered in 96 bars (rung 0.6,
+ * its arc tops out at 0.54), and under a Drone — one flat section that never
+ * builds — Bossa's and Deep House's Auto arp never played a note. The lamp
+ * said Auto and nothing ever came.
+ *
+ * The rule, generic and drawless: where the drawn arc never climbs to an Auto
+ * track's rung, that track joins over the TOP QUARTER of this piece's own
+ * swing — the crest of a wave, the top of a build, the loudest block — and,
+ * under a flat drone, from its entry bar. Never at a rung the piece would
+ * still reach with Energy at zero: the calm end stays calm. It is written as
+ * the track's own autoThreshold, so the lamp shows where it joins, and Energy
+ * turned down takes it out again exactly as before. A rung the genre wrote itself
+ * (perTrack.autoThreshold, the rules' "Joins at" dial) is the genre's word
+ * and is left alone; so is a track that can already reach its rung.
+ */
+const AUTO_REACH_SHARE = 0.25;
+const AUTO_REACH_BARS = 256; // longer than any preset's cycle
+
+function reachAutoTracks(tracks, perTrack, structure, complexity) {
+  if (!Number.isFinite(complexity)) return;
+  const arc = resolveStructure(structure ?? 'auto', complexity);
+  const calm = complexityFromEnergy(0);
+  let low = Infinity;
+  let peak = -Infinity;
+  let calmPeak = -Infinity;
+  for (let bar = 0; bar < AUTO_REACH_BARS; bar++) {
+    const intensity = sectionAtBar(arc, bar).intensity;
+    const energy = ladderEnergy(intensity, complexity);
+    if (energy < low) low = energy;
+    if (energy > peak) peak = energy;
+    calmPeak = Math.max(calmPeak, ladderEnergy(intensity, calm));
+  }
+  if (!Number.isFinite(peak)) return;
+  // Floored to the thousandth so the engine's >= comparison holds at the crest;
+  // the calm bound is a thousandth ABOVE what Energy zero reaches.
+  const reach = Math.max(
+    Math.floor((peak - AUTO_REACH_SHARE * (peak - low)) * 1000) / 1000,
+    Math.floor(calmPeak * 1000) / 1000 + 0.001,
+  );
+  if (reach > peak) return; // a genre already at the calm end: nothing to reach
+  for (const name of TRACK_ORDER) {
+    const spec = isObject(perTrack[name]) ? perTrack[name] : null;
+    if (!spec || spec.state !== 'auto' || spec.autoThreshold !== undefined) continue;
+    const rung = AUTO_THRESHOLDS[name];
+    if (!Number.isFinite(rung) || rung <= peak) continue;
+    tracks[name] = { ...(tracks[name] || {}), autoThreshold: Math.max(0, reach) };
+  }
 }

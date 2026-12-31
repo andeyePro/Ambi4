@@ -2,17 +2,17 @@
  * Genre fidelity, v0.0.316: the organ stab out of every draw, and Far Rain
  * far away. Run with:  node tests/genre-fidelity-smoke.mjs
  *
- * The owner, by ear on v0.0.314:
+ * Requirements, from a listening pass on v0.0.314:
  *
- *  - "I HATE YOUR ORGAN STAB. It's jarring, garish and awful." He heard it in
- *    Synthwave at low Change, and Synthwave never names it: the melody's voice
+ *  - The organ stab must not turn up uninvited: it sounds jarring. It was
+ *    heard in Synthwave at low Change, and Synthwave never names it: the melody's voice
  *    wander drew it out of the whole melody bank. Deep House named it as its
  *    lead outright. It is now OPT-IN (engine-voices.js), the flag the plucked
  *    string and the worklet voices already carry: the wander never lands on
  *    it, and no stock genre or preset names it. It stays in the picker — it is
  *    the only host the New additive door has, and stored pieces name it.
- *  - Far Rain: "the rain sounded close and intermittent, not far", and at high
- *    Energy "a bright bass took over, completely inappropriate for far rain".
+ *  - Far Rain must sound distant and continuous, not close and intermittent,
+ *    and no bright bass may take over at high Energy.
  *    The texture was a drift that fell silent for a third of the piece at the
  *    shipped Energy and was not on the auto ladder at all below Energy ~0.4;
  *    its band sat at 2.6 kHz under a 5.2 kHz lowpass with prominent droplets.

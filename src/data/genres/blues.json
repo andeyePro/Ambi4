@@ -1,0 +1,109 @@
+{
+  "slug": "blues",
+  "name": "12-Bar Blues",
+  "cluster": 2,
+  "oneLiner": "Twelve bars of seventh chords in a shuffle: a walking double bass, strummed chords and an electric piano that sings the blues.",
+  "essence": {
+    "bpm": [84, 116],
+    "swing": [0.6, 0.72],
+    "timeSignatures": [{"value": "4/4", "weight": 1}],
+    "modes": [{"value": "mixolydian", "weight": 1}],
+    "chordLanguage": {
+      "chordsAs": "written",
+      "progressionGrammar": [
+        {"value": "I7 I7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7", "weight": 1},
+        {"value": "I7 IV7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7", "weight": 1}
+      ],
+      "substitutionRules": [],
+      "extensionBias": 0.55,
+      "harmonicRhythm": [{"value": 1, "weight": 1}],
+      "hookRule": {"chance": 0, "when": "pass", "order": "weight", "pool": []}
+    },
+    "grooveGrammar": {
+      "anchorPatterns": ["x---x---x---x---"],
+      "syncopationCells": ["x-x-"],
+      "articulation": ["longShort"],
+      "pocketMs": [2, 8]
+    },
+    "instrumentation": {
+      "perTrack": {
+        "pad": {
+          "state": "on",
+          "voice": "polysaw",
+          "level": 0.34,
+          "randomness": 0.1,
+          "stabs": ["x-----x---------", "x-----x-----x---"],
+          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "polysaw", "weight": 1}]},
+          "strum": 22
+        },
+        "arp": {"state": "off", "voice": "muted", "level": 0.3, "randomness": 0.2},
+        "melody": {
+          "state": "on",
+          "voice": "tines",
+          "level": 0.6,
+          "randomness": {"min": 0.25, "max": 0.45},
+          "entersAt": 0,
+          "scaleCents": [0, 300, 500, 600, 700, 1000],
+          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "tines", "weight": 1}]},
+          "motifRule": {"chance": 0.35, "when": "phrase", "order": "weight", "pool": null}
+        },
+        "bass": {
+          "state": "on",
+          "voice": "double",
+          "level": 0.6,
+          "randomness": 0.3,
+          "entersAt": 0,
+          "walking": 1,
+          "walkingSlide": 0.4,
+          "walkingSkips": 0.12,
+          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "double", "weight": 1}]},
+          "walkingHolds": 0.18,
+          "walkingGhosts": 0.14,
+          "walkingTriplets": 0.08
+        },
+        "texture": {"state": "off", "voice": "wash", "level": 0.1, "randomness": 0.2},
+        "percussion": {
+          "state": "on",
+          "voice": "acoustic",
+          "level": 0.42,
+          "randomness": 0.15,
+          "entersAt": 0,
+          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "acoustic", "weight": 1}]}
+        }
+      },
+      "reverbTail": 0.9,
+      "patches": {
+        "pad": {
+          "polysaw": {
+            "source": {"shape1": 1, "shape2": 0, "mix": 0.35, "detune": 5},
+            "filter": {"type": "lowpass", "cutoff": 1700, "q": 0.8, "envAmount": 0.5},
+            "adsr": {"attack": 0.004, "decay": 0.28, "sustain": 0.18, "release": 0.12},
+            "sends": {"reverb": 0.3, "delay": 0}
+          }
+        },
+        "melody": {
+          "tines": {
+            "filter": {"type": "lowpass", "cutoff": 2200, "q": 0.8, "envAmount": 0},
+            "fm": {"ratio": 1, "depth": 0.6, "bite": 0.12},
+            "adsr": {"attack": 0.008, "decay": 1.8, "sustain": 0, "release": 0.2},
+            "sends": {"reverb": 0.3, "delay": 0}
+          }
+        },
+        "bass": {"double": {"sends": {"reverb": 1, "delay": 0}}},
+        "percussion": {"acoustic": {"sends": {"reverb": 0.3, "delay": 0}}}
+      }
+    },
+    "energyArc": [{"value": "waves", "weight": 1}],
+    "dissonanceRange": [0, 0.05],
+    "densityBias": 1
+  },
+  "fallbackLists": {
+    "grooves": [
+      {"low": "x-------x-------", "mid": "----x-------x---", "high": "x-x-x-x-x-x-x-x-"},
+      {"low": "x-------x-x-----", "mid": "----x-------x---", "high": "x---x-x-x---x-x-"},
+      {"low": "x-------------x-", "mid": "----x-------x---", "high": "x---x---x---x---"},
+      {"low": "x-------x-------", "mid": "----x-----------", "high": "----x-------x---"},
+      {"low": "x-------x-----x-", "mid": "----x-----x-x-x-", "high": "x-x-x-x-x-------"}
+    ]
+  }
+}
