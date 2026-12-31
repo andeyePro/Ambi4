@@ -415,6 +415,13 @@ test('the draw order is fixed: one rng call per draw, whatever a genre declares'
 // 2. The chord grammar
 // ---------------------------------------------------------------------------
 
+test('Phase Music: every piece has at least three chords to move through', () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const { harmony } = compileGenre(bySlug('phase-music'), { rng: seededRng(seed) });
+    assert.ok(new Set(harmony.seed.map(({ degree }) => degree)).size >= 3, `seed ${seed}: ${JSON.stringify(harmony.seed)}`);
+  }
+});
+
 test('kit softness (Energy 1c): below the midpoint velocities scale and hats thin; the low lane and everything at 0.5+ are untouched', () => {
   const genre = bySlug('techno-tools');
   const compile = (opts) => compileGenre(genre, { rng: seededRng(4242), ...opts });

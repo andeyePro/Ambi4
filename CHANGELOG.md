@@ -2,6 +2,9 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 29: a band with a theme, on a phone too**
+  - **Phase Music** moves through three or four chords, changing every four or eight bars. Half its pieces had one chord and never left it. Its frozen sound digest moved on purpose.
+
 - [x] **27.0 beta 28: a noise dial that means what it says**
   - **Acoustic kit**: **Noise** is now a balance. 0% is the drum's pitched skin alone, 50% is the real drum, and 100% is noise alone, with no pitch left in it. It opens at 50%, which is exactly how the kit sounded before. Anything you saved or shared sounds the same: what read 100% reads 50%.
   - **Noise type**, a new dial on every drum kit: White, Pink or Brown. Each is darker than the last and about as loud, so it changes the colour of the snare and hats, not their volume. White is how the kits have always sounded. On a kick, where the noise is a small part of the sound, it is slight.
