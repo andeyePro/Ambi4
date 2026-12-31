@@ -151,6 +151,20 @@ test('foldLegacyGenre: a stored legacy list becomes visible rows, the draw the o
   assert.deepEqual(compileAll(foldLegacyGenre(ruled)), compileAll(bySlug('synthwave')));
 });
 
+test('an arp figure: the arp plays that one pattern throughout, and a genre without one is as it was', () => {
+  const figure = { rate: '1/16', pattern: 'down', octaves: 2, steps: 'xx-' };
+  const edited = compiler.applyGenreOverrides(bySlug('synthwave'), { process: { arpFigure: figure } });
+  assert.deepEqual(edited.essence.process, { arpFigure: figure });
+  const { arp } = compileGenre(edited, { rng: mulberry(3) });
+  assert.deepEqual([arp.mode, arp.rate, arp.pattern, arp.octaves], ['manual', '1/16', 'down', 2]);
+  assert.equal(arp.steps.map((on) => (on ? 'x' : '-')).join(''), 'xx-xx-xx-xx-xx-x');
+  const plain = compileGenre(bySlug('synthwave'), { rng: mulberry(3) });
+  assert.equal(plain.arp.mode, 'auto');
+  for (const junk of [null, {}, { steps: '----' }, { steps: 5 }]) {
+    assert.deepEqual(compileGenre(compiler.applyGenreOverrides(bySlug('synthwave'), { process: { arpFigure: junk } }), { rng: mulberry(3) }), plain);
+  }
+});
+
 test('applyGenreOverrides lays the Rules panel\'s opening cells, arp process and Share on, and they compile', () => {
   const { applyGenreOverrides } = compiler;
   const cell = { shape: 'rise', steps: [0, 2, 4], beats: [0, 1, 2], lengths: [1, 1, 1] };
@@ -228,7 +242,7 @@ function unionGenre() {
   per.pad.autoThreshold = 0.4;
   per.percussion.variantRule = { chance: 1, when: 'bar', order: 'weight', pool: [{ tab: 0, weight: 1 }] };
   per.percussion.fillRule = { chance: 0.2, when: 'bar', order: 'weight', pool: [{ tab: 0, weight: 1 }] };
-  u.essence.process = { arpPhase: 2, arpAdditive: { every: 2, mode: 'grow' } };
+  u.essence.process = { arpPhase: 2, arpAdditive: { every: 2, mode: 'grow' }, arpFigure: { rate: '1/16', pattern: 'updown', octaves: 2, steps: 'xx-x' } };
   return u;
 }
 

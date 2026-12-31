@@ -2,6 +2,11 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 20: Phase Music**
+  - A new genre, **Phase Music**: one pattern on two marimbas, one a shade slower, so they drift apart and come back together over a held chord.
+  - **Arp figure** (Rules, Line-up, more, Arp process) gives any genre one pattern for its arp to play throughout: its rate, direction, octaves and steps.
+  - No other genre or preset changed.
+
 - [x] **27.0 beta 19: Slow Blues, strummed chords and a bass player's habits**
   - A new genre, **Slow Blues**: 48 to 60 bpm, a soft electric piano, slow strummed chords, a quiet arp and texture, and a long reverb.
   - **12-Bar Blues** has an electric piano for its lead, on the piano's blues scale, in place of the plucked string.

@@ -1950,10 +1950,10 @@ const VOICES: Record<string, [string, string][]> = {
      * that its bass is repetitive, which he then said may simply be the genre.
      * Every other genre drew a criticism in his listening notes, so every other
      * genre is off the list until its own note is answered. 12-Bar Blues joined them
-     * on 2026-12-30 and Slow Blues a day later, each made because the owner
-     * asked for it.
+     * on 2026-12-30 Slow Blues and Phase Music a day later, each made because
+     * the owner asked for it.
      */
-    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues', 'slow-blues']);
+    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues', 'slow-blues', 'phase-music']);
 
     const HIDDEN_GENRES = new Set(
       GENRES.map((genre) => genre.slug).filter((slug) => !PUBLIC_GENRE_SLUGS.has(slug))

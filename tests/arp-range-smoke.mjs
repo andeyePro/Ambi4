@@ -241,7 +241,8 @@ await hiddenTab(async () => {
           per.notes += 1;
           if (note.midi < ARP_LOW || note.midi > ARP_HIGH) per.outOfRange += 1;
           if (note.midi === ARP_HIGH) per.atCap += 1;
-          const key = `${note.time.toFixed(6)}:${note.midi}`;
+          // A phase copy starts in unison with its lead, on purpose: two voices.
+          const key = `${note.time.toFixed(6)}:${note.midi}:${note.phase === true}`;
           if (seen.has(key)) per.struckTwice += 1;
           seen.add(key);
           const i = chordAt(chords, note.time);

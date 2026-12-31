@@ -63,6 +63,7 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `perTrack.melody.restBars` | the bars the melody leaves free in every four | yes — the melody row's Leaves free |
 | `perTrack.pad.stabs[]` | the steps the pad strikes its chord on, a bar each, in turn | yes — Line-up "more", Chord rhythm |
 | `perTrack.pad.strum` | milliseconds between the notes of a chord | yes — Line-up "more", Chord rhythm |
+| `process.arpFigure` | the one pattern the arp plays throughout: rate, direction, octaves, steps | yes — Line-up "more", Arp process |
 | `defiance[]` | retired (v0.0.317): the "defy me" dials nothing ever moved | – |
 | name, slug, cluster, one-liner | identity | cluster yes (Mood, beside Save genre; v0.0.317) |
 

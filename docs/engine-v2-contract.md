@@ -3758,6 +3758,14 @@ stored in either: the notes are drawn like any genre's.
 
 Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
 
+## An arp figure in a genre
+
+`essence.process.arpFigure` is `{ rate, pattern, octaves, steps }`, `steps` a mask
+of 1 to 16. It compiles to the arp's Manual settings, the mask repeated to fill
+its sixteen steps, with no draw; absent, the arp stays on Auto. Rules shows it in
+the Line-up's "more", Arp process. The stock genre **Phase Music** (`phase-music`)
+is one figure with `arpPhase`. Gated by `tests/genre-rebuild-coverage.mjs`.
+
 ## The band instruments
 
 `bass.double` and `percussion.acoustic` play

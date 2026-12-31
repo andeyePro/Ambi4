@@ -394,6 +394,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'genre:acid-jazz': '35ae80770f3b8a1cfdd89ed61f83abab40f3c5e551551bde5fc6fb973bfefc1d',
   'genre:ambient': 'd389543d40f8b2c4e8e3d00cd8fc83b299163935b73e06cbd47a4d66f799a6d8',
   'genre:blues': '9ba905e28ed8c0ad522a7f0e2f08f94071c33ec688d7cca6759e0f413440c1b6',
+  'genre:phase-music': 'b3a22eafc7b0530d1839521dc3ca7956b3de52fea50a4bdf9f587eb6f79a52c5',
   'genre:slow-blues': '79ee595166a35192aa10b077af214895218c4095f71c9fcc5af5a19f4dc5960e',
   'genre:bossa': '6a2f5f73ddf330423fc8464fafbbc16ae637b729174a2b069d7bf15796ed01fc',
   'genre:cinematic': 'ebca96fc042dfa6a2aa72981675b61e8ca0aab223ca91854ce021513f918a614',

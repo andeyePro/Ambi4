@@ -170,14 +170,15 @@ export function createGenreRules(page) {
   // their grooves; the pad has no event rate).
   const SHARE_TRACKS = Object.freeze(['arp', 'melody', 'texture']);
   /** The arp's process as the compiler reads it, from the model's or a file's shape. */
-  function processOf(phase, every, mode) {
+  function processOf(phase, every, mode, figure) {
     const out = {};
     if (Number(phase) > 0) out.arpPhase = Math.round(Number(phase) * 10) / 10;
     if (Number(every) >= 1) out.arpAdditive = { every: Math.round(Number(every)), mode: mode === 'grow-shrink' ? 'grow-shrink' : 'grow' };
+    if (isPlainObject(figure) && /x/i.test(figure.steps || '')) out.arpFigure = { rate: figure.rate, pattern: figure.pattern, octaves: figure.octaves, steps: figure.steps };
     return out;
   }
   const fileProcess = (p) => (isPlainObject(p)
-    ? processOf(p.arpPhase, isPlainObject(p.arpAdditive) ? p.arpAdditive.every : 0, isPlainObject(p.arpAdditive) ? p.arpAdditive.mode : 'grow')
+    ? processOf(p.arpPhase, isPlainObject(p.arpAdditive) ? p.arpAdditive.every : 0, isPlainObject(p.arpAdditive) ? p.arpAdditive.mode : 'grow', p.arpFigure)
     : {});
   /** A typed list of numbers ("0 2 4", commas allowed); a word that is not one reads NaN, which the check names. */
   const numberList = (text) => String(text ?? '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
@@ -410,7 +411,7 @@ export function createGenreRules(page) {
       })),
       process: (() => {
         const p = fileProcess(rules.process);
-        return { phase: p.arpPhase || 0, every: p.arpAdditive ? p.arpAdditive.every : 0, mode: p.arpAdditive ? p.arpAdditive.mode : 'grow' };
+        return { phase: p.arpPhase || 0, every: p.arpAdditive ? p.arpAdditive.every : 0, mode: p.arpAdditive ? p.arpAdditive.mode : 'grow', figure: p.arpFigure ? { ...p.arpFigure } : null };
       })(),
       cluster: Number.isFinite(rules.cluster) ? rules.cluster : null,
       perTrack: Object.fromEntries(TRACK_IDS_BUILTIN.map((id) => {
@@ -1070,6 +1071,7 @@ export function createGenreRules(page) {
   /** The arp's process, in words. */
   function arpProcessWords(p) {
     const parts = [];
+    if (p.figure) parts.push(`one figure, in ${p.figure.rate}s`);
     if (p.phase > 0) parts.push(`phase ${arpPhaseFormat(p.phase)}`);
     if (p.every >= 1) parts.push(`additive ${arpAdditiveFormat(p.every)}${p.mode === 'grow-shrink' ? ', then back' : ''}`);
     return parts.length ? parts.join('; ') : 'none';
@@ -1136,6 +1138,45 @@ export function createGenreRules(page) {
    * editor's own Phase and Additive dials and Shape, in its own words.
    * Every piece drawn from these rules starts with the process running.
    */
+  function renderArpFigure(box) {
+    const { process } = page.rulesModel;
+    const { figure } = process;
+    if (!figure) {
+      box.append(rulesButton('+ figure', 'Give the arp one figure to play throughout, in place of the ones it makes up', () => {
+        process.figure = { rate: '1/8', pattern: 'up', octaves: 1, steps: 'xxxxxxxx' };
+      }, 'secondary-button rules-add'));
+      return;
+    }
+    const row = document.createElement('div');
+    row.className = 'rules-row rules-figure-row';
+    const pick = (key, label, choices, hint) => {
+      const select = document.createElement('select');
+      select.className = 'rule-chip';
+      select.dataset.figure = key;
+      select.setAttribute('aria-label', `Arp figure: ${label}`);
+      describe(select, hint);
+      for (const [value, text] of choices) {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = text;
+        select.append(opt);
+      }
+      select.value = String(figure[key]);
+      select.addEventListener('change', () => { page.rulesModelDirty = true; figure[key] = key === 'octaves' ? Number(select.value) : select.value; renderRulesUI(); });
+      row.append(select);
+    };
+    pick('rate', 'rate', [['1/4', '1/4'], ['1/8', '1/8'], ['1/16', '1/16'], ['1/8T', '1/8 triplets']], 'How long each step of the figure is.');
+    pick('pattern', 'direction', [['up', 'Up'], ['down', 'Down'], ['updown', 'Up and down'], ['random', 'Random']], 'The order the figure takes the chord\u2019s notes in.');
+    pick('octaves', 'octaves', [['1', '1 octave'], ['2', '2 octaves'], ['3', '3 octaves']], 'How many octaves the chord\u2019s notes are spread over.');
+    row.append(rulesButton('\u00d7', 'Remove the arp figure, so the arp makes up its own', () => { process.figure = null; }, 'rules-mini-button rules-remove'));
+    const steps = document.createElement('div');
+    steps.className = 'rules-row rules-figure-row';
+    steps.append(maskStrip(figure.steps, 'Arp figure steps', (at) => { figure.steps = toggleMaskAt(figure.steps, at); }));
+    if (figure.steps.length > 1) steps.append(rulesButton('\u2212', 'Take the last step off the figure', () => { figure.steps = figure.steps.slice(0, -1); }, 'rules-mini-button'));
+    if (figure.steps.length < 16) steps.append(rulesButton('+', 'Add a step to the figure', () => { figure.steps += 'x'; }, 'rules-mini-button'));
+    box.append(row, steps);
+  }
+
   function renderArpProcess(box) {
     const m = page.rulesModel;
     const dials = document.createElement('div');
@@ -1171,6 +1212,7 @@ export function createGenreRules(page) {
     shapeRow.append(lead, shape);
     shapeRow.hidden = !(m.process.every >= 1);
     box.append(shapeRow);
+    renderArpFigure(box);
   }
   /** This track's floor default on the auto ladder, from the engine's own table. */
   function autoThresholdFloor(id) {
@@ -1862,7 +1904,7 @@ export function createGenreRules(page) {
         out.lengths = numberList(cell.lengths);
         return out;
       }),
-      process: m.process ? processOf(m.process.phase, m.process.every, m.process.mode) : {},
+      process: m.process ? processOf(m.process.phase, m.process.every, m.process.mode, m.process.figure) : {},
       cluster: Number.isFinite(m.cluster) ? m.cluster : null,
       // Rebuild rule: a loop weighing 1 stays a plain string (the files'
       // own spelling); any other weight is `{ value, weight }`. The same

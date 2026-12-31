@@ -48,6 +48,7 @@ const GENRES = [
   ['techno-tools', 'Machine Tools'],
   ['blues', '12-Bar Blues'],
   ['slow-blues', 'Slow Blues'],
+  ['phase-music', 'Phase Music'],
 ];
 const TRACKS = ['pad', 'arp', 'melody', 'bass', 'texture', 'percussion'];
 const WEIGHTED = [
@@ -117,6 +118,7 @@ function readRulesPanel(weightedIds) {
   out.anchors = q('#genre-rules-anchors-ui > .rules-row').map((row) => mask(row.querySelector('.rule-strip')));
   out.cells = q('#genre-rules-cells-ui > .rules-row').map((row) => mask(row.querySelector('.rule-strip')));
   out.stabs = q('#genre-rules-fold-stabs .rules-stab-row').map((row) => mask(row.querySelector('.rule-strip')));
+  out.figure = document.querySelector('#genre-rules-fold-process [data-figure]') ? { picks: q('#genre-rules-fold-process [data-figure]').map((s) => [s.dataset.figure, s.value]), steps: mask(document.querySelector('#genre-rules-fold-process .rule-strip')) } : null;
   out.melodyScale = document.getElementById('genre-rules-melody-cents')?.value ?? null;
   out.articulation = q('#genre-rules-fold-bassfeel .rules-articulation-row select').map((s) => s.value);
   out.hookWords = document.querySelector('#genre-rules-fold-hook .rules-hook-words')?.textContent || '';
@@ -477,6 +479,21 @@ export default async function drive(page) {
       } else fail(slug, 'essence.instrumentation.perTrack.pad.stabs', 'could not make the row count match');
     }
 
+    // The arp's one figure (the line-up's "more"): its choices, its length, its steps.
+    if (rulesA.figure) {
+      const fold = '#genre-rules-fold-process';
+      await pb.evaluate((sel) => document.querySelector(sel)?.click(), `${fold} button.rules-add`);
+      for (const [key, value] of rulesA.figure.picks) if (!(await selectIn(pb, `${fold} [data-figure="${key}"]`, value))) fail(slug, 'essence.process.arpFigure', `${key} "${value}" is not offered`);
+      await pb.evaluate(({ sel, n }) => {
+        for (let i = 0; i < 20; i++) {
+          const have = document.querySelectorAll(`${sel} .rule-step`).length;
+          if (have === n) return;
+          [...document.querySelectorAll(`${sel} .rules-figure-row .rules-mini-button`)].find((b) => b.textContent === (have < n ? '+' : '\u2212')).click();
+        }
+      }, { sel: fold, n: rulesA.figure.steps.length });
+      await tapStrip(pb, `${fold} .rule-strip`, rulesA.figure.steps);
+    }
+
     // The melody's own scale, typed in cents (the line-up's "more").
     if (rulesA.melodyScale) {
       await pb.evaluate((cents) => {
@@ -633,6 +650,7 @@ export default async function drive(page) {
       ['essence.grooveGrammar.syncopationCells', 'cells'],
       ['essence.instrumentation.perTrack.pad.stabs', 'stabs'],
       ['essence.instrumentation.perTrack.melody.scaleCents', 'melodyScale'],
+      ['essence.process.arpFigure', 'figure'],
       ['essence.grooveGrammar.articulation', 'articulation'],
       ['essence.chordLanguage.hookRule', 'hookWords'],
     ];

@@ -74,6 +74,7 @@
  *   instrumentation.reverbTail   → params.reverbTail
  *   essence.process.arpPhase     → params.arp.phase (v0.0.217; sparse, no draw)
  *   essence.process.arpAdditive  → params.arp.additive (v0.0.228; sparse, no draw)
+ *   essence.process.arpFigure    → params.arp's mode, rate, pattern, octaves, steps
  *   instrumentation.patches      → params.patches (pass-through; engine clamps)
  *   essence.dissonanceRange      → params.tracks[tuned].dissonance, as a RANGE
  *   essence.densityBias          → params.tracks[*].density on the five tracks
@@ -176,6 +177,8 @@ import {
   SEQUENCER_STEP_COUNT,
   ENTERS_AT_RANGE,
   WALKING_FIELDS,
+  ARP_PATTERNS,
+  ARP_RATES,
   MELODY_FEEL,
   PAD_FEEL,
   cleanStabs,
@@ -808,6 +811,19 @@ function compileKit(grooves, timeSignature, kitComplexity) {
   return compiled;
 }
 
+/** An arp figure a genre writes: `{ rate, pattern, octaves, steps }`, `steps` a mask of 1 to 16; null for none. */
+export function cleanArpFigure(value) {
+  if (!isObject(value) || typeof value.steps !== 'string') return null;
+  const steps = [...value.steps.slice(0, 16)].map((c) => (/x/i.test(c) ? 'x' : '-')).join('');
+  if (!steps.includes('x')) return null;
+  return {
+    rate: value.rate in ARP_RATES ? value.rate : '1/8',
+    pattern: ARP_PATTERNS.includes(value.pattern) ? value.pattern : 'up',
+    octaves: Math.round(clamp(numberOr(value.octaves, 1), 1, 3)),
+    steps,
+  };
+}
+
 /** The kit's tab rules (ambient-engine.js sanitiseTabRule), carried per track. */
 const KIT_RULE_KEYS = Object.freeze(['variantRule', 'fillRule']);
 
@@ -1050,6 +1066,8 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
     if (isObject(add) && numberOr(add.every, 0) >= 1) {
       process.arpAdditive = { every: Math.round(numberOr(add.every, 0)), mode: add.mode === 'grow-shrink' ? 'grow-shrink' : 'grow' };
     }
+    const figure = cleanArpFigure(over.process.arpFigure);
+    if (figure) process.arpFigure = figure;
     if (Object.keys(process).length) essence.process = process;
     else delete essence.process;
   }
@@ -1235,6 +1253,13 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   // docs/engine-v2-contract.md for why Minimalism keeps phase alone).
   if (isObject(process.arpAdditive) && numberOr(process.arpAdditive.every, 0) >= 1) {
     partial.arp = { ...(partial.arp ?? {}), additive: { ...process.arpAdditive } };
+  }
+  // `process.arpFigure`: the arp plays this one pattern throughout, in place of
+  // Auto's own. No draw.
+  const figure = cleanArpFigure(process.arpFigure);
+  if (figure) {
+    const { steps, ...how } = figure;
+    partial.arp = { ...(partial.arp ?? {}), mode: 'manual', ...how, steps: Array.from({ length: 16 }, (_, i) => steps[i % steps.length] === 'x') };
   }
   // AUDIT FIX: a DEEP COPY, so nothing downstream can write through to the
   // imported genre module's own patches (the retired defiance overlay once

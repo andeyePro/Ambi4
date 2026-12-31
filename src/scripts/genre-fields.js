@@ -74,7 +74,8 @@
  *                                      melody's opening cells, one drawn per
  *                                      piece (Line-up "more": Opening cells)
  *   essence.process                    { arpPhase: percent > 0,
- *                                        arpAdditive: { every >= 1, mode } }
+ *                                        arpAdditive: { every >= 1, mode },
+ *                                        arpFigure: { rate, pattern, octaves, steps } }
  *                                      (Line-up "more": Arp process)
  *   cluster                            1 Calm | 2 Groove | 3 Drive, the
  *                                      picker's mood (the Mood select beside

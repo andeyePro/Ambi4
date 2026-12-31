@@ -1312,6 +1312,9 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       changes its notes, and cents of your own are kept. Removing the rows of
       Chord rhythm makes the chords hold; Strum, beside them, spreads or gathers
       each chord's notes.
+- [ ] Phase Music: a steady run of notes on two marimbas that slip out of step
+      and back. In Rules, Line-up "more", Arp process: change a step of the figure
+      and both copies change; remove the figure and the arp makes up its own.
 - [ ] Slow Blues: 48 to 60 bpm, the same band softer, with an arp and texture.
 - [ ] On any genre, choose Double bass and
       Acoustic kit in the voice lists. The first note is already the instrument.
