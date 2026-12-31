@@ -34,9 +34,9 @@
     ],
     "chordLanguage": {
       "progressionGrammar": [
-        "I IV ii V",
-        "I vi IV ii",
-        "I ii IV vi"
+        "I ii V vii",
+        "I vii ii V",
+        "I V ii vii"
       ],
       "substitutionRules": [],
       "extensionBias": 0.2,

@@ -3,7 +3,7 @@
 ## 2026-12-31
 
 - [x] **27.0 beta 29: a band with a theme, on a phone too**
-  - **Phase Music** moves through three or four chords, changing every four or eight bars. Half its pieces had one chord and never left it.
+  - **Phase Music** moves through four chords, changing every four or eight bars. Half its pieces had one chord and never left it.
   - **12-Bar Blues** has a bass line you recognise. Each piece makes one figure from the notes of the chord, repeats it with the same rhythm, moves it as the chords move and turns it round when a chord lasts. Now and then a bar goes its own way, most often the last of four.
   - **Figure**, a new dial under the line-up's more in Rules, Walking bass: how often any walking bass keeps to its figure.
   - **Opens at** and **Loose after**, two new dials beside Intro and ending in Rules, for any genre: how much of its randomness a piece starts with, and how many bars after its last player comes in it has it all. **12-Bar Blues** opens at 10% and is as free as before eight bars after everyone is in, so it starts on a theme, with the drums steady.
