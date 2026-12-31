@@ -6623,14 +6623,10 @@ test('v18: pitch is continuous within ±24 semitones, where octave stays a switc
   assert.equal(sourceOf({ pitch: 99 }).pitch, 24);
   assert.equal(sourceOf({ pitch: -99 }).pitch, -24);
 
-  // Noise is a 0–1 level, and on to 2 for the acoustic kit, whose dial is a
-  // balance: the skin gives way to it. A kit with no balance reads 2 as 1.
+  // Noise is a plain 0–1 level.
   assert.equal(sourceOf({ noise: 0 }).noise, 0);
   assert.equal(sourceOf({ noise: 1 }).noise, 1);
-  assert.equal(sourceOf({ noise: 1.5 }).noise, 1.5);
-  assert.equal(sourceOf({ noise: 4 }).noise, 2, 'a noise level above 2 was not clamped');
-  for (const type of ['white', 'pink', 'brown']) assert.equal(sourceOf({ noiseType: type }).noiseType, type);
-  assert.equal(sourceOf({ noiseType: 'mauve' })?.noiseType, undefined, 'an unknown noise type was kept');
+  assert.equal(sourceOf({ noise: 4 }).noise, 1, 'a noise level above 1 was not clamped');
   assert.equal(sourceOf({ noise: -1 }).noise, 0);
 
   // Rubbish is dropped rather than guessed at, like every other patch field.

@@ -406,7 +406,7 @@ function sanitisePatch(patch) {
       // null (the common case — every non-percussion patch) means "use
       // octave"; only a patch that actually carries source.pitch opts in.
       pitch: source.pitch === undefined ? null : inRange(rangeMid(source.pitch), -24, 24, 0),
-      noise: inRange(rangeMid(source.noise), 0, 2, 0),
+      noise: inRange(rangeMid(source.noise), 0, 1, 0),
     },
     filter: {
       type: FILTER_TYPES.includes(filter.type) ? filter.type : 'lowpass',
@@ -459,9 +459,7 @@ const NOISE_BIN_TABLE = buildNoiseBinTable();
  * is additive, not a blend of the existing samples.
  */
 function addNoiseBurst(patch, fBase, samples, durationSeconds) {
-  const weight = Math.min(patch.source.noise, 1);
-  // Past 1, the acoustic kit's balance: the skin gives way to the noise.
-  const skin = Math.min(2 - patch.source.noise, 1);
+  const weight = patch.source.noise;
   if (!(weight > 0)) return;
   const n = samples.length;
   const amp = 1 / Math.sqrt(NOISE_BIN_TABLE.length);
@@ -472,7 +470,7 @@ function addNoiseBurst(patch, fBase, samples, durationSeconds) {
       const f = fBase * bin.mult;
       s += filterMagnitude(patch.filter, f) * Math.sin(2 * Math.PI * f * t + bin.phase);
     }
-    samples[i] = samples[i] * skin + weight * amp * s;
+    samples[i] += weight * amp * s;
   }
 }
 

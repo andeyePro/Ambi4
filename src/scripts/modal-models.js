@@ -264,58 +264,16 @@ function stringModes(model, freq, tilt, { ring = 1, position = model.pluck }, co
   return modes;
 }
 
-/**
- * How loud a set of rows is heard to be, as energy: each its level squared over
- * its two-part decay, weighed roughly as an ear weighs
- * its pitch. `of` takes a row to [Hz, level, T60, T60 of the rest, share].
- */
-const heard = (rows, of) => rows.reduce((sum, row) => {
-  const [f, level, a, b, share] = of(row);
-  const [ka, kb] = [6.9 / a, 6.9 / b];
-  const rest = 1 - share;
-  // 2: one over the half second a hit is heard for. A part that dies in a few
-  // hundredths of a second loses some of itself while the hit is still opening.
-  const energy = (share * share * Math.exp(-ka / 650)) / (2 * ka + 2) + (rest * rest) / (2 * kb + 2) + (2 * share * rest) / (ka + kb + 2);
-  const low = (f * f) / (f * f + 1600);
-  return sum + level * level * energy * low * low * (1 + (1.5 * f * f) / (f * f + 2.9e6));
-}, 0);
-const bandOf = ([f, , ...rest]) => [f, ...rest];
-
-/**
- * One hit: `pitch` a ratio, `ring` scales every decay. `noise` is a balance:
- * 0 the skin alone, 1 the drum as measured, 2 its noise alone, as loud as the
- * whole drum was. `slope` is the noise's colour: 0 as measured, 1 pinker by
- * 3 dB an octave, 2 browner by 6, at one loudness. `touch` scales this hit's noise.
- */
-export function struckDrum(model, { velocity = 0.7, pitch = 1, noise = 1, ring = 1, vary = 0, edge = 0, slope = 0, touch = 1 }) {
+/** One hit: `pitch` a ratio, `noise` 0–1, `ring` scales every decay. */
+export function struckDrum(model, { velocity = 0.7, pitch = 1, noise = 1, ring = 1, vary = 0, edge = 0 }) {
   // Harder is brighter: a stick bounces off sooner. Level is the envelope's.
   const bright = (f) => 10 ** ((7 * (velocity - 0.65) * Math.log2(f / 300)) / 20);
   // No two hits land on quite the same spot: nearer the rim, the drum's upper
   // modes speak and its lowest gives way.
   const spot = (i) => 10 ** (((Math.random() - 0.5) * (3 + 5 * vary) + edge * vary * (i ? 4 * Math.cos(i * 1.7) + 2 : -2)) / 20);
-  const modes = model.modes.map(([f, level, a, b, share], i) => [f * pitch, level * bright(f) * spot(i), a * ring, b * ring, share]);
-  const amount = Math.min(noise, 1) * touch;
-  let bands = model.noise.map(([f, q, level, a, b, share]) => [f * pitch, q, level * amount * bright(f), a * ring, b * ring, share]);
-  const louder = (by) => { bands = bands.map(([f, q, level, ...rest]) => [f, q, level * by(f), ...rest]); };
-  if (slope && noise > 0) {
-    const before = heard(bands, bandOf);
-    // Level below 150 Hz: there a real drum has next to nothing to colour.
-    louder((f) => Math.max(f, 150) ** (-slope / 2));
-    const even = Math.sqrt(before / heard(bands, bandOf));
-    louder(() => even);
-  }
-  if (noise > 1) {
-    // The skin fades out, and the noise takes up what it leaves.
-    const turn = ((Math.min(noise, 2) - 1) * Math.PI) / 2;
-    const skin = noise < 2 ? Math.cos(turn) : 0;
-    const more = Math.sqrt(1 + (Math.sin(turn) ** 2 * heard(modes, ([f, level, ...rest]) => [f, level * Math.SQRT1_2, ...rest])) / heard(bands, bandOf));
-    louder(() => more);
-    for (const mode of modes) mode[1] *= skin;
-    if (!skin) modes.length = 0;
-  }
   return {
-    modes: modes.flat(),
-    noise: bands.flat(),
+    modes: model.modes.flatMap(([f, level, a, b, share], i) => [f * pitch, level * bright(f) * spot(i), a * ring, b * ring, share]),
+    noise: model.noise.flatMap(([f, q, level, a, b, share]) => [f * pitch, q, level * noise * bright(f), a * ring, b * ring, share]),
     gain: 1.8,
     ...(model.drop ? { drop: model.drop } : {}),
   };

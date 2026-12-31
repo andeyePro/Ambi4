@@ -189,12 +189,6 @@ const NOISE_SECONDS = 2;
  */
 const BED_NOISE_SECONDS = 12;
 
-/** The Noise type dial's stops: each a step of 3 dB an octave darker than the last. */
-const NOISE_TYPES = ['white', 'pink', 'brown'];
-/** The buffers, a step apart: a layer that is pink as built is `dark` at Brown. */
-const NOISE_COLOURS = [...NOISE_TYPES, 'dark'];
-const BROWN_CORNER = 40;
-
 function noiseBuffer(ctx, colour, seconds = NOISE_SECONDS) {
   let cache = NOISE_CACHE.get(ctx);
   if (!cache) {
@@ -220,7 +214,7 @@ function noiseBuffer(ctx, colour, seconds = NOISE_SECONDS) {
   };
   for (let channel = 0; channel < 2; channel++) {
     const data = buffer.getChannelData(channel);
-    if (colour === 'pink' || colour === 'dark') {
+    if (colour === 'pink') {
       // Paul Kellett's three-pole approximation: -3 dB/octave, which reads as
       // breath or air rather than the hiss of white noise.
       let b0 = 0;
@@ -235,16 +229,6 @@ function noiseBuffer(ctx, colour, seconds = NOISE_SECONDS) {
       }
     } else {
       for (let i = 0; i < length; i++) data[i] = draw() * 2 - 1;
-    }
-    if (colour === 'brown' || colour === 'dark') {
-      // Another 6 dB an octave down above BROWN_CORNER. The first pass is only
-      // run up, so the loop's end meets its beginning.
-      const keep = Math.exp((-2 * Math.PI * BROWN_CORNER) / ctx.sampleRate);
-      let y = 0;
-      for (let i = 0; i < length * 2; i++) {
-        y = keep * y + 8 * (1 - keep) * data[i % length];
-        if (i >= length) data[i - length] = y;
-      }
     }
   }
   cache[key] = buffer;
@@ -1019,23 +1003,6 @@ function membrane(rig, dest, {
   return struckEnv(amp.gain, t, { attack, decay, peak, hold, span }, p);
 }
 
-/** The power of the NOISE_COLOURS buffer `step` at `f`, against white's. */
-const noisePower = (step, f) => (step % 2 ? 1130 / f : 1) * (step > 1 ? 64 / (1 + (f / BROWN_CORNER) ** 2) : 1);
-
-/** The gain that keeps a filtered burst as loud, to an ear, as in the colour it was built in. */
-function typeMakeup(type, freq, q, from, to) {
-  let was = 0;
-  let is = 0;
-  for (let f = 30; f < 16000; f *= 1.2) {
-    const r = f / freq;
-    const heard = f * (type === 'bandpass' ? 1 / (1 + (q * (r - 1 / r)) ** 2) : Math.min(1, r ** (type === 'lowpass' ? -4 : 4)))
-      * (1 + 1.5 / (1 + 2.9e6 / (f * f))) / (1 + 1600 / (f * f)) ** 2;
-    was += heard * noisePower(from, f);
-    is += heard * noisePower(to, f);
-  }
-  return Math.sqrt(was / is);
-}
-
 /**
  * Filtered noise burst: hats, slaps, ticks, mallet clicks, breath transients.
  * Pass `p` only where the burst IS the voice's amplitude envelope — a transient
@@ -1051,18 +1018,15 @@ function noiseBurst(rig, dest, {
   t, colour = 'white', type = 'bandpass', freq, q = 1, decay, peak, attack = 0.002, rate = 1,
   p = null, hold = 0, span = 1,
 }) {
-  const scale = Math.min(noiseLevel(p), 1);
+  const scale = noiseLevel(p);
   if (scale <= 0) return t;
-  const from = NOISE_COLOURS.indexOf(colour);
-  const to = from + noiseStep(p);
-  const source = rig.noise(t, { colour: NOISE_COLOURS[to], rate });
+  const source = rig.noise(t, { colour, rate });
   const filter = rig.filter(type, freq, q);
   const amp = rig.gain(SILENCE);
   source.connect(filter);
   filter.connect(amp);
   amp.connect(dest);
-  const makeup = (type === 'bandpass' ? noiseMakeup(freq, q, rig.sampleRate) : 1)
-    * (to > from ? typeMakeup(type, freq, q, from, to) : 1);
+  const makeup = type === 'bandpass' ? noiseMakeup(freq, q, rig.sampleRate) : 1;
   const end = struckEnv(amp.gain, t, { attack, decay, peak: peak * scale * makeup, hold, span }, p);
   // v0.0.140 — MEASURED CLICK FIX. This used to stop the noise source twenty
   // milliseconds after the burst's envelope ended. Stopping a buffer source is
@@ -1578,12 +1542,7 @@ function patchFor(defaults, patch, kind = null) {
       // A voice has one tuning control or the other, never both: the octave
       // switch for anything that plays notes, semitones for a kit that does not.
       ...(semitoned(d)
-        ? {
-          pitch: pitchOf(source, d),
-          // On the acoustic kit Noise is a balance: from 1 to 2 the skin gives way to it.
-          noise: inRange(source.noise, 0, d.strike ? 2 : 1, d.source.noise),
-          noiseType: oneOf(source.noiseType, NOISE_TYPES, 'white'),
-        }
+        ? { pitch: pitchOf(source, d), noise: inRange(source.noise, 0, 1, d.source.noise) }
         : { octave: oneOf(source.octave, OCTAVES, d.source.octave) }),
       ...(sculpted(d) ? sculptFields(source, d) : {}),
       ...(calling(d) ? callFields(source, d) : {}),
@@ -1680,8 +1639,6 @@ const transpose = (p) => (
 const noiseLevel = (p) => (
   p && Number.isFinite(p.source.noise) ? p.source.noise : 1
 );
-/** How many steps darker than built the patch wants its noise: 0, 1 or 2. */
-const noiseStep = (p) => Math.max(0, NOISE_TYPES.indexOf(p?.source.noiseType));
 
 /**
  * Re-balance a subtractive voice's oscillator layers under a patch.
@@ -2323,7 +2280,7 @@ const DEFAULTS = {
   percussion: {
     soft: {
       source: {
-        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1, noiseType: 'white',
+        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1,
       },
       filter: { type: 'lowpass', cutoff: 1390, q: 0.8, envAmount: 0 },
       adsr: { attack: 0.006, decay: 0.3, sustain: 0, release: 0.05 },
@@ -2341,7 +2298,7 @@ const DEFAULTS = {
     },
     hand: {
       source: {
-        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1, noiseType: 'white',
+        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1,
       },
       filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
       adsr: { attack: 0.004, decay: 0.15, sustain: 0, release: 0.05 },
@@ -2354,7 +2311,7 @@ const DEFAULTS = {
     },
     tick: {
       source: {
-        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1, noiseType: 'white',
+        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1,
       },
       filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
       adsr: { attack: 0.0015, decay: 0.035, sustain: 0, release: 0.05 },
@@ -2369,7 +2326,7 @@ const DEFAULTS = {
     // filtered noise rather than a crack, and hats kept dark and low.
     dust: {
       source: {
-        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1, noiseType: 'white',
+        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1,
       },
       filter: { type: 'lowpass', cutoff: 4040, q: 0.7, envAmount: 0 },
       adsr: { attack: 0.008, decay: 0.34, sustain: 0, release: 0.05 },
@@ -2384,7 +2341,7 @@ const DEFAULTS = {
     // sound's Decay scales the ring it was measured with.
     acoustic: {
       source: {
-        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1, noiseType: 'white',
+        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1,
       },
       filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
       adsr: { attack: 0.002, decay: 0.3, sustain: 0, release: 0.05 },
@@ -2545,23 +2502,23 @@ const CONTROLS = {
   },
   percussion: {
     // Its skins and cymbal are modes, not an oscillator: no shape to pick.
-    acoustic: { source: ['pitch', 'noise', 'noiseType'], strike: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
+    acoustic: { source: ['pitch', 'noise'], strike: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
     // membrane() reads shape1+pitch for the pitched skin; noiseBurst() (hat/
     // click layers) has no oscillator, but since v18 it does read `noise` —
     // between them the two cover every layer a kit builds. Each is a per-kind
     // partial (a membrane is real for the kinds that strike one, noise for the
     // kinds that have a noise layer), declared at the voice level as the union.
     soft: {
-      source: ['shape1', 'pitch', 'noise', 'noiseType'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
+      source: ['shape1', 'pitch', 'noise'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
     },
     hand: {
-      source: ['shape1', 'pitch', 'noise', 'noiseType'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
+      source: ['shape1', 'pitch', 'noise'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
     },
     tick: {
-      source: ['shape1', 'pitch', 'noise', 'noiseType'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
+      source: ['shape1', 'pitch', 'noise'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
     },
     dust: {
-      source: ['shape1', 'pitch', 'noise', 'noiseType'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
+      source: ['shape1', 'pitch', 'noise'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
     },
   },
 };
@@ -5059,8 +5016,7 @@ function percSoft(ctx, destination, note, patch) {
 /**
  * Acoustic kit: a kick, a snare and a closed hi-hat as they measured
  * (modal-models.js), in the worklet. Each sound's own Decay scales its ring,
- * the kit's Pitch does what it says, and Noise is a balance: the skin alone at 0,
- * the drum as measured at 1, its noise alone at 2 (the dial reads 0 to 100%). Until the worklet has loaded, and
+ * the kit's Pitch and Noise do what they say. Until the worklet has loaded, and
  * where there is none, a skin and a burst of noise stand in.
  */
 function percAcoustic(ctx, destination, note, patch) {
@@ -5112,24 +5068,22 @@ function percAcoustic(ctx, destination, note, patch) {
     amp.gain.linearRampToValueAtTime(0, end);
     if (workletModal(ctx, rig, amp, {
       t, stop: end + 0.01, makeup: DRUM_MAKEUP[kind],
-      ...kernels.modal.struckDrum(kernels.modal.DRUMS[kind], { velocity: v, pitch: transpose(p) * hit.pitch, noise: noiseLevel(p), touch: hit.noise, slope: noiseStep(p), ring, vary: strike.vary, edge: hit.edge }),
+      ...kernels.modal.struckDrum(kernels.modal.DRUMS[kind], { velocity: v, pitch: transpose(p) * hit.pitch, noise: noiseLevel(p) * hit.noise, ring, vary: strike.vary, edge: hit.edge }),
     })) return rig.finish(end + 0.03);
   }
 
   let end = t;
-  const turn = (Math.max(noiseLevel(p) - 1, 0) * Math.PI) / 2;
-  if (kind !== 'high' && noiseLevel(p) < 2) {
+  if (kind !== 'high') {
     // The kit has no shape dial, so a shape on the patch is not heard here either.
     const skin = p && { ...p, source: { ...p.source, shape1: d.source.shape1 } };
     end = membrane(rig, tone, {
       t, from: kind === 'low' ? 105 : 230, to: kind === 'low' ? 62 : 185, bend: 0.03, attack: own.attack, decay: own.decay,
-      peak: peak * (kind === 'low' ? 1 : 0.5) * Math.cos(turn), p: skin, hold: dur,
+      peak: peak * (kind === 'low' ? 1 : 0.5), p: skin, hold: dur,
     });
   }
   end = Math.max(end, noiseBurst(rig, tone, {
     t, freq: { low: 900, mid: 2600, high: 8500 }[kind], q: 0.7, decay: kind === 'low' ? 0.02 : own.decay, span: kind === 'low' ? 0.02 / own.decay : 1,
-    // The last factor is the loudness the skin leaves as it goes.
-    peak: peak * { low: 0.15, mid: 0.5, high: 1 }[kind] * Math.hypot(1, Math.sin(turn) * { low: 64, mid: 2.4, high: 0 }[kind]), attack: own.attack, p, hold: dur,
+    peak: peak * { low: 0.15, mid: 0.5, high: 1 }[kind], attack: own.attack, p, hold: dur,
   }));
   return rig.finish(end + 0.03);
 }

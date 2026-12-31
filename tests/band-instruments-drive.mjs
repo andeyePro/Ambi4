@@ -7,8 +7,7 @@
  * The node suites have no AudioWorklet and hear only the stand-ins. Here every
  * voice is rendered at soft and loud, low and high: it sounds from the worklet,
  * at its pitch, inside its track's ceiling, starts from silence, and each dial
- * moves it. The kits' Noise and Noise type are measured the same way: as
- * levels to an ear (K-weighted), as pitch left in the drum, and as brightness.
+ * moves it.
  */
 const PROBE = async (url) => {
   const { VOICES, prepareModalNotes } = await import(url);
@@ -97,51 +96,6 @@ const PROBE = async (url) => {
     const rattle = await top(await render('percussion', 'acoustic', { kind: 'mid', midi: null, buzz: 55, velocity: v * v, duration: 0.3 }));
     rows.push({ voice: 'kit.mid', dial: `rattle under a bass at ${v}`, under: bass - rattle });
   }
-  // Noise and Noise type. Eight hits of a drum, by one number each: how loud to
-  // an ear, and how bright (the frequency its energy sits about).
-  const drum = async (id, kind, source, worklet = true) => {
-    const ctx = new OfflineAudioContext(1, SR * 8, SR);
-    if (worklet) await prepareModalNotes(ctx);
-    let seed = 11;
-    Math.random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
-    const p = JSON.parse(JSON.stringify(VOICES.percussion[id].defaults));
-    Object.assign(p.source, source);
-    if (p.strike) p.strike = { vary: 0, bury: 0, buzz: 0 };
-    for (let i = 0; i < 8; i++) VOICES.percussion[id].play(ctx, ctx.destination, { when: i + 0.1, duration: 0.2, velocity: 0.7, pan: 0, kind, midi: null }, p);
-    return (await ctx.startRendering()).getChannelData(0);
-  };
-  const weigh = (x) => {
-    let y = x;
-    for (const [b0, b1, b2, a1, a2] of [[1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585], [1, -2, 1, -1.99004745483398, 0.99007225036621]]) {
-      const o = new Float64Array(y.length); let x1 = 0; let x2 = 0; let y1 = 0; let y2 = 0;
-      for (let i = 0; i < y.length; i++) { const v = b0 * y[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = y[i]; y2 = y1; y1 = v; o[i] = v; }
-      y = o;
-    }
-    return 10 * Math.log10(y.reduce((m, v) => m + v * v, 0) / y.length + 1e-20);
-  };
-  const bright = (x) => { let d = 0; let e = 1e-20; for (let i = 1; i < x.length; i++) { d += (x[i] - x[i - 1]) ** 2; e += x[i] ** 2; } return (Math.sqrt(d / e) * SR) / (2 * Math.PI); };
-  // A skin rings at one pitch for eight hits alike; noise never repeats. What two
-  // hits have in common is the pitch left in the drum.
-  const alike = (x) => {
-    let ab = 0; let aa = 0; let bb = 0;
-    for (let i = 0; i < 0.4 * SR; i++) { const a = x[Math.round(2.1 * SR) + i]; const b = x[Math.round(3.1 * SR) + i]; ab += a * b; aa += a * a; bb += b * b; }
-    return Math.abs(ab) / Math.sqrt(aa * bb + 1e-30);
-  };
-  for (const worklet of [true, false]) {
-    for (const kind of ['low', 'mid', 'high']) {
-      const levels = {}; const pitched = {};
-      for (const noise of [0, 0.5, 1, 1.25, 1.5, 1.75, 2]) { const x = await drum('acoustic', kind, { noise }, worklet); levels[noise] = weigh(x); pitched[noise] = alike(x); }
-      rows.push({ voice: `kit.${kind}`, dial: `noise${worklet ? '' : ', no worklet'}`, levels, pitched });
-    }
-  }
-  for (const id of ['acoustic', 'soft', 'hand', 'tick', 'dust']) {
-    for (const kind of ['low', 'mid', 'high']) {
-      const noise = id === 'acoustic' ? 2 : 1;
-      const [white, pink, brown] = [await drum(id, kind, { noise, noiseType: 'white' }), await drum(id, kind, { noise, noiseType: 'pink' }), await drum(id, kind, { noise, noiseType: 'brown' })];
-      const plain = await drum(id, kind, { noise });
-      rows.push({ voice: `${id}.${kind}`, dial: 'noise type', off: plain.reduce((m, v, i) => Math.max(m, Math.abs(v - white[i])), 0), moved: Math.min(...[[white, pink], [pink, brown]].map(([a, b]) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0))), types: [white, pink, brown].map(weigh), hz: [white, pink, brown].map(bright) });
-    }
-  }
   return rows;
 };
 
@@ -162,26 +116,7 @@ export default async function drive(page) {
     if ('level' in r && (r.dial === 'buzz 0' ? r.level > 1e-4 : !(r.level > 0.001 && r.level < 0.1))) problems.push(`${name}: rattles at ${r.level.toFixed(4)}`);
     if ('under' in r && !(r.under >= 6)) problems.push(`${name}: only ${r.under.toFixed(1)} dB below it`);
     if ('cents' in r && Math.abs(r.cents) > 12) problems.push(`${name}: ${r.cents} cents off`);
-    if ('nothing' in r && !(r.moved > r.nothing + (r.dial === 'finger' ? 0.004 : 0.05))) problems.push(`${name}: the dial moved ${r.moved.toFixed(3)}, two plays alike differ by ${r.nothing.toFixed(3)}`);
-  }
-  for (const { voice, dial, levels, pitched, off, moved, types, hz } of rows) {
-    if (levels) {
-      // From the drum as made (stored 1, the dial's middle) up to noise alone:
-      // no louder or quieter than a couple of dB, and in no sudden step.
-      for (const at of [1.25, 1.5, 1.75, 2]) if (Math.abs(levels[at] - levels[1]) > 2.5) problems.push(`${voice} ${dial}: ${at} is ${(levels[at] - levels[1]).toFixed(1)} dB from the middle`);
-      if (!voice.endsWith('high')) {
-        if (!(pitched[1] > 0.5 || dial !== 'noise')) problems.push(`${voice} ${dial}: the middle has no pitch (${pitched[1].toFixed(2)})`);
-        if (!(pitched[2] < 0.2)) problems.push(`${voice} ${dial}: noise alone still has a pitch (${pitched[2].toFixed(2)})`);
-      }
-    }
-    if (types) {
-      if (off > 1e-6) problems.push(`${voice}: White is ${off} from the drum as made`);
-      if (!(moved > 1e-3)) problems.push(`${voice}: a type moves the sound by only ${moved}`);
-      if (Math.max(...types) - Math.min(...types) > 3) problems.push(`${voice}: the noise types are ${types.map((v) => v.toFixed(1)).join(' / ')} dB`);
-      // Two kicks' noise is a thud under their own skin, all below 200 Hz: too low
-      // for the balance of the whole drum to show its colour.
-      if (!/^(soft|dust)\.low/.test(voice) && !(hz[1] < hz[0] && hz[2] < hz[1])) problems.push(`${voice}: not darker by type: ${hz.map(Math.round).join(' / ')} Hz`);
-    }
+    if ('moved' in r && !(r.moved > r.nothing + (r.dial === 'finger' ? 0.004 : 0.05))) problems.push(`${name}: the dial moved ${r.moved.toFixed(3)}, two plays alike differ by ${r.nothing.toFixed(3)}`);
   }
   if (problems.length) throw new Error(`band-instruments:\n  ${problems.join('\n  ')}\n${JSON.stringify(rows)}`);
   return rows;

@@ -99,11 +99,8 @@ test('with none written, a piece closes on its home chord at the next bar, as be
 
 test('Sits out: that share of pieces leave the track off, each track by itself', () => {
   const count = { pad: 0, arp: 0, both: 0 };
-  const genre = structuredClone(BLUES);
-  Object.assign(genre.essence.instrumentation.perTrack.pad, { sitsOut: 0.2 });
-  Object.assign(genre.essence.instrumentation.perTrack.arp, { sitsOut: 0.3 });
   for (let seed = 1; seed <= 3000; seed += 1) {
-    const { pad, arp, melody } = compileGenre(genre, { rng: mulberry(seed) }).tracks;
+    const { pad, arp, melody } = compileGenre(BLUES, { rng: mulberry(seed) }).tracks;
     count.pad += pad.state === 'off'; count.arp += arp.state === 'off'; count.both += pad.state === 'off' && arp.state === 'off';
     assert.equal(melody.state, 'on');
   }

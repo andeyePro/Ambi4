@@ -521,6 +521,18 @@ File ownership for this wave (nobody touches another's files):
 - Base.astro header gains nav: "Generator" (/) · "Playlists" (/playlists/).
 
 ## Streaming services (free tiers CAN create playlists)
+
+ids: `youtube`, `spotify`, `deezer`, `soundcloud`, `apple` (legacy — needs paid sub).
+Content frontmatter replaces `playlist:` with:
+```yaml
+services:
+  apple: 'ambi4-work-ambient-eno/pl.u-oZyl4BYtRpW092'  # keep existing values
+  youtube: null      # PL… playlist id (also serves YouTube Music)
+  spotify: null      # playlist id
+  deezer: null       # numeric playlist id
+  soundcloud: null   # user/sets/slug path
+```
+Embed URL templates (ServiceEmbed component, replaces AppleMusicEmbed):
 - youtube: `https://www.youtube-nocookie.com/embed/videoseries?list=<id>` (h≈360)
 - spotify: `https://open.spotify.com/embed/playlist/<id>` (h≈380)
 - deezer: `https://widget.deezer.com/widget/auto/playlist/<id>` (h≈380)
@@ -1408,8 +1420,7 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   control surfaces switch with the tabs.
 - Percussion patch: source.pitch replaces octave for percussion voices —
   continuous ±24 semitones (±2 octaves); new source.noise 0-1 (noise-component
-  level; to 2 on the acoustic kit, see The band instruments). Engine PATCH_SCHEMA
-  + voices honour both; kit perKind inherits.
+  level). Engine PATCH_SCHEMA + voices honour both; kit perKind inherits.
 - Voice selector honesty: when voice wander lands on a preset voice, the
   selector display follows the SOUNDING voice name; when the sounding patch has
   user edits (≠ voice defaults), display "custom [engine]" where engine is the
@@ -3774,8 +3785,7 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   track off. One draw a track that asks, after every other draw.
 - **Players who listen.** `tracks.melody.listens` and `tracks.bass.walkingListens`
   (0..1, sparse) are how often each takes notice of the other. Both write their bar
-  first, then `listening.js` revises it before a note is sent. The bass revises
-  nothing while the melody is off or has yet to come in. A heard melody note
+  first, then `listening.js` revises it before a note is sent. A heard melody note
   takes the bass's timing when struck with it, is a chord note when it is the first
   of a chord, and steps off a pitch a semitone (in any octave) from the bass. On a
   heard beat the bass drops its short notes and plays softer under the melody, and
@@ -3832,30 +3842,7 @@ plays on this kit. The bass's Randomness also spreads how loud each walked note 
 oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first bar;
 until it is there, or with no AudioWorklet, a plain stand-in plays.
 
-**Noise.** On the kits built from oscillators `source.noise` (0..1) scales the noise
-layers and nothing else: at 1 the kit is as built, with its pitched skins, and at 0 a sound
-that is all noise (a hat) is silent. On `percussion.acoustic` it is a balance, stored 0..2:
-0 is the skin alone, 1 the drum as measured, and from 1 to 2 the modes fade out as the noise
-takes over their loudness, until at 2 no mode sounds. The dial halves it, so 1 reads 50% and
-2 reads 100%. 1 has always meant the drum as measured, so no stored patch, spread, routing
-or link needed changing. The registry row says it with `over: 2`: the sanitiser admits up to
-`over`, the voice clamps to its own top, and a dial's own scale is still `domain`. A dial
-used as a modulation source is read on `domain`, so it stops rising at the middle; Match a
-sample searches 0..1.
-
-**Noise type.** `source.noiseType` (`white`, `pink`, `brown`; White is the kit as built) is on
-every kit. Each stop is 3 dB an octave darker than the last, measured from the colour a
-layer was built in, so a layer built pink goes brown and then darker. The burst or band is
-raised to stay as loud to an ear. It does not touch the snare's rattle, nor the electric
-guitar's Pick noise, which has its own section and its own source. An older build drops the
-field and clamps noise to 1, so a link that carries either is stamped schema 12.
-
-**One drum's dials.** `strike.bury` is read on a lane whose kind is `low`, and `strike.buzz` on the
-built-in snare lane, `mid`. The kit editor draws each only on a tab where it acts, and neither
-on Common (`ONE_DRUM` in `track-editor.js`); `vary` is on all of them. A value stored for the
-whole kit still plays, and the drum's tab reads it.
-
-Gated by `tests/band-instruments-drive.mjs` in a browser, `drum-dials-page` and `voices-smoke`.
+Gated by `tests/band-instruments-drive.mjs` in a browser and `voices-smoke`.
 
 ## The modelled instruments
 

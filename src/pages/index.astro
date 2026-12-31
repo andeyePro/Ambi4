@@ -3055,6 +3055,45 @@ const VOICES: Record<string, [string, string][]> = {
     const SHAPE_NAMES = ['sine', 'triangle', 'sawtooth', 'square'];
     const SHAPE_FROM_STRING = { sine: 0, triangle: 1, sawtooth: 2, square: 3 };
 
+    // v12: mini waveform glyphs for the shape dials — inline SVG paths on a
+    // 24×24 canvas, stroked in currentColor so they pick up the theme's
+    // tick/text colour wherever they're placed (ring mark or readout).
+    const SHAPE_GLYPH_PATHS = [
+      // sine
+      '<path d="M1 12 C4 3 8 3 12 12 C16 21 20 21 23 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+      // triangle
+      '<path d="M1 12 L6.5 3 L12 12 L17.5 21 L23 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+      // sawtooth — one full cycle: two ramps, each ended by a truly vertical
+      // drop (the old path trailed off mid-ramp with no closing edge).
+      '<path d="M3 18 L12 6 L12 18 L21 6 L21 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+      // square — one full cycle: high half, drop, low half, rise. Exactly two
+      // verticals (the old path opened on a third, at the left edge).
+      '<path d="M3 6 L12 6 L12 18 L21 18 L21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    ];
+
+    // v14: what each canonical mark sounds like, shown as an SVG <title> on
+    // the mark glyph — a native tooltip that reaches AT as well, and needs no
+    // knob.js change (markGlyphs markup is inserted verbatim).
+    const SHAPE_MARK_HINTS = [
+      'Sine — pure, no harmonics: the softest of the four.',
+      'Triangle — odd harmonics, falling away fast: hollow and flute-like.',
+      'Sawtooth — every harmonic: bright and brassy, the richest.',
+      'Square — odd harmonics only: hollow but strong, clarinet-ish.',
+    ];
+
+    function shapeMarkGlyph(index) {
+      return `<title>${SHAPE_MARK_HINTS[index]}</title>${SHAPE_GLYPH_PATHS[index]}`;
+    }
+
+    // Passed to knob.js's `markGlyphs`: one entry per canonical mark value.
+    // The 24×24 paths are centred on the mark by the -12,-12 translate.
+    const SHAPE_MARK_GLYPHS = Object.fromEntries(
+      [0, 1, 2, 3].map((i) => [
+        i,
+        `<svg viewBox="0 0 24 24" width="12" height="12" x="-6" y="-6" overflow="visible">${shapeMarkGlyph(i)}</svg>`,
+      ])
+    );
+
     function readShape(source, n) {
       const shape = source[`shape${n}`];
       // v0.0.74: the morph is rangeable, so a stored {min,max} comes back as
@@ -3203,10 +3242,7 @@ const VOICES: Record<string, [string, string][]> = {
     // 11: a link with an intro or an ending written for it, or a track that sits pieces out.
     // An older build closes plainly, and draws every track in, in silence.
     const SHARE_SCHEMA_ENDING = 11;
-    // 12: a link whose kit has pink or brown noise, or the acoustic kit's noise
-    // past its middle. An older build plays white, and the middle, in silence.
-    const SHARE_SCHEMA_NOISE = 12;
-    const SHARE_SCHEMA_LATEST = 12;
+    const SHARE_SCHEMA_LATEST = 11;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
     const SHARE_VERSION_KEY = 'v';
@@ -3265,7 +3301,6 @@ const VOICES: Record<string, [string, string][]> = {
       // share handler's own catch turned into a link that silently never
       // arrived on the clipboard. page-boot caught it.
       const defaults = engineDefaults || null;
-      if (/"noise(Type":"[pb]|":({"min":[^}]+"max":)?(1\.|2))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_NOISE;
       const written = (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.quality === 'string'))
         || params.genreRules?.chordsAs === 'written'
         || carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.chordsAs === 'written';
@@ -6680,8 +6715,8 @@ const VOICES: Record<string, [string, string][]> = {
           revealRuleLayer, RULE_LEVEL_WORDS, ruleLevel, sanitiseRangeValueIn, saveAsMyVoice,
           sayUnderDials, scaledLevel, scheduleScopeRender, SCOPE_FREQ, sendPatch, SEQ_GATE_MAX,
           SEQ_GATE_MIN, SEQ_MAX, setPlayAlong, setPlayAlongUI, setRuleLevel, settingsFromGenre,
-          settleStockPick, SHAPE_FROM_STRING, SHAPE_NAMES, slotEdgesFor,
-          slotToNumeral, soundingVoice, sourceName, spreadDialsFor,
+          settleStockPick, SHAPE_FROM_STRING, SHAPE_MARK_GLYPHS, SHAPE_NAMES, slotEdgesFor,
+          slotToNumeral, soundingVoice, sourceName, SPREAD_DIAL_SPECS, spreadDialsFor,
           startedVoice, startPlayback, submissionPayload, stepsPerBarFor, stockPicks, stockVoiceKey, stockVoiceOptions, syncArpUI,
           syncGenreRulesUI, syncGenreUI, syncGridSwing, syncMyVoicesEverywhere, syncScopeControls,
           syncTrackOffIndicator, syncTrackStateUI, syncUIFromSettings, teardownEditor,
@@ -10294,7 +10329,40 @@ const VOICES: Record<string, [string, string][]> = {
       // first four is that dial patched to the track's Randomness macro (the
       // old null): any turn sets the dial's own value, a double-click gives it
       // back to Randomness.
-      // What each dial says and how it reads is in track-editor.js, which draws them.
+      const panText = (v) => {
+        const n = Math.round(clamp(v, -1, 1) * 100);
+        return n === 0 ? 'C' : n < 0 ? `L${-n}` : `R${n}`;
+      };
+      const panParse = (n) => clamp(Math.abs(n) > 1 ? n / 100 : n, -1, 1);
+      const timingText = (v) => {
+        const ms = Math.round(clamp(v, -1, 1) * 25);
+        return ms === 0 ? '0ms' : `${ms > 0 ? '+' : ''}${ms}ms`;
+      };
+      const timingParse = (n) => clamp(Math.abs(n) > 1 ? n / 25 : n, -1, 1);
+      const SPREAD_DIAL_SPECS = {
+        pan: {
+          label: 'Pan', min: -1, max: 1, step: 0.01, spread: true, format: panText, parse: panParse,
+          hint: (name) => `Where ${name} sits, left to right. Drag sideways for a spread: each note lands somewhere between its two ends. At Auto the spread follows this track's Randomness; turn it to set your own, double-click to hand it back.`,
+        },
+        timing: {
+          label: 'Timing', min: -1, max: 1, step: 0.02, spread: true, format: timingText, parse: timingParse,
+          hint: (name, track) => (track === 'bass'
+            ? `Pushes the bass ahead of the beat or drags it behind, up to 25 ms. Its spread is the pocket: how far the whole line lays back behind the kick, steady all section. At Auto the pocket follows this track's Randomness; double-click to hand it back.`
+            : `Pushes ${name} ahead of the beat or drags it behind, up to 25 ms. Drag sideways for a spread: each note lands somewhere inside it, which is the human feel. At Auto the spread follows this track's Randomness; turn it to set your own, double-click to hand it back.`),
+        },
+        dynamics: {
+          label: 'Dynamics', min: 0, max: 1, step: 0.01, spread: false, format: pctFormat, parse: pctParse,
+          hint: (name) => `How much ${name}'s loudness breathes: a slow swing of up to 6 dB around its Level, and an accent on every note. At Auto it follows this track's Randomness; turn it to set your own, double-click to hand it back.`,
+        },
+        octaveWander: {
+          label: 'Octave wander', min: 0, max: 1, step: 0.01, spread: false, format: pctFormat, parse: pctParse,
+          hint: (name, track) => `How often ${track === 'melody' ? 'a bar of the motif' : 'a note'} jumps an octave up or down. At Auto it follows this track's Randomness; turn it to set your own, double-click to hand it back.`,
+        },
+        passingNotes: {
+          label: 'Passing notes', min: 0, max: 1, step: 0.01, spread: false, format: pctFormat, parse: pctParse, macro: false,
+          hint: (name) => `How often a note of ${name} steps to its neighbour in the scale on the way — a passing tone, always in key. Dissonance decides first; this adds in-key steps to the notes it leaves alone. Off at the left.`,
+        },
+      };
 
       /**
        * v0.0.57 — Universal | Per instrument.
