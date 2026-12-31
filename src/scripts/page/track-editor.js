@@ -4757,6 +4757,7 @@ export function createTrackEditor(page) {
     times: (v) => timesFormat(v),
     sec: (v) => secFormat(v),
     hz: (v) => hzFormat(v),
+    pick: (v) => `${Math.round(v * 10) / 10} kHz`,
   };
   const timesFormat = (v) => `${Math.round(v * 100) / 100}×`;
   // v0.0.176: the additive stretch, a signed percentage per partial step.

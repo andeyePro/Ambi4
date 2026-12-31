@@ -4728,6 +4728,10 @@ const INSTRUMENTS = {
       sines(rig, dest, t, f, (total > 0.01 ? out : [[1, 1]]).filter(([, a]) => a > 0).map(([ratio, a]) => [ratio, (0.6 * a) / Math.max(total, 0.01)]));
     },
   },
+  electric: {
+    section: 'electric', label: 'Electric guitar', category: 'plucked', engineType: 'physical', makeup: 1.2, release: 0.12, reverb: 0.2,
+    stand: (rig, dest, { t, f, s }) => sines(rig, dest, t, f, [[1, 0.4, s.ring], [2, 0.25, s.ring / 2], [3, 0.12, s.ring / 3]]),
+  },
 };
 
 /**

@@ -118,8 +118,8 @@ const enumeration = (values, over = {}) => Object.freeze({
 });
 
 /**
- * The modelled instruments' rows (`patch.tine.*`, `patch.organ.*`), made from
- * instrument-dials.js.
+ * The modelled instruments' rows (`patch.tine.*`, `patch.organ.*`,
+ * `patch.electric.*`), made from instrument-dials.js.
  */
 const instrumentRows = Object.fromEntries(Object.entries(INSTRUMENT_DIALS).flatMap(([section, dials]) => (
   Object.entries(dials).map(([key, [, lo, hi, how]]) => [`patch.${section}.${key}`, Array.isArray(lo)

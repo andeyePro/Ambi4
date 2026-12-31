@@ -118,6 +118,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['polysaw', 'Poly saw'],
     ['rhodes', 'Electric piano (Rhodes)'],
     ['drawbar', 'Drawbar organ'],
+    ['electric', 'Electric guitar'],
   ],
   bass: [
     ['sub', 'Sub'],
@@ -144,6 +145,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['sync', 'Sync lead'],
     ['rhodes', 'Electric piano (Rhodes)'],
     ['drawbar', 'Drawbar organ'],
+    ['electric', 'Electric guitar'],
   ],
   texture: [
     ['sparkle', 'Sparkle'],
@@ -162,6 +164,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['string', 'Plucked string'],
     ['rhodes', 'Electric piano (Rhodes)'],
     ['drawbar', 'Drawbar organ'],
+    ['electric', 'Electric guitar'],
   ],
   percussion: [
     ['soft', 'Soft kit'],
@@ -1617,15 +1620,15 @@ const VOICES: Record<string, [string, string][]> = {
     const engineWordsFor = (engineId, voiceEntry) => {
       const d = voiceEntry && voiceEntry.defaults;
       if (d && d.pluck) return STRING_WORDS;
-      return d && (d.tine || d.organ) ? MODEL_WORDS : ENGINE_WORDS[engineId];
+      return d && (d.tine || d.organ || d.electric) ? MODEL_WORDS : ENGINE_WORDS[engineId];
     };
 
     // Voice ids → display names, mirroring the frontmatter's <option> labels
     // (the page never imports engine-voices.js just for names).
     const VOICE_LABELS = {
-      pad: { warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ' },
-      arp: { softPluck: 'Soft pluck', crystal: 'Crystal', marimba: 'Marimba', muted: 'Muted comp', string: 'Plucked string', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ' },
-      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', string: 'Plucked string', sync: 'Sync lead', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ' },
+      pad: { warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
+      arp: { softPluck: 'Soft pluck', crystal: 'Crystal', marimba: 'Marimba', muted: 'Muted comp', string: 'Plucked string', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
+      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', string: 'Plucked string', sync: 'Sync lead', rhodes: 'Electric piano (Rhodes)', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
       bass: { sub: 'Sub', round: 'Round', breath: 'Breath', fingered: 'Fingered', sawbass: 'Saw bass', acid: 'Squelch', upright: 'Upright', double: 'Double bass', pulse: 'Pulse bass' },
       texture: {
         sparkle: 'Sparkle',
@@ -2370,7 +2373,7 @@ const VOICES: Record<string, [string, string][]> = {
     // The v3 Patch schema's sections, in editor order. Anything else on a
     // patch object (v14 `perKind`) is state, not an editable section.
     // v0.0.175: `fm` joined (the FM engine section; only FM voices publish it).
-    const PATCH_SECTIONS = ['source', 'fm', 'additive', 'modal', 'pluck', 'pulse', 'tine', 'organ', 'filter', 'adsr', 'sends'];
+    const PATCH_SECTIONS = ['source', 'fm', 'additive', 'modal', 'pluck', 'pulse', 'tine', 'organ', 'electric', 'filter', 'adsr', 'sends'];
 
     // Used only when a voice doesn't export .defaults (older engine-voices).
     const FALLBACK_PATCH = {

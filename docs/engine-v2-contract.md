@@ -3806,12 +3806,21 @@ sines and a filter, and by `sample-match.js` the two are 25% alike, no more than
 the stab is like Keys. Each note has its own amplifier and speaker, so a chord does
 not growl as one.
 
+`electric` (melody, pad and arp; Electric guitar) plays `electric-kernel.js`, and
+is an experiment: no genre names it. A pick pulls one of six strings aside and
+lets go; a magnetic pickup hears each overtone by how far the string moves above
+it; the tone controls, a valve and a paper loudspeaker follow. The pitch holds
+still: no bend, no vibrato. The string and pickup were fitted to a CC0 archtop
+guitar's bare lead (`electric-kernel.js` names it); the amplifier and speaker are
+from published curves, and no recording has checked them.
+
 `instrument-dials.js` holds every dial of such a voice once, as
 `[default, low, high, how]`. The registry makes the rows of the section from it
-(`patch.tine.*`, `patch.organ.*`), the voice publishes the defaults, the editor draws one dial a
+(`patch.tine.*`, `patch.organ.*`,
+`patch.electric.*`), the voice publishes the defaults, the editor draws one dial a
 row, and `patch-hints.js` holds the words. The defaults ARE the instrument as
-tuned: the electric piano's were fitted, by `sample-match.js`'s ruler, to a Rhodes Mark I
-recorded under CC BY 4.0 (`tine-kernel.js` names it). No recording is in the
+tuned: the electric piano's and the guitar's were fitted, by `sample-match.js`'s ruler, to a Rhodes Mark I
+recorded under CC BY 4.0 (`tine-kernel.js` names it) and to that guitar. No recording is in the
 repository. What is not a dial is listed at the head of the kernel.
 
 `instruments.js` is the lazily fetched module: one processor for all the

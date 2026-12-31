@@ -46,6 +46,20 @@ export const INSTRUMENT_WORDS = {
     drive: ['Overdrive', 'pct', 'How hard the organ\u2019s own amplifier is pushed: clean at 0, then warm, then a growl.'],
     variation: ['Variation', 'pct', 'How uneven the drawbars\u2019 levels are from key to key, as on an old organ.'],
   }],
+  electric: ['Electric guitar', {
+    pick: ['Pick position', 'pct', 'Where along the string it is picked: near the bridge at the left is thin and twangy, further along is round and full.'],
+    pickup: ['Pickup position', 'pct', 'Where the pickup sits under the string: by the bridge at the left is bright and cutting, by the neck is mellow.'],
+    hardness: ['Pick hardness', 'pick', 'What strikes the string: a soft thumb at the left, a thin hard plectrum at the right.'],
+    ring: ['Ring', 'sec', 'How long a note rings on. Low strings last longer than high ones.'],
+    strings: ['String wear', 'pct', 'How fast the brightness dies: new, zingy strings at the left, old dull ones at the right.'],
+    tone: ['Tone knob', 'hz', 'The guitar\u2019s own tone control: turned down it is dark and woolly.'],
+    noise: ['Pick noise', 'pct', 'The scrape of the pick as it leaves the string.'],
+    bass: ['Bass', 'db', 'The amplifier\u2019s bass control.'],
+    treble: ['Treble', 'db', 'The amplifier\u2019s treble control.'],
+    drive: ['Overdrive', 'pct', 'How hard the amplifier is pushed: clean at 0, then crunching on loud notes, then growling on all of them.'],
+    cabinet: ['Speaker', 'pct', 'How much of the amplifier\u2019s loudspeaker is in the sound. At 0 you hear the bare guitar lead, thin and bright.'],
+    variation: ['Variation', 'pct', 'How unlike one another two strokes are: where they fall, how hard the pick is, and a hair of pitch.'],
+  }],
 };
 
 const HINTS = {

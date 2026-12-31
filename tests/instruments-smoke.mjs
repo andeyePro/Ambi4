@@ -218,6 +218,39 @@ test('organ: nothing above the highest wheel, and no alias, at the top of the ke
   for (const f of above) assert.ok(db(at(left, f, 9600, 24000)) < -70, `${f} Hz: ${db(at(left, f, 9600, 24000)).toFixed(0)} dB`);
 });
 
+// -- the guitar, by its bare lead ------------------------------------------------
+const LEAD = { drive: 0, cabinet: 0, noise: 0, variation: 0, bass: 0, treble: 0, tone: 10000, hardness: 12 };
+const harmonics = (over, midi = 40, velocity = 0.9, from = 960) => { const { left, freq } = play('electric', { over: { ...LEAD, ...over }, midi, velocity, seconds: 1.5 }); return Array.from({ length: 12 }, (_, i) => db(at(left, freq * (i + 1), from, 12000))); };
+
+test('electric: a pickup under a still point of an overtone does not hear it, nor does a pick there raise it', () => {
+  for (const [key, other] of [['pickup', 'pick'], ['pick', 'pickup']]) {
+    const [null4, off4] = [harmonics({ [key]: 0.25, [other]: 0.11 }), harmonics({ [key]: 0.19, [other]: 0.11 })];
+    assert.ok(null4[3] - null4[2] < off4[3] - off4[2] - 12, `${key}: ${(null4[3] - null4[2]).toFixed(1)} against ${(off4[3] - off4[2]).toFixed(1)} dB`);
+  }
+});
+
+test('electric: the high overtones die first, sooner on worn strings', () => {
+  const fall = (strings) => { const [a, b] = [harmonics({ strings }), harmonics({ strings }, 40, 0.9, 48000)]; return [a[0] - b[0], a[9] - b[9]]; };
+  const [fresh, worn] = [fall(0.005), fall(0.03)];
+  assert.ok(fresh[1] > fresh[0] + 5, `fell ${fresh.map((x) => x.toFixed(1))} dB`);
+  assert.ok(worn[1] > fresh[1] + 5, `worn ${worn[1].toFixed(1)}, fresh ${fresh[1].toFixed(1)} dB`);
+});
+
+test('electric: the amplifier is clean when it is let be, and crunches when a note is hit hard', () => {
+  // The fourth overtone, which a pick and a pickup at a quarter leave out, is the amplifier's own.
+  const made = (drive, velocity) => { const x = harmonics({ drive, pick: 0.25, pickup: 0.25 }, 52, velocity); return x[3] - x[0]; };
+  const told = [made(0, 0.3), made(0, 1), made(0.2, 0.3), made(0.2, 1), made(0.5, 1), made(1, 1)].map((x) => +x.toFixed(1));
+  const [, clean, soft, hard, more, most] = told;
+  assert.ok(more > clean + 5 && most > clean + 10 && hard > soft + 3, told.join(', '));
+});
+
+test('electric: the loudspeaker has no top', () => {
+  const level = (cabinet, h) => harmonics({ cabinet, pick: 0.04, pickup: 0.07 }, 76)[h - 1];
+  // Against the note's 4th overtone (2.6 kHz), the 11th (7.2 kHz) is gone.
+  const tilt = (cabinet) => level(cabinet, 11) - level(cabinet, 4);
+  assert.ok(tilt(1) < tilt(0) - 15, `${tilt(0).toFixed(1)} then ${tilt(1).toFixed(1)} dB`);
+});
+
 test('the processor honours a new stop, and ends', () => {
   const { left, node } = play('tine', { seconds: 0.2, stop: 5 });
   assert.ok(peak(left.subarray(4800)) > 0.01);
@@ -227,7 +260,7 @@ test('the processor honours a new stop, and ends', () => {
 });
 
 test('the voices: opt-in, and playing the model\'s own defaults', () => {
-  for (const [id, section, tracks] of [['rhodes', 'tine', ['melody', 'pad', 'arp']], ['drawbar', 'organ', ['melody', 'arp']]]) {
+  for (const [id, section, tracks] of [['rhodes', 'tine', ['melody', 'pad', 'arp']], ['drawbar', 'organ', ['melody', 'arp']], ['electric', 'electric', ['melody', 'pad', 'arp']]]) {
     for (const track of tracks) {
       const voice = VOICES[track][id];
       assert.equal(voice.optIn, true, `${track}.${id}`);

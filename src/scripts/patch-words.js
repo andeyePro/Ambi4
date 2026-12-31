@@ -198,6 +198,14 @@ export function describePatch({ engineType = '', patch, controls = true, detuneM
         if (k.leslie && k.leslie !== 'off') source.push(`through a rotating speaker turning ${k.leslie === 'fast' ? 'fast' : 'slowly'}`);
         break;
       }
+      // The electric guitar: where it is picked, and how hard the amplifier works.
+      if (patch.electric && typeof patch.electric === 'object') {
+        const k = patch.electric;
+        source.push('a modelled electric guitar', `picked ${show(k.pick, fmt.pct)} along`, `heard ${show(k.pickup, fmt.pct)} along`);
+        const push = mid(k.drive);
+        if (push !== null && push > 0.005) source.push(`the amplifier pushed ${show(k.drive, fmt.pct)}`);
+        break;
+      }
       // The plucked string publishes `pluck`, not `modal`: a string, not a
       // struck object. Each dial is named only off its published middle.
       if (patch.pluck && typeof patch.pluck === 'object') {
@@ -382,6 +390,8 @@ export function printableNumbers(patch) {
   add(tin.bark, fmt.times); add(tin.ring, fmt.sec); add(tin.tremolo, fmt.pct);
   const org = (patch && patch.organ) || {};
   add(org.percussion, fmt.pct); if (registration(org)) out.add(registration(org));
+  const gtr = (patch && patch.electric) || {};
+  add(gtr.pick, fmt.pct); add(gtr.pickup, fmt.pct); add(gtr.drive, fmt.pct);
   const pls = (patch && patch.pulse) || {};
   add(pls.width, fmt.pct); add(pls.ratio, fmt.times);
   const addp = (patch && patch.additive) || {};
