@@ -2,6 +2,15 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 29: a bass line you can hum**
+  - **12-Bar Blues** has a bass line you recognise. Each piece makes one figure from the notes of the chord, repeats it with the same rhythm, moves it as the chords move and turns it round when a chord lasts. Now and then a bar goes its own way, most often the last of four.
+  - **Figure**, a new dial under the line-up's more in Rules, Walking bass: how often any walking bass keeps to its figure.
+  - **Opens at** and **Loose after**, two new dials beside Intro and ending in Rules, for any genre: how much of its randomness a piece starts with, and how many bars after its last player comes in it has it all. **12-Bar Blues** opens at 10% and is as free as before eight bars after everyone is in, so it starts on a theme, with the drums steady.
+  - **From the bass**, a new dial on the melody's row in Rules: how often the melody's idea is made from the bass's figure, with its beats and its climb, or its way back down. Each bar then starts on a note of its chord. **12-Bar Blues** has it at 85%.
+  - **12-Bar Blues** varies who plays. The arp sits out 30% of pieces, the chords 25%, the drums and the lead 10% each. The bass always plays, with at least two others.
+  - **Sits out**, for any genre: at least three tracks always play, the players left come in sooner so no turn is empty, and a track you switch on plays from the next bar.
+  - The frozen sound digests of 12-Bar Blues moved on purpose. No other genre or preset changed.
+
 - [x] **27.0 beta 28: a noise dial that means what it says**
   - **Acoustic kit**: **Noise** is now a balance. 0% is the drum's pitched skin alone, 50% is the real drum, and 100% is noise alone, with no pitch left in it. It opens at 50%, which is exactly how the kit sounded before. Anything you saved or shared sounds the same: what read 100% reads 50%.
   - **Noise type**, a new dial on every drum kit: White, Pink or Brown. Each is darker than the last and about as loud, so it changes the colour of the snare and hats, not their volume. White is how the kits have always sounded. On a kick, where the noise is a small part of the sound, it is slight.

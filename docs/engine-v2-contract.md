@@ -3418,7 +3418,8 @@ different chords from the same seed. Every compact link now also carries `c`,
 the package version that minted it (which compiler drew the base), and `k`,
 the base's value at each of `SHARE_PIN_PATHS` in index.astro (root, mode,
 timeSignature, bpm, swing, structure, harmony.rhythm, harmony.seed,
-repetition, complexity, tracks.melody.motif) as a POSITIONAL list, null where
+repetition, complexity, tracks.melody.motif, then every track's autoThreshold,
+state and entersAt) as a POSITIONAL list, null where
 the base had none. The receiver lays `k` over its rebuilt base before the
 diff, so the diff lands on the base the sender had. The list is every
 compiled field that moves with the seed (share-roundtrip measures it over 300
@@ -3708,7 +3709,8 @@ pluck of its own note) and `walkingTriplets` (two quick notes run into the next
 beat). Each has its own draws; a link carrying one is stamped schema 9. A walked
 note's length and timing vary with the bass's Randomness, and not at 0.
 
-`src/scripts/walking-bass.js` is the line, pure and seeded; `walkedEvents` in
+`src/scripts/walking-bass.js` is the line, pure and seeded (fetched with
+`listening.js` through `players.js`, apart from the page's first scripts); `walkedEvents` in
 the engine says where it goes and `nextChordFrom` what it is heading for.
 
 - **The line.** A chord opens on its root. Its last beat comes to the next
@@ -3717,6 +3719,16 @@ the engine says where it goes and `nextChordFrom` what it is heading for.
   so a written chord walks its own), mostly by step and one way at a time,
   inside `BASS_RANGE`. No note repeats except a root across a change. On a chord
   longer than a bar, every second downbeat may be the root, third or fifth.
+- **The figure.** `walkingFigure` (sparse, 0..1) is how often a walked bar keeps
+  to the piece's figure. `makeFigure` draws it once a piece, from the bass's seed:
+  a climb through the rungs root, third, fifth, sixth, seventh of whatever chord
+  is sounding, never a rung twice running; its way down, played in every second
+  bar of a chord; and the beats its own short notes follow, each at the odds
+  Skips gives (note source `walk-figure`). A figure bar takes no other skips.
+  A bar shared by two chords plays the start of it on each. Where the next root
+  is new, the last beat leads into it by a semitone as often as Slide in says.
+  The bars that leave the figure walk freely, and are three times likelier to be
+  the last of a four. No lick is stored: the rungs are the chord's.
 - **The beats** are the metre's pulses: two in 6/8, three in 7/8.
 - **The next chord** may be later in the bar, next in the loop, the loop's first
   chord again (no variation changes it), or the opening of the bar a repeat goes
@@ -3732,7 +3744,29 @@ the engine says where it goes and `nextChordFrom` what it is heading for.
 - **Jam.** When the chord moves mid-bar the walked notes still to come walk the
   new one from its root, on the beats they had.
 
-Gated by `tests/walking-bass-smoke.mjs` and `tests/walking-bass-page.mjs`.
+Gated by `tests/walking-bass-smoke.mjs`, `tests/figure-smoke.mjs` and
+`tests/walking-bass-page.mjs`.
+
+## Loosening up
+
+`params.loosens` (`{ from: 0..1, bars: 0..32 }`, sparse, `null` clears;
+`cleanLoosens` in `src/scripts/ending.js`; genre field `essence.loosens`, in Rules
+Opens at and Loose after, beside Intro and ending) is the share of its randomness
+a piece opens with, and the bars after its last playing track comes in at which it
+has it all. The share rises with the square of the bars gone, so the start holds.
+A track switched off is not waited for, and one switched on moves the end. The
+share multiplies:
+
+- every track's Randomness;
+- the odds that a walked bar leaves the figure, slides in, skips (off the figure),
+  holds, ghosts or runs triplets, and that the bass answers a gap;
+- the odds that a track moves to another sequencer tab (so fills too, except that
+  a fill always hands back, and a chain runs as written);
+- the odds that the melody develops its cell or takes a new one.
+
+At 1, or absent, nothing is drawn or scaled. A link carrying `loosens`,
+`walkingFigure` or `fromBass` is stamped schema 13. Gated by
+`tests/figure-smoke.mjs`.
 
 ## A melody scale, bars left free and a chord rhythm
 
@@ -3750,6 +3784,14 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   above 0 it is `[0, 300, 500, 600, 700, 1000]`.
 - **`tracks.melody.restBars`** (0..3): bars with no melody at the end of every
   four. The phrase's closing note moves to the last bar that is sung.
+  A melody whose own entry falls inside a phrase sings what is left of that one.
+- **`tracks.melody.fromBass`** (0..1, sparse): how often a new cell is made from
+  the bass's figure (`cellFromFigure`): its beats and climb, or its way down
+  against the bass's climb, one note held over two beats and one note early or led
+  into. In its own scale the melody sings each rung on the nearest step. Above 0,
+  every bar's cell also moves whole to where it starts on a note of its chord.
+  With the bass off the figure is still there. A cell the genre names plays as
+  written.
 - **Intros.** `harmony.intro` (a string of written chords, bars divided by `|`,
   8 bars at most, sparse) plays from bar 0 before the loop or song form starts; who
   is playing is each track's `entersAt`. In Jam the player's chords go first.
@@ -3771,7 +3813,10 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   has used it; `getResolved().kinds` holds the kit sounds struck this bar. Reading them
   opens no walk, so watching a piece never changes it.
 - **`perTrack.*.sitsOut`** (0..1, genre only): the chance a compiled piece has the
-  track off. One draw a track that asks, after every other draw.
+  track off. One draw a track that asks, after every other draw. Three tracks play
+  at least: short of that the ones with the lowest chance stay in, except at 1.
+  The tracks left take the earliest of the genre's `entersAt` bars, in their order,
+  and one that sits out has `entersAt` 0, so it plays as soon as it is switched on.
 - **Players who listen.** `tracks.melody.listens` and `tracks.bass.walkingListens`
   (0..1, sparse) are how often each takes notice of the other. Both write their bar
   first, then `listening.js` revises it before a note is sent. The bass revises

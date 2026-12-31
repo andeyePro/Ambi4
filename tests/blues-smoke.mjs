@@ -148,13 +148,16 @@ test('12-Bar Blues: twelve bars of sevenths, slow or quick to change, a swung ba
     for (const [track, voice] of Object.entries({ pad: ['polysaw', 'drawbar', 'epiano'], arp: ['epiano', 'drawbar', 'marimba'], bass: ['double'], melody: ['epiano', 'drawbar'], percussion: ['acoustic'] })) {
       assert.deepEqual(params.tracks[track].voiceRule?.pool.map((v) => v.id), voice, `${track} may leave its ${voice}`);
     }
-    for (const track of ['bass', 'percussion', 'melody', 'arp', 'pad']) assert.equal(params.tracks[track].state, 'on', `seed ${seed}: no ${track}`);
+    // Any of them but the bass may sit a piece out (figure-smoke).
+    const plays = (track) => params.tracks[track].state === 'on';
+    assert.ok(plays('bass') && ['percussion', 'melody', 'arp', 'pad'].filter(plays).length >= 2, `seed ${seed}: too few play`);
     // On its own the bass has nobody to answer.
     assert.ok(!notes.some((n) => n.source === 'walk-answer' && n.time < bars[0].time - 0.06), `seed ${seed}: the bass answers a lead that is not there`);
     // A double bass's lower strings: the line never climbs out of them.
     const low = notes.filter((n) => n.track === 'bass').map((n) => n.midi);
     assert.ok(low.length && Math.min(...low) >= 28 && Math.max(...low) <= 47, `the bass spans ${Math.min(...low)} to ${Math.max(...low)}`);
     const tune = notes.filter((n) => n.track === 'melody');
+    if (!plays('melody')) continue;
     assert.ok(tune.length > 20);
     const outside = tune.filter((n) => !KEYS.some((c) => Math.abs(c - centsOf(n.midi)) < 0.2)).length;
     assert.ok(outside / tune.length < 0.1, `seed ${seed}: ${outside} of ${tune.length} off the blues scale`);

@@ -3,7 +3,7 @@
  * Save genre. A part of the generator page (src/pages/index.astro), fetched after the
  * page is usable; `page` is what the page lends it.
  */
-import { cleanEnding, cleanIntro, endingFault, introFault, ENDING_SLOWS_MAX } from '../ending.js';
+import { cleanEnding, cleanIntro, cleanLoosens, endingFault, introFault, ENDING_SLOWS_MAX, LOOSENS_BARS_MAX } from '../ending.js';
 import { entersText } from '../energy-map.js';
 import { cleanScaleCents, MELODY_SCALES, scaleCentsOf, scaleCentsWords } from '../melody-scales.js';
 import {
@@ -82,6 +82,7 @@ export function createGenreRules(page) {
       changes: cleanChanges(rules.changes === undefined ? essence.chordLanguage?.changes : rules.changes),
       intro: cleanIntro(rules.intro === undefined ? essence.chordLanguage?.intro : rules.intro),
       ending: cleanEnding(rules.ending === undefined ? essence.chordLanguage?.ending : rules.ending),
+      loosens: cleanLoosens(rules.loosens === undefined ? essence.loosens : rules.loosens),
       modeNumerals: isPlainObject(rules.modeNumerals) ? rules.modeNumerals
         : (isPlainObject(essence.chordLanguage?.modeNumerals) ? essence.chordLanguage.modeNumerals : {}),
       articulation: pick(rules.articulation, essence.grooveGrammar?.articulation),
@@ -159,9 +160,9 @@ export function createGenreRules(page) {
   }
 
   // The bass's Walk and what its walked chords do (walking-bass.js).
-  const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
+  const WALKING_FIELDS = Object.freeze(['walking', 'walkingFigure', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
   // The melody's bars left free, and the most of them.
-  const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1 });
+  const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1, fromBass: 1 });
   const PAD_FEEL = Object.freeze({ strum: 120 });
   const STABS_MAX = 4;
   const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL), pad: Object.keys(PAD_FEEL) });
@@ -372,6 +373,7 @@ export function createGenreRules(page) {
       changes: rules.changes,
       intro: rules.intro || '',
       ending: rules.ending ? { ...rules.ending } : { chords: '', slows: 0 },
+      loosens: rules.loosens ? { ...rules.loosens } : { from: 1, bars: 8 },
       progressionGrammar: rules.progressionGrammar
         .map((row) => ({ chords: row.value.split(/\s+/).filter(Boolean), weight: clamp(row.weight, 0, 10) }))
         .filter((row) => row.chords.length),
@@ -919,7 +921,7 @@ export function createGenreRules(page) {
         });
         rulesSpanDial(dials, `essence.perTrack.${id}.sitsOut`, spanOf(spec.sitsOut ?? 0), (pair) => { spec.sitsOut = pair[0]; }, {
           label: 'Sits out', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
-          hint: 'How many new pieces leave this track off: 0 is none, 100 is all. Each track is drawn by itself.',
+          hint: 'How many new pieces leave this track off: 0 is none, 100 is all. Each track is drawn by itself, but at least three always play, unless their dials are at 100. The tracks after it in the running order come in sooner, and you can switch it on whenever you like.',
         });
         // Rebuild gaps (v0.0.317): the track's share of the Density dial
         // above — only where the compiler reads one, so no dial here
@@ -952,6 +954,12 @@ export function createGenreRules(page) {
               : 'How much the melody takes notice of the bass: it lands with the bass\u2019s beat, starts each new chord on one of its notes, and moves off a note that would grind against the bass.',
           });
         }
+        if (id === 'melody') {
+          rulesSpanDial(dials, 'essence.perTrack.melody.fromBass', spanOf(spec.fromBass ?? 0), (pair) => { spec.fromBass = pair[0]; }, {
+            label: 'From the bass', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
+            hint: 'How often the melody\u2019s idea is made from the bass\u2019s figure: its beats and its climb, or its way back down while the bass climbs. Above 0, every bar of the melody also starts on a note of its chord. A cell you write yourself plays as written.',
+          });
+        }
         lineup.append(row);
       }
     }
@@ -969,7 +977,7 @@ export function createGenreRules(page) {
       rulesFold(lineupMore, 'stabs', `Chord rhythm: ${stabs.length ? `the pad strikes its chords in ${stabs.length === 1 ? 'one bar' : `${stabs.length} bars, in turn`}` : 'none, so the pad holds each chord'}`, renderChordRhythm);
       const stepping = TRACK_IDS_BUILTIN.filter((id) => m.perTrack[id].spreadSteps > 0);
       rulesFold(lineupMore, 'steps', `Spreads: ${stepping.length ? `${stepping.map((id) => page.TRACK_LABELS[id]).join(', ')} jump${stepping.length === 1 ? 's' : ''} to new values` : 'every one drifts'}`, renderSpreadSteps);
-      rulesFold(lineupMore, 'walking', 'Walking bass: slides, skips and a player\u2019s own turns, where Walk is above 0', renderWalkingBass);
+      rulesFold(lineupMore, 'walking', 'Walking bass: a figure to keep to, slides, skips and a player\u2019s own turns, where Walk is above 0', renderWalkingBass);
     }
     // The mood, beside Save genre: where the picker groups the genre.
     const mood = document.getElementById('genre-rules-mood');
@@ -1088,6 +1096,10 @@ export function createGenreRules(page) {
     const dials = document.createElement('div');
     dials.className = 'rules-dials';
     box.append(dials);
+    walkingDial(dials, 'walkingFigure', {
+      label: 'Figure',
+      hint: 'How often a walked bar keeps to the figure: a shape through the notes of the chord, made once for each piece, that moves with the chords, comes down again in a chord\u2019s second bar, and has its own short notes, as many as Skips asks for. The other bars go their own way, most of them the last of each four. At 0 every bar does. Heard only where the bass walks.',
+    });
     walkingDial(dials, 'walkingSlide', {
       label: 'Slide in',
       hint: 'How often a walked chord\u2019s last beat is a semitone away from the next root. Otherwise it comes from a step of the scale, or from that root\u2019s fifth. Heard only where the bass walks.',
@@ -1480,6 +1492,15 @@ export function createGenreRules(page) {
     rulesSpanDial(dials, 'essence.ending.slows', spanOf(ending.slows), (pair) => { ending.slows = pair[0]; }, {
       label: 'Slows', min: 0, max: ENDING_SLOWS_MAX, step: 0.01, span: false, format: pctFormat, parse: pctParse,
       hint: 'How much the band slows down over the bar before the last chord. It needs an ending written beside it.',
+    });
+    const { loosens } = m;
+    rulesSpanDial(dials, 'essence.loosens.from', spanOf(loosens.from), (pair) => { loosens.from = pair[0]; }, {
+      label: 'Opens at', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
+      hint: 'How much of its randomness a piece starts with. At 100 all of it, from the first bar. Lower, the bass keeps to its figure, the melody to its opening idea and the drums to one pattern, with few extra notes, and the piece loosens up from there.',
+    });
+    rulesSpanDial(dials, 'essence.loosens.bars', spanOf(loosens.bars), (pair) => { loosens.bars = Math.round(pair[0]); }, {
+      label: 'Loose after', min: 0, max: LOOSENS_BARS_MAX, step: 1, span: false, format: (v) => `${v} bar${v === 1 ? '' : 's'}`,
+      hint: 'How many bars after its last track has come in a piece reaches all of its randomness. It rises slowly at first. Heard only where Opens at is below 100.',
     });
   }
 
@@ -1950,6 +1971,7 @@ export function createGenreRules(page) {
       changes: m.songForm && m.changes ? structuredClone(m.changes) : null,
       intro: m.intro || null,
       ending: m.ending?.chords ? { ...m.ending } : null,
+      loosens: cleanLoosens(m.loosens),
       modeNumerals: standIns,
       standInRows: (m.modeNumerals || []).map((entry) => ({ ...entry })),
       articulation: [...(m.articulation || [])],
@@ -2207,6 +2229,7 @@ export function createGenreRules(page) {
       const mine = cleanEnding(form.ending);
       if ((mine || !form.ending) && canonicalJson(mine) !== canonicalJson(cleanEnding(own.chordLanguage?.ending))) overrides.ending = mine;
     }
+    if (canonicalJson(form.loosens) !== canonicalJson(cleanLoosens(own.loosens))) overrides.loosens = form.loosens;
     if (canonicalJson(form.modeNumerals) !== canonicalJson(isPlainObject(own.chordLanguage?.modeNumerals) ? own.chordLanguage.modeNumerals : {})) {
       overrides.modeNumerals = form.modeNumerals;
     }

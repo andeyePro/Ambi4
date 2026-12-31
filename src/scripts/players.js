@@ -1,0 +1,6 @@
+/**
+ * What the players do with a bar: the walking bass and the listening. The
+ * engine loads both as one part, with the voices, when it is first needed.
+ */
+export * from './walking-bass.js';
+export * from './listening.js';

@@ -377,6 +377,9 @@ function sketchbookMigrated() {
  *
  * 27.0 beta 7: genre:synthwave moved because its bass is Round at
  * Level 36% where it was Saw bass at 68%.
+ *
+ * 27.0 beta 29: genre:blues alone, on purpose: its bass keeps a figure, its
+ * melody comes from it, and the piece loosens up.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'c2e218a3628fc59316bbcf2c79a98c285cf4f9b8988527aa49df2a596ac3aa37',
@@ -393,7 +396,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:dawn-song': 'd8b3cc6f965ab2e2e4a74c88cd40085bc530e07223d1e827b4e47354ef535b08',
   'genre:acid-jazz': '35ae80770f3b8a1cfdd89ed61f83abab40f3c5e551551bde5fc6fb973bfefc1d',
   'genre:ambient': 'd389543d40f8b2c4e8e3d00cd8fc83b299163935b73e06cbd47a4d66f799a6d8',
-  'genre:blues': 'caab0dca826abd17ea5d8cd987c10e760a43bbf098cfdab6d98901cd9c9d81f0',
+  'genre:blues': 'e12a29b07b4c9558e6c9918bafd822d8b141f7cdf1afbe8b37da8396fa9c3d48',
   'genre:phase-music': 'b195071d44f73f086aeeca3d80182c37f9ac5d79c92ba38fcdc0cef6074e7021',
   'genre:slow-blues': '964754e6bbebc8df73c4f0e950d6bfc6ea7f2f055da6644e5c6241340e916c9d',
   'genre:bossa': '6a2f5f73ddf330423fc8464fafbbc16ae637b729174a2b069d7bf15796ed01fc',
