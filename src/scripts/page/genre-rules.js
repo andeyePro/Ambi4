@@ -3,6 +3,7 @@
  * Save genre. A part of the generator page (src/pages/index.astro), fetched after the
  * page is usable; `page` is what the page lends it.
  */
+import { cleanEnding, cleanIntro, endingFault, introFault, ENDING_SLOWS_MAX } from '../ending.js';
 import { entersText } from '../energy-map.js';
 import { cleanScaleCents, MELODY_SCALES, scaleCentsOf, scaleCentsWords } from '../melody-scales.js';
 import {
@@ -79,6 +80,8 @@ export function createGenreRules(page) {
       chordsAs: chordsAsOf(rules.chordsAs ?? essence.chordLanguage?.chordsAs),
       // The song form; null as an override is "chord loops again".
       changes: cleanChanges(rules.changes === undefined ? essence.chordLanguage?.changes : rules.changes),
+      intro: cleanIntro(rules.intro === undefined ? essence.chordLanguage?.intro : rules.intro),
+      ending: cleanEnding(rules.ending === undefined ? essence.chordLanguage?.ending : rules.ending),
       modeNumerals: isPlainObject(rules.modeNumerals) ? rules.modeNumerals
         : (isPlainObject(essence.chordLanguage?.modeNumerals) ? essence.chordLanguage.modeNumerals : {}),
       articulation: pick(rules.articulation, essence.grooveGrammar?.articulation),
@@ -164,7 +167,7 @@ export function createGenreRules(page) {
   const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL), pad: Object.keys(PAD_FEEL) });
   // The Line-up row keys the Rules form models; everything else in a row
   // is carried through it as `extra`.
-  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'densityScale', 'stabs', 'scaleCents', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL), ...Object.keys(PAD_FEEL)]);
+  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'sitsOut', 'densityScale', 'stabs', 'scaleCents', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL), ...Object.keys(PAD_FEEL)]);
   // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
   // compiler's non-groove density tracks (the bass and the kit follow
   // their grooves; the pad has no event rate).
@@ -367,6 +370,8 @@ export function createGenreRules(page) {
       // The form stays on the panel while Chord loops is chosen, to go back to.
       songForm: Boolean(rules.changes),
       changes: rules.changes,
+      intro: rules.intro || '',
+      ending: rules.ending ? { ...rules.ending } : { chords: '', slows: 0 },
       progressionGrammar: rules.progressionGrammar
         .map((row) => ({ chords: row.value.split(/\s+/).filter(Boolean), weight: clamp(row.weight, 0, 10) }))
         .filter((row) => row.chords.length),
@@ -441,6 +446,7 @@ export function createGenreRules(page) {
           autoThreshold: Number.isFinite(spec.autoThreshold) ? spec.autoThreshold : null,
           // The same for the bar it enters: null shows the staged turn.
           entersAt: Number.isFinite(spec.entersAt) ? spec.entersAt : null,
+          sitsOut: Number.isFinite(spec.sitsOut) ? spec.sitsOut : null,
           // Rebuild gaps: the track's share of the density. null is none
           // written — the dial shows 1, the compiler's own reading.
           densityScale: Number.isFinite(spec.densityScale) ? spec.densityScale : null,
@@ -901,6 +907,10 @@ export function createGenreRules(page) {
         rulesSpanDial(dials, `essence.perTrack.${id}.entersAt`, spanOf(spec.entersAt ?? page.engineModule?.STAGE_BARS?.[id] ?? 0), (pair) => { spec.entersAt = pair[0]; }, {
           label: 'Enters', min: 0, max: 16, step: 1, span: false, format: entersText,
           hint: 'How many bars into the piece this track may first sound: 0 is at once. Left alone, a piece opens on the pad and the others follow a bar apart, the kit last, after 5. A track on Auto also waits for its Joins at. Steps you write yourself on a track that is On start at once.',
+        });
+        rulesSpanDial(dials, `essence.perTrack.${id}.sitsOut`, spanOf(spec.sitsOut ?? 0), (pair) => { spec.sitsOut = pair[0]; }, {
+          label: 'Sits out', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
+          hint: 'How many new pieces leave this track off: 0 is none, 100 is all. Each track is drawn by itself.',
         });
         // Rebuild gaps (v0.0.317): the track's share of the Density dial
         // above — only where the compiler reads one, so no dial here
@@ -1410,6 +1420,44 @@ export function createGenreRules(page) {
   const BAR_LENGTHS = Array.from({ length: CHANGE_CHORD_BARS_MAX * 2 }, (_, i) => (i + 1) / 2)
     .map((bars) => [bars, `${barsText(bars)} ${bars > 1 ? 'bars' : 'bar'}`]);
 
+  /** How the piece opens, and ends when it is told to finish (ending.js). */
+  function renderEnding() {
+    const box = document.getElementById('genre-rules-ending-ui');
+    if (!box) return;
+    const m = page.rulesModel;
+    const { ending } = m;
+    box.innerHTML = '';
+    const bars = (id, words, value, hint, set) => {
+      const chords = document.createElement('input');
+      chords.type = 'text';
+      chords.className = 'rules-cell-text';
+      chords.id = id;
+      chords.style.width = 'min(100%, 260px)';
+      chords.setAttribute('aria-label', words);
+      chords.placeholder = `${id.split('-').pop()}: none`;
+      chords.value = value;
+      describe(chords, hint);
+      chords.addEventListener('change', () => {
+        page.rulesModelDirty = true;
+        set(chords.value.trim());
+        renderRulesUI();
+      });
+      return chords;
+    };
+    const intro = bars('genre-rules-intro', 'The chords a piece opens on', m.intro, 'Bars played once, before the piece\u2019s own chords begin, such as V7 | IV7 | I7 IV7 | I7 V7. Write | between bars; the chords in a bar share it evenly. Each row of the Line-up has an Enters dial, which says when that player joins in.', (text) => { m.intro = text; });
+    const chords = bars('genre-rules-ending', 'The chords a piece ends on', ending.chords, 'The last bars, played when you press Finish. Write | between bars; the chords in a bar share it evenly. The last bar is one chord, and everyone playing lands on it together. Left empty, the piece closes on its home chord at the next bar.', (text) => { ending.chords = text; });
+    const row = document.createElement('div');
+    row.className = 'rules-row';
+    row.append(intro, chords);
+    const dials = document.createElement('div');
+    dials.className = 'rules-dials';
+    box.append(row, dials);
+    rulesSpanDial(dials, 'essence.ending.slows', spanOf(ending.slows), (pair) => { ending.slows = pair[0]; }, {
+      label: 'Slows', min: 0, max: ENDING_SLOWS_MAX, step: 0.01, span: false, format: pctFormat, parse: pctParse,
+      hint: 'How much the band slows down over the bar before the last chord. It needs an ending written beside it.',
+    });
+  }
+
   function renderSongForm() {
     const m = page.rulesModel;
     const used = formInUse(m);
@@ -1647,6 +1695,7 @@ export function createGenreRules(page) {
     renderEssenceRules();
     renderChordsAs();
     renderSongForm();
+    renderEnding();
     const chip = m.chordsAs === 'written' ? writtenChip : chordChip;
 
     const prog = document.getElementById('genre-rules-progressions-ui');
@@ -1874,6 +1923,8 @@ export function createGenreRules(page) {
     return {
       chordsAs: chordsAsOf(m.chordsAs),
       changes: m.songForm && m.changes ? structuredClone(m.changes) : null,
+      intro: m.intro || null,
+      ending: m.ending?.chords ? { ...m.ending } : null,
       modeNumerals: standIns,
       standInRows: (m.modeNumerals || []).map((entry) => ({ ...entry })),
       articulation: [...(m.articulation || [])],
@@ -1901,6 +1952,7 @@ export function createGenreRules(page) {
         if (isPlainObject(spec.motif)) out.motif = structuredClone(spec.motif);
         if (Number.isFinite(spec.autoThreshold)) out.autoThreshold = spec.autoThreshold;
         if (Number.isFinite(spec.entersAt)) out.entersAt = spec.entersAt;
+        if (Number.isFinite(spec.sitsOut)) out.sitsOut = spec.sitsOut;
         if (Number.isFinite(spec.densityScale)) out.densityScale = spec.densityScale;
         if (id === 'pad' && spec.stabs?.some((mask) => /x/i.test(mask))) out.stabs = spec.stabs.slice();
         if (id === 'melody' && spec.scaleCents?.length) out.scaleCents = spec.scaleCents.slice();
@@ -1987,7 +2039,7 @@ export function createGenreRules(page) {
     }
     // What the form in use does not read is not checked: it is not on show.
     const songForm = form.chordsAs === 'written' && Boolean(form.changes);
-    const fault = songForm && changesFault(form.changes);
+    const fault = (form.intro && introFault(form.intro)) || (form.ending && endingFault(form.ending.chords)) || (songForm && changesFault(form.changes));
     if (fault) return fault;
     for (const entry of songForm ? [] : form.progressionGrammar) {
       const line = isPlainObject(entry) ? entry.value : entry;
@@ -2120,6 +2172,14 @@ export function createGenreRules(page) {
     {
       const mine = cleanChanges(form.changes);
       if ((mine || !form.changes) && canonicalJson(mine) !== canonicalJson(cleanChanges(own.chordLanguage?.changes))) overrides.changes = mine;
+    }
+    {
+      const mine = cleanIntro(form.intro);
+      if ((mine || !form.intro) && mine !== cleanIntro(own.chordLanguage?.intro)) overrides.intro = mine;
+    }
+    {
+      const mine = cleanEnding(form.ending);
+      if ((mine || !form.ending) && canonicalJson(mine) !== canonicalJson(cleanEnding(own.chordLanguage?.ending))) overrides.ending = mine;
     }
     if (canonicalJson(form.modeNumerals) !== canonicalJson(isPlainObject(own.chordLanguage?.modeNumerals) ? own.chordLanguage.modeNumerals : {})) {
       overrides.modeNumerals = form.modeNumerals;

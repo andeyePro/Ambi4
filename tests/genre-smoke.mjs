@@ -405,7 +405,8 @@ test('the draw order is fixed: one rng call per draw, whatever a genre declares'
   for (const genre of GENRES) {
     const rules = genre.essence.chordLanguage.substitutionRules.length;
     const calls = count(genre);
-    assert.ok(calls >= 7 && calls <= 7 + rules * 8,
+    const sits = Object.values(genre.essence.instrumentation.perTrack).filter((row) => row.sitsOut > 0).length;
+    assert.ok(calls >= 7 + sits && calls <= 7 + sits + rules * 8,
       `${genre.slug}: ${calls} draws is outside the fixed order plus its substitution rolls`);
   }
 });

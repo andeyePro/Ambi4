@@ -61,6 +61,9 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `perTrack.bass.walking`, `walkingSlide`, `walkingSkips`, `walkingHolds`, `walkingGhosts`, `walkingTriplets` | how often the bass walks a chord, slides into the next, adds a short note, holds, ghosts, runs | yes — the bass row's Walk; Line-up "more", Walking bass |
 | `perTrack.melody.scaleCents[]` | the melody's own scale, in cents above the key note | yes — Line-up "more", Melody scale |
 | `perTrack.melody.restBars` | the bars the melody leaves free in every four | yes — the melody row's Leaves free |
+| `chordLanguage.intro` | the opening bars | yes — Rules, Intro and ending |
+| `chordLanguage.ending` | the last chords, and how much they slow | yes — Rules, Intro and ending |
+| `perTrack.*.sitsOut` | how many pieces leave the track off | yes — each row's Sits out |
 | `perTrack.melody.listens`, `perTrack.bass.walkingListens` | how much the melody and the bass take notice of each other | yes — each row's Listens |
 | `perTrack.pad.stabs[]` | the steps the pad strikes its chord on, a bar each, in turn | yes — Line-up "more", Chord rhythm |
 | `perTrack.pad.strum` | milliseconds between the notes of a chord | yes — the pad row's Strum |
