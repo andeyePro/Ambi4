@@ -103,71 +103,121 @@ export function createModalNote(options) {
     }
   };
 
-  const next = () => {
-    if (n === 0 || (moving && n % 32 === 0)) tune();
-    n += 1;
-    let y = 0;
-    for (let i = 0; i < live; i++) {
-      const r = re[i] * cos[i] - im[i] * sin[i];
-      im[i] = re[i] * sin[i] + im[i] * cos[i];
-      re[i] = r;
-      y += r * (e1[i] + e2[i]);
-      e1[i] *= k1[i];
-      e2[i] *= k2[i];
-    }
-    if (bands) {
-      once += dull * (random() * 2 - 1 - once);
-      x += dull * (once - x);
-      for (let at = 0; at < nb.length; at += 9) {
-        const v = nb[at] * x + nb[at + 3];
-        nb[at + 3] = nb[at + 4] - nb[at + 1] * v;
-        nb[at + 4] = -nb[at] * x - nb[at + 2] * v;
-        y += v * (nb[at + 5] + nb[at + 6]);
-        nb[at + 5] *= nb[at + 7];
-        nb[at + 6] *= nb[at + 8];
+  // One mode at a time over a run of samples, not one sample at a time over the
+  // modes: the same sums in the same order, at a fraction of the work. A mode or
+  // a band 180 dB down is asleep, and is no longer worked out.
+  const mix = new Float64Array(128);
+  const hiss = new Float64Array(128);
+  const ASLEEP = 1e-9 / gain;
+  let ringing = bands ? nb.length : 0;
+  /** Write the next samples of the note into out[from..to). */
+  const run = (out, from, to) => {
+    while (from < to) {
+      if (n === 0 || (moving && n % 32 === 0)) tune();
+      const size = Math.min(to - from, moving ? 32 - (n % 32) : 128);
+      for (let i = 0; i < size; i++) mix[i] = 0;
+      let kept = 0;
+      for (let k = 0; k < live; k++) {
+        const c = cos[k]; const s = sin[k]; const f1 = k1[k]; const f2 = k2[k];
+        let a = re[k]; let b = im[k]; let p = e1[k]; let q = e2[k];
+        for (let i = 0; i < size; i++) {
+          const r = a * c - b * s;
+          b = a * s + b * c;
+          a = r;
+          mix[i] += r * (p + q);
+          p *= f1;
+          q *= f2;
+        }
+        if (p + q < ASLEEP) continue;
+        re[kept] = a; im[kept] = b; e1[kept] = p; e2[kept] = q;
+        if (kept !== k) { hz[kept] = hz[k]; cos[kept] = c; sin[kept] = s; k1[kept] = f1; k2[kept] = f2; }
+        kept += 1;
       }
+      live = kept;
+      if (ringing) {
+        for (let i = 0; i < size; i++) {
+          once += dull * (random() * 2 - 1 - once);
+          hiss[i] = x += dull * (once - x);
+        }
+        kept = 0;
+        for (let at = 0; at < ringing; at += 9) {
+          const b0 = nb[at]; const b1 = nb[at + 1]; const b2 = nb[at + 2]; const f1 = nb[at + 7]; const f2 = nb[at + 8];
+          let z1 = nb[at + 3]; let z2 = nb[at + 4]; let p = nb[at + 5]; let q = nb[at + 6];
+          for (let i = 0; i < size; i++) {
+            const h = hiss[i];
+            const v = b0 * h + z1;
+            z1 = z2 - b1 * v;
+            z2 = -b0 * h - b2 * v;
+            mix[i] += v * (p + q);
+            p *= f1;
+            q *= f2;
+          }
+          if (p + q < ASLEEP) continue;
+          nb[kept] = b0; nb[kept + 1] = b1; nb[kept + 2] = b2; nb[kept + 3] = z1; nb[kept + 4] = z2;
+          nb[kept + 5] = p; nb[kept + 6] = q; nb[kept + 7] = f1; nb[kept + 8] = f2;
+          kept += 9;
+        }
+        ringing = kept;
+      }
+      // Smooth at both ends: a level that arrives in a step or a corner is a click.
+      for (let i = 0; i < size && n + i < rise; i++) mix[i] *= 0.5 - 0.5 * Math.cos((Math.PI * (n + i + 1)) / rise);
+      for (let i = 0; i < size; i++) out[from + i] = mix[i] * gain;
+      n += size;
+      from += size;
     }
-    // Smooth at both ends: a level that arrives in a step or a corner is a click.
-    if (n <= rise) y *= 0.5 - 0.5 * Math.cos((Math.PI * n) / rise);
-    return y * gain;
   };
-  return { next };
+  const one = new Float64Array(1);
+  const next = () => { run(one, 0, 1); return one[0]; };
+  /** How many modes and bands are still worked out. */
+  const awake = () => live + ringing / 9;
+  return { run, next, awake };
 }
 
 /**
  * The AudioWorkletProcessor, called in the worklet scope with the factory.
- * One node a note: silent until `start` and from `stop`, which a { stop }
- * message moves, as the plucked string's does. The voice's own envelope owns
- * the onset and the release.
+ * Silent until `start` and from `stop`, which a { stop } message moves, as the
+ * plucked string's does. A { note } message hands a node kept for the next note
+ * that note (`kept`: engine-voices.js, workletNote), and it never ends by
+ * itself. The voice's own envelope owns the onset and the release.
  */
 export function defineModalProcessor(factory) {
   /* global AudioWorkletProcessor, registerProcessor, currentTime, sampleRate */
   class ModalProcessor extends AudioWorkletProcessor {
     constructor(init) {
       super();
-      const o = (init && init.processorOptions) || {};
-      this.o = o;
-      this.start = typeof o.start === 'number' ? o.start : 0;
-      this.stop = typeof o.stop === 'number' ? o.stop : Infinity;
-      this.note = null;
+      this.take((init && init.processorOptions) || {});
+      this.kept = Boolean(this.o.kept);
       if (this.port) {
         this.port.onmessage = (event) => {
           const data = event && event.data;
+          if (data && data.note) this.take(data.note);
           if (data && typeof data.stop === 'number' && data.stop === data.stop) this.stop = data.stop;
         };
       }
     }
 
+    take(o) {
+      this.o = o;
+      this.start = typeof o.start === 'number' ? o.start : 0;
+      this.stop = typeof o.stop === 'number' ? o.stop : Infinity;
+      this.note = null;
+    }
+
     process(inputs, outputs) {
       const out = outputs[0] && outputs[0][0];
-      if (!out) return currentTime < this.stop;
-      for (let i = 0; i < out.length; i++) {
-        const t = currentTime + i / sampleRate;
-        if (t < this.start || t >= this.stop) { out[i] = 0; continue; }
-        if (!this.note) this.note = factory(Object.assign({}, this.o, { sampleRate }));
-        out[i] = this.note.next();
+      if (!out) return this.kept || currentTime < this.stop;
+      const size = out.length;
+      if (currentTime < this.stop && currentTime + size / sampleRate > this.start) {
+        let from = 0;
+        while (from < size && currentTime + from / sampleRate < this.start) from += 1;
+        let to = size;
+        while (to > from && currentTime + (to - 1) / sampleRate >= this.stop) to -= 1;
+        if (from < to) {
+          if (!this.note) this.note = factory(Object.assign({}, this.o, { sampleRate }));
+          this.note.run(out, from, to);
+        }
       }
-      return currentTime < this.stop;
+      return this.kept || currentTime < this.stop;
     }
   }
   registerProcessor('ambi4-modal-note', ModalProcessor);

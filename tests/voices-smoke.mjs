@@ -356,7 +356,8 @@ function playAndCheck(label, voice, note, { cancelAfter = false, patch, ctx: giv
   // Fire the ended callbacks the way the browser would, then prove the note
   // disposed of every node it made.
   for (const source of startedSources) source.onended();
-  const leaked = created.filter((n) => n !== destination && !n.disconnected);
+  // (A gain that goes nowhere is where resting worklet nodes are kept.)
+  const leaked = created.filter((n) => n !== destination && !n.disconnected && !(n.kind === 'gain' && !n.outputs.length));
   assert.equal(leaked.length, 0,
     `${label}: ${leaked.length} node(s) left connected (${leaked.map((n) => n.kind).join(', ')})`);
 

@@ -477,6 +477,14 @@ function foldCurve(amount, nominal) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Per AudioContext: every note not yet taken down, as the function that does it once its last
+ * source is half a second past its stop. Safari loses some 'ended' events (111
+ * of 7,500 notes on a busy page), and those notes' silent nodes ran for ever:
+ * so each new note looks for them.
+ */
+const RINGING = new WeakMap();
+
+/**
  * Bookkeeping for one note: every node a patch creates is registered here, and
  * the rig stops all sources at the end of the tail and disconnects the whole
  * graph once the last source has actually ended. Patches never call
@@ -498,6 +506,9 @@ function createRig(ctx, destination, note) {
   // Pitch params that are not an oscillator's `frequency` — the worklet
   // oscillator's own a-rate `frequency` — registered through retune().
   const pitchParams = [];
+  // The filters, and whether anything in the note is in stereo — see finish().
+  const filters = [];
+  let stereo = false;
 
   const out = ctx.createGain();
   out.gain.value = 1;
@@ -515,8 +526,13 @@ function createRig(ctx, destination, note) {
   function cleanup() {
     if (cleaned) return;
     cleaned = true;
+    RINGING.get(ctx)?.delete(overdue);
     for (const node of nodes) node.disconnect();
   }
+
+  const overdue = () => {
+    if (sources.every((source) => ctx.currentTime > source.stopTime + 0.5)) cleanup();
+  };
 
   function entryFor(node) {
     return sources.find((s) => s.node === node);
@@ -537,6 +553,7 @@ function createRig(ctx, destination, note) {
       node.type = type;
       node.frequency.value = Math.max(frequency, 10);
       node.Q.value = q;
+      filters.push(node);
       return keep(node);
     },
 
@@ -616,7 +633,11 @@ function createRig(ctx, destination, note) {
       return node;
     },
 
+    /** Something in this note has two channels: see finish(). */
+    widen() { stereo = true; },
+
     noise(start, { colour = 'white', rate = 1, bed = false } = {}) {
+      stereo = true;
       const node = ctx.createBufferSource();
       // v0.0.215: a sustained bed reads the long buffer, so its figure does
       // not come round inside the note — see BED_NOISE_SECONDS.
@@ -680,6 +701,12 @@ function createRig(ctx, destination, note) {
      * teardown, and hand back the contract's cancel handle.
      */
     finish(endTime) {
+      // A filter whose stereo input ends goes back to one channel, and Safari
+      // then waits for ever for the new channel's tail: every such note stayed
+      // on the audio thread's list, checked every block (3,000 marimba notes
+      // took 31% of a fast core, now 7%). Held at two, a filter never changes; what it
+      // is given in mono it already passed to a stereo mix as two the same.
+      if (stereo) for (const node of filters) node.channelCountMode = 'explicit';
       for (const source of sources) {
         const at = Math.max(source.stop === null ? endTime : source.stop, source.start + 0.005);
         source.stopTime = at;
@@ -692,6 +719,9 @@ function createRig(ctx, destination, note) {
           if (pending <= 0) cleanup();
         };
       }
+      const ringing = RINGING.get(ctx) || new Set();
+      for (const check of ringing) check();
+      RINGING.set(ctx, ringing.add(overdue));
       if (!sources.length) cleanup();
       return handle();
     },
@@ -4570,6 +4600,47 @@ function workletString(ctx, rig, dest, { t, stop, f, v, s }) {
 }
 
 /**
+ * Per AudioContext: the worklet nodes whose notes are over, kept for the next.
+ * Safari frees no AudioWorkletNode while its context lives, and still visits
+ * one connected to nothing every block: a new node a note cost 37% of a fast
+ * core after 5,000 notes. The nodes number as many as ever sounded at once.
+ * `park` goes nowhere, and a node connected only to it is not run.
+ */
+const KEPT = new WeakMap();
+
+/** A node for one note: one whose last note is over, or a new one. */
+function workletNode(ctx, name, channels, parameterData, note) {
+  let kept = KEPT.get(ctx);
+  if (!kept) KEPT.set(ctx, kept = { park: ctx.createGain() });
+  const spare = kept[name + channels] ??= [];
+  let node = spare.pop();
+  if (node) {
+    node.port.postMessage({ note });
+    for (const key in parameterData) {
+      const param = node.parameters.get(key);
+      param.cancelScheduledValues(0);
+      param.value = parameterData[key];
+    }
+  } else {
+    node = new AudioWorkletNode(ctx, kernels[name].processor, {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [channels],
+      ...(parameterData ? { parameterData } : {}),
+      processorOptions: { ...note, kept: true },
+    });
+  }
+  return {
+    node,
+    over(gain) {
+      node.connect(kept.park);
+      node.disconnect(gain);
+      spare.push(node);
+    },
+  };
+}
+
+/**
  * One note of a kernel: a node under a source the rig can start and stop. The
  * node, or null (and nothing left behind) where it cannot be made. An
  * AudioWorkletNode has no start or stop, so a zero-offset ConstantSource is the
@@ -4578,22 +4649,16 @@ function workletString(ctx, rig, dest, { t, stop, f, v, s }) {
  */
 function workletNote(ctx, rig, dest, name, start, stop, makeup, { parameterData, processorOptions, channels = 1 }) {
   let node;
+  let over;
   let life;
   try {
-    node = new AudioWorkletNode(ctx, kernels[name].processor, {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [channels],
-      ...(parameterData ? { parameterData } : {}),
-      processorOptions: { ...processorOptions, start, stop },
-    });
     life = ctx.createConstantSource();
+    ({ node, over } = workletNode(ctx, name, channels, parameterData, { ...processorOptions, start, stop }));
   } catch {
-    if (node && typeof node.disconnect === 'function') node.disconnect();
     return null;
   }
   life.offset.value = 0;
-  rig.adopt(node);
+  if (channels > 1) rig.widen();
   const port = node.port && typeof node.port.postMessage === 'function' ? node.port : null;
   rig.track({
     start: (when) => life.start(when),
@@ -4608,6 +4673,7 @@ function workletNote(ctx, rig, dest, name, start, stop, makeup, { parameterData,
   life.connect(node);
   const gain = rig.gain(makeup);
   node.connect(gain);
+  rig.adopt({ disconnect: () => over(gain) });
   gain.connect(dest);
   return node;
 }

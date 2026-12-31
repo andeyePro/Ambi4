@@ -5656,7 +5656,10 @@ export function generatePercussionPattern({
 
 const LOOKAHEAD = 0.12;         // seconds of audio scheduled ahead of the clock (visible tab)
 const LOOKAHEAD_HIDDEN = 2.5;   // hidden tabs clamp timers to >=1 s, so stay well ahead
-const RESYNC_GAP = 1.5;         // behind by more than any timer clamp explains → resync
+const LEAD_MAX = 1;              // …and as far ahead as a busy device can push it (see tick)
+const LEAD_HOLD = 60;            // seconds without a late wake before it comes back
+const LATE_PLAY = 0.06;          // a note this far behind is still played, a hair late
+const RESYNC_GAP = 8;            // behind by more than a busy device explains (sleep) → resync
 const TICK_MS = 25;             // scheduler wake-up interval, at its busiest
 const TICK_HOLD_MS = 500;       // the longest a visible tab sleeps between wakes
 const TICK_HIDDEN_MS = 500;     // a hidden one wakes this often: 2.5 s ahead, it has 2 s to spare
@@ -6926,6 +6929,9 @@ export function createEngine(initialParams, options = {}) {
   let voices = null;
   let isRunning = false;
   let starting = false;        // start() is between its first await and running
+  let lead = LOOKAHEAD;        // seconds scheduled ahead, in a visible tab
+  let leadUntil = 0;           // ctx time it may come back down
+  let wakeDue = null;          // ctx time the next wake was asked for
   let ticker = null;           // { stop() } — Worker-backed, or setInterval fallback
   let suspendTimer = null;
   let ctxSampleRate = 0;       // hardware rate at context creation (iOS can change it)
@@ -7283,6 +7289,8 @@ export function createEngine(initialParams, options = {}) {
   let lateCount = 0;
   let lateWorst = 0;                // seconds, the furthest behind any pulse was
   let lateLastAt = 0;               // ctx time of the last late pulse
+  let lateWake = 0;                 // seconds, the furthest behind any wake was
+  let lateDropped = 0;              // notes left out because their moment had passed
   const noteTimes = new Map();      // track → recent note onsets (ctx seconds)
 
   // v23: the chains of removed tracks, waiting on their own last note. Cutting
@@ -9301,30 +9309,23 @@ export function createEngine(initialParams, options = {}) {
 
   /**
    * v9 voice-steal: with a power budget in force, make room for the note about
-   * to be scheduled by cancelling the quietest live one — the oldest of equals,
-   * and an already-sounding note ahead of one the lookahead has merely queued.
+   * to be scheduled by releasing the quietest one that began before it, the
+   * oldest of equals. A note is never taken back before it has been heard, nor
+   * one struck with this one: under a cap of eight, 12-Bar Blues lost one note
+   * in seven that way, chords and drum hits among them, and made no sense.
    *
    * The budget counts every note that has not finished by `at`, queued ones
    * included, rather than only those already sounding: a bar is scheduled in
-   * one burst and out of onset order (the bass claims the second half of the
-   * bar before the melody claims its first beat), so counting onsets alone
-   * would let a burst sail past the cap and land it on the audio thread anyway.
+   * one burst and out of onset order. Where only such notes are left, the cap
+   * gives way rather than the music.
    *
    * A note whose voice published no cancel handle cannot be stolen, so a
    * library of un-cancellable voices degrades to "no budget", not to silence.
    */
   function stealForBudget(at) {
     if (!Number.isFinite(maxNotes)) return;
-    // Lower sorts first: already sounding before queued, then quietest, then oldest.
-    const rank = (entry) => [entry.when <= at ? 0 : 1, entry.velocity, entry.when];
-    const worse = (a, b) => {
-      const ra = rank(a);
-      const rb = rank(b);
-      for (let i = 0; i < ra.length; i++) {
-        if (ra[i] !== rb[i]) return ra[i] < rb[i];
-      }
-      return false;
-    };
+    const worse = (a, b) => (a.velocity === b.velocity ? a.when < b.when : a.velocity < b.velocity);
+    const now = ctx ? ctx.currentTime : at;
     let guard = 0;
     while (guard++ < 64) {
       let allocated = 0;
@@ -9332,18 +9333,15 @@ export function createEngine(initialParams, options = {}) {
       for (const entry of liveNotes) {
         if (entry.until <= at) continue;
         allocated += 1;
-        if (entry.handle && (!victim || worse(entry, victim))) victim = entry;
+        if (entry.handle && entry.when < at - 0.05 && (!victim || worse(entry, victim))) victim = entry;
       }
       if (allocated < maxNotes || !victim) return;
       try {
-        // Sounding now: released at `at` over STEAL_FADE, not cut. Not yet
-        // begun: silenced now, so it never starts (a fade would let a queued
-        // note begin inside it, and sound where it was taken back).
-        if (ctx && victim.when <= ctx.currentTime) {
-          victim.handle.cancel(at, STEAL_FADE);
-          victim.end = at + STEAL_FADE;
-          leavingNotes.add(victim);
-        } else victim.handle.cancel();
+        // Released at `at` over STEAL_FADE, not cut.
+        const from = Math.max(at, now);
+        victim.handle.cancel(from, STEAL_FADE);
+        victim.end = from + STEAL_FADE;
+        leavingNotes.add(victim);
       } catch {
         // Unstealable, but it is off the books either way.
       }
@@ -9480,6 +9478,20 @@ export function createEngine(initialParams, options = {}) {
       // and equal to `kind` for the three built-in drum lanes.
       lane: note.lane ?? null,
     };
+    // Its moment has passed: the page was held up. A hair late, it plays now and
+    // ends on time (an envelope begun in the past would open with a step). A
+    // long held note joins for what is left of it. Anything else is left out:
+    // several struck at once, off the beat, is worse than the gap.
+    const behind = ctx ? ctx.currentTime - full.when : 0;
+    if (behind > 0) {
+      const left = full.duration - behind;
+      if (behind > LATE_PLAY && (left < 1 || full.kind)) {
+        lateDropped += 1;
+        return;
+      }
+      full.when += behind + 0.005;
+      full.duration = Math.max(0.05, left);
+    }
     const voice = voiceFor(track);
     if (voice) {
       stealForBudget(full.when);
@@ -15027,11 +15039,30 @@ export function createEngine(initialParams, options = {}) {
     lateLastAt = ctx ? ctx.currentTime : 0;
   }
 
-  /** One scheduler pass, then sleep until there is something to schedule. */
+  /**
+   * One scheduler pass, then sleep until there is something to schedule. A
+   * page held up by the device wakes late, and what was due meanwhile is lost:
+   * after a wake 0.1 s late, most of its 0.12 s, the engine works further
+   * ahead, enough for one half as long again, and comes back once a minute has
+   * passed without another.
+   */
   function tick() {
+    const now = ctx ? ctx.currentTime : 0;
+    const slip = wakeDue === null ? 0 : now - wakeDue;
+    if (slip > 0.1 && slip < RESYNC_GAP) {
+      lateWake = Math.max(lateWake, slip);
+      lead = Math.min(LEAD_MAX, Math.max(lead, LOOKAHEAD + 1.5 * slip));
+      leadUntil = now + LEAD_HOLD;
+    } else if (now > leadUntil) lead = LOOKAHEAD;
     schedulePass();
-    if (ticker !== null) ticker.every(nextWakeMs());
+    if (ticker === null) return;
+    const ms = nextWakeMs();
+    ticker.every(ms);
+    wakeDue = typeof document !== 'undefined' && document.hidden ? null : now + ms / 1000;
   }
+
+  /** Jam follows hands, so it never plans further ahead than it must. */
+  const leadNow = () => (jamOn ? LOOKAHEAD : lead);
 
   /**
    * How long the scheduler may sleep. It used to wake every 25 ms and find
@@ -15046,7 +15077,7 @@ export function createEngine(initialParams, options = {}) {
     if (!ctx || jamOn) return TICK_MS;
     const hidden = typeof document !== 'undefined' && document.hidden === true;
     if (hidden) return TICK_HIDDEN_MS;
-    const idle = nextPulseTime - LOOKAHEAD - ctx.currentTime;
+    const idle = nextPulseTime - leadNow() - ctx.currentTime;
     return clamp(Math.ceil(idle * 1000), TICK_MS, TICK_HOLD_MS);
   }
 
@@ -15056,8 +15087,8 @@ export function createEngine(initialParams, options = {}) {
     // throttling far harder), so the horizon widens while hidden. Events fire
     // early there, which is fine — the visualiser is off while hidden.
     const hidden = typeof document !== 'undefined' && document.hidden === true;
-    const horizon = ctx.currentTime + (hidden ? LOOKAHEAD_HIDDEN : LOOKAHEAD);
-    // Behind by more than any timer clamp explains (system sleep, a frozen
+    const horizon = ctx.currentTime + (hidden ? LOOKAHEAD_HIDDEN : leadNow());
+    // Behind by more than a busy device explains (system sleep, a frozen
     // tab): resume MID-PIECE by advancing the bar/structure accounting by the
     // wall-clock bars that elapsed, then continue from a fresh barline —
     // never by minting a new bar per tick, which shreds the music into
@@ -15120,7 +15151,9 @@ export function createEngine(initialParams, options = {}) {
           retuneDelay(nextPulseTime, live);
         }
       }
-      // Behind the clock by less than RESYNC_GAP: the pulse still plays, late.
+      // Behind the clock by less than RESYNC_GAP: every pulse is still counted,
+      // so the beat, the chords and the form go on from where they should be.
+      // What it would have played is playNote's to leave out.
       if (nextPulseTime < ctx.currentTime) noteLate(ctx.currentTime - nextPulseTime);
       schedulePulse(nextPulseTime, pulseIndex);
       nextPulseTime += bar.pulses[pulseIndex] * bar.secPerBeat;
@@ -15184,6 +15217,7 @@ export function createEngine(initialParams, options = {}) {
   }
 
   function startScheduler() {
+    wakeDue = null;
     stopScheduler(); // defensive: there must never be two tickers
     ticker = createTicker();
   }
@@ -15348,9 +15382,23 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
+  /**
+   * Whether this browser plays a bare context as music (Safari's Audio Session):
+   * through the mute switch, and on with the screen locked. The element is then
+   * not needed, and is worse than nothing: WebKit plays its stream 5% flat or
+   * sharp for as long as its own buffer runs low or high, so one late block was
+   * a dip in pitch (AudioSampleDataConverter; the owner's iPhone, 2026-12-31).
+   * Safari 16.4 to 17.3 has the session but stops a bare context when the screen
+   * locks; 17.4, which lifted that, is also the first with a switch input.
+   */
+  function playsAsMusic() {
+    requestPlaybackAudioSession();
+    try { return 'switch' in HTMLInputElement.prototype && navigator.audioSession.type === 'playback'; } catch { return false; }
+  }
+
   function wireOutput() {
     try {
-      if (needsElementSink() &&
+      if (needsElementSink() && !playsAsMusic() &&
           typeof Audio === 'function' && typeof ctx.createMediaStreamDestination === 'function') {
         const streamDest = ctx.createMediaStreamDestination();
         const el = new Audio();
@@ -16314,6 +16362,7 @@ export function createEngine(initialParams, options = {}) {
       baseLatency: Number.isFinite(ctx.baseLatency) ? ctx.baseLatency : null,
       outputLatency: Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : null,
       sampleRate: ctx.sampleRate,
+      state: ctx.state,
     };
   }
 
@@ -16368,7 +16417,12 @@ export function createEngine(initialParams, options = {}) {
       total: totalActiveNotes,
       // The scheduler's own starvation record: pulses reached after their
       // start time, how far behind the worst was, and when the last one was.
-      late: { count: lateCount, worstSeconds: round3(lateWorst), lastAt: round3(lateLastAt) },
+      late: {
+        count: lateCount, worstSeconds: round3(lateWorst), lastAt: round3(lateLastAt),
+        // The furthest behind a wake came, how far ahead the engine now works,
+        // and the notes left out.
+        wake: round3(lateWake), lead: round3(lead), dropped: lateDropped,
+      },
     };
   }
 
