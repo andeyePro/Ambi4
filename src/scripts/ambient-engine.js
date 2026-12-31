@@ -13319,13 +13319,12 @@ export function createEngine(initialParams, options = {}) {
       });
       melodyPlan = { ...melodyPlan, notes };
     }
-    // A lead that has not come in yet leaves no gap to answer.
-    if (ofBass > 0 && !isManual('bass') && isActive('melody')) {
+    if (ofBass > 0 && !isManual('bass')) {
       const line = bassQueue.map((entry) => ({ entry, at: atOf(entry), midi: entry.note.midi, velocity: entry.note.velocity, source: entry.note.source }))
         .sort((a, b) => a.at - b.at);
       const heard = bassHears({
         line,
-        lead: melodyPlan.notes.map((note) => swung(note.beat, 'melody')),
+        lead: isActive('melody') ? melodyPlan.notes.map((note) => swung(note.beat, 'melody')) : [],
         amount: ofBass,
         random: seededStream(walkHash('bass hears', written)),
       });

@@ -521,6 +521,18 @@ File ownership for this wave (nobody touches another's files):
 - Base.astro header gains nav: "Generator" (/) · "Playlists" (/playlists/).
 
 ## Streaming services (free tiers CAN create playlists)
+
+ids: `youtube`, `spotify`, `deezer`, `soundcloud`, `apple` (legacy — needs paid sub).
+Content frontmatter replaces `playlist:` with:
+```yaml
+services:
+  apple: 'ambi4-work-ambient-eno/pl.u-oZyl4BYtRpW092'  # keep existing values
+  youtube: null      # PL… playlist id (also serves YouTube Music)
+  spotify: null      # playlist id
+  deezer: null       # numeric playlist id
+  soundcloud: null   # user/sets/slug path
+```
+Embed URL templates (ServiceEmbed component, replaces AppleMusicEmbed):
 - youtube: `https://www.youtube-nocookie.com/embed/videoseries?list=<id>` (h≈360)
 - spotify: `https://open.spotify.com/embed/playlist/<id>` (h≈380)
 - deezer: `https://widget.deezer.com/widget/auto/playlist/<id>` (h≈380)
@@ -3773,8 +3785,7 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   track off. One draw a track that asks, after every other draw.
 - **Players who listen.** `tracks.melody.listens` and `tracks.bass.walkingListens`
   (0..1, sparse) are how often each takes notice of the other. Both write their bar
-  first, then `listening.js` revises it before a note is sent. The bass revises
-  nothing while the melody is off or has yet to come in. A heard melody note
+  first, then `listening.js` revises it before a note is sent. A heard melody note
   takes the bass's timing when struck with it, is a chord note when it is the first
   of a chord, and steps off a pitch a semitone (in any octave) from the bass. On a
   heard beat the bass drops its short notes and plays softer under the melody, and
