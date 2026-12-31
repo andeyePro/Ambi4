@@ -108,11 +108,9 @@ read('README.md').split('\n').forEach((line, i) => scan(`README.md:${i + 1}`, li
 // ---- param-registry.js hints ------------------------------------------------
 {
   const { PARAM_REGISTRY } = await import(path.join(ROOT, 'src/scripts/param-registry.js'));
-  const { patchHint } = await import(path.join(ROOT, 'src/scripts/patch-hints.js'));
   let n = 0;
   for (const [key, row] of Object.entries(PARAM_REGISTRY)) {
-    const words = key.startsWith('patch.') ? patchHint(key.slice(6)) : row.hint;
-    if (words) { scan(`param-registry ${key} hint`, words); n += 1; }
+    if (typeof row.hint === 'string') { scan(`param-registry ${key} hint`, row.hint); n += 1; }
   }
   if (n < 20) hits.push(`param-registry: only ${n} hints read — the scan lost its rows`);
 }

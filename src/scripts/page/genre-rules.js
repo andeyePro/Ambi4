@@ -156,9 +156,9 @@ export function createGenreRules(page) {
   }
 
   // The bass's Walk and what its walked chords do (walking-bass.js).
-  const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
+  const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets']);
   // The melody's bars left free, and the most of them.
-  const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1 });
+  const MELODY_FEEL = Object.freeze({ restBars: 3 });
   const PAD_FEEL = Object.freeze({ strum: 120 });
   const STABS_MAX = 4;
   const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL), pad: Object.keys(PAD_FEEL) });
@@ -922,15 +922,6 @@ export function createGenreRules(page) {
           rulesSpanDial(dials, 'essence.perTrack.melody.restBars', spanOf(spec.restBars ?? 0), (pair) => { spec.restBars = Math.round(pair[0]); }, {
             label: 'Leaves free', min: 0, max: MELODY_FEEL.restBars, step: 1, span: false, format: (v) => (v ? `${v} of 4 bars` : 'none'),
             hint: 'How many bars at the end of every four the melody leaves for the rest of the band to answer in.',
-          });
-        }
-        if (id === 'melody' || id === 'bass') {
-          const key = id === 'bass' ? 'walkingListens' : 'listens';
-          rulesSpanDial(dials, `essence.perTrack.${id}.${key}`, spanOf(spec[key] ?? 0), (pair) => { spec[key] = pair[0]; }, {
-            label: 'Listens', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
-            hint: id === 'bass'
-              ? 'How much the bass takes notice of the melody: it keeps out of the way while the melody plays, and plays up, with quick notes into the next beat, where the melody leaves a gap.'
-              : 'How much the melody takes notice of the bass: it lands with the bass\u2019s beat, starts each new chord on one of its notes, and moves off a note that would grind against the bass.',
           });
         }
         lineup.append(row);

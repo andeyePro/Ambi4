@@ -186,7 +186,6 @@ node tests/share-name-smoke.mjs    # three-word link names
 node tests/energy-measure.mjs      # the Energy dial's own measurements (D5: the ladder at 0 / default / max, filters open at the top)
 node tests/energy-clauses-smoke.mjs # owner item-80 description, clause by clause: filters close at the floor, pad doubles and every instrument stays in at the top
 node tests/saturation-smoke.mjs    # opt-in Drive: no nodes at 0, the curve, the law, the ramps
-node tests/instruments-smoke.mjs   # the modelled instruments' kernels: tuning, bounds, onset, bark, dampers, tremolo, every dial
 node tests/polish-smoke.mjs        # Polish Glue/Tone: no nodes at 0, placement, the laws, the ramps, share/recipe data
 node tests/texture-grid-smoke.mjs  # texture's opt-in grid: gridless = dev's stream, a manual grid plays exactly its steps
 node tests/doc-drift.mjs           # no retired control named in README, the open release pass, the page's words or registry hints
@@ -297,7 +296,6 @@ a sweep that cries wolf is a sweep that stops being run.
 | blank-slate-first-minute-drive, genre-essence-drive, lesson-drive, voice-rule-drive | the Blank slate first minute, a genre's rules reaching the engine, the synthesis lessons, the voice rule (promoted 2026-11-05) |
 | reverb-swap-render | a reverb tail swap through real convolvers, offline: the wet level through one swap each way and a tail swapping every 2 s, against the old schedule |
 | preset-loudness-drive | every factory preset, 48 bars, two runs, with the two public genres in the same session: each preset's median within 4 dB of theirs, unless its loudest Level is already at 100%; ~15 min |
-| instruments-drive, instrument-editor-drive | the modelled instruments played from the browser's worklet (level, onset, end, every dial); their editors laid out at a phone's and a desktop's width, a turned dial reaching the engine |
 | loudness-drive, scope-drive, fullscreenbar-drive, driftshape-drive | output level, scope, fullscreen chrome, spread shapes |
 
 Offline render harnesses (browser, `OfflineAudioContext`, measured not
@@ -1326,22 +1324,10 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       the snare rattles softly under the loud bass notes, and Buzz in the kit's
       editor sets how much. Kicks, snares and hats differ from hit to hit (Vary),
       and some kicks are short and dry (Bury).
-- [ ] 12-Bar Blues: the lead and the bass sound like one band. In Rules, Listens
-      on the melody and bass rows at 0 lets each play its own part; at 100 the
-      lead lands with the bass, and the bass fills where the lead rests.
 - [ ] In Rules, change the pad's voice and Apply, change it back and Apply: it
       sounds as it did.
 - [ ] On any genre, choose Double bass and
       Acoustic kit in the voice lists. The first note is already the instrument.
-- [ ] Choose Electric piano for the pads, then the melody. It is mellow
-      when soft and barks when loud (turn Bark up); chords ring and thin out. In
-      its editor the Electric piano dials each say what you will hear; Tremolo
-      swings it slowly from side to side, the whole chord together.
-- [ ] Choose Drawbar organ for the pads: a held, breathing organ, nothing like
-      Organ stab. On the melody it has a struck front. In its editor pull the
-      nine drawbars in and out, and set Rotating speaker to fast.
-- [ ] Choose Electric guitar for the melody: a clean guitar through an amplifier,
-      its pitch steady. Overdrive makes it crunch; Speaker at 0 is the bare lead.
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
       loops (one at weight 0), a stand-in, a bass articulation and
       a pocket: "New genre" appears under User and plays only the
@@ -1583,7 +1569,7 @@ owed to the bridge key (open question 13).
 - [ ] Pool…: remove Call (×), reorder with ▲▼, add a voice from the
       list, choose In turn, Done. The melody now steps through your list in
       order; Call never sounds. No pool sets Hold. (v0.0.316: the pool opens
-      WITHOUT Organ stab, Plucked string, Sync lead, Electric piano, Drawbar organ and Electric guitar — opt-in voices the
+      WITHOUT Organ stab, Plucked string and Sync lead — opt-in voices the
       wander never draws — unless the melody is on one of them.)
 - [ ] Pool… is the pool's only door (ui-review fix 13): no voice picker lists
       a "Pool of voices…" entry among its voices any more.

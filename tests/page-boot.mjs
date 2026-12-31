@@ -20,7 +20,6 @@
  */
 // all.mjs: clock (its boots and pauses are timed, and it asserts on them)
 
-import { patchHint } from '../src/scripts/patch-hints.js';
 import { applyRules } from './fixtures/page-harness.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
@@ -2542,7 +2541,7 @@ try {
         const knob = cell.querySelector('.knob');
         const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
         const desc = descId ? doc.getElementById(descId) : null;
-        if (!desc || desc.textContent !== patchHint(field, row)) {
+        if (!desc || desc.textContent !== row.hint) {
           failures.push(
             `${track}: the ${field} dial's accessible description is ` +
               `${desc ? JSON.stringify(desc.textContent) : 'missing'}, not its registry hint`
@@ -2596,7 +2595,7 @@ try {
           const knob = cell.querySelector('.knob');
           const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
-          if (!row || !desc || desc.textContent !== patchHint(cell.dataset.field, row)) {
+          if (!row || !desc || desc.textContent !== row.hint) {
             failures.push(`${cell.dataset.field}: the FM dial does not carry its registry hint`);
           }
         }
@@ -2634,7 +2633,7 @@ try {
           const knob = cell.querySelector('.knob');
           const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
-          if (!row || !desc || desc.textContent !== patchHint(cell.dataset.field, row)) failures.push(`${cell.dataset.field}: the drawbar does not carry its registry hint`);
+          if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the drawbar does not carry its registry hint`);
         }
       }
       await pick('warm');
@@ -2661,7 +2660,7 @@ try {
           const knob = cell.querySelector('.knob');
           const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
-          if (!row || !desc || desc.textContent !== patchHint(cell.dataset.field, row)) failures.push(`${cell.dataset.field}: the modal dial does not carry its registry hint`);
+          if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the modal dial does not carry its registry hint`);
         }
         const words = doc.querySelector('#voice-editor-arp .ve-words');
         if (!words || !/\(modal, wood\)/.test(words.textContent)) failures.push(`Marimba's words line does not name its material: ${JSON.stringify(words && words.textContent)}`);
@@ -2695,7 +2694,7 @@ try {
             const knob = cell.querySelector('.knob');
             const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
             const desc = descId ? doc.getElementById(descId) : null;
-            if (!row || !desc || desc.textContent !== patchHint(cell.dataset.field, row)) failures.push(`${cell.dataset.field}: the pluck dial does not carry its registry hint`);
+            if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the pluck dial does not carry its registry hint`);
           }
           const chip = doc.querySelector('#voice-editor-arp .ve-engine');
           if (!chip || chip.textContent !== 'String') failures.push(`Plucked string's engine chip reads ${JSON.stringify(chip && chip.textContent)}, not String`);
@@ -2740,7 +2739,7 @@ try {
           const knob = cell.querySelector('.knob');
           const descId = knob && knob.querySelector('.knob-dial')?.getAttribute('aria-describedby');
           const desc = descId ? doc.getElementById(descId) : null;
-          if (!row || !desc || desc.textContent !== patchHint(cell.dataset.field, row)) failures.push(`${cell.dataset.field}: the pulse dial does not carry its registry hint`);
+          if (!row || !desc || desc.textContent !== row.hint) failures.push(`${cell.dataset.field}: the pulse dial does not carry its registry hint`);
         }
       }
       await pick(back);
@@ -4108,7 +4107,7 @@ try {
             const descId = control && control.getAttribute('aria-describedby');
             const desc = descId ? doc.getElementById(descId) : null;
             if (!row) continue;
-            if (!desc || desc.textContent !== patchHint(wrap.dataset.field, row)) failures.push(`${track}.${voice}: the fallback ${wrap.dataset.field} control does not carry its registry hint`);
+            if (!desc || desc.textContent !== row.hint) failures.push(`${track}.${voice}: the fallback ${wrap.dataset.field} control does not carry its registry hint`);
             described += 1;
           }
         }
