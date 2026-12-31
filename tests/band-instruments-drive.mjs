@@ -275,7 +275,9 @@ export default async function drive(page) {
       }
     }
     if (types) {
-      if (off > 1e-6) problems.push(`${voice}: White is ${off} from the drum as made`);
+      // A filter rings on for up to 3 ms after its source ends, until the note is
+      // taken down, which two plays do not do on the same block: 4e-5 at most, -87 dB.
+      if (off > 1e-4) problems.push(`${voice}: White is ${off} from the drum as made`);
       if (!(moved > 1e-3)) problems.push(`${voice}: a type moves the sound by only ${moved}`);
       if (Math.max(...types) - Math.min(...types) > 3) problems.push(`${voice}: the noise types are ${types.map((v) => v.toFixed(1)).join(' / ')} dB`);
       // Two kicks' noise is a thud under their own skin, all below 200 Hz: too low
