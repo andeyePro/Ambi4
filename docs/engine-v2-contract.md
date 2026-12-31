@@ -993,7 +993,7 @@ play(); RangeValue walk: w∈[0,1], ±0.15/bar, effective = min+(max-min)·w.
   deviceMemory (absent in Firefox and Safari: then the cores alone pick the starting
   tier — v0.0.301; read as 4 GB it started every visit there at Low), battery
   discharging. Governor outputs a budget the engine + visuals
-  honour: max simultaneous notes (voice-steal oldest/quietest; a sounding victim fades over STEAL_FADE, 0.75 s), reverb IR length
+  honour: max simultaneous notes (voice-steal quietest/oldest among notes that began before the new one, fading over STEAL_FADE, 0.75 s; a note not yet heard is never taken back, so the cap gives way when only such notes are left), reverb IR length
   (full 6 s, the Reverb tail dial's whole range; med 4 s; low 2 s; eco 1 s), texture+arp density scale, visual fps cap, scope on/off.
 - Engine: engine.setPowerBudget(budget) + per-track live stats API
   engine.getStats() → {perTrack: {activeNotes, nodesEstimate, notesPerMin}, total,
@@ -3278,7 +3278,8 @@ Contract:
   the string is an AudioWorkletNode (processor `ambi4-pluck-string`, mono,
   `processorOptions` `{ freq, damping, brightness, position, velocity, seed,
   start, stop }`) that is silent before `start` (the pluck lands on its exact
-  sample), silent from `stop`, and returns false from `process` after it; a
+  sample), silent from `stop`, and kept for the next note after it ("The phone's
+  audio thread"); a
   zero-offset ConstantSource with the same start and stop is the rig's
   source, so teardown and cancel work exactly as for any other voice; a
   makeup of 1.55 into the envelope keeps the worst case at 0.95 × 1.55 ×
@@ -4669,3 +4670,44 @@ not two — so Polish adds two stages, the glue compressor and the tilt EQ.
   share link carries them under schema 6, an arriving link sets both dials,
   0 clears, and both refuse a spread out loud).
 
+## The phone's audio thread (27.0 beta 29)
+
+`tests/phone-audio-smoke.mjs` holds these. The figures are WebKit 18.2 on a fast
+Mac; a phone has less to spare. The audio thread has 2.67 ms for each block.
+
+- **A finished note must leave nothing on the audio thread.** Three things did,
+  for as long as the context lived:
+  - WebKit frees no AudioWorkletNode before its context closes, and still visits
+    one connected to nothing on every block. A new node for each note cost 37% of
+    a core after 5,000 notes. `workletNode` (engine-voices.js) keeps a finished
+    node connected to a gain that goes nowhere, and hands it the next note with a
+    `{ note }` message. A processor made with `kept` never ends by itself.
+  - A filter whose stereo input ends goes back to one channel, and WebKit then
+    waits for ever for the new channel's tail. Every voice with a noise layer did
+    this, the noise being stereo: 3,000 marimba notes cost 31% of a core, now 7%.
+    `finish()` sets `channelCountMode = 'explicit'` on the filters of any note
+    with two channels in it, before the note can sound.
+  - WebKit loses some `ended` events: 111 of 7,500 notes on a busy page were
+    never taken down. Each new note takes down any whose last source is half a
+    second past its stop (`overdue`).
+- **An instrument note is made before it starts**, one note a block, and finds its
+  loudness a block's worth at a time (`warm`), not all in the block it plays in.
+- **A late wake.** A page held up by the device is woken late. A note up to 60 ms
+  late plays at once; a held note with a second or more left joins for the rest of
+  it; any other is left out. Every beat is counted either way, so the bars, chords
+  and form stay on the grid up to 8 s behind, and past that the piece resumes from
+  a new bar. After a late wake the engine works further ahead (half as long again
+  as it was late, 1 s at most) and comes back to 0.12 s after a minute without
+  another. Jam always works 0.12 s ahead.
+- **The way out on an iPhone.** Where `navigator.audioSession` accepts `playback`
+  the mix goes straight to the destination: that session plays through the mute
+  switch and, from Safari 17.4, with the screen locked. The media element is only
+  for an older iPhone (`playsAsMusic`). WebKit plays an element's stream 5% flat or sharp while its buffer
+  runs low or high, so a late block was heard as a dip in pitch.
+- **One page plays at a time** on one site and browser. A page that starts tells
+  the others over a BroadcastChannel and they pause. A page that is only hidden,
+  or behind a locked screen, plays on.
+- `getStats().late` adds `wake` (seconds, the latest wake), `lead` (how far ahead
+  the engine works now) and `dropped` (notes left out); `getOutputInfo()` adds
+  `state`. The Processor's ⓘ shows them, with the sound lost since Play, once a
+  second. None of it leaves the device.

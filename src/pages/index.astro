@@ -6519,6 +6519,11 @@ const VOICES: Record<string, [string, string][]> = {
       // browser that could not fetch one can remember that, and no retry of the
       // part would ask for it again. What one part takes from another it `needs`.
       const PARTS = {
+        health: {
+          words: 'this help',
+          load: () => import('../scripts/page/audio-health.js'),
+          make: (m) => m.createAudioHealth({ engine, hold: holdForAnother }),
+        },
         tour: {
           words: 'the tour',
           load: () => import('../scripts/page/tour-text.js'),
@@ -13602,15 +13607,15 @@ const VOICES: Record<string, [string, string][]> = {
       // v0.0.241: the ⓘ on the sections that still had none.
       {
         const slot = document.getElementById('processor-info');
-        if (slot) infoButton(slot, 'the Processor', 'How hard the generator may work. Eco, Low, Med and Full each cap how many notes can sound at once and how often the visuals redraw \u2014 the readout under the dial shows both, and Full has no note cap. Left across the whole dial (the readout says Auto), or dragged sideways to a narrower span, it watches how busy your device is and picks a level inside that span, naming the one it chose in brackets; set one level to stay on it. A lower level turns the busiest tracks down a little and shortens the longest reverb tails; your own Level and Reverb tail settings are never overwritten, so raising it brings them back.');
+        if (slot) infoButton(slot, 'the Processor', (box) => withPart('health', box, (part) => part.show(box)));
       }
       {
         const slot = document.getElementById('sleep-timer-info');
-        if (slot) infoButton(slot, 'the sleep timer', 'Pick 15 min, 30 min, 1 h, 2 h, or type any number of minutes (1 to 720 \u2014 a larger number is held to 720) and Start. While it counts down a chip shows the time left; when it reaches zero a playing piece finishes musically \u2014 it resolves and fades \u2014 instead of cutting off. Cancel stops the countdown.');
+        if (slot) infoButton(slot, 'the sleep timer', (box) => withPart('health', box, (part) => { box.textContent = part.SLEEP; }));
       }
       {
         const slot = document.getElementById('alarm-timer-info');
-        if (slot) infoButton(slot, 'Schedule start', 'Choose a time of day and Set alarm: the music starts by itself at that time (tomorrow, if the time has already passed today). It only works while this tab stays open and the device is awake \u2014 the page asks the screen to stay on where the browser allows. If the browser refuses the automatic start you are told to press Play. Cancel clears it.');
+        if (slot) infoButton(slot, 'Schedule start', (box) => withPart('health', box, (part) => { box.textContent = part.ALARM; }));
       }
       {
         const slot = document.getElementById('tracks-info');
@@ -14117,8 +14122,21 @@ const VOICES: Record<string, [string, string][]> = {
         transportHeard.textContent = state;
       }
 
+      /** Another Ambi4 page began to play: this one gives way to it. */
+      function holdForAnother() {
+        if (paused) return;
+        if (finishing) engine.stop();
+        else pauseButton.click();
+        playNotice = 'Paused: Ambi4 plays in another tab.';
+        updateTimerUI();
+      }
+
+      let claimed = false;
       function setTransportUI() {
         const running = !!engine.running;
+        const sounding = running && !paused;
+        if (sounding && !claimed) loadPart('health').then((part) => part.claim(), () => {});
+        claimed = sounding;
         // A paused piece is still a piece: the main key stays on Finish and
         // Stop stays live, whether or not this engine keeps `running` true
         // while it holds.
@@ -14292,6 +14310,8 @@ const VOICES: Record<string, [string, string][]> = {
         if (paused) {
           paused = false;
           if (exactPause) {
+            playNotice = '';
+            updateTimerUI();
             setTransportUI();
             try {
               await engine.resume();

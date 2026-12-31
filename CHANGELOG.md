@@ -2,6 +2,15 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 29: steady sound on a phone**
+  - Long listening no longer wears the sound down in Safari. Every finished note left a little work behind, so after some minutes the music could crackle, skip and drop in pitch until the page was closed. Finished notes now leave nothing running.
+  - On a recent iPhone the sound takes a more direct way out, one that does not bend the pitch when the phone is busy.
+  - **Eco** and **Low** no longer leave notes out. At the cap, the quietest note already sounding fades early to make room.
+  - When the phone holds the page up, the music comes back on the beat. It used to play the notes it had missed all at once, or start a bar in the wrong place. After one hold-up the app works further ahead, so the next is less likely to be heard.
+  - Only one Ambi4 page plays at a time in a browser. Press Play in another tab and the first one pauses, and says why.
+  - The **i** beside **Processor** now shows how the sound is doing on your device: late beats, notes left out and sound lost. It stays on your device.
+  - No genre, preset or voice sounds different at Full.
+
 - [x] **27.0 beta 28: a noise dial that means what it says**
   - **Acoustic kit**: **Noise** is now a balance. 0% is the drum's pitched skin alone, 50% is the real drum, and 100% is noise alone, with no pitch left in it. It opens at 50%, which is exactly how the kit sounded before. Anything you saved or shared sounds the same: what read 100% reads 50%.
   - **Noise type**, a new dial on every drum kit: White, Pink or Brown. Each is darker than the last and about as loud, so it changes the colour of the snare and hats, not their volume. White is how the kits have always sounded. On a kick, where the noise is a small part of the sound, it is slight.
