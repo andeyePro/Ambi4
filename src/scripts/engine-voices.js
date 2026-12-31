@@ -36,7 +36,6 @@
 
 import { pluckT60 } from './pluck-decay.js';
 import { VOWEL_HOME, vowelBank } from './vowel-formants.js';
-import { INSTRUMENT_DIALS, instrumentOf } from './instrument-dials.js';
 
 // ---------------------------------------------------------------------------
 // 1. Constants and pure helpers
@@ -1353,18 +1352,6 @@ const pulseOf = (patch, d) => {
   };
 };
 
-/**
- * A modelled instrument's section (instrument-dials.js), patch over defaults,
- * clamped to its rows: `tine`, `organ` or `electric`, declared by publishing it.
- */
-const instrumentDials = (patch, d, section) => {
-  const asked = part(patch, section);
-  return Object.fromEntries(Object.entries(INSTRUMENT_DIALS[section]).map(([key, [, lo, hi]]) => [
-    key,
-    Array.isArray(lo) ? oneOf(asked[key], lo, d[section][key]) : inRange(asked[key], lo, hi, d[section][key]),
-  ]));
-};
-
 /** The string's three dials, patch over defaults, clamped to the registry. */
 const pluckOf = (patch, d) => {
   const asked = part(patch, 'pluck');
@@ -1600,8 +1587,6 @@ function patchFor(defaults, patch, kind = null) {
     ...(d.strike ? { strike: strikeFields(patch, d) } : {}),
     // The Pulse & sync section, on Pulse bass and Sync lead.
     ...(pulsed(d) ? { pulse: pulseOf(patch, d) } : {}),
-    // The electric piano's, the organ's or the electric guitar's own section.
-    ...(instrumentOf(d) ? { [instrumentOf(d)]: instrumentDials(patch, d, instrumentOf(d)) } : {}),
     // AUDIT FIX (voices cluster): the voice's OWN published values, so a
     // patch can be applied RELATIVE to what the voice authored rather than
     // replacing it. A kit publishes ONE adsr and ONE filter but plays three
@@ -4411,8 +4396,6 @@ const KERNELS = {
   pulse: () => import('./pulse-kernel.js'),
   // The double bass and the acoustic kit.
   modal: () => import('./modal-band.js'),
-  // The electric piano, the drawbar organ and the electric guitar.
-  instruments: () => import('./instruments.js'),
 };
 /** The kernels that have arrived, by name. */
 const kernels = {};
@@ -4453,12 +4436,6 @@ export function preparePulseOscillator(ctx) {
 /** The same for the band instruments (double bass, acoustic kit). */
 export function prepareModalNotes(ctx) {
   const entry = workletEntry(ctx, 'modal');
-  return entry ? entry.promise : Promise.resolve(false);
-}
-
-/** The same for the electric piano, the drawbar organ and the electric guitar. */
-export function prepareInstruments(ctx) {
-  const entry = workletEntry(ctx, 'instruments');
   return entry ? entry.promise : Promise.resolve(false);
 }
 
@@ -4532,14 +4509,14 @@ function workletString(ctx, rig, dest, { t, stop, f, v, s }) {
  * rig's source, and every stop the rig schedules (the note's end, a glide that
  * holds it longer, a cancel) reaches the processor through its port.
  */
-function workletNote(ctx, rig, dest, name, start, stop, makeup, { parameterData, processorOptions, channels = 1 }) {
+function workletNote(ctx, rig, dest, name, start, stop, makeup, { parameterData, processorOptions }) {
   let node;
   let life;
   try {
     node = new AudioWorkletNode(ctx, kernels[name].processor, {
       numberOfInputs: 1,
       numberOfOutputs: 1,
-      outputChannelCount: [channels],
+      outputChannelCount: [1],
       ...(parameterData ? { parameterData } : {}),
       processorOptions: { ...processorOptions, start, stop },
     });
@@ -4699,81 +4676,6 @@ function bassDouble(ctx, destination, note, patch) {
     }),
   });
   if (!strung) fallbackString(rig, amp, { t, f, v, s, t60 });
-  return rig.finish(end + 0.05);
-}
-
-// -- the modelled instruments: instruments.js ------------------------------------
-
-/** Sine waves for a stand-in: [ratio, level, seconds to fall 60 dB (held if none)]. */
-function sines(rig, dest, t, f, tones) {
-  for (const [ratio, weight, t60] of tones) {
-    const gain = rig.gain(Math.max(weight, SILENCE));
-    if (t60) {
-      gain.gain.setValueAtTime(Math.max(weight, SILENCE), t);
-      gain.gain.exponentialRampToValueAtTime(Math.max(weight * 1e-3, SILENCE), t + t60);
-    }
-    rig.osc('sine', f * ratio, t).connect(gain);
-    gain.connect(dest);
-  }
-}
-
-/**
- * What each modelled instrument is to the voice library: its label, class and
- * shelf, its makeup into the envelope, the envelope's own release, and any dial
- * a track sets differently.
- */
-const INSTRUMENTS = {
-  rhodes: {
-    section: 'tine', label: 'Electric piano (Rhodes)', category: 'keys', engineType: 'physical', makeup: 1.3, release: 0.25, reverb: 0.25,
-    stand: (rig, dest, { t, f, v, s }) => sines(rig, dest, t, f, [[1, 0.5, s.ring], [2, Math.min(0.4, 0.15 * s.bark * v * v), s.ring / 2]]),
-  },
-  drawbar: {
-    section: 'organ', label: 'Drawbar organ', category: 'keys', engineType: 'physical', makeup: 1.1, release: 0.06, reverb: 0.2,
-    // Under a tune the organ is a bed: the first three drawbars, the middle one eased.
-    tracks: { pad: { bar513: 3, percussion: 0 } },
-    stand: (rig, dest, { t, f, s }) => {
-      const out = [[0.5, s.bar16], [1.5, s.bar513], [1, s.bar8], [2, s.bar4], [3, s.bar223]].map(([ratio, bar]) => [ratio, bar > 0 ? 10 ** ((bar - 8) * 0.15) : 0]);
-      const total = Math.hypot(...out.map(([, a]) => a)) || 1;
-      sines(rig, dest, t, f, (total > 0.01 ? out : [[1, 1]]).filter(([, a]) => a > 0).map(([ratio, a]) => [ratio, (0.6 * a) / Math.max(total, 0.01)]));
-    },
-  },
-  electric: {
-    section: 'electric', label: 'Electric guitar', category: 'plucked', engineType: 'physical', makeup: 1.2, release: 0.12, reverb: 0.2,
-    stand: (rig, dest, { t, f, s }) => sines(rig, dest, t, f, [[1, 0.4, s.ring], [2, 0.25, s.ring / 2], [3, 0.12, s.ring / 3]]),
-  },
-};
-
-/**
- * One note of a modelled instrument: the kernel → amp (the envelope) → patch
- * filter → out, as stringVoice. The model decays by itself, so the envelope only
- * opens in 3 ms, holds, and lets go over Release. Two channels only where the
- * model has a left and a right (a tremolo, a rotating speaker).
- *
- * Until the worklet has loaded, and where there is none, a few sine waves stand
- * in: the drawbars that are out, or the first overtones dying away.
- */
-function instrumentNote(ctx, destination, note, patch, track, d, kit) {
-  const rig = createRig(ctx, destination, note);
-  const p = patchFor(d, patch);
-  const s = (p || d)[kit.section];
-  const t = timeOf(ctx, note);
-  const f = shifted(p, freqOf(note, 440));
-  const v = velOf(note);
-  const { release } = (p || d).adsr;
-
-  const amp = rig.gain(SILENCE);
-  const { node: filter, out: filtered } = mainFilter(rig, p, { type: 'lowpass', freq: 12000, q: 0.7 });
-  amp.connect(filter);
-  filtered.connect(rig.out);
-  const end = sustainEnv(amp.gain, t, {
-    attack: 0.003, hold: Math.min(durOf(note, 1), 24), release, peak: level(PEAK[track], v),
-  }, p);
-
-  const ready = workletEntry(ctx, 'instruments')?.state === 'ready';
-  if (!ready || !workletNote(ctx, rig, amp, 'instruments', t, end + 0.05, kit.makeup, {
-    channels: s.tremolo > 0 || (s.leslie && s.leslie !== 'off') ? 2 : 1,
-    processorOptions: { ...s, kind: kit.section, freq: f, velocity: v, tail: release + 0.05, seed: Math.floor(Math.random() * 2147483647) },
-  })) kit.stand(rig, amp, { t, f, v, s });
   return rig.finish(end + 0.05);
 }
 
@@ -5574,29 +5476,6 @@ export const VOICES = {
   },
 };
 
-// The modelled instruments, on the three tracks that play them. All opt-in: the
-// voice wander never draws one, so no shipped piece changes.
-for (const [id, kit] of Object.entries(INSTRUMENTS)) {
-  for (const track of ['melody', 'pad', 'arp']) {
-    const defaults = {
-      source: { osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, octave: 0 },
-      filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
-      adsr: { attack: 0.003, decay: 0.01, sustain: 1, release: kit.release },
-      sends: { reverb: kit.reverb, delay: 0 },
-      [kit.section]: { ...Object.fromEntries(Object.entries(INSTRUMENT_DIALS[kit.section]).map(([key, [value]]) => [key, value])), ...kit.tracks?.[track] },
-    };
-    VOICES[track][id] = {
-      label: kit.label,
-      play: (ctx, destination, note, patch) => instrumentNote(ctx, destination, note, patch, track, defaults, kit),
-      engineType: kit.engineType,
-      defaults,
-      controls: Object.freeze({ source: ['octave'], [kit.section]: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true }),
-      optIn: true,
-      category: kit.category,
-    };
-  }
-}
-
 /**
  * v0.0.158 (his 135): what the detune dial actually IS, per voice, so the
  * editor can say so instead of one label covering three mechanisms.
@@ -5692,9 +5571,6 @@ const BAND = new Set([VOICES.bass.double, VOICES.percussion.acoustic]);
 /** Load what these tracks' voices play from, before a note asks: a promise, or null for nothing to load. */
 export function prepareVoices(ctx, tracks) {
   const wanted = Object.entries(tracks || {})
-    .filter(([, spec]) => spec && spec.state !== 'off').map(([track, spec]) => VOICES[track]?.[spec.voice]);
-  const loads = [['modal', (voice) => BAND.has(voice)], ['instruments', (voice) => instrumentOf(voice?.defaults)]]
-    .filter(([name, plays]) => wanted.some(plays) && workletEntry(ctx, name)?.state !== 'ready')
-    .map(([name]) => workletEntry(ctx, name)?.promise);
-  return loads.length ? Promise.all(loads) : null;
+    .some(([track, spec]) => spec && spec.state !== 'off' && BAND.has(VOICES[track]?.[spec.voice]));
+  return wanted && !modalReady(ctx) ? prepareModalNotes(ctx) : null;
 }

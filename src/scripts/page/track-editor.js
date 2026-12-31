@@ -8,8 +8,6 @@ import { whyWords } from '../note-words.js';
 import * as wordsApi from '../patch-words.js';
 import * as finderApi from '../sound-finder.js';
 import * as sampleMatchApi from '../sample-match.js';
-import { INSTRUMENT_WORDS, patchHint } from '../patch-hints.js';
-import { instrumentOf } from '../instrument-dials.js';
 
 /** The two modules as shipped inside this file, for the browser proofs of them. */
 export { finderApi as soundFinder, sampleMatchApi as sampleMatch };
@@ -4749,18 +4747,6 @@ export function createTrackEditor(page) {
   const secEditFormat = (v) => (v < 0.1 ? `${+(v * 1000).toPrecision(3)} ms` : `${+v.toPrecision(3)} s`);
 
   // v0.0.175: a multiplier — the FM ratio (× the note) and depth (× as shipped).
-  // How a modelled instrument's dial reads (patch-hints.js names one each).
-  // Its percentages reach down to a fifth of one, so they keep two figures.
-  const INSTRUMENT_FORMATS = {
-    pct: (v) => `${v >= 0.1 ? Math.round(v * 100) : +(v * 100).toPrecision(2)}%`,
-    db: (v) => `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10} dB`,
-    rate: (v) => `${Math.round(v * 100) / 100} Hz`,
-    plain: (v) => String(Math.round(v * 100) / 100),
-    times: (v) => timesFormat(v),
-    sec: (v) => secFormat(v),
-    hz: (v) => hzFormat(v),
-    pick: (v) => `${Math.round(v * 10) / 10} kHz`,
-  };
   const timesFormat = (v) => `${Math.round(v * 100) / 100}×`;
   // v0.0.176: the additive stretch, a signed percentage per partial step.
   const stretchFormat = (v) => `${v > 0 ? '+' : ''}${Math.round(v * 1000) / 10}%`;
@@ -5071,7 +5057,6 @@ export function createTrackEditor(page) {
       min: row.domain[0],
       max: row.domain[1],
       log: row.curve === 'log',
-      whole: row.integer === true,
       unit: row.unit,
       allowRange: row.rangeable === true,
     };
@@ -5094,7 +5079,8 @@ export function createTrackEditor(page) {
 
   function registryHint(path) {
     const table = page.engineModule && page.engineModule.PARAM_REGISTRY;
-    return table ? patchHint(path, table[`patch.${path}`]) : '';
+    const row = table ? table[`patch.${path}`] : null;
+    return row && typeof row.hint === 'string' ? row.hint : '';
   }
 
   // Fallback editor: the pre-v5 slider/select controls — the path when
@@ -5440,38 +5426,6 @@ export function createTrackEditor(page) {
         onChange: (v) => { patch[section][key] = v; commit(); },
       });
     }
-    }
-
-    // A modelled instrument's section (see the knob editor's copy).
-    const modelS = instrumentOf(defaults);
-    if (modelS && isPlainObject(patch[modelS]) && controlsSectionVisible(controlsSectionSpec(controls, modelS))) {
-      const [heading, words] = INSTRUMENT_WORDS[modelS];
-      const section = veSection(container, heading);
-      for (const [key, [label, how]] of Object.entries(words)) {
-        const dial = registryDial(`${modelS}.${key}`);
-        if (!dial) continue;
-        const held = patch[modelS];
-        const hint = registryHint(dial.field);
-        if (dial.kind === 'enum') {
-          veSelect(section, label, {
-            hint,
-            field: dial.field,
-            options: dial.values.map((m) => [m, m[0].toUpperCase() + m.slice(1)]),
-            value: held[key],
-            onChange: (v) => { held[key] = v; commit(); },
-          });
-          continue;
-        }
-        veRange(section, label, {
-          hint,
-          field: dial.field,
-          min: dial.min, max: dial.max, ...sliderCurve(dial),
-          ...(dial.whole ? { step: 1 } : {}),
-          value: rangeMid(sanitiseRangeValueIn(held[key], dial.min, dial.max, defaults[modelS][key])),
-          format: INSTRUMENT_FORMATS[how],
-          onChange: (v) => { held[key] = v; commit(); },
-        });
-      }
     }
 
     // The Pulse & sync section (see the knob editor's copy): only the
@@ -6279,52 +6233,6 @@ export function createTrackEditor(page) {
     }
     }
 
-    // -- A modelled instrument -- the section of the one machine a voice
-    // plays (instrument-dials.js), on a voice that publishes it. Every
-    // constant that is part of the SOUND is one of these dials.
-    const model = instrumentOf(defaults);
-    if (model && isPlainObject(patch[model]) && controlsSectionVisible(controlsSectionSpec(controls, model))) {
-      const [heading, words] = INSTRUMENT_WORDS[model];
-      const row = knobSection(heading);
-      for (const [key, [label, how]] of Object.entries(words)) {
-        const dial = registryDial(`${model}.${key}`);
-        if (!dial) continue;
-        if (dial.kind === 'enum') {
-          const at = (v) => dial.values[Math.round(clamp(v, dial.min, dial.max))];
-          addKnob(row, {
-            label,
-            ...facts(dial),
-            ghostMap: (v) => Math.max(0, dial.values.indexOf(v)),
-            step: 1,
-            value: Math.max(0, dial.values.indexOf(patch[model][key])),
-            marks: integerMarks(dial),
-            format: (v) => at(v)[0].toUpperCase() + at(v).slice(1),
-            defaultValue: Math.max(0, dial.values.indexOf(defaults[model][key])),
-            onInput: (v) => { patch[model][key] = at(v); commit(); },
-          });
-          continue;
-        }
-        const value = sanitiseRangeValueIn(patch[model][key], dial.min, dial.max, defaults[model][key]);
-        const write = (v) => {
-          patch[model][key] = mapRV(v, (x) => (dial.whole ? Math.round(clamp(x, dial.min, dial.max)) : clamp(x, dial.min, dial.max)));
-          commit();
-        };
-        if (dial.log) addLogKnob(row, label, dial, value, INSTRUMENT_FORMATS[how], write, {}, defaults[model][key]);
-        else {
-          addKnob(row, {
-            label,
-            ...facts(dial),
-            ...(dial.whole ? { step: 1, marks: integerMarks(dial) } : {}),
-            value,
-            format: INSTRUMENT_FORMATS[how],
-            ...(how === 'pct' ? { parse: pctParse } : {}),
-            defaultValue: defaults[model][key],
-            onInput: write,
-          });
-        }
-      }
-    }
-
     // -- Pulse & sync -- a band-limited oscillator on an AudioWorklet,
     // on a voice that publishes `pulse` (Pulse bass, Sync lead) and no
     // other: the disclosure rule again, and only the fields that voice
@@ -7086,7 +6994,7 @@ export function createTrackEditor(page) {
           const live = resolveTrackPatch(track, voice);
           if (live && live.filter && !filterDialLive(live.filter.type, key)) return false;
         }
-        if (['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse'].includes(section) || INSTRUMENT_WORDS[section]) return !!(entry.defaults && entry.defaults[section] && key in entry.defaults[section]);
+        if (['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse'].includes(section)) return !!(entry.defaults && entry.defaults[section] && key in entry.defaults[section]);
         if (section === 'source' && !['osc1', 'osc2', 'shape1', 'shape2', 'mix', 'detune', 'octave'].includes(key)) {
           return !!(entry.defaults && entry.defaults.source && key in entry.defaults.source);
         }
@@ -7935,9 +7843,8 @@ export function createTrackEditor(page) {
   /** The chapter an editor's chip opens, by the engine and the sections the voice publishes. */
   function lessonFor(engineId, voiceEntry) {
     const defaults = voiceEntry && isPlainObject(voiceEntry.defaults) ? voiceEntry.defaults : {};
-    // The plucked string and the whole instruments have no lesson yet; the
-    // modal one would be wrong.
-    if (isPlainObject(defaults.pluck) || instrumentOf(defaults)) return null;
+    // The plucked string has no lesson yet; the modal one would be wrong.
+    if (isPlainObject(defaults.pluck)) return null;
     const key = engineId === 'hybrid'
       ? (isPlainObject(defaults.additive) ? 'additive' : isPlainObject(defaults.fm) ? 'fm' : 'subtractive')
       : engineId;

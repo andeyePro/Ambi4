@@ -47,9 +47,7 @@ repository. The scale called "Blues, as sung" follows the pitches C. C. Cutting
 measured ("Microtonal Analysis of Blue Notes and the Blues Scale", Empirical
 Musicology Review, 2019). The double bass and the acoustic kit were fitted to CC0
 recordings: Karoryfer Samples' Meatbass and Virtuosity Drums (the kick is tuned
-lower than the one recorded). The electric piano's dials were fitted to jRhodes3d
-by Jeff Learman (CC BY 4.0), the electric guitar's to Karoryfer Samples'
-Shinyguitar (CC0). No recording is in this repository. Ears
+lower than the one recorded); no recording is in this repository. Ears
 check the rest. A genre must be
 levelled with the rest: its per-track Levels (the Rules panel's Level dials)
 also set how loud it plays, and `tests/genre-measure-drive.mjs` fails a genre

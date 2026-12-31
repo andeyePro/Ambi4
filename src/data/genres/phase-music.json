@@ -63,7 +63,7 @@
     "instrumentation": {
       "perTrack": {
         "pad": {
-          "state": "off",
+          "state": "auto",
           "voice": "warm",
           "voiceRule": {
             "chance": null,

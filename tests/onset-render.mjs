@@ -114,8 +114,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
     : Object.entries(VOICES || {}).flatMap(([track, family]) =>
       Object.keys(family || {}).map((id) => [track, id]));
 
-  // A modelled instrument is heard from its worklet, not its stand-in.
-  const ready = (ctx, id) => (['rhodes', 'drawbar', 'electric'].includes(id) ? mod.prepareInstruments(ctx) : null);
   for (const [track, id] of list) {
     const voice = VOICES?.[track]?.[id];
     if (!voice || typeof voice.play !== 'function') {
@@ -124,7 +122,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
     }
     try {
       const ctx = new OfflineAudioContext(1, SR * 2, SR);
-      await ready(ctx, id);
       const bus = ctx.createGain();
       bus.gain.value = 1;
       bus.connect(ctx.destination);
@@ -178,7 +175,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
       let fast = null;
       try {
         const ctx2 = new OfflineAudioContext(1, SR * 2, SR);
-        await ready(ctx2, id);
         const bus2 = ctx2.createGain();
         bus2.gain.value = 1;
         bus2.connect(ctx2.destination);
@@ -211,7 +207,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
       let cut = null;
       try {
         const ctx3 = new OfflineAudioContext(1, SR * 2, SR);
-        await ready(ctx3, id);
         const bus3 = ctx3.createGain();
         bus3.gain.value = 1;
         bus3.connect(ctx3.destination);
@@ -244,7 +239,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
       let handover = null;
       try {
         const ctx6 = new OfflineAudioContext(1, SR * 2, SR);
-        await ready(ctx6, id);
         const bus6 = ctx6.createGain();
         bus6.gain.value = 1;
         bus6.connect(ctx6.destination);
@@ -288,7 +282,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
           // the same note, and the difference between them is the fade.
           const render = async (cancelIt) => {
             const c = new OfflineAudioContext(1, SR * 2, SR);
-            await ready(c, id);
             const b = c.createGain();
             b.gain.value = 1;
             b.connect(c.destination);
@@ -357,7 +350,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
       let slur = null;
       try {
         const ctx4 = new OfflineAudioContext(1, SR * 2, SR);
-        await ready(ctx4, id);
         const bus4 = ctx4.createGain();
         bus4.gain.value = 1;
         bus4.connect(ctx4.destination);
@@ -406,7 +398,6 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
       try {
         const tailOf = async (dur) => {
           const c = new OfflineAudioContext(1, SR * 3, SR);
-          await ready(c, id);
           const b = c.createGain();
           b.gain.value = 1;
           b.connect(c.destination);

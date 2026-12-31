@@ -3125,8 +3125,7 @@ beats it was drawn as.
 
 ## Every dial says what you will hear; the editor names its engine (v0.0.172)
 
-Module ownership: **the registry** (`param-registry.js`: a
-master or track row's own `hint`; a patch dial's words in `patch-hints.js`), read by
+Module ownership: **the registry** (`hint` column, `param-registry.js`), read by
 both editors in `src/scripts/page/track-editor.js`; gated by `tests/registry-contract.mjs` (every row
 carries one; the page holds no hint literal of its own) and `tests/page-boot.mjs`
 (every dial in every built-in editor carries its row's hint as its accessible
@@ -3749,15 +3748,6 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   above 0 it is `[0, 300, 500, 600, 700, 1000]`.
 - **`tracks.melody.restBars`** (0..3): bars with no melody at the end of every
   four. The phrase's closing note moves to the last bar that is sung.
-- **Players who listen.** `tracks.melody.listens` and `tracks.bass.walkingListens`
-  (0..1, sparse) are how often each takes notice of the other. Both write their bar
-  first, then `listening.js` revises it before a note is sent. A heard melody note
-  takes the bass's timing when struck with it, is a chord note when it is the first
-  of a chord, and steps off a pitch a semitone (in any octave) from the bass. On a
-  heard beat the bass drops its short notes and plays softer under the melody, and
-  plays louder with a pickup (`walk-answer`, at most two a bar) where there is none.
-  Hand-sequenced grids are never changed. The draws are the bar's own: 0 is the
-  piece as it was. Gated by `tests/listening-smoke.mjs`.
 - **`tracks.pad.stabs`**: one to four step masks (`x-----x---------`, a
   character a sixteenth, up to 20), a bar each, in turn. The pad strikes the
   chord sounding at that step, short, in place of holding it. Swing applies.
@@ -3809,57 +3799,6 @@ oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first ba
 until it is there, or with no AudioWorklet, a plain stand-in plays.
 
 Gated by `tests/band-instruments-drive.mjs` in a browser and `voices-smoke`.
-
-## The modelled instruments
-
-`rhodes` (melody, pad and arp; Electric piano (Rhodes)) plays `tine-kernel.js`
-in an AudioWorklet: a tine and its tonebar, each with its own decay, a second
-mode for the ping, and the tip's swing past a magnetic pickup. Every overtone of
-the note comes from that last step, so a harder strike barks and the bark
-mellows as the swing dies. A tremolo pans it, on one clock for every note.
-
-`drawbar` (melody, pad and arp; Drawbar organ) plays `organ-kernel.js`: nine
-drawbars in 3 dB steps on wheels that never stop (a note's phase is the clock's),
-percussion on the 2nd or 3rd harmonic, contacts that close raggedly (the key
-click), a scanner chorus, a valve amplifier and a rotating speaker, off, slow or
-fast. It is built from the instrument's published workings, not fitted: no
-recording with a licence this project accepts was found. The pad plays it with
-the 5⅓′ drawbar eased and no percussion. It is not the Organ stab: that is six
-sines and a filter, and by `sample-match.js` the two are 25% alike, no more than
-the stab is like Keys. Each note has its own amplifier and speaker, so a chord does
-not growl as one.
-
-`electric` (melody, pad and arp; Electric guitar) plays `electric-kernel.js`, and
-is an experiment: no genre names it. A pick pulls one of six strings aside and
-lets go; a magnetic pickup hears each overtone by how far the string moves above
-it; the tone controls, a valve and a paper loudspeaker follow. The pitch holds
-still: no bend, no vibrato. The string and pickup were fitted to a CC0 archtop
-guitar's bare lead (`electric-kernel.js` names it); the amplifier and speaker are
-from published curves, and no recording has checked them.
-
-`instrument-dials.js` holds every dial of such a voice once, as
-`[default, low, high, how]`. The registry makes the rows of the section from it
-(`patch.tine.*`, `patch.organ.*`,
-`patch.electric.*`), the voice publishes the defaults, the editor draws one dial a
-row, and `patch-hints.js` holds the words. The defaults ARE the instrument as
-tuned: the electric piano's and the guitar's were fitted, by `sample-match.js`'s ruler, to a Rhodes Mark I
-recorded under CC BY 4.0 (`tine-kernel.js` names it) and to that guitar. No recording is in the
-repository. What is not a dial is listed at the head of the kernel.
-
-`instruments.js` is the lazily fetched module: one processor for all the
-kernels, each from its own source text. A kernel is `{ run(left, from, to,
-right), off? }`; it plays its first moments once in silence to set its own level,
-so a dial changes the colour and Level the level. `instrumentNote` in
-`engine-voices.js` puts it through the voice's envelope and filter. The voices
-are opt-in: no genre or preset names one and the voice wander never draws one.
-`prepareVoices` fetches the module before the first bar; until it is there, or
-with no AudioWorklet, a few sine waves stand in.
-
-The words of every patch dial are in `patch-hints.js`, fetched with the editor:
-a first visit does not download sentences it cannot show.
-
-Gated by `tests/instruments-smoke.mjs` (the kernels) and
-`tests/instruments-drive.mjs` (the voices, in a browser).
 
 ## The kit's variant schedule and fills as rules
 
