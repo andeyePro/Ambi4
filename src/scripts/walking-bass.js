@@ -11,16 +11,6 @@
  * and the fifth in semitones above the root (0 when it has none).
  */
 
-/**
- * The bass track's own settings, each 0..1 and absent for 0: `walking` is the
- * chance a chord is walked rather than grooved, `walkingSlide` how often its
- * last beat leads into the next root by a semitone, `walkingSkips` how often a
- * beat gains a short note before it. `walkingHolds`, `walkingGhosts` and
- * `walkingTriplets` are the player's own turns: see walkTurns. `walkingListens`
- * is how often it takes notice of the melody: see listening.js.
- */
-export const WALKING_FIELDS = Object.freeze(['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
-
 const pc = (n) => ((n % 12) + 12) % 12;
 
 /** mulberry32: the line's own stream, so it draws nothing of the piece's. */
@@ -70,7 +60,8 @@ function leadingNotes({ chord, target, fifth, arrives, slide, low, high, random 
 
 /**
  * The pitches of `count` beats of one chord, the first on `start`, leading to
- * `target` on the beat after them.
+ * `target` on the beat after them. `figure`, when given, is those pitches
+ * already decided (`{ line, leads }`, figureLine), and only the skips are drawn.
  *
  * `arrives` says the target is a chord's root: the last beat then comes from a
  * semitone or scale step away, or from that root's `targetFifth`. False is the
@@ -83,12 +74,12 @@ function leadingNotes({ chord, target, fifth, arrives, slide, low, high, random 
  * a short note comes before, `count` being the target itself.
  */
 export function walkLine({
-  seed, count, start, target, chord, targetFifth = 0, arrives = true, slide = 0, skips = 0, low, high,
+  seed, count, start, target, chord, targetFifth = 0, arrives = true, slide = 0, skips = 0, low, high, figure = null,
 }) {
   const random = stream(seed);
-  const line = [start];
-  let leads = false;
-  if (count > 1) {
+  const line = figure ? figure.line : [start];
+  let leads = Boolean(figure?.leads);
+  if (count > 1 && !figure) {
     const last = leadingNotes({ chord, target, fifth: targetFifth, arrives, slide, low, high, random });
     line.push(...bestPath({ count, start, target, chord, last, low, high, random }));
     leads = arrives;
@@ -101,6 +92,73 @@ export function walkLine({
     if (wanted && midi !== null) added.push({ before, midi });
   }
   return { line, leads, skips: added };
+}
+
+/**
+ * The rungs of a chord a figure climbs, as semitones above its root: the root,
+ * its third and fifth, then the lowest and the highest note its scale has
+ * between the fifth and the octave (the sixth and the seventh).
+ */
+export function chordRungs(chord) {
+  const up = (tone) => pc(tone - chord.root);
+  const fifth = chord.fifth || 7;
+  const above = chord.scale.map(up).filter((step) => step > fifth).sort((a, b) => a - b);
+  return [0, up(chord.tones[1]), fifth, above[0] ?? 12, above.length > 1 ? above.at(-1) : 12];
+}
+
+/**
+ * The shape a bass keeps coming back to, `count` beats long, made once from
+ * `seed`: `up`, which starts on the root and climbs the chord's rungs one or
+ * two at a time, turning back at most once; `back`, which starts from the top
+ * and comes down towards the root; and `skips`, the beats a short note follows,
+ * the same ones every time, each beat's odds being `skips`.
+ */
+export function makeFigure({ seed, count, skips = 0 }) {
+  const random = stream(seed);
+  const up = [0];
+  let way = 1;
+  for (let i = 1; i < count; i += 1) {
+    const at = up[i - 1];
+    const size = random() < 0.25 ? 2 : 1;
+    if (random() < 0.25 && i > 1) way = -1;
+    if (at + way * size > 4) way = -1;
+    if (at + way * size < 1) way = 1;
+    up.push(Math.max(1, Math.min(4, at + way * size)));
+  }
+  const top = up[up.length - 1] === 4 ? 3 : 4;
+  const back = [top];
+  way = -1;
+  for (let i = 1; i < count; i += 1) {
+    if (back[i - 1] === 1) way = 1;
+    back.push(back[i - 1] + way);
+    if (back[i] === top) way = -1;
+  }
+  const beats = up.map((_, i) => i).filter(() => random() < skips);
+  return { up, back, skips: beats.slice(0, 2) };
+}
+
+/**
+ * `count` beats of the figure on `chord`, transposed to its root. `barsIn` is
+ * how many bars the chord has gone on: `up` and `back` take turns. Where the
+ * next chord is another (`target`, its root), `lead` puts the last beat a
+ * semitone from that root, on the side the line comes from.
+ */
+export function figureLine({ figure, count, chord, barsIn = 0, target = null, lead = false, low }) {
+  const rungs = chordRungs(chord);
+  const line = (barsIn % 2 ? figure.back : figure.up).slice(0, count).map((rung) => chord.root + rungs[rung]);
+  const leads = lead && target !== null && count > 2;
+  if (leads) {
+    const from = line[count - 2];
+    line[count - 1] = target + (from > target + 1 || from === target - 1 || target <= low ? 1 : -1);
+  }
+  return { line, leads };
+}
+
+/** The short note between two of a figure's: the scale's own between them, or the first again. */
+export function figurePassing(from, into, chord) {
+  const way = Math.sign(into - from);
+  for (let midi = from + way; way && midi !== into; midi += way) if (chord.scale.includes(pc(midi))) return midi;
+  return from;
 }
 
 /**

@@ -1334,6 +1334,12 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
 - [ ] 12-Bar Blues: press Finish. The band plays two bars of turnaround, slows,
       and lands on one chord together, which rings and fades. In Rules, clear
       Ending: Finish now closes on a plain chord at the next bar.
+- [ ] 12-Bar Blues, the first sixteen bars: the bass plays a tune you could hum,
+      the same shape on each chord, and the lead's idea sounds like it. The drums
+      hold one pattern, then everyone loosens up. In Rules, Figure at 0 (more,
+      Walking bass) and Opens at 100 bring back the old wandering start. In some
+      pieces the drums, lead, arp or chords are off: switch one on and it plays
+      from the next bar.
 - [ ] 12-Bar Blues: the lead and the bass sound like one band. In Rules, Listens
       on the melody and bass rows at 0 lets each play its own part; at 100 the
       lead lands with the bass, and the bass fills where the lead rests.

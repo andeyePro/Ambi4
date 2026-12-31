@@ -46,11 +46,19 @@ import { createKeyFollower, KEY_MODES } from './jam-key.js';
 import {
   CHORD_QUALITIES, chordWords, isWrittenSlot, usualDegree, writtenName, writtenScaleSteps, writtenSlot, writtenStack,
 } from './written-chords.js';
-import { WALKING_FIELDS, walkLine, walkOpening, walkTurns } from './walking-bass.js';
 import { scaleCentsOf } from './melody-scales.js';
-import { bassHears, leadHears } from './listening.js';
-import { chordBars, cleanEnding, cleanIntro } from './ending.js';
-export { WALKING_FIELDS };
+import { chordBars, cleanEnding, cleanIntro, cleanLoosens } from './ending.js';
+
+/**
+ * The bass track's own settings, each 0..1 and absent for 0: `walking` is the
+ * chance a chord is walked rather than grooved, `walkingFigure` how often a
+ * walked bar keeps to the piece's figure rather than going its own way,
+ * `walkingSlide` how often its last beat leads into the next root by a
+ * semitone, `walkingSkips` how often a beat gains a short note before it.
+ * `walkingHolds`, `walkingGhosts` and `walkingTriplets` are the player's own
+ * turns. `walkingListens` is how often it takes notice of the melody.
+ */
+export const WALKING_FIELDS = Object.freeze(['walking', 'walkingFigure', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
 export {
   CHORD_QUALITIES, WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, isWrittenSlot, parseWrittenChord, splitWrittenChord,
   usualDegree, writtenChordFault, writtenSlot, writtenSymbol,
@@ -2956,8 +2964,9 @@ export const MOTIF_SHAPES = Object.freeze(['rise', 'fall', 'arch', 'dip', 'own']
 export const MOTIF_RULE_WHEN = Object.freeze(['phrase', 'section', 'piece']);
 /** The melody's own numbers, each with its most; absent for 0. `restBars`: how
  * many bars at the end of every four it leaves free. `listens`: how often a
- * note of it takes notice of the bass (listening.js). */
-export const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1 });
+ * note of it takes notice of the bass (listening.js). `fromBass`: how often a
+ * new cell is made from the bass's figure. */
+export const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1, fromBass: 1 });
 /** The pad's: `strum`, the milliseconds between one note of a chord and the next. */
 export const PAD_FEEL = Object.freeze({ strum: 120 });
 export const STABS_MAX = 4;
@@ -3938,6 +3947,11 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
     const drive = driveOf(at('drive'), driveOf(from.drive));
     if (drive > 0) out.drive = drive;
   }
+  // How a piece loosens up (ending.js) — sparse: null clears, junk keeps.
+  {
+    const loosens = at('loosens') === null ? null : cleanLoosens(at('loosens')) ?? cleanLoosens(from.loosens);
+    if (loosens) out.loosens = loosens;
+  }
   // Polish (Glue and Tone) — sparse the same way: present only while a field
   // is off its zero, and holding only the fields that are. null clears the
   // lot; a field the partial does not name keeps its stored value; junk (a
@@ -4101,6 +4115,7 @@ function copyParams(params, order = TRACK_ORDER) {
     stepRule: { ...(params.stepRule || {}) },
     routing: (params.routing || []).map((edge) => ({ ...edge })),
     lfo1: { ...(params.lfo1 || { bars: 4 }) },
+    ...(params.loosens ? { loosens: { ...params.loosens } } : {}),
     // A manifest is an object inside the entry: a spread of the entry alone
     // would hand its dials out by reference.
     userTracks: params.userTracks.map((entry) => (entry.manifest
@@ -4938,10 +4953,10 @@ export const NOTE_SOURCES = Object.freeze({
   pad: Object.freeze(['voicing', 'breath', 'double', 'cover', 'closing', 'restrike', 'stab']),
   // groove step by tone / the off-beat lean into the next chord / the root an
   // empty pattern still owes / a beat of a walked chord / its last beat, leading
-  // into the next root / its short note before a beat / a hand-sequenced step /
+  // into the next root / its figure's own short note / a short note before a beat / a hand-sequenced step /
   // floor / final bar
   bass: Object.freeze(['groove-root', 'groove-fifth', 'groove-octave', 'approach', 'owed-root',
-    'walk', 'walk-in', 'walk-skip', 'walk-ghost', 'walk-triplet', 'walk-answer', 'step', 'cover', 'closing']),
+    'walk', 'walk-in', 'walk-figure', 'walk-skip', 'walk-ghost', 'walk-triplet', 'walk-answer', 'step', 'cover', 'closing']),
   // a cell note as developed / one a dissonance draw leant off it / a grace
   // note / the phrase-ending chord tone / a hand-sequenced step / floor
   melody: Object.freeze(['motif', 'lean', 'grace', 'cadence', 'step', 'cover']),
@@ -6841,6 +6856,14 @@ function loadVoices() {
   return voicesPromise;
 }
 
+/** What the players do with a bar (players.js): fetched apart, so the page shows without it. */
+let players = null;
+let playersPromise = null;
+const loadPlayers = () => {
+  playersPromise ??= import('./players.js').then((mod) => { players = mod; }).catch(() => {});
+  return playersPromise;
+};
+
 /** Whether a track takes the Enters rule: the built-in ones, which a genre stages. */
 const hasEntryRule = (id) => TRACK_BY_ID.has(id);
 
@@ -6853,6 +6876,7 @@ export function createEngine(initialParams, options = {}) {
   // v23: this engine's own view of its tracks. Nothing below reads a module
   // track table directly — every one of them is a floor an added track has to
   // be able to stand on top of.
+  loadPlayers();
   const layer = createTrackLayer();
   const {
     trackOrder, sequencedTracks, trackViews, userTrackIds, trackById,
@@ -6877,6 +6901,18 @@ export function createEngine(initialParams, options = {}) {
     const own = params.tracks && params.tracks[name] ? params.tracks[name].entersAt : undefined;
     return Number.isFinite(own) ? own : stageIndexOf(name);
   };
+  /**
+   * The share of its full randomness the bar being planned is played with: 1,
+   * or where the piece loosens up (`params.loosens`) what it opens with,
+   * rising, slowly at first, to 1 so many bars after the last player is in.
+   */
+  function loosened() {
+    const { loosens } = params;
+    if (!loosens) return 1;
+    const last = Math.max(0, ...trackOrder().filter((name) => params.tracks[name].state !== 'off').map(stageBarOf));
+    const through = clamp(currentBarNumber / Math.max(1, last + loosens.bars), 0, 1);
+    return loosens.from + (1 - loosens.from) * through * through;
+  }
   let rng = options && typeof options.rng === 'function' ? options.rng : Math.random;
   /** Run `plan` with every draw it makes taken from `stream`, then hand the piece's rng back. */
   function withStream(stream, plan) {
@@ -7148,6 +7184,13 @@ export function createEngine(initialParams, options = {}) {
   let chordStartBar = 0; // the bar the chord sounding began in
   let lastChordBar = 0; // the bar the latest chord began in, half way through or not
   let bassRerolls = 0;   // times the bass has been re-rolled
+  let walkedRoot = null; // the root of the last bar walked on one chord, and how
+  let walkedBars = 0;    // many bars before it had the same
+  /** The bass's figure for a bar of `count` beats: the same one all piece long. */
+  const bassFigure = (count) => {
+    bassStream();
+    return players.makeFigure({ seed: walkHash('figure', bassRerolls), count, skips: params.tracks.bass.walkingSkips ?? 0 });
+  };
   let grooveSectionMoment = false;
   let groovePiecePending = true;
   // The line's lay-back: ONE constant every bass note of the section shares
@@ -7708,7 +7751,7 @@ export function createEngine(initialParams, options = {}) {
   /** A track's randomness macro as a number, resolving a v7 range via its walk. */
   function trackRandomness(track) {
     const value = resolveRange(track, 'randomness', params.tracks[track].randomness);
-    return clamp(value ?? RANDOMNESS_FALLBACK, 0, 1);
+    return clamp(value ?? RANDOMNESS_FALLBACK, 0, 1) * loosened();
   }
 
   /**
@@ -7936,6 +7979,13 @@ export function createEngine(initialParams, options = {}) {
       if (!isActive(track)) continue;
       const variantRule = ruledVariant(track);
       const fillRule = params.tracks[track].fillRule || null;
+      // A piece that has yet to loosen up stays on the pattern it is playing,
+      // unless that is a fill, which hands back.
+      const loose = loosened();
+      if (loose < 1 && sequencerPlayed.has(track) && !fillReturn.has(track) && params.tracks[track].sequencerAdvance !== 'chain') {
+        const now = activeSequencer.get(track) ?? 0;
+        if (list[now]?.weights[now] > 0 && rng() >= loose) continue;
+      }
       if (!sequencerPlayed.has(track)) {
         sequencerPlayed.add(track);
         // A once-per-piece variant rule draws HERE — the first bar the kit
@@ -11877,13 +11927,19 @@ export function createEngine(initialParams, options = {}) {
    */
   function establishMotif() {
     const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
-    const built = buildMotif({
+    let built = buildMotif({
       beatsPerBar: barBeats,
       complexity: params.complexity,
       // The piece's own steps: a chord of Jam's may be counting in seven.
       scaleLength: modeScale().length,
       rng,
     });
+    const { fromBass } = params.tracks.melody;
+    if (fromBass > 0 && rng() < fromBass && players) {
+      built = players.cellFromFigure({
+        figure: bassFigure(bar.starts.length), starts: bar.starts, length: barBeats, steps: players.rungSteps(melodyScale()), own: Boolean(melodyScale()), random: rng,
+      });
+    }
     let cell = built;
     const named = params.tracks.melody.motif;
     if (named) {
@@ -11949,7 +12005,8 @@ export function createEngine(initialParams, options = {}) {
       const sectionTurn = motifSectionPending;
       motifSectionPending = false;
       const moment = rule.when === 'phrase' || (rule.when === 'section' && sectionTurn);
-      if (moment && rule.chance > 0 && (rule.chance >= 1 || rng() < rule.chance)) {
+      const chance = rule.chance * loosened();
+      if (moment && chance > 0 && (chance >= 1 || rng() < chance)) {
         if (!(rng() < params.repetition && recallMotif(intensity))) establishMotif();
         return;
       }
@@ -12788,16 +12845,31 @@ export function createEngine(initialParams, options = {}) {
   function walkedEvents(at) {
     // Settled once for a bar inside a repeat, like the rest of its material.
     const rule = once('bassWalk', () => {
-      const { walking = 0, walkingSlide = 0, walkingSkips = 0, walkingHolds = 0, walkingGhosts = 0, walkingTriplets = 0 } = params.tracks.bass;
-      return walking > 0 ? {
+      const {
+        walking = 0, walkingFigure = 0, walkingSlide = 0, walkingSkips = 0, walkingHolds = 0, walkingGhosts = 0, walkingTriplets = 0,
+      } = params.tracks.bass;
+      if (!(walking > 0) || !players) return null;
+      const loose = loosened();
+      // How many bars running this chord has been walked, and the figure's odds
+      // in this bar: most of the bars that leave it end a four, where a line turns.
+      const { root } = walkChord(chordAtBeat(0));
+      walkedBars = root === walkedRoot && currentBarNumber > 0 ? walkedBars + 1 : 0;
+      walkedRoot = barChords?.length > 1 ? null : root;
+      const leaves = (1 - walkingFigure) * loose;
+      const turn = Math.min(1, 2 * leaves);
+      return {
         chance: walking,
         slide: walkingSlide,
-        skips: walkingSkips,
-        turns: { holds: walkingHolds, ghosts: walkingGhosts, triplets: walkingTriplets },
+        skips: walkingSkips * loose,
+        turns: { holds: walkingHolds * loose, ghosts: walkingGhosts * loose, triplets: walkingTriplets * loose },
+        figure: walkingFigure > 0 ? bassFigure(bar.starts.length) : null,
+        keeps: 1 - (currentBarNumber % 4 === 3 ? turn : (4 * leaves - turn) / 3),
+        leads: walkingSlide * loose,
+        run: walkedBars,
         // On a chord of the player's every bar opens on its root.
         barsIn: jamChord === null ? currentBarNumber - chordStartBar : 0,
         ahead: nextChordFrom(bar.beats),
-      } : null;
+      };
     });
     if (!rule) return null;
     const spans = (barChords ?? [chordAtBeat(0)]).map((chord, i, all) => ({
@@ -12818,16 +12890,23 @@ export function createEngine(initialParams, options = {}) {
       const beats = [from, ...bar.starts.filter((start) => start > from + 0.2 && start < to - 0.2)];
       const over = walkChord(chord);
       const barsIn = from === 0 ? rule.barsIn : 0;
-      const opening = (n) => walkOpening({ seed: walkHash('opening', at.line, n), chord: over, barsIn: n, ...WALK_RANGE });
+      const opening = (n) => players.walkOpening({ seed: walkHash('opening', at.line, n), chord: over, barsIn: n, ...WALK_RANGE });
       const next = last ? rule.ahead : nextChordFrom(from);
       // Where nobody can know the next chord the line comes back to this one.
       const into = next.beat !== null && next.chord ? walkChord(next.chord) : over;
       const where = walkHash('line', at.line, barsIn, from);
-      const walked = walkLine({
+      const target = next.beat === null ? opening(jamChord === null ? barsIn + 1 : 0) : into.root;
+      const drawn = (what) => seededWalkDraw(bassSeed, `${what}|${currentBarNumber}|${from}`);
+      const figure = rule.figure && drawn('figure') < rule.keeps ? players.figureLine({
+        figure: rule.figure, count: beats.length, chord: over, barsIn: from === 0 ? rule.run : 0,
+        target: into.root === over.root ? null : into.root, lead: drawn('figure leads') < rule.leads, low: WALK_RANGE.low,
+      }) : null;
+      const walked = players.walkLine({
+        figure,
         seed: where,
         count: beats.length,
         start: opening(barsIn),
-        target: next.beat === null ? opening(jamChord === null ? barsIn + 1 : 0) : into.root,
+        target,
         chord: over,
         targetFifth: into.fifth,
         arrives: next.beat !== null,
@@ -12836,9 +12915,13 @@ export function createEngine(initialParams, options = {}) {
         ...WALK_RANGE,
       });
       const jitter = seededStream(where);
-      const turns = walkTurns({
+      const turns = players.walkTurns({
         seed: where, line: walked.line, target: next.beat === null ? opening(barsIn + 1) : into.root, chord: over, ...rule.turns, ...WALK_RANGE,
       });
+      // The figure's own short notes come every time, whatever else would go there.
+      const own = figure ? rule.figure.skips.filter((beat) => beat < beats.length && !turns.held.has(beat) && !turns.held.has(beat - 1)) : [];
+      turns.runs = turns.runs.filter(({ after }) => !own.includes(after));
+      turns.ghosts = turns.ghosts.filter(({ after }) => !own.includes(after));
       // No player gives two notes the same length or lands on the click twice.
       // How far this goes is the track's Randomness; at 0 every note is alike.
       const loose = Math.min(1, trackRandomness('bass') * 3);
@@ -12863,7 +12946,12 @@ export function createEngine(initialParams, options = {}) {
         midis.forEach((midi, n) => add(beats[after] + third(after) * (n + 1), midi, 'walk-triplet', BASS_WALK_VELOCITIES.skip * (1 + 0.2 * n), 0.8));
       }
       for (const { after, midi } of turns.ghosts) add(beats[after] + third(after) * 2, midi, 'walk-ghost', BASS_WALK_VELOCITIES.ghost, 0.2);
-      for (const { before, midi } of walked.skips) {
+      for (const i of own) {
+        const beat = beats[i + 1] ?? to;
+        add(beat - Math.min(0.5, (beat - beats[i]) / 2), players.figurePassing(walked.line[i], walked.line[i + 1] ?? walked.line[i], over), 'walk-figure', BASS_WALK_VELOCITIES.skip * 1.2, 0.6);
+      }
+      // They are its share of Skips, so it takes none by chance.
+      for (const { before, midi } of figure ? [] : walked.skips) {
         // One turn a beat: a held beat, a run or a ghost has the space already.
         if (turns.held.has(before - 1) || turns.held.has(before - 2) || turns.runs.some((r) => r.after === before - 1) || turns.ghosts.some((g) => g.after === before - 1)) continue;
         const beat = beats[before] ?? to;
@@ -12887,7 +12975,7 @@ export function createEngine(initialParams, options = {}) {
     const pitches = new Map();
     if (!notes.length) return pitches;
     const chord = walkChord(target, r.bar);
-    const { line, skips } = walkLine({
+    const { line, skips } = players.walkLine({
       seed: walkHash('jam', r.number, Math.round((from - r.time) / r.spb)),
       count: Math.max(1, beats.length), start: chord.root, target: chord.root, chord, targetFifth: chord.fifth, skips: 1, ...WALK_RANGE,
     });
@@ -13220,6 +13308,9 @@ export function createEngine(initialParams, options = {}) {
    */
   function phraseOp() {
     if (phraseBar === 0) return 'repeat';
+    // Before the piece has loosened up the cell mostly comes back as it was.
+    const loose = loosened();
+    if (loose < 1 && rng() >= loose) return 'repeat';
     // The motif rule's Pool, when it names one, is the whole development
     // policy for bars 1.. of the phrase (bar 0 stays the statement): by
     // weight, or the next op in turn; an empty pool states the cell plain.
@@ -13293,14 +13384,14 @@ export function createEngine(initialParams, options = {}) {
   function hearEachOther() {
     const ofLead = params.tracks.melody.listens ?? 0;
     const ofBass = params.tracks.bass.walkingListens ?? 0;
-    if (!(ofLead > 0 || ofBass > 0) || !bassQueue.length) return;
+    if (!(ofLead > 0 || ofBass > 0) || !bassQueue.length || !players) return;
     const written = JSON.stringify([bassQueue.map(({ note }) => note.midi), melodyPlan.notes.map(({ beat, degree }) => [beat, degree])]);
     const atOf = (entry) => bar.starts[entry.pulse] + entry.offset;
     if (ofLead > 0 && !isManual('melody')) {
       const starts = new Set((barChords ?? (currentBarNumber === chordStartBar ? [{ beat: 0 }] : [])).map(({ beat }) => beat));
       const steps = scale().length;
       let landed = false;
-      const notes = leadHears({
+      const notes = players.leadHears({
         notes: melodyPlan.notes.map((note) => ({ ...note, at: swung(note.beat, 'melody'), secPerBeat: bar.secPerBeat })),
         // A bass note holds the ear until the next: not its ring, which is its sound's.
         bass: bassQueue.map((entry) => ({ at: atOf(entry), midi: entry.note.midi, nudge: entry.nudge }))
@@ -13324,7 +13415,8 @@ export function createEngine(initialParams, options = {}) {
     if (ofBass > 0 && !isManual('bass') && isActive('melody')) {
       const line = bassQueue.map((entry) => ({ entry, at: atOf(entry), midi: entry.note.midi, velocity: entry.note.velocity, source: entry.note.source }))
         .sort((a, b) => a.at - b.at);
-      const heard = bassHears({
+      const heard = players.bassHears({
+        answers: loosened(),
         line,
         lead: melodyPlan.notes.map((note) => swung(note.beat, 'melody')),
         amount: ofBass,
@@ -13376,6 +13468,12 @@ export function createEngine(initialParams, options = {}) {
     return best;
   }
 
+  /** The last bar of this phrase that is sung. A tune that came in part way through one sings what was left of it. */
+  function lastSungBar() {
+    const { restBars = 0, entersAt } = params.tracks.melody;
+    return PHRASE_BARS - 1 - (entersAt > currentBarNumber - phraseBar ? 0 : restBars);
+  }
+
   /**
    * One bar of the melody: a development of the cell, with its own breathing.
    * Degrees stay RELATIVE to the chord, so a held bar keeps tracking the hook
@@ -13383,7 +13481,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function planMelody(intensity) {
     if (isManual('melody')) return planMelodyManual();
-    const lastSung = PHRASE_BARS - 1 - (params.tracks.melody.restBars ?? 0);
+    const lastSung = lastSungBar();
     if (!motif || phraseBar > lastSung) return emptyMelodyPlan();
     const op = phraseOp();
     const spread = trackRandomness('melody');
@@ -13417,12 +13515,20 @@ export function createEngine(initialParams, options = {}) {
     const scaleLength = own ? own.length : scale().length;
 
     const cell = developMotif(motif, op, { beatsPerBar: barBeats, scaleLength, rng });
+    // A tune that takes its cells from the bass moves with the chords as the
+    // bass does: the whole cell goes to where it starts on a note of the chord.
+    if (params.tracks.melody.fromBass > 0) {
+      const chord = chordAtBeat(cell.beats[0]);
+      const home = own ? nearestToneIn(own, cell.steps[0], chord) : nearestChordTone(cell.steps[0], scaleLength, triadSteps(chord));
+      const [start] = cell.steps;
+      cell.steps = cell.steps.map((step) => step + home - start);
+    }
     // A calm section shortens the cell from its tail rather than punching holes
     // through it: the head of a motif is what makes the motif recognisable.
     const keep = intensity >= 0.5 || cell.beats.length <= 3
       ? cell.beats.length
       : cell.beats.length - 1;
-    const cadence = phraseBar === PHRASE_BARS - 1 - (params.tracks.melody.restBars ?? 0) || sectionEndsThisBar();
+    const cadence = phraseBar === lastSungBar() || sectionEndsThisBar();
     // At randomness 0 the bar is a hold: the cell is stated undecorated.
     const ornamentChance = spread > 0
       ? clamp(params.complexity * 0.3 * (0.4 + spread) * density, 0, 1) : 0;
@@ -15577,6 +15683,7 @@ export function createEngine(initialParams, options = {}) {
     resetJam();
     try {
       if (!voices) voices = await loadVoices();
+      if (!players) await loadPlayers();
       if (isRunning || !ensureContext()) return;
       clearSuspend();
       idleSuspended = false;

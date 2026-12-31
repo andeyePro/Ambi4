@@ -2,8 +2,8 @@
  * The walking bass, entered by hand — run with:
  *   npm run build && node tests/walking-bass-page.mjs
  *
- * Turns the bass row's Walk in Rules, and Slide in and Skips behind "more", and
- * reads the ENGINE's stored values; then a saved genre drawn afresh, and a share
+ * Turns the bass row's Walk in Rules, and Slide in and Skips behind "more", then
+ * Figure, the melody's From the bass and how the piece loosens up, and reads the ENGINE's stored values; then a saved genre drawn afresh, and a share
  * link opened by a second device.
  */
 import {
@@ -61,6 +61,30 @@ setDial('walkingSkips', '25');
 await waitUntil(() => read()[2] === 0.25);
 same(read(), [0.6, 0.4, 0.25], 'the engine after all three');
 
+// The figure, the tune made from it, and how the piece loosens up.
+const loose = (from = engine) => {
+  const p = from.getParams();
+  return [p.tracks.bass.walkingFigure ?? null, p.tracks.melody.fromBass ?? null, p.loosens ?? null];
+};
+const field = (name) => doc.querySelector(`#genre-rules .rules-dial[data-field="${name}"]`);
+const setField = async (name, value) => {
+  await waitUntil(() => field(name));
+  field(name).querySelector('.knob-value').click();
+  const box = field(name).querySelector('.knob-value-edit');
+  box.value = value;
+  box.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+};
+same(loose(), [null, null, null], 'a stock genre has a figure');
+await setField('essence.perTrack.bass.walkingFigure', '80');
+await waitUntil(() => loose()[0] === 0.8);
+await setField('essence.perTrack.melody.fromBass', '50');
+await waitUntil(() => loose()[1] === 0.5);
+await setField('essence.loosens.from', '20');
+await waitUntil(() => loose()[2]?.from === 0.2);
+await setField('essence.loosens.bars', '5');
+await waitUntil(() => loose()[2]?.bars === 5);
+same(loose(), [0.8, 0.5, { from: 0.2, bars: 5 }], 'the engine after Figure, From the bass, Opens at and Loose after');
+
 // Saved, it is a genre whose every draw walks.
 choose(doc.getElementById('genre-rules-name'), 'Walkers');
 doc.getElementById('genre-rules-save').click();
@@ -68,8 +92,10 @@ await waitUntil(() => String(engine.getParams().genre).startsWith('u-'));
 const mine = engine.getParams().genre;
 await pick('techno-tools');
 same(read(), [null, null, null], 'another genre');
+same(loose(), [null, null, null], 'another genre, the figure and the rest');
 await pick(mine);
 same(read(), [0.6, 0.4, 0.25], 'a fresh draw from the saved genre');
+same(loose(), [0.8, 0.5, { from: 0.2, bars: 5 }], 'a fresh draw from the saved genre, the figure and the rest');
 
 // The Recipe sheet's line leads to the dial, out of its closed fold.
 doc.querySelector('[data-fold="walking"]').click();
@@ -100,6 +126,7 @@ if (other.failed) failures.push(`the link did not boot: ${other.failed}`);
 else {
   await waitUntil(() => other.win.__ambi4Engine?.getParams().tracks.bass.walking);
   same(read(other.win.__ambi4Engine), [0.6, 0.4, 0.25], 'the other end of a share link');
+  same(loose(other.win.__ambi4Engine), [0.8, 0.5, { from: 0.2, bars: 5 }], 'the figure and the rest at the other end of a share link');
 }
 
 if (consoleErrors.length) failures.push(`console errors: ${consoleErrors.slice(0, 3).join(' | ')}`);

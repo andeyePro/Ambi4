@@ -77,8 +77,9 @@ test('12-Bar Blues opens on its intro, player by player, then starts its twelve 
   assert.equal(cleanIntro('V7 | | I7'), null);
   for (let seed = 1; seed <= 6; seed += 1) {
     const params = compileGenre(BLUES, { rng: mulberry(seed) });
+    // Everyone in, whoever this piece leaves out, each at the genre's own bar.
+    for (const [track, { entersAt }] of Object.entries(BLUES.essence.instrumentation.perTrack)) if (entersAt !== undefined) Object.assign(params.tracks[track], { state: 'on', entersAt });
     params.tracks.pad.state = seed % 3 ? 'on' : 'off';
-    params.tracks.arp.state = 'on';
     const { bars, chords, notes } = await recordPiece(params, { seed, bars: 19 });
     const at = (i) => chords.filter((c) => c.time > bars[i].time - 0.01 && c.time < bars[i + 1].time - 0.01).map((c) => c.name);
     const [five, four, [one, fourAgain], [oneAgain, fiveAgain], home] = [at(0), at(1), at(2), at(3), at(4)];
@@ -102,6 +103,7 @@ test('Sits out: that share of pieces leave the track off, each track by itself',
   const genre = structuredClone(BLUES);
   Object.assign(genre.essence.instrumentation.perTrack.pad, { sitsOut: 0.2 });
   Object.assign(genre.essence.instrumentation.perTrack.arp, { sitsOut: 0.3 });
+  for (const track of ['melody', 'percussion']) delete genre.essence.instrumentation.perTrack[track].sitsOut;
   for (let seed = 1; seed <= 3000; seed += 1) {
     const { pad, arp, melody } = compileGenre(genre, { rng: mulberry(seed) }).tracks;
     count.pad += pad.state === 'off'; count.arp += arp.state === 'off'; count.both += pad.state === 'off' && arp.state === 'off';

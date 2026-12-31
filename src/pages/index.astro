@@ -804,7 +804,7 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-form-ui" class="rules-rows" role="group" aria-label="Song form" hidden></div>
           <div id="genre-rules-progressions-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-progressions-label"></div>
           <div id="genre-rules-progressions-more" class="rules-more-slot"></div>
-          <span class="genre-rules-label" id="genre-rules-ending-label">Intro and ending — the chords a piece opens and finishes on, with | between bars</span>
+          <span class="genre-rules-label" id="genre-rules-ending-label">Intro and ending — the chords a piece opens and finishes on, with | between bars, and how loosely it starts</span>
           <div id="genre-rules-ending-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-ending-label"></div>
           <span class="genre-rules-label" id="genre-rules-subs-label">Substitutions — sometimes swap one chord for another, at the odds you set</span>
           <div id="genre-rules-subs-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-subs-label"></div>
@@ -1837,7 +1837,7 @@ const VOICES: Record<string, [string, string][]> = {
       bpm: 'Tempo', root: 'Key', mode: 'Scale', timeSignature: 'Time signature',
       swing: 'Swing', complexity: 'Complexity', repetition: 'Reprise', randomness: 'Variation',
       volume: 'Volume', reverbTail: 'Reverb tail', drive: 'Drive', polish: 'Polish', structure: 'Structure',
-      customStructure: 'Structure blocks', arp: 'Arp', harmony: 'Chords', userTracks: 'Your tracks',
+      customStructure: 'Structure blocks', arp: 'Arp', harmony: 'Chords', userTracks: 'Your tracks', loosens: 'Loosens up',
       routing: 'What moves the spreads', lfo1: 'LFO 1', macro1: 'Macro 1',
       sampling: 'When the spreads move', stepRule: 'How the spreads step',
     };
@@ -1848,8 +1848,8 @@ const VOICES: Record<string, [string, string][]> = {
       voiceWander: 'Voice chance', macroPatch: 'Follows Randomness', passingNotes: 'Passing notes',
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
-      walking: 'Walk', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
-      walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets', walkingListens: 'Listens', listens: 'Listens',
+      walking: 'Walk', walkingFigure: 'Walk figure', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
+      walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets', walkingListens: 'Listens', listens: 'Listens', fromBass: 'From the bass',
       scaleCents: 'Melody scale', restBars: 'Leaves free', stabs: 'Chord rhythm', strum: 'Strum',
       driftShape: 'Spread shape', driftBars: 'Spread length', spreadSteps: 'Spreads step', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
@@ -3206,7 +3206,10 @@ const VOICES: Record<string, [string, string][]> = {
     // 12: a link whose kit has pink or brown noise, or the acoustic kit's noise
     // past its middle. An older build plays white, and the middle, in silence.
     const SHARE_SCHEMA_NOISE = 12;
-    const SHARE_SCHEMA_LATEST = 12;
+    // 13: a link whose piece loosens up, whose bass keeps to a figure or whose
+    // melody is made from it. An older build plays none of them, in silence.
+    const SHARE_SCHEMA_FIGURE = 13;
+    const SHARE_SCHEMA_LATEST = 13;
     /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
     const SHARE_SCHEMA_ROUTED = 2;
     const SHARE_VERSION_KEY = 'v';
@@ -3265,6 +3268,7 @@ const VOICES: Record<string, [string, string][]> = {
       // share handler's own catch turned into a link that silently never
       // arrived on the clipboard. page-boot caught it.
       const defaults = engineDefaults || null;
+      if (/"(loosens":{|(walkingFigure|fromBass)":(0\.|1))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_FIGURE;
       if (/"noise(Type":"[pb]|":({"min":[^}]+"max":)?(1\.|2))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_NOISE;
       const written = (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.quality === 'string'))
         || params.genreRules?.chordsAs === 'written'
@@ -3297,7 +3301,7 @@ const VOICES: Record<string, [string, string][]> = {
       // change rates) is a genreRules key a pre-178 build reads past — the
       // link would play with only the chord rules — so it carries the stamp.
       const essenceRuled = isPlainObject(params.genreRules)
-        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'chordsAs', 'changes', 'intro', 'ending', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
+        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'chordsAs', 'changes', 'intro', 'ending', 'loosens', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
       const driven = (typeof params.drive === 'number' && params.drive > 0)
         || (isPlainObject(params.tracks) && Object.values(params.tracks)
           .some((t) => isPlainObject(t) && typeof t.drive === 'number' && t.drive > 0));
@@ -3422,6 +3426,7 @@ const VOICES: Record<string, [string, string][]> = {
     // writes an Auto track's rung when the drawn arc never reaches it
     // (reachAutoTracks), so a rung moves with the drawn structure too.
     // The six states: which tracks sit this piece out (the genre's Sits out).
+    // The six entersAt: the tracks left close up into the missing ones' turns.
     const SHARE_PIN_PATHS = Object.freeze([
       'root', 'mode', 'timeSignature', 'bpm', 'swing', 'structure',
       'harmony.rhythm', 'harmony.seed', 'repetition', 'complexity', 'tracks.melody.motif',
@@ -3429,6 +3434,8 @@ const VOICES: Record<string, [string, string][]> = {
       'tracks.arp.autoThreshold', 'tracks.percussion.autoThreshold',
       'tracks.pad.state', 'tracks.arp.state', 'tracks.melody.state',
       'tracks.bass.state', 'tracks.texture.state', 'tracks.percussion.state',
+      'tracks.pad.entersAt', 'tracks.arp.entersAt', 'tracks.melody.entersAt',
+      'tracks.bass.entersAt', 'tracks.texture.entersAt', 'tracks.percussion.entersAt',
     ]);
     const pinAt = (tree, path) => path.split('.').reduce((node, key) => (isPlainObject(node) && Object.hasOwn(node, key) ? node[key] : undefined), tree);
     /** The pins of a base: its value at every pin path, null where it has none. */
@@ -5373,7 +5380,7 @@ const VOICES: Record<string, [string, string][]> = {
             for (const key of ['voiceRule', 'voiceWeights', 'grooveRule', 'variantRule', 'fillRule']) {
               if (!isPlainObject(t[key])) t[key] = null;
             }
-            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens'] : t === p.tracks.melody ? ['restBars', 'listens'] : t === p.tracks.pad ? ['strum'] : [])]) {
+            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? engineModule?.WALKING_FIELDS ?? [] : t === p.tracks.melody ? ['restBars', 'listens', 'fromBass'] : t === p.tracks.pad ? ['strum'] : [])]) {
               if (typeof t[key] !== 'number') t[key] = null;
             }
             if (t === p.tracks.melody && !Array.isArray(t.scaleCents) && !(t.blueNotes > 0)) t.scaleCents = null;
@@ -5438,6 +5445,7 @@ const VOICES: Record<string, [string, string][]> = {
             tone: typeof polish.tone === 'number' && Number.isFinite(polish.tone) ? polish.tone : 0,
           };
         }
+        if (!isPlainObject(p.loosens)) p.loosens = null;
         // "Chord loop as voiced": the voicing and the loop rule are stated on
         // EVERY push, as the genre tag is — the sanitiser keeps a stored one
         // when the key is missing, so a preset or link without them would
@@ -17922,6 +17930,7 @@ const VOICES: Record<string, [string, string][]> = {
         delete blank.harmony.changes;
         delete blank.harmony.ending;
         delete blank.harmony.intro;
+        delete blank.loosens;
         blank.harmony.hookRule = { chance: 0, when: 'pass', pool: [], order: 'weight' };
         blank.arp.mode = 'manual';
         // v0.0.89 (his 103): blank means the FX too — he pressed Blank slate

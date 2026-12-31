@@ -36,6 +36,7 @@
           "randomness": 0.1,
           "stabs": ["x-----x---------", "x-----x-----x---"],
           "entersAt": 12,
+          "sitsOut": 0.25,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "polysaw", "weight": 3}, {"id": "drawbar", "weight": 2}, {"id": "epiano", "weight": 2}]},
           "strum": 22
         },
@@ -45,6 +46,7 @@
           "level": 0.3,
           "randomness": 0.2,
           "entersAt": 8,
+          "sitsOut": 0.3,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 3}, {"id": "drawbar", "weight": 2}, {"id": "marimba", "weight": 2}]}
         },
         "melody": {
@@ -53,7 +55,8 @@
           "level": 0.6,
           "randomness": {"min": 0.25, "max": 0.45},
           "entersAt": 4,
-          "scaleCents": [0, 300, 500, 600, 700, 1000], "restBars": 2, "listens": 0.8,
+          "scaleCents": [0, 300, 500, 600, 700, 1000], "restBars": 2, "listens": 0.8, "fromBass": 0.85,
+          "sitsOut": 0.1,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 5}, {"id": "drawbar", "weight": 4}]},
           "motifRule": {"chance": 0.35, "when": "phrase", "order": "weight", "pool": null}
         },
@@ -64,6 +67,7 @@
           "randomness": 0.3,
           "entersAt": 0,
           "walking": 1,
+          "walkingFigure": 0.8,
           "walkingSlide": 0.4,
           "walkingSkips": 0.12,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "double", "weight": 1}]},
@@ -78,6 +82,7 @@
           "level": 0.42,
           "randomness": 0.15,
           "entersAt": 2,
+          "sitsOut": 0.1,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "acoustic", "weight": 1}]}
         }
       },
@@ -112,6 +117,7 @@
         "percussion": {"acoustic": {"sends": {"reverb": 0.3, "delay": 0}}}
       }
     },
+    "loosens": {"from": 0.1, "bars": 8},
     "energyArc": [{"value": "waves", "weight": 1}],
     "dissonanceRange": [0, 0.05],
     "densityBias": 1

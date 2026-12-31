@@ -166,7 +166,7 @@
  * and wrapping it round (puts a downbeat kick on beat 4½ of a 7/8 bar).
  */
 
-import { cleanEnding, cleanIntro } from './ending.js';
+import { cleanEnding, cleanIntro, cleanLoosens } from './ending.js';
 import {
   AUTO_THRESHOLDS,
   BASS_POCKET,
@@ -1042,6 +1042,8 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
     if (over.ending === null) delete essence.chordLanguage.ending;
     else essence.chordLanguage.ending = cleanEnding(over.ending);
   }
+  if (over.loosens === null) delete essence.loosens;
+  else if (cleanLoosens(over.loosens)) essence.loosens = cleanLoosens(over.loosens);
   if (over.intro === null || cleanIntro(over.intro)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     if (over.intro === null) delete essence.chordLanguage.intro;
@@ -1235,6 +1237,8 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   }
   if (cleanIntro(language.intro)) partial.harmony.intro = cleanIntro(language.intro);
   if (cleanEnding(language.ending)) partial.harmony.ending = cleanEnding(language.ending);
+  // How the piece loosens up as it goes on. No draw.
+  if (cleanLoosens(essence.loosens)) partial.loosens = cleanLoosens(essence.loosens);
   // v0.0.316: a genre may say how its loop MOVES. Without a rule the hook's
   // own mutation can walk any slot onto any degree, which is how Lofi Beats'
   // I-vi-ii-V turned up a Bm7b5 one bar in a few hundred: lofi's loop is the
@@ -1357,9 +1361,28 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   }
   // A track that sits some pieces out, each on its own draw. Last of all, and
   // only where a genre asks, so no other draw moves.
-  for (const name of TRACK_ORDER) {
-    const chance = isObject(perTrack[name]) ? clamp(numberOr(perTrack[name].sitsOut, 0), 0, 1) : 0;
-    if (chance > 0 && rng() < chance) tracks[name] = { ...(tracks[name] || {}), state: 'off' };
+  const chanceOut = (name) => (isObject(perTrack[name]) ? clamp(numberOr(perTrack[name].sitsOut, 0), 0, 1) : 0);
+  const plays = (name) => tracks[name] && tracks[name].state !== 'off';
+  let out = TRACK_ORDER.filter((name) => chanceOut(name) > 0 && rng() < chanceOut(name)).filter(plays);
+  if (out.length) sitOut(out);
+  /**
+   * Those tracks off. Three play at least: short of that, the ones that sit out
+   * least often stay in (never one that always sits out). The players left take
+   * the earliest of the bars the genre brings its players in at, in its order,
+   * so nobody's empty turn is waited for; one switched on later starts at once.
+   */
+  function sitOut(leaving) {
+    const playing = TRACK_ORDER.filter(plays);
+    const back = leaving.filter((name) => chanceOut(name) < 1).sort((a, b) => chanceOut(a) - chanceOut(b));
+    while (playing.length - out.length < 3 && back.length) {
+      const stays = back.shift();
+      out = out.filter((name) => name !== stays);
+    }
+    const queue = playing.filter((name) => tracks[name].entersAt !== undefined)
+      .sort((a, b) => tracks[a].entersAt - tracks[b].entersAt);
+    const turns = queue.map((name) => tracks[name].entersAt);
+    queue.filter((name) => !out.includes(name)).forEach((name, i) => { tracks[name] = { ...tracks[name], entersAt: turns[i] }; });
+    for (const name of out) tracks[name] = { ...tracks[name], state: 'off', ...(queue.includes(name) ? { entersAt: 0 } : {}) };
   }
   reachAutoTracks(tracks, perTrack, partial.structure, partial.complexity);
   if (Object.keys(tracks).length) partial.tracks = tracks;
