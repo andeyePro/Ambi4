@@ -3536,7 +3536,7 @@ const VOICES: Record<string, [string, string][]> = {
         if (raw === null && fields.has(NEW_GENRE_PARAM)) {
           arrivedNewGenre = fields.get(NEW_GENRE_PARAM).replace(/\s+/g, ' ').trim().slice(0, 40);
         }
-        if (raw === null) arrivedGenre = GENRE_BY_SLUG.get(fields.get('genre')) ?? null;
+        if (raw === null) arrivedGenre = GENRES.find(({ slug, name }) => [slug, name.toLowerCase().replace(/[^a-z0-9]+/g, '-')].includes(fields.get('genre'))) ?? null;
         try {
           history.replaceState(null, '', location.pathname + location.search);
         } catch {}

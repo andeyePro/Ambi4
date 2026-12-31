@@ -70,9 +70,9 @@ for (const [visit, seed, url, name] of visits) {
   same([options(), engine.getParams().genre === slug, box.value], [2, false, 'Another'], `${visit}: saved under another name`);
 }
 // `#genre=blues` opens on that genre, for someone new and someone returning.
-for (const [visit, seed] of [['first', () => {}], ['return', visits[1][1]]]) {
+for (const [visit, seed, slug] of [['first', () => {}, 'blues'], ['return', visits[1][1], '12-bar-blues']]) {
   forgetDevice();
-  const page = await boot('https://ambi4.work/#genre=blues', `genre-link-${visit}`, seed);
+  const page = await boot(`https://ambi4.work/#genre=${slug}`, `genre-link-${visit}`, seed);
   if (page.failed) { failures.push(`${visit} genre link: the page did not boot: ${page.failed}`); continue; }
   adoptGlobals(page.win);
   await waitUntil(() => page.win.__ambi4Engine.getParams().genre === 'blues');

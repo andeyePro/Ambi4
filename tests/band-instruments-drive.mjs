@@ -100,7 +100,7 @@ export default async function drive(page) {
     if ('first' in r && r.first > 0.01) problems.push(`${name}: starts at ${r.first.toFixed(3)}`);
     if ('level' in r && (r.dial === 'buzz 0' ? r.level > 1e-4 : !(r.level > 0.002 && r.level < 0.1))) problems.push(`${name}: rattles at ${r.level.toFixed(4)}`);
     if ('cents' in r && Math.abs(r.cents) > 12) problems.push(`${name}: ${r.cents} cents off`);
-    if ('moved' in r && !(r.moved > r.nothing + 0.05)) problems.push(`${name}: the dial moved ${r.moved.toFixed(3)}, two plays alike differ by ${r.nothing.toFixed(3)}`);
+    if ('moved' in r && !(r.moved > r.nothing + (r.dial === 'finger' ? 0.004 : 0.05))) problems.push(`${name}: the dial moved ${r.moved.toFixed(3)}, two plays alike differ by ${r.nothing.toFixed(3)}`);
   }
   if (problems.length) throw new Error(`band-instruments:\n  ${problems.join('\n  ')}\n${JSON.stringify(rows)}`);
   return rows;

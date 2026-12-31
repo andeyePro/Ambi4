@@ -18,6 +18,8 @@ drawn notes under swing, Save or share in the transport.
 
 Still to build:
 
+- [ ] The double bass's and acoustic kit's own numbers (each harmonic's level and ring, each drum mode) cannot be read or changed in the app. Show them, editable.
+- [ ] A Rhodes, a drawbar organ and a guitar for 12-Bar Blues, each editable and measured against recordings.
 - [ ] Two tabs share one current setup, and the last write wins (saved lists merge).
 - [ ] Links do not pin track levels, so a later relevelling moves them.
 - [ ] Safari may forget the consent answer after about a week: owner to say if a
@@ -41,7 +43,6 @@ Before 27.1:
 - Q60: which of the ten hidden genres come back to the picker.
 - Q4: whether editing one step keeps that step or takes over the whole line. The
   whole line is what ships today.
-- No number yet: the name, and the legal read of the preset-submission terms.
 - [ ] `node tests/rebuild-drive.mjs` is red for Machine Tools: rebuilt by hand its
       texture has no Plays-from-Energy value of its own (stock 0.36), and the arp
       plays 1.3 notes a bar where the stock genre plays 2.1. The same on beta 15.
@@ -914,7 +915,7 @@ The brief: everything the author could do in code when writing the stock genres 
 - [x] *(SHIPPED v0.0.250 — Follow my chords: held keys pick the next chord, at the next barline)* Derive an accompanying chord sequence from a played MIDI keyboard, once root and scale are declared. **MIDI input itself already ships** — `requestMIDIAccess` with note-on/off into the play-along track (:9854-9900); only the chord derivation is missing
 - [x] *(SHIPPED v0.0.57)* ⓘ explaining the three-word share name — that the preset name and the words are independent, that renaming does not change the words, and that editing any setting does
 - [x] *(SHIPPED v0.0.57 — the terms; the legal read is still open, see below)* Preset-submission terms, behind an ⓘ beside Submit, in the owner's own words with nothing reworded. **The anonymous checkbox was built in the same commit because the terms refer to it** — publishing terms describing a control the page does not have would be worse than publishing none; ticking it prefixes the submission with a line saying so. **STILL OPEN: the legal-tone read before the first full release.** The wording in the app, made neutral on the owner's ruling of 2026-12-19: we may publish submitted presets, at our discretion, with a credit to their creator unless the anonymous box is checked; we may compile presets or genres from several creators' submissions and credit all who wish to be credited; we cannot take responsibility for similarity between such compilations and non-credited submissions, since submissions may be similar and we have no way to assess similarity. **Do not rewrite without asking**
-- [ ] **Legal read of the preset-submission terms** before the first full release: split out on 2026-12-23 from the row above, where it was hidden behind a done marker.
+- [x] *(27.0 beta 21: the owner approved the wording on 2026-12-31)* **Legal read of the preset-submission terms** before the first full release: split out on 2026-12-23 from the row above, where it was hidden behind a done marker.
 
 ## v0.1.0 — initial public release (now numbered 27.1)
 

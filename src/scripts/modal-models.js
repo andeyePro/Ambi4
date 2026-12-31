@@ -274,7 +274,7 @@ export function struckDrum(model, { velocity = 0.7, pitch = 1, noise = 1, ring =
   return {
     modes: model.modes.flatMap(([f, level, a, b, share], i) => [f * pitch, level * bright(f) * spot(i), a * ring, b * ring, share]),
     noise: model.noise.flatMap(([f, q, level, a, b, share]) => [f * pitch, q, level * noise * bright(f), a * ring, b * ring, share]),
-    gain: 0.6,
+    gain: 1.8,
     ...(model.drop ? { drop: model.drop } : {}),
   };
 }
@@ -297,7 +297,7 @@ export function drumHit(kind, { vary, bury }) {
 export function wireBuzz() {
   return {
     modes: [],
-    noise: [[1700, 1.6, 0.03, 0.3, 0.5, 0.9], [2900, 1.4, 0.05, 0.3, 0.5, 0.9], [4600, 1.4, 0.04, 0.22, 0.4, 0.9], [7000, 1.6, 0.016, 0.15, 0.3, 0.9]],
-    gain: 0.6,
+    noise: [[1700, 1.6, 0.03, 0.3, 0.5, 0.9], [2900, 1.4, 0.05, 0.3, 0.5, 0.9], [4600, 1.4, 0.04, 0.22, 0.4, 0.9], [7000, 1.6, 0.016, 0.15, 0.3, 0.9]].flat(),
+    gain: 1.8,
   };
 }

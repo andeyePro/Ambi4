@@ -2,6 +2,19 @@
 
 ## 2026-12-31
 
+- [x] **27.0 beta 21: a band in one room**
+  - **Double bass**: the breathy noise of the finger is quieter, and **Finger** (in its editor) sets it. Notes in a walking line vary more in volume.
+  - **Acoustic kit**: a lower, fuller kick, and three new dials. **Vary**: how much each hit differs from the last. **Bury**: how often the kick's beater stays in the head. **Buzz**: how loudly the snare rattles when the bass plays, which it does only while the kit is playing.
+  - The arp's **Phase** and **Gate** take a spread, so they can change during a piece, and Rules has a Gate for any genre's arp. The arp's dials sit side by side.
+  - **Phase Music** has a quieter pad that comes and goes, and hand drums when percussion is turned on.
+  - **12-Bar Blues** shares one room: its instruments now have a similar amount of reverb.
+  - **Strum** is on the pad's own row in Rules.
+  - **Slow Blues** is no longer in the genre list. Links to it still open.
+  - A link can open a genre by its name: `ambi4.work/#genre=12-bar-blues`.
+  - Preset terms are written out in full beside Submit, and a preset can be taken down with one command when its maker asks.
+  - Fixed: a track changed in Rules and then set back to the genre's own voice kept the changed one.
+  - The frozen sound digests of 12-Bar Blues, Slow Blues and Phase Music moved on purpose. No other genre or preset changed.
+
 - [x] **27.0 beta 20: Phase Music**
   - A new genre, **Phase Music**: one pattern on two marimbas, one a shade slower, so they drift apart and come back together over a held chord.
   - **Arp figure** (Rules, Line-up, more, Arp process) gives any genre one pattern for its arp to play throughout: its rate, direction, octaves and steps.
