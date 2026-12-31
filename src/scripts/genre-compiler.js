@@ -166,7 +166,6 @@
  * and wrapping it round (puts a downbeat kick on beat 4½ of a 7/8 bar).
  */
 
-import { cleanEnding, cleanIntro } from './ending.js';
 import {
   AUTO_THRESHOLDS,
   BASS_POCKET,
@@ -1036,17 +1035,6 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
     if (over.changes === null) delete essence.chordLanguage.changes;
     else essence.chordLanguage.changes = cleanChanges(over.changes);
   }
-  // How a piece ends, or null for the plain close again.
-  if (over.ending === null || cleanEnding(over.ending)) {
-    essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
-    if (over.ending === null) delete essence.chordLanguage.ending;
-    else essence.chordLanguage.ending = cleanEnding(over.ending);
-  }
-  if (over.intro === null || cleanIntro(over.intro)) {
-    essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
-    if (over.intro === null) delete essence.chordLanguage.intro;
-    else essence.chordLanguage.intro = cleanIntro(over.intro);
-  }
   if (Array.isArray(over.substitutionRules)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     essence.chordLanguage.substitutionRules = over.substitutionRules;
@@ -1165,9 +1153,6 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
       // 27.0 beta 5: the bars before the track may enter, over its staged turn.
       const entersAt = numberOr(spec.entersAt, undefined);
       if (entersAt !== undefined) clean.entersAt = Math.round(clamp(entersAt, ...ENTERS_AT_RANGE));
-      // How many pieces in a hundred the track sits out.
-      const sitsOut = numberOr(spec.sitsOut, undefined);
-      if (sitsOut !== undefined) clean.sitsOut = clamp(sitsOut, 0, 1);
       // The kit's tab rules ride through like the voice rule; the engine's
       // sanitiser holds their pools to the tabs the compiled kit has.
       for (const key of KIT_RULE_KEYS) {
@@ -1230,8 +1215,6 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
     partial.harmony.seed = makeChanges(changes, seededStream(Math.floor(rng() * 4294967296))).map(writtenSlot);
     partial.harmony.changes = changes;
   }
-  if (cleanIntro(language.intro)) partial.harmony.intro = cleanIntro(language.intro);
-  if (cleanEnding(language.ending)) partial.harmony.ending = cleanEnding(language.ending);
   // v0.0.316: a genre may say how its loop MOVES. Without a rule the hook's
   // own mutation can walk any slot onto any degree, which is how Lofi Beats'
   // I-vi-ii-V turned up a Bm7b5 one bar in a few hundred: lofi's loop is the
@@ -1351,12 +1334,6 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
     if (name === 'percussion' && kit) track.sequencers = kit;
     if (Object.keys(track).length) tracks[name] = track;
   }
-  // A track that sits some pieces out, each on its own draw. Last of all, and
-  // only where a genre asks, so no other draw moves.
-  for (const name of TRACK_ORDER) {
-    const chance = isObject(perTrack[name]) ? clamp(numberOr(perTrack[name].sitsOut, 0), 0, 1) : 0;
-    if (chance > 0 && rng() < chance) tracks[name] = { ...(tracks[name] || {}), state: 'off' };
-  }
   reachAutoTracks(tracks, perTrack, partial.structure, partial.complexity);
   if (Object.keys(tracks).length) partial.tracks = tracks;
 
@@ -1411,7 +1388,7 @@ function reachAutoTracks(tracks, perTrack, structure, complexity) {
   if (reach > peak) return; // a genre already at the calm end: nothing to reach
   for (const name of TRACK_ORDER) {
     const spec = isObject(perTrack[name]) ? perTrack[name] : null;
-    if (!spec || spec.state !== 'auto' || spec.autoThreshold !== undefined || tracks[name]?.state === 'off') continue;
+    if (!spec || spec.state !== 'auto' || spec.autoThreshold !== undefined) continue;
     const rung = AUTO_THRESHOLDS[name];
     if (!Number.isFinite(rung) || rung <= peak) continue;
     tracks[name] = { ...(tracks[name] || {}), autoThreshold: Math.max(0, reach) };

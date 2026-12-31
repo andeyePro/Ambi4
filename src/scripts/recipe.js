@@ -155,8 +155,6 @@ export const RECIPE_FIELDS = Object.freeze([
   // The song form the chords are made from as the piece plays. Sparse: only on
   // a piece whose chords are made from one; the loop above is what it opens on.
   { path: 'harmony.changes', label: 'Song form', kind: 'json' },
-  { path: 'harmony.intro', label: 'Intro', kind: 'json' },
-  { path: 'harmony.ending', label: 'Ending', kind: 'json' },
   { path: 'harmony.rhythm', label: 'Harmonic rhythm', kind: 'enum' },
   // Chord length in beats — sparse: absent (bar-level harmony) on every piece
   // that does not ask for it; when present it governs the harmonic rhythm.

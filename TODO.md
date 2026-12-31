@@ -19,7 +19,7 @@ drawn notes under swing, Save or share in the transport.
 Still to build:
 
 - [ ] The double bass's and acoustic kit's own numbers (each harmonic's level and ring, each drum mode) cannot be read or changed in the app. Show them, editable.
-- [x] An electric piano, a drawbar organ and a guitar for 12-Bar Blues, each editable (27.0 beta 23). The genre no longer plays the guitar.
+- [ ] An electric piano, a drawbar organ and a guitar for 12-Bar Blues, each editable and measured against recordings.
 - [ ] Two tabs share one current setup, and the last write wins (saved lists merge).
 - [ ] Links do not pin track levels, so a later relevelling moves them.
 - [ ] Safari may forget the consent answer after about a week: owner to say if a

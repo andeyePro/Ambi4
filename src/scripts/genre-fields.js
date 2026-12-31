@@ -36,10 +36,6 @@
  *   chordLanguage.chordsAs             'scale' (or absent): chords stacked from
  *                                      the mode; 'written': as each symbol says
  *                                      ("bII7", "VI7b9"), rows and substitutions
- *   chordLanguage.intro                'V7 | IV7 | I7 IV7 | I7 V7': bars played
- *                                      before the genre's own chords begin
- *   chordLanguage.ending               { chords: 'I7 IV7 | I7 V7 | I7', slows }:
- *                                      the last bars when a piece finishes
  *   chordLanguage.changes              { parts, order, odds, shortest, fresh }: a song
  *                                      form and the odds of its rules
  *                                      (chord-changes.js), in place of the rows;
@@ -52,7 +48,7 @@
  *                                      only whether EVERY name is holdOne/longShort
  *   grooveGrammar.pocketMs             [lo, hi] milliseconds
  *   instrumentation.perTrack.<track>   { state, voice, level, randomness,
- *                                      autoThreshold, entersAt (bars), sitsOut 0..1,
+ *                                      autoThreshold, entersAt (bars),
  *                                      voiceRule, grooveRule (bass),
  *                                      walking, walkingSlide, walkingSkips,
  *                                      walkingHolds, walkingGhosts, walkingTriplets
@@ -100,8 +96,6 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.chordLanguage.modeNumerals',
   'essence.chordLanguage.chordsAs',
   'essence.chordLanguage.changes',
-  'essence.chordLanguage.intro',
-  'essence.chordLanguage.ending',
   'essence.chordLanguage.extensionBias',
   'essence.chordLanguage.harmonicRhythm',
   'essence.chordLanguage.hookRule',
@@ -115,7 +109,6 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.randomness',
   'essence.instrumentation.perTrack.*.autoThreshold',
   'essence.instrumentation.perTrack.*.entersAt',
-  'essence.instrumentation.perTrack.*.sitsOut',
   // The per-track RULES (Now / Chance / Pool), each set in its own editor.
   'essence.instrumentation.perTrack.*.voiceRule',
   'essence.instrumentation.perTrack.*.grooveRule',

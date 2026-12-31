@@ -257,8 +257,6 @@ export function buildRecipeSheet(ctx) {
   if (h.seed && h.seed.some((slot) => slot.bars)) {
     add('Bars each', h.seed.map((slot) => slot.bars ?? 'as Chord length says').join(' '), { sel: '.progression-input' });
   }
-  if (h.intro) add('Intro', h.intro, { rules: true, sel: '#genre-rules-intro' });
-  if (h.ending) add('Ending', `${h.ending.chords}${h.ending.slows > 0 ? `, slowing ${Math.round(h.ending.slows * 100)}%` : ''}`, { rules: true, sel: '#genre-rules-ending' });
   if (h.changes) {
     const { parts, order, odds, shortest, fresh } = h.changes;
     const go = (sel) => ({ rules: true, sel });

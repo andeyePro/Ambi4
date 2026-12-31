@@ -2,13 +2,6 @@
 
 ## 2026-12-31
 
-- [x] **27.0 beta 25: intros, endings, and players who sit out**
-  - **Intro**, a new line in Rules for any genre: bars of chords played once before the piece's own begin.
-  - **Ending**, beside it: the chords a piece finishes on, such as I7 IV7 | I7 V7 | I7, and **Slows**, how much the band slows down before the last one. Press Finish and the band plays those bars, then everyone lands on the last chord together. A genre with none written closes as before.
-  - **Sits out**, a new dial on every track's row in Rules: how many new pieces leave that track off.
-  - **12-Bar Blues** opens with four bars from the V chord: lead and chords first, then the bass, then the drums as the twelve bars start. It ends on a turnaround. Its lead is an electric piano (50%), a drawbar organ (40%) or a synth (10%). An arp joins in 70% of pieces, on electric piano, organ or marimba, and the chords are played by the synth, the organ or the electric piano, or by nobody in 20%.
-  - The frozen sound digests of 12-Bar Blues moved on purpose. No other genre or preset changed.
-
 - [x] **27.0 beta 24: plain names for the new instruments**
   - The new electric piano is called **Electric piano**, with no maker's name. Nothing sounds different.
 

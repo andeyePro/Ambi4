@@ -14,8 +14,6 @@
         {"value": "I7 I7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7", "weight": 1},
         {"value": "I7 IV7 I7 I7 IV7 IV7 I7 I7 V7 IV7 I7 V7", "weight": 1}
       ],
-      "intro": "V7 | IV7 | I7 IV7 | I7 V7",
-      "ending": {"chords": "I7 IV7 | I7 V7 | I7", "slows": 0.25},
       "substitutionRules": [],
       "extensionBias": 0.55,
       "harmonicRhythm": [{"value": 1, "weight": 1}],
@@ -35,18 +33,10 @@
           "level": 0.34,
           "randomness": 0.1,
           "stabs": ["x-----x---------", "x-----x-----x---"],
-          "sitsOut": 0.2,
-          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "polysaw", "weight": 3}, {"id": "drawbar", "weight": 2}, {"id": "epiano", "weight": 2}]},
+          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "polysaw", "weight": 1}]},
           "strum": 22
         },
-        "arp": {
-          "state": "on",
-          "voice": "epiano",
-          "level": 0.3,
-          "randomness": 0.2,
-          "sitsOut": 0.3,
-          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 3}, {"id": "drawbar", "weight": 2}, {"id": "marimba", "weight": 2}]}
-        },
+        "arp": {"state": "off", "voice": "muted", "level": 0.3, "randomness": 0.2},
         "melody": {
           "state": "on",
           "voice": "epiano",
@@ -54,7 +44,7 @@
           "randomness": {"min": 0.25, "max": 0.45},
           "entersAt": 0,
           "scaleCents": [0, 300, 500, 600, 700, 1000], "restBars": 2, "listens": 0.8,
-          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 5}, {"id": "drawbar", "weight": 4}, {"id": "sync", "weight": 1}]},
+          "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 4}, {"id": "drawbar", "weight": 3}, {"id": "sync", "weight": 2}, {"id": "electric", "weight": 1}]},
           "motifRule": {"chance": 0.35, "when": "phrase", "order": "weight", "pool": null}
         },
         "bass": {
@@ -62,7 +52,7 @@
           "voice": "double",
           "level": 0.6,
           "randomness": 0.3,
-          "entersAt": 2,
+          "entersAt": 0,
           "walking": 1,
           "walkingSlide": 0.4,
           "walkingSkips": 0.12,
@@ -77,7 +67,7 @@
           "voice": "acoustic",
           "level": 0.42,
           "randomness": 0.15,
-          "entersAt": 4,
+          "entersAt": 0,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "acoustic", "weight": 1}]}
         }
       },
@@ -89,9 +79,7 @@
             "filter": {"type": "lowpass", "cutoff": 1700, "q": 0.8, "envAmount": 0.5},
             "adsr": {"attack": 0.004, "decay": 0.28, "sustain": 0.18, "release": 0.12},
             "sends": {"reverb": 0.3, "delay": 0}
-          },
-          "drawbar": {"organ": {"rotary": "slow", "rotaryDepth": 0.8}, "sends": {"reverb": 0.3, "delay": 0}},
-          "epiano": {"tine": {"treble": 4}, "sends": {"reverb": 0.3, "delay": 0}}
+          }
         },
         "melody": {
           "epiano": {
@@ -107,12 +95,11 @@
             "filter": {"type": "lowpass", "cutoff": 1800, "q": 1.1, "envAmount": 0},
             "adsr": {"attack": 0.012, "decay": 0.5, "sustain": 0.55, "release": 0.16},
             "sends": {"reverb": 0.3, "delay": 0}
+          },
+          "electric": {
+            "electric": {"treble": 6, "drive": 0.15},
+            "sends": {"reverb": 0.3, "delay": 0}
           }
-        },
-        "arp": {
-          "epiano": {"tine": {"treble": 4}, "sends": {"reverb": 0.3, "delay": 0}},
-          "drawbar": {"organ": {"rotary": "slow", "rotaryDepth": 0.8}, "sends": {"reverb": 0.3, "delay": 0}},
-          "marimba": {"sends": {"reverb": 0.3, "delay": 0}}
         },
         "bass": {"double": {"sends": {"reverb": 1, "delay": 0}}},
         "percussion": {"acoustic": {"sends": {"reverb": 0.3, "delay": 0}}}
