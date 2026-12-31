@@ -24,6 +24,10 @@
  * do (see docs/engine-v2-contract.md § v25 addendum):
  *
  *   essence.bpm, essence.swing         [lo, hi] numbers
+ *   essence.loosens                    { from: 0..1, bars: 0..32 }: the share of its
+ *                                      randomness a piece opens with, and the bars
+ *                                      after its last player comes in to reach it all
+ *                                      (beside Intro and ending)
  *   essence.timeSignatures, .modes,
  *   chordLanguage.harmonicRhythm,
  *   essence.energyArc                  [{ value, weight }] (a bare value = weight 1)
@@ -55,7 +59,7 @@
  *                                      autoThreshold, entersAt (bars), sitsOut 0..1,
  *                                      spreadSteps (bars; Line-up "more": Spreads),
  *                                      voiceRule, grooveRule (bass),
- *                                      walking, walkingSlide, walkingSkips,
+ *                                      walking, walkingFigure, walkingSlide, walkingSkips,
  *                                      walkingHolds, walkingGhosts, walkingTriplets
  *                                      (bass, 0..1; Line-up row's Walk dial and
  *                                      "more": Walking bass),
@@ -96,6 +100,7 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.energyArc',
   'essence.dissonanceRange',
   'essence.densityBias',
+  'essence.loosens',
   'essence.chordLanguage.progressionGrammar',
   'essence.chordLanguage.substitutionRules',
   'essence.chordLanguage.modeNumerals',
@@ -122,6 +127,7 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.voiceRule',
   'essence.instrumentation.perTrack.*.grooveRule',
   'essence.instrumentation.perTrack.*.walking',
+  'essence.instrumentation.perTrack.*.walkingFigure',
   'essence.instrumentation.perTrack.*.walkingSlide',
   'essence.instrumentation.perTrack.*.walkingSkips',
   'essence.instrumentation.perTrack.*.walkingHolds',
@@ -131,6 +137,7 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.scaleCents',
   'essence.instrumentation.perTrack.*.restBars',
   'essence.instrumentation.perTrack.*.listens',
+  'essence.instrumentation.perTrack.*.fromBass',
   'essence.instrumentation.perTrack.*.stabs',
   'essence.instrumentation.perTrack.*.strum',
   'essence.instrumentation.perTrack.*.motifRule',

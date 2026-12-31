@@ -126,7 +126,12 @@ History audit and UX brief: tracked privately. Dial plan: `docs/dial-control-pla
 
 
 ## Opened by the v0.0.319 sweep, 2026-12-18
-- [ ] **The kit's full-strength hits are over the peak its browser check allows** — `tests/band-instruments-drive.mjs` reads 0.71 (kick), 0.55 (snare) and 0.66 (hats) against a 0.26 ceiling. It read the same on beta 25. Find out whether the ceiling is out of date or the drums are too hot before moving either.
+- [x] **The kit's full-strength hits are over the peak its browser check allows** — the ceiling was wrong for a struck drum: at velocity 0.7 the snare is 0.8 dB and the hats 2.4 dB louder to an ear than the loudest other kit's, though their peaks are several times higher. The check now holds loudness beside the other kits, and a peak of 0.75.
+- [ ] **The Acoustic kit's kick is 12 dB louder than any other kit's, and its hats 13 dB at full strength** — measured while settling the line above (kick at velocity 0.7; at 1 it is 7 dB). Both are as they were made, and turning them down changes the balance of 12-Bar Blues, so it is the owner's to decide by ear. The check stops them getting hotter.
+- [ ] **The electric piano, drawbar organ and electric guitar open on the exponential attack that made the Double bass click** — `instrumentNote` in `engine-voices.js`. Measured, not heard: the cure is the same `open` and `rise`.
+- [ ] Picking a voice does nothing when its genre has its own settings for that voice, the loaded preset has none, and the voice being left was edited: `applyVoicePick` reads `settings.patches[id][pickedVoice]` after the last patch was cleared, and throws. Found 2026-12-31.
+- [ ] A track of your own on a drum kit gets a general editor, with no Noise, Pitch or Vary: `renderVoiceEditorBuild` looks the voice up by the track's id, not its voice set. Found 2026-12-31.
+- [ ] Without the worklet, and on the kits built from oscillators, a drum's skin drops 3 dB the moment Noise reaches 0: with no stereo noise beside it the panner treats it as mono. Found 2026-12-31.
 - [ ] Step-grid drawn notes still overlap under swing (the grid draws straight slots; the engine plays them swung).
 - [ ] 7/16 and 11/16 play unswung since v0.0.319 (no eighth inside their short beats): the owner may want sixteenth swing there.
 - [ ] The mono hand-over's 0.5 s (v0.0.317) is too short for texture/call by the 30 dB per 100 ms rule that set steals to 0.75 s.
@@ -971,7 +976,6 @@ critical path, and can run concurrently with any build version.**
 
 ## Should not be built
 
-- [!] Greyed (plus)/(pro) editor buttons — superseded by the "hidden until purchasable" owner rule (commit 60217c0)
 - [!] Bass on by default — attempted twice (v14 groove, v24 craft pass), failed the owner's listening verdict both times
 - [!] Simultaneous value-and-spread drag at exactly 45° — see the axis re-arm item in v0.0.35 for the reasoning; superseded rather than rejected outright
 

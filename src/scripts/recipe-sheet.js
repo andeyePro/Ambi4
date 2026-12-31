@@ -259,6 +259,7 @@ export function buildRecipeSheet(ctx) {
   }
   if (h.intro) add('Intro', h.intro, { rules: true, sel: '#genre-rules-intro' });
   if (h.ending) add('Ending', `${h.ending.chords}${h.ending.slows > 0 ? `, slowing ${Math.round(h.ending.slows * 100)}%` : ''}`, { rules: true, sel: '#genre-rules-ending' });
+  if (p.loosens) add('Loosens up', `opens at ${pct(p.loosens.from)}, all of it ${p.loosens.bars} ${p.loosens.bars === 1 ? 'bar' : 'bars'} after the last track is in`, { rules: true, sel: '#genre-rules-ending-ui [data-field="essence.loosens.from"] .knob' });
   if (h.changes) {
     const { parts, order, odds, shortest, fresh } = h.changes;
     const go = (sel) => ({ rules: true, sel });
@@ -326,7 +327,7 @@ export function buildRecipeSheet(ctx) {
       add('Groove pool', poolText(g.pool, g.order, grooveText, { empty: 'empty, the groove holds' }), inEditor('#groove-rule-pool'));
     }
     if (id === 'bass') {
-      for (const [key, name] of [['walking', 'Walk'], ['walkingSlide', 'Walk slide in'], ['walkingSkips', 'Walk skips'], ['walkingHolds', 'Walk holds'], ['walkingGhosts', 'Walk ghosts'], ['walkingTriplets', 'Walk triplets'], ['walkingListens', 'Bass listens']]) {
+      for (const [key, name] of [['walking', 'Walk'], ['walkingFigure', 'Walk figure'], ['walkingSlide', 'Walk slide in'], ['walkingSkips', 'Walk skips'], ['walkingHolds', 'Walk holds'], ['walkingGhosts', 'Walk ghosts'], ['walkingTriplets', 'Walk triplets'], ['walkingListens', 'Bass listens']]) {
         if (t[key] > 0) add(name, pct(t[key]), ctx.walking(key));
       }
     }
@@ -335,6 +336,7 @@ export function buildRecipeSheet(ctx) {
     if (id === 'melody') {
       if (t.scaleCents) add('Melody scale', scaleCentsWords(t.scaleCents), ctx.melodyScale());
       if (t.listens > 0) add('Melody listens', pct(t.listens), ctx.feel('listens'));
+      if (t.fromBass > 0) add('Melody from the bass', pct(t.fromBass), ctx.feel('fromBass'));
       if (t.restBars > 0) add('Leaves free', `${t.restBars} of every 4 bars`, ctx.feel('restBars'));
       const cell = rt.motif;
       add('Motif', cell ? `${MOTIF_SHAPES[cell.shape] || cell.shape} · ${cell.steps.join(' ')}, beats ${cell.beats.map(plain).join(' ')}, lengths ${cell.lengths.map(plain).join(' ')}`
