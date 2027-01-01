@@ -47,7 +47,7 @@ import {
   CHORD_QUALITIES, chordWords, isWrittenSlot, usualDegree, writtenName, writtenScaleSteps, writtenSlot, writtenStack,
 } from './written-chords.js';
 import { scaleCentsOf } from './melody-scales.js';
-import { chordBars, cleanEnding, cleanIntro, cleanLoosens } from './ending.js';
+import { chordBars, cleanEnding, cleanIntro, cleanLoosens, cleanPhraseForm, cleanTurns } from './ending.js';
 
 /**
  * The bass track's own settings, each 0..1 and absent for 0: `walking` is the
@@ -2965,8 +2965,9 @@ export const MOTIF_RULE_WHEN = Object.freeze(['phrase', 'section', 'piece']);
 /** The melody's own numbers, each with its most; absent for 0. `restBars`: how
  * many bars at the end of every four it leaves free. `listens`: how often a
  * note of it takes notice of the bass (listening.js). `fromBass`: how often a
- * new cell is made from the bass's figure. */
-export const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1, fromBass: 1 });
+ * new cell is made from the bass's figure. `leansIn`: in a phrase form, how
+ * often a note is led into by the one beside it. */
+export const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1, fromBass: 1, leansIn: 1 });
 /** The pad's: `strum`, the milliseconds between one note of a chord and the next. */
 export const PAD_FEEL = Object.freeze({ strum: 120 });
 export const STABS_MAX = 4;
@@ -3185,6 +3186,8 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
       const asked = scaleCentsOf(partial);
       const scaleCents = asked === undefined ? scaleCentsOf(baseTrack) : asked;
       if (scaleCents) track.scaleCents = scaleCents;
+      const form = cleanPhraseForm(partial && 'phraseForm' in partial ? partial.phraseForm : baseTrack.phraseForm);
+      if (form) track.phraseForm = form;
     }
     if (name === 'pad') {
       const stabs = cleanStabs(partial && 'stabs' in partial ? partial.stabs : baseTrack.stabs);
@@ -3201,6 +3204,10 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
     // inherits the stored value) decides what that number is.
     const autoThreshold = nullableNumber(partial, baseTrack, 'autoThreshold', [0, 1]);
     if (autoThreshold !== null) track.autoThreshold = autoThreshold;
+    // On Auto, the share of the bars it plays, taking turns with the others
+    // (turns.js) in place of the ladder. Sparse; 0 is the ladder.
+    const plays = TRACK_BY_ID.has(name) ? nullableNumber(partial, baseTrack, 'plays', [0, 1]) : null;
+    if (plays > 0) track.plays = plays;
     // 27.0 beta 5: how many bars into the piece the track may first sound,
     // over the engine's staged entry. Sparse, the same three-way answer.
     // Built-ins only: the Rules panel, where it is set, has no row for the rest.
@@ -3951,6 +3958,8 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
   {
     const loosens = at('loosens') === null ? null : cleanLoosens(at('loosens')) ?? cleanLoosens(from.loosens);
     if (loosens) out.loosens = loosens;
+    const turns = at('turns') === null ? null : cleanTurns(at('turns')) ?? cleanTurns(from.turns);
+    if (turns) out.turns = turns;
   }
   // Polish (Glue and Tone) — sparse the same way: present only while a field
   // is off its zero, and holding only the fields that are. null clears the
@@ -4116,6 +4125,7 @@ function copyParams(params, order = TRACK_ORDER) {
     routing: (params.routing || []).map((edge) => ({ ...edge })),
     lfo1: { ...(params.lfo1 || { bars: 4 }) },
     ...(params.loosens ? { loosens: { ...params.loosens } } : {}),
+    ...(params.turns ? { turns: { ...params.turns } } : {}),
     // A manifest is an object inside the entry: a spread of the entry alone
     // would hand its dials out by reference.
     userTracks: params.userTracks.map((entry) => (entry.manifest
@@ -7216,6 +7226,31 @@ export function createEngine(initialParams, options = {}) {
   let chordStartBar = 0; // the bar the chord sounding began in
   let lastChordBar = 0; // the bar the latest chord began in, half way through or not
   let bassRerolls = 0;   // times the bass has been re-rolled
+  let turnsTaken = null; // turns.js's own account of who has played how much,
+  let turnPlayers = null; // and who of them plays in this bar
+  /** Who of the tracks that take turns is in, from this bar on. */
+  function takeTurns() {
+    const tracks = params.tracks;
+    const taking = trackOrder().filter((name) => tracks[name].state === 'auto' && tracks[name].plays);
+    if (!taking.length || !players) { turnPlayers = null; return; }
+    if (turnPlayers && pieceHeld()) return;
+    bassStream();
+    turnsTaken ??= players.makeTurns((key) => seededWalkDraw(bassSeed, `turns|${key}`));
+    const loop = hook?.bars ? hook.bars.reduce((sum, bars) => sum + bars, 0) : (hook?.degrees.length ?? 0) * params.harmony.rhythm;
+    const bars = Number.isInteger(loop) && loop >= 4 ? loop : 16;
+    const intro = introBars();
+    // Everyone has come in, and the loop has come round, before anyone rests.
+    const last = Math.max(...taking.map(stageBarOf));
+    turnPlayers = turnsTaken.at(currentBarNumber, {
+      tracks: taking.map((name) => ({ name, share: tracks[name].plays })),
+      turns: params.turns ?? { min: 4, max: 12 },
+      loop: bars,
+      from: intro + Math.max(0, Math.ceil((last - intro) / bars)) * bars,
+      least: Math.max(0, 2 - trackOrder().filter((name) => tracks[name].state === 'on').length),
+    });
+  }
+  /** How many bars the intro has. */
+  const introBars = () => (params.harmony.intro ? chordBars(params.harmony.intro).length : 0);
   let walkedRoot = null; // the root of the last bar walked on one chord, and how
   let walkedBars = 0;    // many bars before it had the same
   /** The bass's figure for a bar of `count` beats: the same one all piece long. */
@@ -8519,6 +8554,7 @@ export function createEngine(initialParams, options = {}) {
       ? currentSection.tracks[name] : undefined;
     if (inSection === 'on') return true;
     if (inSection === 'off') return false;
+    if (params.tracks[name].plays) return !turnPlayers || turnPlayers.has(name);
     return autoActiveTracks(sectionIntensity(), params.complexity,
       trackOrder(), autoThresholdFor).includes(name);
   }
@@ -11981,7 +12017,7 @@ export function createEngine(initialParams, options = {}) {
     const { fromBass } = params.tracks.melody;
     if (fromBass > 0 && rng() < fromBass && players) {
       built = players.cellFromFigure({
-        figure: bassFigure(bar.starts.length), starts: bar.starts, length: barBeats, steps: players.rungSteps(melodyScale()), own: Boolean(melodyScale()), random: rng,
+        figure: bassFigure(bar.starts.length), starts: bar.starts, length: barBeats, steps: players.rungSteps(melodyScale()), own: melodyScale()?.every((note) => Math.abs(note - 4) >= 0.5), random: rng,
       });
     }
     let cell = built;
@@ -12082,6 +12118,14 @@ export function createEngine(initialParams, options = {}) {
     if (!motif) {
       establishMotif();
       phraseBar = 0;
+      return;
+    }
+    const form = params.tracks.melody.phraseForm;
+    if (form && players) {
+      // A form is laid along the chord loop, so its clock is the bar itself.
+      const at = currentBarNumber - introBars();
+      phraseBar = ((at % PHRASE_BARS) + PHRASE_BARS) % PHRASE_BARS;
+      if (at > 0 && at % (PHRASE_BARS * form.length) === 0 && !held.has('melody')) completeMelodyPhrase(intensity);
       return;
     }
     // A held melody loops the phrase it is on rather than moving the cell on.
@@ -13355,6 +13399,11 @@ export function createEngine(initialParams, options = {}) {
     // Before the piece has loosened up the cell mostly comes back as it was.
     const loose = loosened();
     if (loose < 1 && rng() >= loose) return 'repeat';
+    return motifOp();
+  }
+
+  /** A development of the cell, by the motif rule's pool or the engine's own mix. */
+  function motifOp() {
     // The motif rule's Pool, when it names one, is the whole development
     // policy for bars 1.. of the phrase (bar 0 stays the statement): by
     // weight, or the next op in turn; an empty pool states the cell plain.
@@ -13525,6 +13574,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function planMelody(intensity) {
     if (isManual('melody')) return planMelodyManual();
+    if (params.tracks.melody.phraseForm && players && motif) return planLead(intensity);
     const lastSung = lastSungBar();
     if (!motif || phraseBar > lastSung) return emptyMelodyPlan();
     const op = phraseOp();
@@ -13550,6 +13600,58 @@ export function createEngine(initialParams, options = {}) {
       }
     }
     return planMelodyCell(op, intensity, spread, density);
+  }
+
+  let leadLast = null; // the step the phrase's last bar ended on,
+  let leadOctave = 0;  // and the octave the phrase is sung in
+  /** Where the bar stands in a phrase form: its phrase's place, letter, and the bar of it. */
+  function formAt() {
+    const form = params.tracks.melody.phraseForm;
+    const at = Math.floor((currentBarNumber - introBars()) / PHRASE_BARS);
+    const place = ending ? form.length - 1 : ((at % form.length) + form.length) % form.length;
+    return { place, letter: form[place], closes: place === form.length - 1, again: form.indexOf(form[place]) < place };
+  }
+
+  /** A bar of a melody in phrases: lead-line.js writes it, and this is how it is played. */
+  function planLead(intensity) {
+    const { letter, closes, again } = formAt();
+    const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
+    const own = melodyScale() ?? bar.scale;
+    const sung = PHRASE_BARS - (params.tracks.melody.restBars ?? 0);
+    const spread = trackRandomness('melody');
+    // A phrase said again is now and then turned a little, as the cell is in any melody.
+    const op = phraseBar % 2 === 0 && phraseBar < sung && again && rng() < spread * 1.5 ? motifOp() : 'repeat';
+    const notes = players.leadBar({
+      cell: developMotif(motif, op, { beatsPerBar: barBeats, scaleLength: own.length, rng }),
+      letter, closes, sung, k: phraseBar, last: leadLast, scale: own, beats: barBeats,
+      leans: clamp((params.tracks.melody.leansIn ?? 0) * trackDensity('melody'), 0, 1),
+      random: seededStream(walkHash('lead', motifKey(motif), letter, phraseBar)),
+      chord: (beat) => {
+        const chord = chordAtBeat(beat);
+        const seventh = chord.extension > (chord.written ? -1 : 0);
+        const tones = (seventh ? [0, 2, 4, 6] : [0, 2, 4])
+          .map((up) => scaleDegreeToMidi(chord.degree + up, scaleOf(chord, bar.mode, bar.scale), 0, 4) % 12);
+        return { tones, root: tones[0] };
+      },
+    }).map(({ beat, step, length, role }) => {
+      const stray = role === 'main' ? dissonanceDraw('melody') : 0;
+      return {
+        beat,
+        degree: stray && !stray.chromatic ? step + stray.dir : step,
+        bend: stray && stray.chromatic ? stray.dir : 0,
+        duration: length,
+        // The first note says where the idea starts; a note leaned on is half a note.
+        velocity: (role === 'lean' ? 0.48 : role === 'end' ? 0.7 : beat === 0 ? 0.76 : 0.64) * (0.75 + intensity * 0.3) * velocityJitter('melody'),
+        pan: between(-0.25, 0.25, rng) + panSpread('melody'),
+        nudge: timingNudge('melody'),
+        own,
+        source: role === 'lean' ? 'grace' : role === 'end' ? 'cadence' : stray ? 'lean' : 'motif',
+        sure: !stray,
+      };
+    });
+    if (notes.length) leadLast = notes.at(-1).degree;
+    if (phraseBar === 0) leadOctave = octaveWander('melody');
+    return { motifDerived: notes.length > 0, notes, octave: leadOctave, op };
   }
 
   /** The bar planMelody decided to play: its development, ornaments and leans. */
@@ -14413,6 +14515,7 @@ export function createEngine(initialParams, options = {}) {
     // round, so the section — and every activity decision the section drives —
     // repeats with the material rather than sliding out from under it.
     structureBar = once('structureBar', () => structureBar);
+    takeTurns();
 
     const preset = resolveStructure(params.structure, params.complexity, params.customStructure);
     // Keyed on block count + labels only: dragging a block's intensity (or
@@ -14710,7 +14813,8 @@ export function createEngine(initialParams, options = {}) {
     // no such length — the lane IS the material and it is bar-anchored — so it
     // freezes as one plan that repeats every bar.
     melodyPlan = isActive('melody')
-      ? planFor('melody', isManual('melody') ? undefined : phraseBar,
+      ? planFor('melody', isManual('melody') ? undefined
+        : params.tracks.melody.phraseForm ? phraseBar + PHRASE_BARS * formAt().place : phraseBar,
         () => planMelody(intensity)) : emptyMelodyPlan();
     melodyShift = melodyOctave(melodyPlan);
     hearEachOther();
@@ -15948,6 +16052,8 @@ export function createEngine(initialParams, options = {}) {
       grooveRedraws = 0;
       // A new performance seeds the groove's own stream afresh (bassStream).
       bassRng = null;
+      turnsTaken = null;
+      turnPlayers = null;
       changesRng = null;
       changesComing = null;
       grooveSectionMoment = false;

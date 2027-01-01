@@ -381,6 +381,8 @@ function sketchbookMigrated() {
  * 27.0 beta 29: genre:blues alone, on purpose: its bass keeps a figure, its
  * melody comes from it, and the piece loosens up.
  *
+ * 27.0 beta 31: genre:blues alone, on purpose: its tracks take turns, its melody
+ * is in phrases and a little quieter.
  * 27.0 beta 30: genre:blues alone, on purpose: its Levels are balanced afresh, and its
  * organ chords play an octave up.
  */
@@ -399,7 +401,7 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:dawn-song': 'd8b3cc6f965ab2e2e4a74c88cd40085bc530e07223d1e827b4e47354ef535b08',
   'genre:acid-jazz': '35ae80770f3b8a1cfdd89ed61f83abab40f3c5e551551bde5fc6fb973bfefc1d',
   'genre:ambient': 'd389543d40f8b2c4e8e3d00cd8fc83b299163935b73e06cbd47a4d66f799a6d8',
-  'genre:blues': '4c17aa883c76c517a9cb874267bb3353792e557998f263960e12d03acb914a8c',
+  'genre:blues': 'cf44cf375912680d9cc0c640215b0f51848a9b6b4cc53dff61c6eecc409c3352',
   'genre:phase-music': '3dbb41e7f8ddcd1dfa1684205c4e74ec1ab8bf46933acc64448dc630dfa926a9',
   'genre:slow-blues': '964754e6bbebc8df73c4f0e950d6bfc6ea7f2f055da6644e5c6241340e916c9d',
   'genre:bossa': '6a2f5f73ddf330423fc8464fafbbc16ae637b729174a2b069d7bf15796ed01fc',

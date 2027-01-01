@@ -28,6 +28,8 @@
  *                                      randomness a piece opens with, and the bars
  *                                      after its last player comes in to reach it all
  *                                      (beside Intro and ending)
+ *   essence.turns                      { min, max } bars, in fours: how long the tracks
+ *                                      with a `plays` play or rest (the same place)
  *   essence.timeSignatures, .modes,
  *   chordLanguage.harmonicRhythm,
  *   essence.energyArc                  [{ value, weight }] (a bare value = weight 1)
@@ -56,7 +58,9 @@
  *                                      only whether EVERY name is holdOne/longShort
  *   grooveGrammar.pocketMs             [lo, hi] milliseconds
  *   instrumentation.perTrack.<track>   { state, voice, level, randomness,
- *                                      autoThreshold, entersAt (bars), sitsOut 0..1,
+ *                                      autoThreshold, entersAt (bars), sitsOut 0..1, plays
+ *                                      0..1 (its share of the bars, on Auto),
+ *                                      phraseForm "AAB" and leansIn 0..1 (melody),
  *                                      spreadSteps (bars; Line-up "more": Spreads),
  *                                      voiceRule, grooveRule (bass),
  *                                      walking, walkingFigure, walkingSlide, walkingSkips,
@@ -101,6 +105,7 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.dissonanceRange',
   'essence.densityBias',
   'essence.loosens',
+  'essence.turns',
   'essence.chordLanguage.progressionGrammar',
   'essence.chordLanguage.substitutionRules',
   'essence.chordLanguage.modeNumerals',
@@ -121,6 +126,9 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.randomness',
   'essence.instrumentation.perTrack.*.autoThreshold',
   'essence.instrumentation.perTrack.*.entersAt',
+  'essence.instrumentation.perTrack.*.plays',
+  'essence.instrumentation.perTrack.*.phraseForm',
+  'essence.instrumentation.perTrack.*.leansIn',
   'essence.instrumentation.perTrack.*.sitsOut',
   'essence.instrumentation.perTrack.*.spreadSteps',
   // The per-track RULES (Now / Chance / Pool), each set in its own editor.

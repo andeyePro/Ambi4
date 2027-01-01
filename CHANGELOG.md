@@ -8,7 +8,16 @@
   - The notes and the sound are the same. Each voice was played both ways, and what differs is at least 80 dB below the note. Computers and other phones play as before.
   - The ⓘ beside **Processor** shows how much music is ready, the least there has been, and how often it ran out. To compare, add `?sound=direct` or `?sound=ahead` to the address.
 
-- [x] **27.0 beta 31: the lock screen's Pause pauses**
+- [x] **27.0 beta 31: 12-Bar Blues keeps its whole band, and the lead has something to say**
+  - **Every 12-Bar Blues has all five players.** The bass starts, then the drums, the lead and, by the ninth bar, the arp; everyone is in by the thirteenth. Beta 29 left somebody out of about half the pieces, the arp out of three in ten. That was wrong and is gone.
+  - After that the drums, lead, arp and chords come and go, four, eight or twelve bars at a time, always where a phrase starts. One tends to leave as another comes in. The arp plays about three quarters of the time, the drums more, the chords a little over half and the lead a little under half. The bass always plays.
+  - **Plays**, a new dial on each row of the Line-up in Rules, for any genre: how much of the piece a track on Auto plays. **Turns**, beside Intro and ending: how long each turn lasts.
+  - A track on **Auto** that is waiting its turn now has "rests" beside its name, and its tooltip says how much it plays. It used to look almost the same as one that was playing.
+  - **The lead** makes a short line from the bass's figure, says it, says it again over the next chord, then answers it and comes home. Beta 30's leapt about, rarely said anything twice and left its blue notes hanging. Now it moves mostly by step, lands on the chord, and the blue third and flat fifth lead into the next note.
+  - The order of a melody's phrases, such as AAB, is a box on the melody's row in Rules, and **Leans in** beside it is how often a note is led into. Both work in any genre. **Blues, major and minor mixed** is a new melody scale.
+  - The lead is a little quieter beside the arp.
+  - A link that uses any of this tells an older version it is newer. The frozen sound digest of 12-Bar Blues moved on purpose. No other genre or preset changed.
+  - For a first visit the page is no bigger: the share link's version stamp and the line beside Submit are fetched after the page is up.
   - On an iPhone, **Pause on the lock screen**, in Control Center or on a headset crackled and the music played on. Safari puts the sound to sleep itself and tells the page nothing; Ambi4 took that for a fault and woke it again at once. Now the piece pauses, the page says so, and Play in either place picks it up where it was.
   - **A phone call or Siri** is no longer argued with. The piece waits, and comes back once when the call is over. If the sound is taken away again straight after, it stays paused until you press Play.
   - Coming back to the page during a call no longer builds the sound again from nothing.
@@ -1233,7 +1242,6 @@
   Suites green: engine 222, voices 283, knob/scope 106, visualiser 45, blocks 41, governor 12,
   prefs 22, share-name 13, genre 29, tutorial 8+8, page-boot.
 
-
 - [x] **v0.0.35 — the two randomness dials come apart, and share links learn their own version** —
   Three things, all of them things that were quietly wrong.
 
@@ -1275,7 +1283,6 @@
   `docs/dial-control-plane-plan.md`; the share-versioning gap above was its most serious catch.
   All suites green: engine 222, voices 283, knob/scope 106, visualiser 45, blocks 41,
   governor 12, prefs 22, share-name 13, genre 29, tutorial 8+8, page-boot.
-
 
 ## 2026-07-25
 

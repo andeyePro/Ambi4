@@ -5,3 +5,5 @@
 export * from './walking-bass.js';
 export * from './listening.js';
 export { createLeveller } from './loudness.js';
+export * from './turns.js';
+export * from './lead-line.js';

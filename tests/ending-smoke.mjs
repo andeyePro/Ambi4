@@ -48,6 +48,8 @@ test('12-Bar Blues ends on its turnaround, slowing, and everyone lands together'
     const params = compileGenre(BLUES, { rng: mulberry(seed) });
     params.tracks.pad.state = seed % 3 ? 'on' : 'off';
     params.tracks.arp.state = seed % 2 ? 'on' : 'off';
+    // Nobody resting when the end comes.
+    for (const track of ['melody', 'percussion']) params.tracks[track].state = 'on';
     const from = 8 + seed;
     const { bars, chords, notes } = await run(params, from, seed);
     const last = notes.filter((n) => n.source === 'closing');
@@ -103,7 +105,7 @@ test('Sits out: that share of pieces leave the track off, each track by itself',
   const genre = structuredClone(BLUES);
   Object.assign(genre.essence.instrumentation.perTrack.pad, { sitsOut: 0.2 });
   Object.assign(genre.essence.instrumentation.perTrack.arp, { sitsOut: 0.3 });
-  for (const track of ['melody', 'percussion']) delete genre.essence.instrumentation.perTrack[track].sitsOut;
+  for (const row of Object.values(genre.essence.instrumentation.perTrack)) row.state = 'on';
   for (let seed = 1; seed <= 3000; seed += 1) {
     const { pad, arp, melody } = compileGenre(genre, { rng: mulberry(seed) }).tracks;
     count.pad += pad.state === 'off'; count.arp += arp.state === 'off'; count.both += pad.state === 'off' && arp.state === 'off';

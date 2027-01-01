@@ -173,6 +173,7 @@ node tests/listening-fixes-smoke.mjs  # hidden genres stay on their own instrume
 node tests/stop-tail-smoke.mjs       # Stop, Finish and Pause then Stop: nothing of the old piece is left to sound in the next
 node tests/tiny-dial-page.mjs        # on the built page: Undo from a tiny dial, a Recipe line's highlight let go
 node tests/blues-smoke.mjs  # a melody scale in cents, bars left free, a chord rhythm, and 12-Bar Blues bar by bar
+node tests/turns-lead-smoke.mjs    # tracks that take turns and a melody in phrases, over twenty long pieces
 node tests/walking-bass-smoke.mjs  # the walking bass: the line over thousands of seeds, and in the engine
 node tests/feel-smoke.mjs          # swung takes, triplets, slowdowns under a slur, the arp grid under Auto, Enters
 node tests/knobscope-smoke.mjs     # knob.js + scope.js
@@ -290,6 +291,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | finish-outro-render-drive | Finish pressed mid-chord on Far Rain, Ambient and Lofi Beats, Stop on Far Rain, and Play pressed in Far Rain's ending (the outro's notes must fade, not cut), with a meter on EVERY note: no sounding note falls more than 30 dB in 100 ms until the piece has ended (the 50 ms cancel is ~130), the closing bar within a bar of the press, finished 8.6 s after it; ~2 min |
 | long-render-drive | the real page and engine rendered OFFLINE for eight minutes (Far Rain, Lofi Beats, Synthwave; Energy 0-100 and Change Never/Often typed into the dials mid-play): no lone step in the output that no track accounts for, none in any track outside a drum's noise burst, and a canary step that must be found; ~50 s |
 | genre-measure-drive | every stock genre, 48 bars: notes per bar per track, silence, out-of-scale notes, loudness per bar, chord-loop adherence, and each genre's median within 4 dB of the public genres'; ~12 min |
+| turns-lamp-drive | 12-Bar Blues just started: tracks on Auto that wait their turn have "rests" beside their name, within the name's room from 1280 to 320 px wide; the lamp says how much each plays; Stop clears it; ~10 s |
 | mix-balance-drive | 12-Bar Blues on sixteen seeds, rendered offline: each part's loudness beside the whole and how often it stands clear, on models of headphones, a small speaker, a phone and a car; the piece's LUFS, true peak, and how hard the limiter works; ~1 min |
 | undo-everywhere-drive | 72 actions, each diffed at the page store and the engine before, after ⌘Z and after ⇧⌘Z; a no-change gesture leaves no entry; ~9 min |
 | share-browser-drive, presets-drive | a minted link re-opened and compared at the engine, every path; presets save/overwrite/load/delete/caps/full storage |
@@ -1353,9 +1355,17 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
 - [ ] 12-Bar Blues, the first sixteen bars: the bass plays a tune you could hum,
       the same shape on each chord, and the lead's idea sounds like it. The drums
       hold one pattern, then everyone loosens up. In Rules, Figure at 0 (more,
-      Walking bass) and Opens at 100 bring back the old wandering start. In some
-      pieces the drums, lead, arp or chords are off: switch one on and it plays
-      from the next bar.
+      Walking bass) and Opens at 100 bring back the old wandering start. Everyone is in
+      by the thirteenth bar, in every piece.
+- [ ] 12-Bar Blues, the next few minutes: drums, lead, arp and chords come and
+      go, a phrase or more at a time and never in the middle of one. The arp plays
+      most of the time, the lead about half. A track waiting its turn has
+      "rests" beside its name, and On brings it in at the next bar. In Rules,
+      Plays on each row and Turns beside Intro and ending set it.
+- [ ] 12-Bar Blues, the lead: it says a short line, says it again over the next
+      chord, then answers it and comes home. In Rules, clear the phrases (AAB) on
+      the melody's row and it wanders as it used to; Leans in at 0 takes out the
+      blue notes on the way.
 - [ ] 12-Bar Blues: the lead and the bass sound like one band. In Rules, Listens
       on the melody and bass rows at 0 lets each play its own part; at 100 the
       lead lands with the bass, and the bass fills where the lead rests.
