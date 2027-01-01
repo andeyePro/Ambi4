@@ -1,6 +1,7 @@
 /**
- * Small panels nobody sees until they are opened: the chord loop's voicing and
- * pool editors, and the Hidden view. A part of the generator page
+ * What nobody sees until it is opened: the chord loop's voicing and pool
+ * editors, the Hidden view, the sheet of keys, the questions asked before an
+ * edited voice is left or reset, and the file of everything saved. A part of the generator page
  * (src/pages/index.astro), fetched after the page is usable; `page` is what
  * the page lends it.
  */
@@ -9,10 +10,14 @@ const COLOUR_LABELS = [[-1, 'narrower'], [0, 'as the piece'], [1, 'wider']];
 
 export function createSmallPanels(page) {
   const {
-    asHeading, clamp, commitHookRule, commitHookVoicing, commitSlots, describe, dropMyGenre, dropMyVoice,
-    editableVoicing, ensureHookRule, genreBySlug, hiddenItems, isPlainObject, isUserGenreSlug, keptChange,
-    liveHookVoicing, progressionSeedSlots, refreshHookRule, sayDeleted, slotToNumeral, syncAfterHiddenChange,
-    userVoiceById, voicingWords,
+    APP_VERSION, asHeading, buildCopy, clamp, commitHookRule, commitHookVoicing, commitSlots,
+    confirmBackToFactory, deepMerge, describe, describeChange, dropMyGenre, dropMyVoice, editableVoicing,
+    ensureHookRule, genreBySlug, genrePatchFor, hiddenItems, isPlainObject, isUserGenreSlug, keepers, keptChange,
+    liveHookVoicing, mergeKept, normalisedPatch, persistable, persistKey, persistSettings, prefs,
+    progressionSeedSlots, readCopy, refreshHookRule, rememberFocus, resetVoiceToFactory, resolveTrackPatch,
+    saveAsMyVoice, sayDeleted, sayKeep, sayUnderDials, shortcutSlots, slotToNumeral, syncAfterHiddenChange,
+    syncMyVoicesEverywhere, unplayableVoices, userVoiceById, visitOnlyNote, voiceBasePatch, voiceLabel,
+    voicingWords,
   } = page;
 
   /** The Now editor: per chord an inversion and a colour, plus the two shortcuts. */
@@ -340,5 +345,345 @@ export function createSmallPanels(page) {
     (list.querySelector('input') || close).focus();
   }
 
-  return { renderHookVoicingEditor, renderHookPoolEditor, openHiddenView };
+  let shortcutReturnFocus = null;
+  function closeShortcutSheet() {
+    const sheet = document.getElementById('shortcut-sheet');
+    if (!sheet) return;
+    sheet.remove();
+    const back = shortcutReturnFocus;
+    shortcutReturnFocus = null;
+    if (back && back.isConnected && typeof back.focus === 'function') back.focus();
+  }
+  /** The sheet: the factory-confirm dialog's shape, built on demand. */
+  function openShortcutSheet() {
+    if (document.getElementById('shortcut-sheet')) return;
+    shortcutReturnFocus = document.activeElement;
+    const panel = document.createElement('div');
+    panel.className = 'module-panel blend-editor shortcut-sheet';
+    panel.id = 'shortcut-sheet';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-labelledby', 'shortcut-sheet-title');
+    const title = document.createElement('span');
+    title.className = 'panel-label popover-title';
+    asHeading(title, 2);
+    title.id = 'shortcut-sheet-title';
+    title.textContent = 'Keyboard shortcuts';
+    const list = document.createElement('dl');
+    list.className = 'shortcut-list';
+    const row = (keys, what) => {
+      const dt = document.createElement('dt');
+      dt.textContent = keys;
+      const dd = document.createElement('dd');
+      dd.textContent = what;
+      list.append(dt, dd);
+    };
+    shortcutSlots().forEach((slot, i) => {
+      row(String(i + 1), `${slot.name}${slot.kind === 'genre' ? ' ☆' : ''}`);
+    });
+    row('[  ]', 'Previous / next genre, or preset');
+    row('S  A', 'Simple / Advanced tab');
+    row('⌘Z  ⇧⌘Z', 'Undo / redo anything');
+    row('↑  ↓', 'A focused dial up or down one step of its readout (1 bpm on Tempo); Page Up/Down ten');
+    row('Backspace', 'A focused dial back to its default (Tempo, Swing, Reverb tail: the genre\u2019s or preset\u2019s own)');
+    row('P', 'Pin a focused dial to Simple, or unpin it');
+    row('?', 'This sheet');
+    const note = document.createElement('p');
+    note.className = 'hint';
+    note.textContent = 'Star genres with the ☆ beside the genre picker and they take the first numbers. ' +
+      'The keys rest while Musical typing is on, because there they play notes.';
+    const actions = document.createElement('div');
+    actions.className = 'genre-fav-actions';
+    const done = document.createElement('button');
+    done.type = 'button';
+    done.className = 'secondary-button shortcut-sheet-close';
+    done.textContent = 'Close';
+    done.addEventListener('click', closeShortcutSheet);
+    actions.append(done);
+    panel.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' || event.key === '?') {
+        event.preventDefault();
+        closeShortcutSheet();
+      }
+    });
+    panel.append(title, list, note, actions);
+    document.body.append(panel);
+    done.focus();
+  }
+
+  /** The question confirmBackToFactory (index.astro) asks. */
+  function confirmFactory(what, changes, run, verb) {
+    document.getElementById('factory-confirm')?.remove();
+    // Opened from the leave-guard, a Go that settles the row removes the
+    // button that opened it: the guard's own next control is the relative.
+    const focusBack = rememberFocus(() => document.querySelector('#leave-guard button'), '#genre-select');
+    const panel = document.createElement('div');
+    panel.className = 'module-panel blend-editor factory-confirm';
+    panel.id = 'factory-confirm';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-labelledby', 'factory-confirm-title');
+    const title = document.createElement('span');
+    title.className = 'panel-label popover-title';
+    asHeading(title, 2);
+    title.id = 'factory-confirm-title';
+    title.textContent = `${verb} — ${what}`;
+    const lead = document.createElement('p');
+    lead.className = 'hint factory-confirm-count';
+    lead.textContent = `This undoes ${changes.length} changes.`;
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Show them';
+    const list = document.createElement('ul');
+    list.className = 'factory-confirm-list';
+    for (const line of changes) {
+      const item = document.createElement('li');
+      item.textContent = line;
+      list.append(item);
+    }
+    details.append(summary, list);
+    const actions = document.createElement('div');
+    actions.className = 'genre-fav-actions';
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'secondary-button factory-confirm-go';
+    go.textContent = verb;
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'secondary-button factory-confirm-cancel';
+    cancel.textContent = 'Cancel';
+    go.addEventListener('click', () => { panel.remove(); run(); focusBack(); });
+    cancel.addEventListener('click', () => { panel.remove(); focusBack(); });
+    // v0.0.207: Esc is Cancel, as in every other dialog here.
+    panel.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); panel.remove(); focusBack(); }
+    });
+    actions.append(go, cancel);
+    panel.append(title, lead, details, actions);
+    document.body.append(panel);
+    go.focus();
+  }
+
+  let leaveGuardCancel = null;
+  /** Does a User voice's save differ from its stock (genre) sound? */
+  function savedDiffersFromDefault(track, mine) {
+    const base = voiceBasePatch(track, mine.voice);
+    const stock = normalisedPatch(deepMerge(base, genrePatchFor(track, mine.voice) || {}));
+    const saved = normalisedPatch(deepMerge(base, mine.patch || {}));
+    return JSON.stringify(stock) !== JSON.stringify(saved);
+  }
+  /** Save changes: the User voice's save becomes what is sounding. */
+  function saveUserVoiceChanges(track, mine) {
+    const stored = page.settings.patches?.[track]?.[mine.voice];
+    mine.patch = structuredClone(isPlainObject(stored) ? stored : resolveTrackPatch(track, mine.voice));
+    delete mine.transient;
+    persistKey('voices', persistable(page.USER_VOICES));
+    persistSettings();
+    syncMyVoicesEverywhere();
+    const note = visitOnlyNote('voice');
+    if (note) sayUnderDials(`Saved "${mine.name || 'your voice'}".${note}`, 9000, { hold: true });
+  }
+  /** The question guardLeave (index.astro) asks: a row per edited voice. */
+  function askLeaving(leaving, tracks, { proceed, cancel }) {
+    if (leaveGuardCancel) leaveGuardCancel();
+    const settled = new Set();
+    const focusBack = rememberFocus(...tracks.map((track) => `#track-voice-${track}`), '#genre-select');
+    const panel = document.createElement('div');
+    panel.className = 'module-panel blend-editor factory-confirm leave-guard';
+    panel.id = 'leave-guard';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-labelledby', 'leave-guard-title');
+    const title = document.createElement('span');
+    title.className = 'panel-label popover-title';
+    asHeading(title, 2);
+    title.id = 'leave-guard-title';
+    const name = (row) => `${page.TRACK_LABELS[row.track] || row.track}: ${row.mine ? row.mine.name : voiceLabel(row.track, row.voiceId)}`;
+    title.textContent = leaving.length === 1 ? `${name(leaving[0])} · edited` : `${leaving.length} edited voices`;
+    const lead = document.createElement('p');
+    lead.className = 'hint leave-guard-lead';
+    lead.textContent = leaving.length === 1
+      ? 'Keep this sound before you move on?'
+      : 'Keep these sounds before you move on?';
+    panel.append(title, lead);
+    const close = () => {
+      panel.remove();
+      document.getElementById('factory-confirm')?.remove();
+      if (leaveGuardCancel === onCancel) leaveGuardCancel = null;
+    };
+    const onCancel = () => { close(); cancel(); focusBack(); };
+    const goOn = () => { close(); proceed({ settled }); focusBack(); };
+    const button = (cls, text, hint) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `secondary-button ${cls}`;
+      b.textContent = text;
+      if (hint) b.title = hint;
+      return b;
+    };
+    for (const row of leaving) {
+      const box = document.createElement('div');
+      box.className = 'leave-guard-row';
+      box.dataset.track = row.track;
+      if (leaving.length > 1) {
+        const label = document.createElement('span');
+        label.className = 'leave-guard-name';
+        label.textContent = `${name(row)} · edited`;
+        box.append(label);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'genre-fav-actions';
+      const done = (word) => {
+        settled.add(row.track);
+        actions.replaceChildren();
+        nameRow.hidden = true;
+        const said = document.createElement('span');
+        said.className = 'hint leave-guard-done';
+        said.textContent = word;
+        actions.append(said);
+        if (leaving.every((r) => settled.has(r.track))) goOn();
+      };
+      if (row.mine) {
+        const save = button('leave-guard-save', 'Save changes', `Overwrite "${row.mine.name}" with this sound.`);
+        save.addEventListener('click', () => { saveUserVoiceChanges(row.track, row.mine); done('Saved'); });
+        actions.append(save);
+      }
+      const saveAs = button('leave-guard-save-as', 'Save as…', 'Keep this sound as a new voice of your own, under User.');
+      actions.append(saveAs);
+      if (row.mine && savedDiffersFromDefault(row.track, row.mine)) {
+        const revert = button('leave-guard-revert', 'Revert to last save', `Put "${row.mine.name}" back as you last saved it.`);
+        revert.addEventListener('click', () => confirmBackToFactory(name(row), row.changes.map(describeChange), () => {
+          resetVoiceToFactory(row.track, row.voiceId);
+          done('Reverted');
+        }, { verb: 'Revert to last save' }));
+        actions.append(revert);
+      }
+      if (!row.mine) {
+        const reset = button('leave-guard-reset', 'Reset to default', 'Put this voice back to its factory sound.');
+        reset.addEventListener('click', () => confirmBackToFactory(name(row), row.changes.map(describeChange), () => {
+          resetVoiceToFactory(row.track, row.voiceId);
+          done('Reset');
+        }, { verb: 'Reset to default' }));
+        actions.append(reset);
+      }
+      // Save as… opens a name box in the row — the editor's own Save voice row.
+      const nameRow = document.createElement('div');
+      nameRow.className = 've-save-row leave-guard-name-row';
+      nameRow.hidden = true;
+      const nameBox = document.createElement('input');
+      nameBox.type = 'text';
+      nameBox.className = 've-voice-name leave-guard-name-box';
+      nameBox.maxLength = 40;
+      nameBox.placeholder = 'Name this sound';
+      nameBox.setAttribute('aria-label', `A name for your ${voiceLabel(row.track, row.voiceId)}`);
+      nameBox.value = `My ${voiceLabel(row.track, row.voiceId)}`;
+      const nameGo = button('leave-guard-save-as-go', 'Save');
+      const commit = () => {
+        if (saveAsMyVoice(row.track, row.voiceId, nameBox.value)) done('Saved under User');
+      };
+      nameGo.addEventListener('click', commit);
+      nameBox.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') { event.preventDefault(); commit(); }
+      });
+      nameRow.append(nameBox, nameGo);
+      saveAs.addEventListener('click', () => {
+        nameRow.hidden = false;
+        nameBox.focus();
+        nameBox.select?.();
+      });
+      box.append(actions, nameRow);
+      panel.append(box);
+    }
+    const foot = document.createElement('div');
+    foot.className = 'genre-fav-actions';
+    const move = button('leave-guard-move', 'Move on',
+      'Go ahead. Anything not saved stays in the picker under Edited, one pick away.');
+    const keep = button('leave-guard-cancel', 'Keep editing');
+    move.addEventListener('click', goOn);
+    keep.addEventListener('click', onCancel);
+    foot.append(move, keep);
+    panel.append(foot);
+    // Esc is Cancel, as in every other dialog here.
+    panel.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); onCancel(); }
+    });
+    leaveGuardCancel = onCancel;
+    document.body.append(panel);
+    panel.querySelector('button')?.focus();
+  }
+
+  const KEPT_NOUNS = [['presets', 'preset'], ['voices', 'voice'], ['genres', 'genre'], ['layout', 'layout']];
+  const counted = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+  const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+  function saveEverything() {
+    for (const keeper of keepers.values()) keeper.pull();
+    const have = KEPT_NOUNS.map(([key, noun]) => [keepers.get(key).parts[0].mine().length, noun]).filter(([n]) => n);
+    if (![...keepers.values()].some((keeper) => keeper.parts.some((part) => part.mine().length))) {
+      sayKeep('Nothing is saved yet, so there is nothing to put in a file. Save this piece first.');
+      return;
+    }
+    const text = buildCopy(Object.fromEntries([...keepers].map(([key, keeper]) => [key, keeper.value()])), { version: APP_VERSION });
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ambi4-everything-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    sayKeep(`Your browser is saving ${link.download}: ${listed(have.map(([n, noun]) => counted(n, noun))) || 'your favourites, pins and hidden list'}.`);
+  }
+  function openEverything(text) {
+    const got = readCopy(text);
+    if (got.error) { sayKeep(got.error); return; }
+    const fresh = new Map();
+    const renamed = [];
+    let already = 0;
+    let allKept = true;
+    const undo = keptChange(() => {
+      page.voicesFromNewer = [...new Map([...unplayableVoices(got.parts.voices), ...page.voicesFromNewer].map((v) => [v.id, v])).values()];
+      // Genres and voices first: a favourite may name one of them.
+      for (const [key, keeper] of keepers) {
+        const theirs = got.parts[key];
+        if (theirs === undefined) continue;
+        keeper.pull();
+        let moved = false;
+        keeper.parts.forEach((part, index) => {
+          if (part.ownOnly) return;
+          const incoming = part.read(theirs);
+          const mine = part.mine();
+          const merged = mergeKept(new Map(), mine, incoming, part.kind);
+          const n = merged.list.length - mine.length;
+          const noun = index === 0 && KEPT_NOUNS.find(([k]) => k === key)?.[1];
+          if (noun) {
+            if (n) fresh.set(noun, n);
+            already += incoming.length - n;
+            renamed.push(...merged.copied.map((entry) => entry.name));
+          }
+          if (!merged.mineMoved) return;
+          part.adopt(merged.list);
+          moved = true;
+        });
+        if (moved || (key === 'voices' && page.voicesFromNewer.length)) {
+          if (!persistKey(key)) allKept = false;
+          keeper.redraw();
+        }
+      }
+    }, { stack: false });
+    const added = KEPT_NOUNS.filter(([, noun]) => fresh.has(noun)).map(([, noun]) => counted(fresh.get(noun), noun));
+    const words = [undo ? `Added ${listed(added) || 'favourites, pins or hidden marks'}.` : 'Nothing to add: everything in that file is here already.'];
+    if (undo && already) words.push(`${already} ${already === 1 ? 'was' : 'were'} here already.`);
+    if (renamed.length) words.push(`Your own were left alone, so ${renamed.length === 1 ? 'one' : 'some'} came in as ${listed(renamed)}.`);
+    if (got.newer) words.push('The file was made with a newer version of Ambi4, so some of it may be missing here.');
+    if (undo && !allKept) {
+      words.push(prefs.consent() === 'granted'
+        ? 'This device\u2019s storage is full, so what did not fit lasts this visit only.'
+        : prefs.consent() === 'denied' || page.deniedThisSession || !prefs.storageWorks()
+          ? 'They last this visit only, because nothing is being kept on this device.'
+          : 'To keep them on this device, choose Save on this device below.');
+    }
+    sayKeep(words.join(' '), undo);
+  }
+
+  return {
+    renderHookVoicingEditor, renderHookPoolEditor, openHiddenView, openShortcutSheet, confirmFactory, askLeaving,
+    saveEverything, openEverything,
+  };
 }

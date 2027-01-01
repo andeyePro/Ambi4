@@ -9,7 +9,7 @@
   - A voice Pool can now be drawn **By weight, always a change**: one of the other voices, never the one playing.
   - "A sound in mind?" answers those words with other voices, each measured to do what the word says. Dark, warm and the rest are as they were.
   - New… keeps its plain **Additive** sound on the melody, now a voice of its own: six sine partials, without the Organ stab's key click. The Additive lesson is now on the pad's **Glass**.
-  - The page loads a little less before Play: the help behind four ⓘ buttons, the chord voicing editors and the Hidden list arrive just after.
+  - The page loads a little less before Play: some help texts, the chord voicing editors, the Hidden list, the list of keys, the questions about an edited voice and the file of everything saved arrive just after.
 
 - [x] **27.0 beta 34: the icon has no brown square**
   - The Ambi4 icon and the animated logo are see-through outside the dial, so the browser tab shows through instead of a brown square.
