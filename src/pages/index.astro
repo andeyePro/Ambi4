@@ -14183,9 +14183,9 @@ const VOICES: Record<string, [string, string][]> = {
         updateAllScopeModes();
       }
 
-      // Lock-screen / hardware-key transport. Full lock-screen support also
-      // needs the engine's media-element routing; the handlers are correct
-      // without it.
+      // Lock-screen / hardware-key transport. Safari calls these only where a
+      // media element plays; on a bare context it suspends and resumes that,
+      // and the engine reads it from there (handleStateChange).
       let mediaSessionReady = false;
       function setupMediaSession() {
         if (mediaSessionReady) return;

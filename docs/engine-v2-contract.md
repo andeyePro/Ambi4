@@ -4818,10 +4818,22 @@ Mac; a phone has less to spare. The audio thread has 2.67 ms for each block.
   switch and, from Safari 17.4, with the screen locked. The media element is only
   for an older iPhone (`playsAsMusic`). WebKit plays an element's stream 5% flat or sharp while its buffer
   runs low or high, so a late block was heard as a dip in pitch.
+- **Who stopped the context** (27.0 beta 31). Read from WebKit's source
+  (`AudioContext::didReceiveRemoteControlCommand`): with a bare context in a
+  `playback` session, the lock screen's buttons go to the context and not to the
+  page. Pause suspends it, Play resumes it, and no Media Session handler is called;
+  those are only for a media element. The metadata is used, `playbackState` is not.
+  A context the page itself suspends loses its place on the lock screen.
+  So `handleStateChange` takes a `suspended` it did not ask for as a pause
+  (`holdOutside`), and never calls `suspend()` on top of it, or the lock screen's
+  Play would have nothing to play. `interrupted` is a call or Siri: WebKit resumes
+  by itself when it ends, so nothing is asked during it, and once if it ends
+  `suspended`. A context that stops again within two seconds is left paused.
+  Browsers without `navigator.audioSession` are asked back once, as before.
 - **One page plays at a time** on one site and browser. A page that starts tells
   the others over a BroadcastChannel and they pause. A page that is only hidden,
   or behind a locked screen, plays on.
 - `getStats().late` adds `wake` (seconds, the latest wake), `lead` (how far ahead
   the engine works now) and `dropped` (notes left out); `getOutputInfo()` adds
-  `state`. The Processor's ⓘ shows them, with the sound lost since Play, once a
+  `state`, `interruptions` and `wakesAsked`. The Processor's ⓘ shows them, with the sound lost since Play, once a
   second. None of it leaves the device.

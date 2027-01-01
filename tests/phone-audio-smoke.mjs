@@ -414,6 +414,115 @@ test('starting one page holds the others, and only those that are playing', asyn
   for (const w of ['running', '48000 Hz', 'direct', '20 ms', '9 notes', 'Late beats 2', '410 ms', '735 ms ahead', 'left out 3', '1.50 s']) assert.ok(words.includes(w), `${w}: ${words}`);
 });
 
+// --- a context Safari puts to sleep by itself --------------------------------
+
+/**
+ * An engine playing on a context that behaves as WebKit's does: `outside(state)`
+ * is the system changing it, with the event that follows, and every resume()
+ * the page makes is counted. `session` is navigator.audioSession, or nothing.
+ */
+async function playing({ session, interruptedHolds = true } = {}) {
+  const clock = createClock();
+  clock.install();
+  const { CountingContext } = createAudioRig(clock);
+  const asked = [];
+  let ctx = null;
+  let made = 0;
+  class SafariContext extends CountingContext {
+    constructor() { super(); ctx = this; made += 1; }
+    resume() {
+      asked.push(this.state);
+      if (interruptedHolds && this.state === 'interrupted') return new Promise(() => {});
+      return super.resume();
+    }
+    outside(state) { this.move(state); return clock.advance(1); }
+  }
+  const saved = { AudioContext: globalThis.AudioContext, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
+  globalThis.AudioContext = SafariContext;
+  Object.defineProperty(globalThis, 'navigator', { value: session ? { audioSession: session } : {}, configurable: true, writable: true });
+  const { createEngine } = await import('../src/scripts/ambient-engine.js');
+  const engine = createEngine({}, { rng: seededRandom(4) });
+  const states = [];
+  engine.on('state', (e) => states.push(e));
+  const started = engine.start();
+  await clock.advance(20);
+  await started;
+  asked.length = 0;
+  states.length = 0;
+  return {
+    engine, ctx, asked, states, clock, made: () => made,
+    done() {
+      engine.stop();
+      globalThis.AudioContext = saved.AudioContext;
+      if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator);
+    },
+  };
+}
+
+test('the lock screen pauses the piece, and its Play brings the piece back', async () => {
+  const p = await playing({ session: { type: 'playback' } });
+  try {
+    await p.ctx.outside('suspended');
+    assert.deepEqual(p.asked, [], 'the engine took the context back from the lock screen');
+    assert.equal(p.ctx.state, 'suspended');
+    assert.equal(p.engine.paused, true, 'the piece must be paused, not only its sound');
+    assert.deepEqual(p.states.at(-1), { running: true, paused: true }, 'the page must be told');
+    await p.ctx.outside('running');
+    assert.equal(p.engine.paused, false);
+    assert.deepEqual(p.states.at(-1), { running: true, paused: false });
+    // And the page's own Resume works on it as well.
+    await p.ctx.outside('suspended');
+    const pressed = p.engine.resume();
+    await p.clock.advance(1);
+    await pressed;
+    assert.equal(p.ctx.state, 'running');
+    assert.equal(p.engine.paused, false);
+  } finally { p.done(); }
+});
+
+test('a call is never fought for the sound, and the piece comes back once when it ends', async () => {
+  const p = await playing({ session: { type: 'playback' } });
+  try {
+    await p.ctx.outside('interrupted');
+    await p.clock.advance(5000);
+    assert.deepEqual(p.asked, [], 'asked for the sound during the call');
+    assert.equal(p.engine.paused, false);
+    await p.ctx.outside('suspended');
+    assert.deepEqual(p.asked, ['suspended'], 'one ask, when it is over');
+    assert.equal(p.ctx.state, 'running');
+    // Taken away again at once: the piece gives way, and says so.
+    await p.ctx.outside('interrupted');
+    await p.ctx.outside('suspended');
+    assert.equal(p.asked.length, 1);
+    assert.equal(p.engine.paused, true);
+    const out = p.engine.getOutputInfo();
+    assert.deepEqual([out.interruptions, out.wakesAsked], [2, 1]);
+  } finally { p.done(); }
+});
+
+test('coming back to the page during a call asks once, and builds no second context', async () => {
+  const p = await playing({ session: { type: 'playback' } });
+  try {
+    await p.ctx.outside('interrupted');
+    const first = p.ctx;
+    const pokes = [p.engine.resume(), p.engine.resume()];
+    assert.equal(p.asked.length, 1);
+    await p.clock.advance(3000);
+    await Promise.all(pokes);
+    assert.equal(p.made(), 1, 'a second context');
+    assert.equal(first.state, 'interrupted');
+  } finally { p.done(); }
+});
+
+test('where a browser has no lock-screen sound of its own, a lost context is asked back', async () => {
+  const p = await playing();
+  try {
+    await p.ctx.outside('suspended');
+    assert.deepEqual(p.asked, ['suspended']);
+    assert.equal(p.engine.paused, false);
+  } finally { p.done(); }
+});
+
 const log = console.log;
 let failed = 0;
 for (const [name, fn] of tests) {

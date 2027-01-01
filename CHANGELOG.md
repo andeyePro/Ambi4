@@ -2,6 +2,12 @@
 
 ## 2027-01-01
 
+- [x] **27.0 beta 31: the lock screen's Pause pauses**
+  - On an iPhone, **Pause on the lock screen**, in Control Center or on a headset crackled and the music played on. Safari puts the sound to sleep itself and tells the page nothing; Ambi4 took that for a fault and woke it again at once. Now the piece pauses, the page says so, and Play in either place picks it up where it was.
+  - **A phone call or Siri** is no longer argued with. The piece waits, and comes back once when the call is over. If the sound is taken away again straight after, it stays paused until you press Play.
+  - Coming back to the page during a call no longer builds the sound again from nothing.
+  - The ⓘ beside **Processor** counts both: how often the sound was interrupted, and how often Ambi4 asked for it back.
+
 - [x] **27.0 beta 30: a mix that holds up in a car and on a phone**
   - **12-Bar Blues** is mixed again, against models of headphones, a small speaker, a phone and a car at speed. The drums were far louder than anything else and the chords and arp were lost under them. The drums and bass now sit with the others, and the chords and arp stand well clear on everything but a noisy road, where the chords are still the softest part.
   - The organ chords in 12-Bar Blues play an octave higher. It is the **Octave** dial in the Drawbar organ's editor, so you can put them back.
