@@ -4,7 +4,7 @@
  *
  *   npm run build && node tests/arp-additive-smoke.mjs
  *
- * `arp.additive = { every, mode }` (sparse) is Philip Glass's additive
+ * `arp.additive = { every, mode }` (sparse) is an additive
  * structure: the arp plays the first two notes of its figure, and after
  * `every` complete repetitions adds the next — 1-2, 1-2-3, 1-2-3-4, … — until
  * the whole figure sounds, then starts again ('grow') or takes the notes away

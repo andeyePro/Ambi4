@@ -32,6 +32,9 @@ export { FILTER_TYPE_DIALS } from './param-registry.js';
 import { GLOBAL_OWNER, splitAddress, toAddress, toWalkKey, paramSourceAddress, closesLoop } from './dial-address.js';
 export { GLOBAL_OWNER, splitAddress, toAddress, paramSource, paramSourceAddress, closesLoop } from './dial-address.js';
 export { VOWELS as PATCH_VOWELS } from './vowel-formants.js';
+// The older voices nothing offers or draws (the page reads the list from here).
+import { isRetiredVoice } from './retired-voices.js';
+export { RETIRED_VOICES, isRetiredVoice } from './retired-voices.js';
 
 // The recipe schema (TODO.md "Reconstructible Ambi4"): a pure module, no
 // import of this one, so getRecipe()/applyRecipe() below are read/write seams
@@ -2212,7 +2215,7 @@ function sanitiseSteps(value, base) {
 /**
  * v0.0.217 — the arp's PHASE PROCESS (TODO "Minimalism needs a PROCESS
  * mechanism"): `arp.phase` is how many PERCENT slower a second copy of the
- * arp's own figure runs than the first — Reich's Piano Phase as a param.
+ * arp's own figure runs than the first — phase shifting as a param.
  * ARP_PHASE_MIN to ARP_PHASE_MAX; SPARSE — absent unless set, and 0 or null
  * removes it — so the default arp, every genre that does not ask for it and
  * every stored piece keep their params (and their audio) to the byte. A number
@@ -2234,7 +2237,7 @@ function sanitiseArpPhase(value, base) {
 
 /**
  * v0.0.228 — the arp's ADDITIVE PROCESS, the second process of TODO
- * "Minimalism needs a PROCESS mechanism": Philip Glass's additive structure.
+ * "Minimalism needs a PROCESS mechanism": additive structure.
  * The arp's figure is a fixed cell; the arp plays only its first notes, and
  * after `every` complete repetitions of that cell it adds the next note —
  * 1-2, 1-2-3, 1-2-3-4, … — until the whole figure sounds. `mode` says what
@@ -2718,11 +2721,12 @@ function sanitiseDissolved(partial, baseTrack, name, shape) {
  * CHANCE is how likely a redraw is at each `when` (bar, section or piece) —
  * 0 holds the pick for good, null follows the track's Randomness at the old
  * wander factor; POOL is the ordered, weighted list a redraw may pick from,
- * `by weight` or `in turn`. Sparse: present only when set. A track with no
+ * `by weight`, `in turn`, or `other`: by weight, never the one playing (as the
+ * wander draws). Sparse: present only when set. A track with no
  * rule keeps the pre-v0.0.195 wander and blend to the byte.
  */
 const VOICE_RULE_WHEN = Object.freeze(['bar', 'section', 'piece']);
-const VOICE_RULE_ORDER = Object.freeze(['weight', 'turn']);
+const VOICE_RULE_ORDER = Object.freeze(['weight', 'turn', 'other']);
 const VOICE_RULE_POOL_CAP = 32;
 function sanitiseVoiceRule(value, base) {
   if (value === null) return null;
@@ -8884,12 +8888,13 @@ export function createEngine(initialParams, options = {}) {
       : rule.chance;
   }
 
-  /** One draw from the rule's pool: by weight among the OTHER voices, or the next in turn. */
+  /** One draw from the rule's pool: by weight, by weight among the OTHER voices, or the next in turn. */
   function drawFromRule(track, rule) {
     const bank = voiceBank(track) || {};
-    const pool = rule.pool.filter((entry) => bank[entry.id]);
-    if (!pool.length) return null;
     const current = effectiveVoice(track);
+    // A genre that names a retired voice in its own pool keeps it.
+    const pool = rule.pool.filter((entry) => bank[entry.id] && (rule.order !== 'other' || entry.id !== current));
+    if (!pool.length) return null;
     if (rule.order === 'turn') {
       const at = pool.findIndex((entry) => entry.id === current);
       return pool[(at + 1) % pool.length].id;
@@ -9037,7 +9042,13 @@ export function createEngine(initialParams, options = {}) {
       const bank = voiceBank(name);
       const others = Object.keys(bank).filter((id) => id !== effectiveVoice(name) && !(bank[id] && bank[id].optIn));
       if (!others.length) continue;
-      const next = pick(others, rng);
+      // A retired voice keeps its place in the draw, so the piece's stream and
+      // every other draw stand, but the next voice in the bank plays instead.
+      // The track's own pick is always its to come back to.
+      const at = others.indexOf(pick(others, rng));
+      const next = [...others.slice(at), ...others.slice(0, at)]
+        .find((id) => id === params.tracks[name].voice || !isRetiredVoice(voiceSetFor(name), id));
+      if (!next) continue;
       if (next === params.tracks[name].voice) wanderedVoice.delete(name);
       else wanderedVoice.set(name, next);
       changed = true;

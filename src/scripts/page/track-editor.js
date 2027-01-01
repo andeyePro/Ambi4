@@ -4658,7 +4658,7 @@ export function createTrackEditor(page) {
       },
     });
 
-    // v0.0.217 — the phase process (Reich's Piano Phase): a second copy of
+    // v0.0.217 — the phase process (phase shifting): a second copy of
     // the arp's own figure, this many percent slower, drifting out of step
     // one note at a time and back into unison. Independent of Auto/Manual:
     // it is a process applied to whatever figure is playing, so it sits
@@ -7159,7 +7159,9 @@ export function createTrackEditor(page) {
       return mine ? mine.id : stockVoiceKey(voiceSetOf(track), voiceId);
     };
     const syncHideVoice = () => {
-      hideVoice.hidden = page.hiddenPrefs.voices.includes(hideKey());
+      // A retired voice leaves the list by itself once the track moves on.
+      hideVoice.hidden = page.hiddenPrefs.voices.includes(hideKey())
+        || (!currentMine() && page.engineModule.isRetiredVoice(voiceSetOf(track), voiceId));
     };
     syncHideVoice();
     hideVoice.addEventListener('click', () => {
@@ -7234,7 +7236,9 @@ export function createTrackEditor(page) {
         return true;
       };
       const readWords = () => {
-        found = picked.size ? finderApi.findSound([...picked], voiceSetOf(track), { exposes }) : null;
+        found = picked.size ? finderApi.findSound([...picked], voiceSetOf(track), {
+          exposes, offered: (id) => !page.engineModule.isRetiredVoice(voiceSetOf(track), id),
+        }) : null;
         for (const el of chips.querySelectorAll('.ve-finder-word')) {
           el.setAttribute('aria-pressed', String(picked.has(el.dataset.word)));
         }
@@ -7500,7 +7504,8 @@ export function createTrackEditor(page) {
               fields: sampleMatchApi.searchFieldsFor(kitJob.baseline, registry, (field) => fieldExposed(voiceId, field) && drawnFor(field, track, lane), { allow: ['source.pitch'] }),
             }]
             : Object.entries(set)
-            .filter(([id]) => !hidden.has(stockVoiceKey(voiceSetOf(track), id)) || id === voiceId)
+            .filter(([id]) => id === voiceId || !(hidden.has(stockVoiceKey(voiceSetOf(track), id))
+              || page.engineModule.isRetiredVoice(voiceSetOf(track), id)))
             .map(([id, entry]) => ({
               id,
               label: voiceLabel(track, id),
@@ -7865,8 +7870,8 @@ export function createTrackEditor(page) {
     const hint = document.createElement('p');
     hint.className = 'hint';
     hint.textContent =
-      'The voices a redraw may pick from. By weight draws one of the others '
-      + 'by these weights; in turn steps down the list. Voice chance in the '
+      'The voices a redraw may pick from. By weight draws by these weights, '
+      + 'and may keep the one playing; always a change never does; in turn steps down the list. Voice chance in the '
       + 'editor says how often; 0 holds what you picked.';
     panel.append(hint);
     const list = document.createElement('div');
@@ -7948,7 +7953,7 @@ export function createTrackEditor(page) {
     orderRow.className = 'blend-order';
     orderRow.setAttribute('role', 'radiogroup');
     orderRow.setAttribute('aria-label', 'Draw order');
-    for (const [value, text] of [['weight', 'By weight'], ['turn', 'In turn']]) {
+    for (const [value, text] of [['weight', 'By weight'], ['other', 'By weight, always a change'], ['turn', 'In turn']]) {
       const lab = document.createElement('label');
       const radio = document.createElement('input');
       radio.type = 'radio';

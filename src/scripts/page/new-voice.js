@@ -125,14 +125,19 @@ export function createNewVoice(page) {
     const select = document.getElementById(`track-voice-${track}`);
     if (!select || !page.settings.tracks[track]) return;
     const voiceSet = voiceSetOf(track);
-    const bank = isPlainObject(page.voicesTable?.[voiceSet]) ? page.voicesTable[voiceSet] : {};
+    // Every voice this track can be given: the retired ones are not (retired-voices.js).
+    const bank = Object.fromEntries(Object.entries(page.voicesTable?.[voiceSet] || {})
+      .filter(([id]) => !page.engineModule.isRetiredVoice(voiceSet, id)));
     const starts = STARTING_PATCHES;
     const categories = Array.isArray(page.voicesExports?.VOICE_CATEGORIES) ? page.voicesExports.VOICE_CATEGORIES : [];
     const categoryLabels = isPlainObject(page.voicesExports?.CATEGORY_LABELS) ? page.voicesExports.CATEGORY_LABELS : {};
     const trackName = page.TRACK_LABELS[track] || track;
     const hostFor = (entry) => (entry.hosts && bank[entry.hosts[voiceSet]] ? entry.hosts[voiceSet] : null);
-    const tracksNaming = (entry) => Object.keys(entry.hosts || {}).map((id) => page.TRACK_LABELS[id] || id).join(', ');
-    const entriesOf = (door) => Object.entries(starts).filter(([, entry]) => entry.door === door);
+    // The voice sets that can still play one: a retired host offers nothing.
+    const playedOn = (entry) => Object.entries(entry.hosts || {})
+      .filter(([set, id]) => !page.engineModule.isRetiredVoice(set, id)).map(([set]) => set);
+    const tracksNaming = (entry) => playedOn(entry).map((id) => page.TRACK_LABELS[id] || id).join(', ');
+    const entriesOf = (door) => Object.entries(starts).filter(([, entry]) => entry.door === door && playedOn(entry).length);
     const noiseVoices = Object.keys(bank).filter((id) => bank[id].category === 'noise');
 
     const panel = document.createElement('div');

@@ -1228,12 +1228,12 @@ What makes this sound (v0.0.173)
       that number. Open a spread on a dial: the line prints both ends.
 
 The three engine sections (v0.0.175–177)
-- [ ] Melody → Bell, Keys, Tines; Texture → Sparkle; Arp → Crystal: the editor
+- [ ] Melody → Bell, Keys; Texture → Sparkle; Arp → Crystal: the editor
       has an FM row (Ratio, Depth, Bite). Pluck, Warm and every other voice has
       none. At the defaults the voice sounds exactly as before; Depth to 0 is a
       bare sine, Ratio between whole numbers rings like a bell.
-- [ ] Pad → Glass: an Additive row with P1–P5 and Stretch, never a P6; Melody
-      → Organ stab: P1–P6 and Stretch. A bar to zero removes that partial
+- [ ] Pad → Glass: an Additive row with P1–P5 and Stretch, never a P6.
+      A bar to zero removes that partial
       without a click; Stretch to the right goes bell-like.
 - [ ] Texture → Chimes; Arp → Marimba: a Modal row (Material, Hardness,
       Damping). Material steps metal → wood → glass → bell and the same note
@@ -1395,11 +1395,12 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       when soft and barks when loud (turn Bark up); chords ring and thin out. In
       its editor the Electric piano dials each say what you will hear; Tremolo
       swings it slowly from side to side, the whole chord together.
-- [ ] Choose Drawbar organ for the pads: a held, breathing organ, nothing like
-      Organ stab. On the melody it has a struck front. In its editor pull the
+- [ ] Choose Drawbar organ for the pads: a held, breathing organ. On the melody it has a struck front. In its editor pull the
       nine drawbars in and out, and set Rotating speaker to fast.
-- [ ] Choose Electric guitar for the melody: a clean guitar through an amplifier,
-      its pitch steady. Overdrive makes it crunch; Speaker at 0 is the bare lead.
+- [ ] No voice picker, New… list or Rules row offers Upright (bass), Organ stab or
+      Tines (melody), or Electric guitar. Open a saved piece or link that uses
+      one: it plays, its name shows, and the picker's tooltip calls it an older
+      sound (and for Upright and Tines, what to use instead). Pick another voice: the old one leaves the list.
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
       loops (one at weight 0), a stand-in, a bass articulation and
       a pocket: "New genre" appears under User and plays only the
@@ -1453,7 +1454,7 @@ The engine lessons (v0.0.184)
       moves", the Ratio dial is highlighted, and the text says what to drag
       and what to listen for. Next moves the highlight to Depth, then Bite.
       Close: the highlight goes; the "?" tour opens under its own title.
-- [ ] The same on Warm (Subtractive), Organ stab (Additive), Marimba (Modal),
+- [ ] The same on Warm (Subtractive), Glass (Additive), Marimba (Modal),
       Coloured noise (Noise). Every highlighted dial is a dial that editor has.
 
 The plucked string (AudioWorklet)
@@ -1639,9 +1640,10 @@ owed to the bridge key (open question 13).
       held. Raise Voice chance: the picker reads "Keys · drawn" and the voice
       moves at the rate you set, at the moment you chose.
 - [ ] Pool…: remove Call (×), reorder with ▲▼, add a voice from the
-      list, choose In turn, Done. The melody now steps through your list in
+      list, choose In turn, Done. (By weight, always a change never draws the
+      voice already playing.) The melody now steps through your list in
       order; Call never sounds. No pool sets Hold. (v0.0.316: the pool opens
-      WITHOUT Organ stab, Plucked string, Sync lead, Electric piano, Drawbar organ and Electric guitar — opt-in voices the
+      WITHOUT Plucked string, Sync lead, Electric piano and Drawbar organ — opt-in voices the
       wander never draws — unless the melody is on one of them.)
 - [ ] Pool… is the pool's only door (ui-review fix 13): no voice picker lists
       a "Pool of voices…" entry among its voices any more.

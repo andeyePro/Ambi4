@@ -145,6 +145,7 @@ const VOICES: Record<string, [string, string][]> = {
     ['nylon', 'Nylon guitar'],
     ['tape', 'Worn keys'],
     ['stab', 'Organ stab'],
+    ['additive', 'Additive'],
     ['string', 'Plucked string'],
     ['sync', 'Sync lead'],
     ['epiano', 'Electric piano'],
@@ -1636,7 +1637,7 @@ const VOICES: Record<string, [string, string][]> = {
     const VOICE_LABELS = {
       pad: { warm: 'Warm', glass: 'Glass', strings: 'Strings', choir: 'Choir', polysaw: 'Poly saw', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
       arp: { softPluck: 'Soft pluck', crystal: 'Crystal', marimba: 'Marimba', muted: 'Muted comp', string: 'Plucked string', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
-      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', string: 'Plucked string', sync: 'Sync lead', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
+      melody: { pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call', tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', additive: 'Additive', string: 'Plucked string', sync: 'Sync lead', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar' },
       bass: { sub: 'Sub', round: 'Round', breath: 'Breath', fingered: 'Fingered', sawbass: 'Saw bass', acid: 'Squelch', upright: 'Upright', double: 'Double bass', pulse: 'Pulse bass' },
       texture: {
         sparkle: 'Sparkle',
@@ -3154,7 +3155,7 @@ const VOICES: Record<string, [string, string][]> = {
      */
     // Each number, and what it says a link carries, is in
     // ../scripts/page/share-schema.js, fetched with the page's other parts.
-    const SHARE_SCHEMA_LATEST = 15;
+    const SHARE_SCHEMA_LATEST = 16;
     const SHARE_VERSION_KEY = 'v';
 
     /**
@@ -5827,7 +5828,6 @@ const VOICES: Record<string, [string, string][]> = {
       function wireTrackRowControls(id) {
         const voiceSelect = document.getElementById(`track-voice-${id}`);
         const lamp = document.getElementById(`track-lamp-${id}`);
-        describe(voiceSelect, VOICE_HINTS[voiceSetOf(id)]);
         if (lamp) describe(lamp, LAMP_HINT);
 
         if (lamp) {
@@ -5883,7 +5883,7 @@ const VOICES: Record<string, [string, string][]> = {
           // Step 3: "Hidden: …" opens the Hidden view; the track plays on untouched.
           if (voiceSelect.value === HIDDEN_ENTRY_VALUE) {
             refreshVoiceSelect(id);
-            openHiddenView({ kind: 'voice', track: id });
+            withPart('panels', voiceSelect.parentElement, (part) => part.openHiddenView({ kind: 'voice', track: id }));
             return;
           }
           // New… is an action, not a voice: the picker goes back to what
@@ -6094,7 +6094,13 @@ const VOICES: Record<string, [string, string][]> = {
         const stock = groupStockVoices(select);
         const voiceSet = voiceSetOf(track);
         const inPlay = new Set([settings.tracks[track]?.voice, soundingVoice.get(track)]);
-        const want = stockVoiceOptions(select).filter((option) => inPlay.has(option.value) || !isHiddenStockVoice(voiceSet, option.value));
+        // A retired voice (retired-voices.js) is the same, for everyone and for good.
+        const want = stockVoiceOptions(select).filter((option) => inPlay.has(option.value)
+          || !(isHiddenStockVoice(voiceSet, option.value) || engineModule.isRetiredVoice(voiceSet, option.value)));
+        const old = [...inPlay].find((id) => engineModule.isRetiredVoice(voiceSet, id));
+        const instead = old && engineModule.RETIRED_VOICES[voiceSet][old];
+        const hint = `${VOICE_HINTS[voiceSet]}${old ? ` ${voiceLabel(track, old)} is an older sound, kept for old pieces.` : ''}${instead ? ` Use ${voiceLabel(track, instead)} instead.` : ''}`;
+        if (describedText.get(select) !== hint) describe(select, hint, { replace: true });
         const have = [...stock.children];
         if (want.length !== have.length || want.some((option, i) => option !== have[i])) stock.replaceChildren(...want);
       }
@@ -6390,6 +6396,11 @@ const VOICES: Record<string, [string, string][]> = {
           load: () => import('../scripts/page/new-voice.js'),
           make: (m) => m.createNewVoice(pageForParts()),
         },
+        panels: {
+          words: 'this panel',
+          load: () => import('../scripts/page/small-panels.js'),
+          make: (m) => m.createSmallPanels(pageForParts()),
+        },
         recipe: {
           words: 'the recipe',
           // The sheet reads each voice's dials off the editor's own builder.
@@ -6409,20 +6420,6 @@ const VOICES: Record<string, [string, string][]> = {
             queueMicrotask(syncProvenance);
             return m.createSubmitPreset(pageForParts());
           },
-        },
-        dialogs: {
-          words: 'the panel',
-          load: () => import('../scripts/page/dialogs.js'),
-          make: (m) => m.createDialogs({ asHeading, shortcutSlots, closeShortcutSheet, rememberFocus }),
-        },
-        hook: {
-          words: 'the voicing editor',
-          load: () => import('../scripts/page/hook-voicing.js'),
-          make: (m) => m.createHookVoicing({
-            clamp, describe, isPlainObject, slotToNumeral, progressionSeedSlots, editableVoicing, liveHookVoicing, commitHookVoicing,
-            ensureHookRule, commitHookRule, commitSlots, refreshHookRule, voicingWords,
-            get settings() { return settings; },
-          }),
         },
       };
       const partReady = {}; // the parts that are here
@@ -6552,6 +6549,9 @@ const VOICES: Record<string, [string, string][]> = {
           USER_GENRE_CAP, USER_GENRE_PREFIX, USER_VOICE_VALUE_PREFIX, userVoiceById, veMoreOpen,
           visitOnlyNote, VOICE_DRAFT_VALUE_PREFIX, VOICE_LABELS, voiceBankIds, voiceBasePatch,
           voiceEngineType, voiceLabel, voiceSetOf, walkBays, writeShape,
+          shortcutSlots, genrePatchFor, keepers, sayKeep, buildCopy, APP_VERSION, readCopy, unplayableVoices, mergeKept, prefs,
+          commitHookRule, commitHookVoicing, commitSlots, dropMyGenre, dropMyVoice, editableVoicing,
+          ensureHookRule, hiddenItems, keptChange, liveHookVoicing, refreshHookRule, sayDeleted, syncAfterHiddenChange, voicingWords,
           get SEQ_SINGLE_TRACKS() { return SEQ_SINGLE_TRACKS; },
           get SEQ_TRACKS() { return SEQ_TRACKS; },
           get TRACK_IDS() { return TRACK_IDS; },
@@ -6590,6 +6590,10 @@ const VOICES: Record<string, [string, string][]> = {
           get tapMode() { return tapMode; },
           set tapMode(value) { tapMode = value; },
           get updateFrontScope() { return updateFrontScope; },
+          get deniedThisSession() { return deniedThisSession; },
+          get USER_VOICES() { return USER_VOICES; },
+          get voicesFromNewer() { return voicesFromNewer; },
+          set voicesFromNewer(value) { voicesFromNewer = value; },
           get voicesExports() { return voicesExports; },
           get voicesTable() { return voicesTable; },
         };
@@ -8678,30 +8682,6 @@ const VOICES: Record<string, [string, string][]> = {
        * scale and the same loop is re-coloured. That is the engine's model and
        * this control does not paper over it — the hint says so.
        */
-      const PROGRESSION_INFO = [
-        'The chord loop the piece keeps coming back to. Leave it empty and the app writes one for you.',
-        '',
-        'Every chord in the loop has a card of its own. Press one to hear it, and the notes it plays are printed on it, so you need not know a chord by its name.',
-        '',
-        'The arrows move a chord through the scale, and the button beside them sets it a step narrower or wider than Complexity plays it (narrower, as played, wider, then round again): how wide a chord gets is Complexity\u2019s call, and the button nudges it either side. Hear the loop plays them all in order.',
-        '',
-        'Chords are written as numbers of the scale, in roman numerals — the same way the built-in styles are written. I is the home chord, IV and V are the two it leans on most.',
-        '',
-        'Unless the genre\u2019s Rules say its chords are as written, every chord is the scale\u2019s own: whether it sounds major or minor comes from the scale, not from how you write it, so i and I are the same chord. A plain numeral is a step narrower than Complexity plays it, a 7 is as played, and a 9 a step wider.',
-        '',
-        'Each scale has one tense, unstable chord, the diminished one (vii in a major key). A chord you write is played as written, that one included; when the app writes or changes the loop itself, or you pick another scale under a genre\u2019s or preset\u2019s own loop, it steps round it. And a ninth that would sit a semitone above the chord\u2019s root is left out, so a wide chord never grinds against the bass.',
-        '',
-        'So "i VI III VII" is a common minor loop, and "I IV V IV" is about as ordinary as music gets.',
-        '',
-        'A loop written in a scale with more notes than the one you pick (a VII, say, in a five-note scale) is parked rather than lost: the cards are put away and the app writes its own loop until you pick a scale that has those chords, when yours comes back.',
-        '',
-        'As written (Genre rules, Chords), a chord is what its symbol says, in the scale or not: a capital numeral is a major chord, a small one minor, b or # before the numeral moves the root a semitone, and the ending names the colour \u2014 bII7, VI7b9, iim7b5, V7sus4. Numerals then count the major scale whatever the mode, the arrows move a chord by a semitone, the menu beside them picks its quality, Complexity does not widen it, and a loop may hold sixteen chords. The other tracks follow each chord\u2019s own notes.',
-        '',
-        'A genre can also make its chords from a song form (Genre rules, Chords: as written, A song form): a twelve-bar blues, say, whose chords come out different each time and always fill the twelve bars. The cards then show the chords the piece opens on.',
-        '',
-        'Voicing, under the cards, is how the loop is played. Now is each chord\u2019s lowest note (root position or turned over once or twice) and how wide it is. Chance is how likely the loop is to change each time round, each section or once a piece: Hold keeps it exactly, Auto lets Reprise decide. Pool is the voicings a change may pick from; empty, the loop changes its own way.',
-      ].join('\n');
-
       const PROGRESSION_MAX = 8;
       const isWritten = (slot) => Boolean(engineModule && engineModule.isWrittenSlot(slot));
       /** Whether the loop is chords as written: the stored one says, else the genre in play. */
@@ -9417,10 +9397,6 @@ const VOICES: Record<string, [string, string][]> = {
         commitHookRule();
       }
 
-      // The two editors are in ../scripts/page/hook-voicing.js.
-      const drawHookNow = () => { withPart('hook', hookVoicingEditor, (part) => part.renderNow(hookVoicingEditor)); };
-      const drawHookPool = () => { withPart('hook', hookPoolEditor, (part) => part.renderPool(hookPoolEditor)); };
-
       /** Re-read the rule into every part of its control. */
       function refreshHookRule() {
         if (!hookRuleHandle) return;
@@ -9433,8 +9409,8 @@ const VOICES: Record<string, [string, string][]> = {
         if (hookChanceKnob && typeof hookChanceKnob.set === 'function') {
           try { hookChanceKnob.set(hookRawFromChance(rule ? rule.chance : null)); } catch {}
         }
-        if (hookVoicingEditor && !hookVoicingEditor.hidden) drawHookNow();
-        if (hookPoolEditor && !hookPoolEditor.hidden) drawHookPool();
+        if (hookVoicingEditor && !hookVoicingEditor.hidden) partReady.panels.renderHookVoicingEditor(hookVoicingEditor);
+        if (hookPoolEditor && !hookPoolEditor.hidden) partReady.panels.renderHookPoolEditor(hookPoolEditor);
       }
 
       function mountHookRule() {
@@ -9452,8 +9428,10 @@ const VOICES: Record<string, [string, string][]> = {
             text: '',
             hint: 'How each chord of the loop is voiced: which note is lowest, and how wide it is. Press to set it chord by chord.',
             onOpen: () => {
-              hookVoicingEditor.hidden = !hookVoicingEditor.hidden;
-              if (!hookVoicingEditor.hidden) drawHookNow();
+              withPart('panels', host, (part) => {
+                hookVoicingEditor.hidden = !hookVoicingEditor.hidden;
+                if (!hookVoicingEditor.hidden) part.renderHookVoicingEditor(hookVoicingEditor);
+              });
             },
           },
           chance: {
@@ -9475,8 +9453,10 @@ const VOICES: Record<string, [string, string][]> = {
             hint: 'The voicings a move may pick from, in order and weighted. Empty, the loop moves its own way.',
             ids: { edit: 'hook-rule-pool' },
             onEdit: () => {
-              hookPoolEditor.hidden = !hookPoolEditor.hidden;
-              if (!hookPoolEditor.hidden) drawHookPool();
+              withPart('panels', host, (part) => {
+                hookPoolEditor.hidden = !hookPoolEditor.hidden;
+                if (!hookPoolEditor.hidden) part.renderHookPoolEditor(hookPoolEditor);
+              });
             },
           },
         });
@@ -9555,7 +9535,7 @@ const VOICES: Record<string, [string, string][]> = {
         progressionControl.hidden = false;
         {
           const slot = document.getElementById('progression-info');
-          if (slot) infoButton(slot, 'the chord loop', PROGRESSION_INFO);
+          if (slot) infoButton(slot, 'the chord loop', (box) => withPart('health', box, (part) => { box.textContent = part.CHORD_LOOP; }));
         }
         renderProgression();
       }
@@ -9794,7 +9774,8 @@ const VOICES: Record<string, [string, string][]> = {
         // Step 3: hiding a voice takes it out of the picker, not out of the
         // bank — a rule derived from the bank must not change because of it.
         for (const option of stockVoiceOptions(select)) if (!ids.includes(option.value)) ids.push(option.value);
-        return ids;
+        // A retired one is out of the bank too, unless it is the track's own pick.
+        return ids.filter((id) => id === settings.tracks[track].voice || !engineModule.isRetiredVoice(voiceSetOf(track), id));
       }
 
       /**
@@ -12422,7 +12403,7 @@ const VOICES: Record<string, [string, string][]> = {
             if (mine && mine.voiceSet === voiceSet) items.push({ key, name: mine.name, own: true });
           } else if (key.slice(0, key.lastIndexOf('/')) === voiceSet) {
             const id = key.slice(key.lastIndexOf('/') + 1);
-            if (isStockVoice(voiceSet, id)) items.push({ key, name: VOICE_LABELS[voiceSet][id], own: false });
+            if (isStockVoice(voiceSet, id) && !engineModule.isRetiredVoice(voiceSet, id)) items.push({ key, name: VOICE_LABELS[voiceSet][id], own: false });
           }
         }
         return items;
@@ -12456,134 +12437,6 @@ const VOICES: Record<string, [string, string][]> = {
             if (button) renderVoiceEditor(id);
           }
         }
-      }
-
-      let hiddenViewReturn = null;
-      function closeHiddenView() {
-        const panel = document.getElementById('hidden-view');
-        if (!panel) return;
-        panel.remove();
-        const back = hiddenViewReturn;
-        hiddenViewReturn = null;
-        if (back && back.isConnected && typeof back.focus === 'function') back.focus();
-      }
-
-      /**
-       * The view itself, in the factory-confirm dialog's shape: what this
-       * picker hides, each with a tick-box; Unhide puts the ticked back; Delete
-       * appears only when the list holds something of the person's own, and
-       * is live only while every ticked item is theirs — a stock preset can be
-       * hidden, never deleted.
-       */
-      function openHiddenView(scope) {
-        document.getElementById('hidden-view')?.remove();
-        hiddenViewReturn = scope.kind === 'genre'
-          ? document.getElementById('genre-select')
-          : document.getElementById(`track-voice-${scope.track}`);
-        const panel = document.createElement('div');
-        panel.className = 'module-panel blend-editor hidden-view';
-        panel.id = 'hidden-view';
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-labelledby', 'hidden-view-title');
-        const title = document.createElement('span');
-        title.className = 'panel-label popover-title';
-        asHeading(title, 2);
-        title.id = 'hidden-view-title';
-        title.textContent = scope.kind === 'genre'
-          ? 'Hidden genres'
-          : `Hidden voices — ${TRACK_LABELS[scope.track] || scope.track}`;
-        const lead = document.createElement('p');
-        lead.className = 'hint';
-        lead.textContent = scope.kind === 'genre'
-          ? 'Kept out of the genre list, the opening draw and the [ ] and number keys. A link or saved setup that names one still plays it.'
-          : 'Kept out of this voice picker, on every track that plays these voices. Anything already using one still plays it, links included.';
-        const list = document.createElement('div');
-        list.className = 'genre-fav-list hidden-view-list';
-        const actions = document.createElement('div');
-        actions.className = 'genre-fav-actions';
-        const unhide = document.createElement('button');
-        unhide.type = 'button';
-        unhide.className = 'secondary-button hidden-view-unhide';
-        unhide.textContent = 'Unhide';
-        const del = document.createElement('button');
-        del.type = 'button';
-        del.className = 'secondary-button hidden-view-delete';
-        del.textContent = 'Delete';
-        const close = document.createElement('button');
-        close.type = 'button';
-        close.className = 'secondary-button hidden-view-close';
-        close.textContent = 'Close';
-        actions.append(unhide, del, close);
-
-        const ticked = () => [...list.querySelectorAll('input[type="checkbox"]')].filter((box) => box.checked);
-        const syncActions = () => {
-          const picked = ticked();
-          unhide.disabled = !picked.length;
-          const ownOnly = picked.length > 0 && picked.every((box) => box.dataset.own === 'true');
-          del.disabled = !ownOnly;
-          del.title = ownOnly
-            ? 'Deletes the ticked ones for good. They are yours, so nothing else is lost.'
-            : `Delete is for your own — tick only those. A stock ${scope.kind === 'genre' ? 'genre' : 'preset'} can be hidden, never deleted.`;
-        };
-        const render = () => {
-          const items = hiddenItems(scope);
-          if (!items.length) {
-            closeHiddenView();
-            return false;
-          }
-          list.replaceChildren();
-          for (const item of items) {
-            const row = document.createElement('label');
-            row.className = 'genre-fav-item';
-            const box = document.createElement('input');
-            box.type = 'checkbox';
-            box.value = item.key;
-            box.dataset.own = String(item.own);
-            box.addEventListener('change', syncActions);
-            const name = document.createElement('span');
-            // His words for the two kinds, as the picker's headings use them.
-            name.textContent = `${item.name} · ${item.own ? 'User' : 'Stock'}`;
-            row.append(box, name);
-            list.append(row);
-          }
-          del.hidden = !items.some((item) => item.own);
-          syncActions();
-          return true;
-        };
-        unhide.addEventListener('click', () => {
-          const keys = new Set(ticked().map((box) => box.value));
-          if (!keys.size) return;
-          if (scope.kind === 'genre') hiddenPrefs.genres = hiddenPrefs.genres.filter((key) => !keys.has(key));
-          else hiddenPrefs.voices = hiddenPrefs.voices.filter((key) => !keys.has(key));
-          syncAfterHiddenChange(scope);
-          if (render()) list.querySelector('input')?.focus();
-        });
-        del.addEventListener('click', () => {
-          const picked = ticked();
-          if (!picked.length || !picked.every((box) => box.dataset.own === 'true')) return;
-          const undo = keptChange(() => {
-            for (const box of picked) {
-              if (scope.kind === 'genre') {
-                const genre = genreBySlug(box.value);
-                if (genre && isUserGenreSlug(genre.slug)) dropMyGenre(genre);
-              } else if (userVoiceById(box.value)) dropMyVoice(box.value);
-            }
-          });
-          syncAfterHiddenChange(scope);
-          sayDeleted(picked.length === 1 ? 'Deleted.' : `Deleted ${picked.length}.`, undo);
-          if (render()) list.querySelector('input')?.focus();
-        });
-        close.addEventListener('click', closeHiddenView);
-        panel.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            closeHiddenView();
-          }
-        });
-        panel.append(title, lead, list, actions);
-        document.body.append(panel);
-        if (!render()) return;
-        (list.querySelector('input') || close).focus();
       }
 
       /**
@@ -12644,11 +12497,11 @@ const VOICES: Record<string, [string, string][]> = {
       /**
        * v0.0.206: going back to factory asks first when more than two changes
        * would go (his rule) — the count, and a disclosure listing each one.
-       * Two or fewer, it simply happens. The dialog is in ../scripts/page/dialogs.js.
+       * Two or fewer, it simply happens. The dialog is in ../scripts/page/small-panels.js.
        */
       function confirmBackToFactory(what, changes, run, { verb = 'Back to factory' } = {}) {
         if (changes.length <= 2) { run(); return; }
-        withPart('dialogs', document.body, (part) => part.confirmFactory(what, changes, run, verb));
+        withPart('panels', genreSelect.parentElement, (part) => part.confirmFactory(what, changes, run, verb));
       }
 
       /**
@@ -12723,7 +12576,6 @@ const VOICES: Record<string, [string, string][]> = {
        * share link, a preset or a test calling applyGenre / setParams never
        * passes through it.
        */
-      let leaveGuardCancel = null;
       function editedLeaving(tracks) {
         const out = [];
         for (const track of tracks) {
@@ -12738,24 +12590,6 @@ const VOICES: Record<string, [string, string][]> = {
           out.push({ track, voiceId, changes, mine });
         }
         return out;
-      }
-      /** Does a User voice's save differ from its stock (genre) sound? */
-      function savedDiffersFromDefault(track, mine) {
-        const base = voiceBasePatch(track, mine.voice);
-        const stock = normalisedPatch(deepMerge(base, genrePatchFor(track, mine.voice) || {}));
-        const saved = normalisedPatch(deepMerge(base, mine.patch || {}));
-        return JSON.stringify(stock) !== JSON.stringify(saved);
-      }
-      /** Save changes: the User voice's save becomes what is sounding. */
-      function saveUserVoiceChanges(track, mine) {
-        const stored = settings.patches?.[track]?.[mine.voice];
-        mine.patch = structuredClone(isPlainObject(stored) ? stored : resolveTrackPatch(track, mine.voice));
-        delete mine.transient;
-        persistKey('voices', persistable(USER_VOICES));
-        persistSettings();
-        syncMyVoicesEverywhere();
-        const note = visitOnlyNote('voice');
-        if (note) sayUnderDials(`Saved "${mine.name || 'your voice'}".${note}`, 9000, { hold: true });
       }
       /** Move on: the leaving voice's edit, parked under Edited (step 1's promise). */
       function parkVoiceEdit(track, voiceId) {
@@ -12783,130 +12617,7 @@ const VOICES: Record<string, [string, string][]> = {
           proceed({ settled: new Set() });
           return;
         }
-        if (leaveGuardCancel) leaveGuardCancel();
-        const settled = new Set();
-        const focusBack = rememberFocus(...tracks.map((track) => `#track-voice-${track}`), '#genre-select');
-        const panel = document.createElement('div');
-        panel.className = 'module-panel blend-editor factory-confirm leave-guard';
-        panel.id = 'leave-guard';
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-labelledby', 'leave-guard-title');
-        const title = document.createElement('span');
-        title.className = 'panel-label popover-title';
-        asHeading(title, 2);
-        title.id = 'leave-guard-title';
-        const name = (row) => `${TRACK_LABELS[row.track] || row.track}: ${row.mine ? row.mine.name : voiceLabel(row.track, row.voiceId)}`;
-        title.textContent = leaving.length === 1 ? `${name(leaving[0])} · edited` : `${leaving.length} edited voices`;
-        const lead = document.createElement('p');
-        lead.className = 'hint leave-guard-lead';
-        lead.textContent = leaving.length === 1
-          ? 'Keep this sound before you move on?'
-          : 'Keep these sounds before you move on?';
-        panel.append(title, lead);
-        const close = () => {
-          panel.remove();
-          document.getElementById('factory-confirm')?.remove();
-          if (leaveGuardCancel === onCancel) leaveGuardCancel = null;
-        };
-        const onCancel = () => { close(); cancel(); focusBack(); };
-        const goOn = () => { close(); proceed({ settled }); focusBack(); };
-        const button = (cls, text, hint) => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = `secondary-button ${cls}`;
-          b.textContent = text;
-          if (hint) b.title = hint;
-          return b;
-        };
-        for (const row of leaving) {
-          const box = document.createElement('div');
-          box.className = 'leave-guard-row';
-          box.dataset.track = row.track;
-          if (leaving.length > 1) {
-            const label = document.createElement('span');
-            label.className = 'leave-guard-name';
-            label.textContent = `${name(row)} · edited`;
-            box.append(label);
-          }
-          const actions = document.createElement('div');
-          actions.className = 'genre-fav-actions';
-          const done = (word) => {
-            settled.add(row.track);
-            actions.replaceChildren();
-            nameRow.hidden = true;
-            const said = document.createElement('span');
-            said.className = 'hint leave-guard-done';
-            said.textContent = word;
-            actions.append(said);
-            if (leaving.every((r) => settled.has(r.track))) goOn();
-          };
-          if (row.mine) {
-            const save = button('leave-guard-save', 'Save changes', `Overwrite "${row.mine.name}" with this sound.`);
-            save.addEventListener('click', () => { saveUserVoiceChanges(row.track, row.mine); done('Saved'); });
-            actions.append(save);
-          }
-          const saveAs = button('leave-guard-save-as', 'Save as…', 'Keep this sound as a new voice of your own, under User.');
-          actions.append(saveAs);
-          if (row.mine && savedDiffersFromDefault(row.track, row.mine)) {
-            const revert = button('leave-guard-revert', 'Revert to last save', `Put "${row.mine.name}" back as you last saved it.`);
-            revert.addEventListener('click', () => confirmBackToFactory(name(row), row.changes.map(describeChange), () => {
-              resetVoiceToFactory(row.track, row.voiceId);
-              done('Reverted');
-            }, { verb: 'Revert to last save' }));
-            actions.append(revert);
-          }
-          if (!row.mine) {
-            const reset = button('leave-guard-reset', 'Reset to default', 'Put this voice back to its factory sound.');
-            reset.addEventListener('click', () => confirmBackToFactory(name(row), row.changes.map(describeChange), () => {
-              resetVoiceToFactory(row.track, row.voiceId);
-              done('Reset');
-            }, { verb: 'Reset to default' }));
-            actions.append(reset);
-          }
-          // Save as… opens a name box in the row — the editor's own Save voice row.
-          const nameRow = document.createElement('div');
-          nameRow.className = 've-save-row leave-guard-name-row';
-          nameRow.hidden = true;
-          const nameBox = document.createElement('input');
-          nameBox.type = 'text';
-          nameBox.className = 've-voice-name leave-guard-name-box';
-          nameBox.maxLength = 40;
-          nameBox.placeholder = 'Name this sound';
-          nameBox.setAttribute('aria-label', `A name for your ${voiceLabel(row.track, row.voiceId)}`);
-          nameBox.value = `My ${voiceLabel(row.track, row.voiceId)}`;
-          const nameGo = button('leave-guard-save-as-go', 'Save');
-          const commit = () => {
-            if (saveAsMyVoice(row.track, row.voiceId, nameBox.value)) done('Saved under User');
-          };
-          nameGo.addEventListener('click', commit);
-          nameBox.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter') { event.preventDefault(); commit(); }
-          });
-          nameRow.append(nameBox, nameGo);
-          saveAs.addEventListener('click', () => {
-            nameRow.hidden = false;
-            nameBox.focus();
-            nameBox.select?.();
-          });
-          box.append(actions, nameRow);
-          panel.append(box);
-        }
-        const foot = document.createElement('div');
-        foot.className = 'genre-fav-actions';
-        const move = button('leave-guard-move', 'Move on',
-          'Go ahead. Anything not saved stays in the picker under Edited, one pick away.');
-        const keep = button('leave-guard-cancel', 'Keep editing');
-        move.addEventListener('click', goOn);
-        keep.addEventListener('click', onCancel);
-        foot.append(move, keep);
-        panel.append(foot);
-        // Esc is Cancel, as in every other dialog here.
-        panel.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape') { event.preventDefault(); onCancel(); }
-        });
-        leaveGuardCancel = onCancel;
-        document.body.append(panel);
-        panel.querySelector('button')?.focus();
+        withPart('panels', genreSelect.parentElement, (part) => part.askLeaving(leaving, tracks, { proceed, cancel }));
       }
 
       /** Every sounding voice's dial changes from its factory, one line each. */
@@ -13216,7 +12927,7 @@ const VOICES: Record<string, [string, string][]> = {
       }
       {
         const slot = document.getElementById('tracks-info');
-        if (slot) infoButton(slot, 'the tracks', 'One row per instrument. Its name is a lamp: press it to cycle Off (never plays), Auto (it comes and goes; while it waits its turn, rests stands beside its name) and On (always plays). The menu picks the voice, the level control sets how loud it is, and Edit opens that instrument\u2019s voice editor with all its controls.');
+        if (slot) infoButton(slot, 'the tracks', (box) => withPart('health', box, (part) => { box.textContent = part.TRACKS; }));
       }
       {
         // The words of both, and the terms, are in submit-preset.js.
@@ -14617,7 +14328,7 @@ const VOICES: Record<string, [string, string][]> = {
         // Step 3: "Hidden: …" opens the Hidden view; it changes nothing that plays.
         if (value === 'hidden') {
           syncGenreUI();
-          openHiddenView({ kind: 'genre' });
+          withPart('panels', genreSelect.parentElement, (part) => part.openHiddenView({ kind: 'genre' }));
           return;
         }
         if (value === 'new') {
@@ -14760,13 +14471,7 @@ const VOICES: Record<string, [string, string][]> = {
           }
           setTimeout(() => { recipeCopy.textContent = 'Copy as text'; }, 2000);
         }));
-        infoButton(document.getElementById('recipe-info'), 'the recipe', [
-          'Every rule behind the piece in play, in the order you would set them: the piece, its chords, then each instrument. Nothing here changes the music.',
-          '',
-          'Each instrument starts with what plays; more shows its chances, pools, dials, steps and sound. Press any line and the app opens the control that sets it.',
-          '',
-          'Copy as text takes the whole sheet, folded or not. With it beside you, a Blank slate can be built up by hand into the same piece. A dial showing two ends drifts between them, so a rebuild is the same rules rather than the same notes.',
-        ].join('\n'));
+        infoButton(document.getElementById('recipe-info'), 'the recipe', (box) => withPart('health', box, (part) => { box.textContent = part.RECIPE; }));
         describe(recipeToggle, 'What is this playing? Every rule of the piece in play, each a link to the control that sets it.');
         recipeToggle.hidden = false;
       }
@@ -17119,7 +16824,7 @@ const VOICES: Record<string, [string, string][]> = {
           moreBox.hidden = false;
         }
         const fileInput = document.getElementById('keep-copy-file');
-        document.getElementById('keep-copy-out').addEventListener('click', saveEverything);
+        document.getElementById('keep-copy-out').addEventListener('click', () => withPart('panels', fileInput.parentElement, (part) => part.saveEverything()));
         document.getElementById('keep-copy-in').addEventListener('click', () => fileInput.click());
         fileInput.addEventListener('change', async () => {
           const file = fileInput.files && fileInput.files[0];
@@ -17128,7 +16833,7 @@ const VOICES: Record<string, [string, string][]> = {
           try { text = await file.text(); } catch {}
           fileInput.value = ''; // the same file can be chosen again
           if (text === null) sayKeep('That file could not be read, so nothing was added.');
-          else openEverything(text);
+          else withPart('panels', fileInput.parentElement, (part) => part.openEverything(text));
         });
         setupPopover('keep-open', 'keep-panel');
       }
@@ -17154,79 +16859,6 @@ const VOICES: Record<string, [string, string][]> = {
       // Storage is one browser's, and it can be cleared; a share link holds one
       // piece. The file holds the keepers' own stored values, and opening it is
       // the merge two tabs make, against an empty base: it can only add.
-      const KEPT_NOUNS = [['presets', 'preset'], ['voices', 'voice'], ['genres', 'genre'], ['layout', 'layout']];
-      const counted = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
-      const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
-      function saveEverything() {
-        for (const keeper of keepers.values()) keeper.pull();
-        const have = KEPT_NOUNS.map(([key, noun]) => [keepers.get(key).parts[0].mine().length, noun]).filter(([n]) => n);
-        if (![...keepers.values()].some((keeper) => keeper.parts.some((part) => part.mine().length))) {
-          sayKeep('Nothing is saved yet, so there is nothing to put in a file. Save this piece first.');
-          return;
-        }
-        const text = buildCopy(Object.fromEntries([...keepers].map(([key, keeper]) => [key, keeper.value()])), { version: APP_VERSION });
-        const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `ambi4-everything-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-        sayKeep(`Your browser is saving ${link.download}: ${listed(have.map(([n, noun]) => counted(n, noun))) || 'your favourites, pins and hidden list'}.`);
-      }
-      function openEverything(text) {
-        const got = readCopy(text);
-        if (got.error) { sayKeep(got.error); return; }
-        const fresh = new Map();
-        const renamed = [];
-        let already = 0;
-        let allKept = true;
-        const undo = keptChange(() => {
-          voicesFromNewer = [...new Map([...unplayableVoices(got.parts.voices), ...voicesFromNewer].map((v) => [v.id, v])).values()];
-          // Genres and voices first: a favourite may name one of them.
-          for (const [key, keeper] of keepers) {
-            const theirs = got.parts[key];
-            if (theirs === undefined) continue;
-            keeper.pull();
-            let moved = false;
-            keeper.parts.forEach((part, index) => {
-              if (part.ownOnly) return;
-              const incoming = part.read(theirs);
-              const mine = part.mine();
-              const merged = mergeKept(new Map(), mine, incoming, part.kind);
-              const n = merged.list.length - mine.length;
-              const noun = index === 0 && KEPT_NOUNS.find(([k]) => k === key)?.[1];
-              if (noun) {
-                if (n) fresh.set(noun, n);
-                already += incoming.length - n;
-                renamed.push(...merged.copied.map((entry) => entry.name));
-              }
-              if (!merged.mineMoved) return;
-              part.adopt(merged.list);
-              moved = true;
-            });
-            if (moved || (key === 'voices' && voicesFromNewer.length)) {
-              if (!persistKey(key)) allKept = false;
-              keeper.redraw();
-            }
-          }
-        }, { stack: false });
-        const added = KEPT_NOUNS.filter(([, noun]) => fresh.has(noun)).map(([, noun]) => counted(fresh.get(noun), noun));
-        const words = [undo ? `Added ${listed(added) || 'favourites, pins or hidden marks'}.` : 'Nothing to add: everything in that file is here already.'];
-        if (undo && already) words.push(`${already} ${already === 1 ? 'was' : 'were'} here already.`);
-        if (renamed.length) words.push(`Your own were left alone, so ${renamed.length === 1 ? 'one' : 'some'} came in as ${listed(renamed)}.`);
-        if (got.newer) words.push('The file was made with a newer version of Ambi4, so some of it may be missing here.');
-        if (undo && !allKept) {
-          words.push(prefs.consent() === 'granted'
-            ? 'This device\u2019s storage is full, so what did not fit lasts this visit only.'
-            : prefs.consent() === 'denied' || deniedThisSession || !prefs.storageWorks()
-              ? 'They last this visit only, because nothing is being kept on this device.'
-              : 'To keep them on this device, choose Save on this device below.');
-        }
-        sayKeep(words.join(' '), undo);
-      }
-
       function paramsSnapshot() {
         const s = structuredClone(settings);
         delete s.ui;
@@ -17761,21 +17393,8 @@ const VOICES: Record<string, [string, string][]> = {
         return loadShortcutSlot({ kind: 'preset', preset, name: preset.name });
       }
 
-      let shortcutReturnFocus = null;
-      function closeShortcutSheet() {
-        const sheet = document.getElementById('shortcut-sheet');
-        if (!sheet) return;
-        sheet.remove();
-        const back = shortcutReturnFocus;
-        shortcutReturnFocus = null;
-        if (back && back.isConnected && typeof back.focus === 'function') back.focus();
-      }
-      /** The sheet itself is in ../scripts/page/dialogs.js. */
-      const openShortcutSheet = () => {
-        if (document.getElementById('shortcut-sheet')) return;
-        shortcutReturnFocus = document.activeElement;
-        withPart('dialogs', document.getElementById('shortcuts-open')?.parentElement ?? document.body, (part) => part.openShortcuts());
-      };
+      /** The sheet of keys; while it loads, the tour's button says so. */
+      const openShortcutSheet = () => withPart('panels', document.getElementById('shortcuts-open').parentElement, (part) => part.openShortcutSheet());
       document.getElementById('shortcuts-open')?.addEventListener('click', openShortcutSheet);
 
       /** Whether a key belongs to something else and must not be a shortcut. */

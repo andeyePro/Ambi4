@@ -5,7 +5,7 @@
  *   npm run build && node tests/arp-phase-smoke.mjs
  *
  * `arp.phase` (percent, sparse) makes the arp play its figure twice: the lead,
- * and a copy running that many percent slower — Reich's Piano Phase. The
+ * and a copy running that many percent slower — phase shifting. The
  * owner cannot be asked to listen for it and nobody here can hear, so this
  * suite MEASURES the process in the note stream, the copy carrying
  * `phase: true` on its 'note' events:

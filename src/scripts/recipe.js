@@ -296,7 +296,7 @@ function parseRangeText(text) {
 
 /**
  * The voice rule as a sentence: "chance <n|hold> when <bar|section|piece>
- * order <weight|turn> pool <id:weight,...|empty>", or "none" when the track
+ * order <weight|turn|other> pool <id:weight,...|empty>", or "none" when the track
  * carries no rule at all (the pre-v0.0.195 wander/blend, unaffected).
  */
 function formatVoiceRule(rule) {

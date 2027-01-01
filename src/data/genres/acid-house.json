@@ -83,7 +83,7 @@
         },
         "arp": {
           "state": "off",
-          "voice": "muted",
+          "voice": "string",
           "level": 0.3,
           "randomness": 0.1
         },

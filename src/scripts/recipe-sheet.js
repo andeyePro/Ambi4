@@ -106,7 +106,7 @@ function poolText(pool, order, name, words) {
     const w = Number(entry.weight);
     return order !== 'turn' && Number.isFinite(w) && w !== 1 ? `${name(entry)} ×${plain(w)}` : name(entry);
   });
-  return `${rows.join(' › ')} · ${order === 'turn' ? 'in turn' : 'by weight'}`;
+  return `${rows.join(' › ')} · ${order === 'turn' ? 'in turn' : order === 'other' ? 'by weight, always a change' : 'by weight'}`;
 }
 
 const numeral = (slot) => {

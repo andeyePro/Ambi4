@@ -257,6 +257,8 @@ export function createGenreRules(page) {
   function voiceRows(parent, id, spec) {
     const track = page.TRACK_LABELS[id] || id;
     const bank = VOICE_LABELS[voiceSetOf(id)] || {};
+    // A retired voice stays on the row that has it and is offered by no other.
+    const offered = Object.keys(bank).filter((vid) => !page.engineModule.isRetiredVoice(voiceSetOf(id), vid));
     const labelOf = (vid) => bank[vid] || vid;
     const touch = () => { page.rulesModelDirty = true; spec.voicesEdited = true; };
     const box = document.createElement('div');
@@ -281,7 +283,7 @@ export function createGenreRules(page) {
       const pick = document.createElement('select');
       pick.className = 'rule-chip rules-voice-pick';
       pick.setAttribute('aria-label', `${track}: voice ${i + 1}`);
-      for (const vid of [...new Set([...Object.keys(bank), entry.value])]) {
+      for (const vid of [...new Set([...offered, entry.value])]) {
         const opt = document.createElement('option');
         opt.value = vid;
         opt.textContent = labelOf(vid);
@@ -336,7 +338,7 @@ export function createGenreRules(page) {
     }
     // The next voice not listed yet; one that only plays when asked for
     // (page.isOptInVoice) is never the one offered first.
-    const unused = Object.keys(bank).filter((vid) => !spec.voices.some((row) => row.value === vid));
+    const unused = offered.filter((vid) => !spec.voices.some((row) => row.value === vid));
     const spare = unused.find((vid) => !page.isOptInVoice(id, vid)) || unused[0];
     if (spare) {
       box.append(rulesButton('+ voice', `Add a voice the ${track} may play`, () => {
