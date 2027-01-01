@@ -288,6 +288,7 @@ a sweep that cries wolf is a sweep that stops being run.
 | finish-outro-render-drive | Finish pressed mid-chord on Far Rain, Ambient and Lofi Beats, Stop on Far Rain, and Play pressed in Far Rain's ending (the outro's notes must fade, not cut), with a meter on EVERY note: no sounding note falls more than 30 dB in 100 ms until the piece has ended (the 50 ms cancel is ~130), the closing bar within a bar of the press, finished 8.6 s after it; ~2 min |
 | long-render-drive | the real page and engine rendered OFFLINE for eight minutes (Far Rain, Lofi Beats, Synthwave; Energy 0-100 and Change Never/Often typed into the dials mid-play): no lone step in the output that no track accounts for, none in any track outside a drum's noise burst, and a canary step that must be found; ~50 s |
 | genre-measure-drive | every stock genre, 48 bars: notes per bar per track, silence, out-of-scale notes, loudness per bar, chord-loop adherence, and each genre's median within 4 dB of the public genres'; ~12 min |
+| mix-balance-drive | 12-Bar Blues on sixteen seeds, rendered offline: each part's loudness beside the whole and how often it stands clear, on models of headphones, a small speaker, a phone and a car; the piece's LUFS, true peak, and how hard the limiter works; ~1 min |
 | undo-everywhere-drive | 72 actions, each diffed at the page store and the engine before, after ⌘Z and after ⇧⌘Z; a no-change gesture leaves no entry; ~9 min |
 | share-browser-drive, presets-drive | a minted link re-opened and compared at the engine, every path; presets save/overwrite/load/delete/caps/full storage |
 | chosen-drive, pitch-drive, section-drive | the grid's engine readouts |
@@ -849,6 +850,15 @@ Percussion Pitch + Noise (Percussion → Edit)
       where the Octave switch used to be, and a new Noise dial (0–100%).
 - [ ] Turn Pitch up: the kit's tuned parts rise in pitch. Turn Noise down: the
       hats/clicks recede and the drum body dominates.
+- [ ] Acoustic kit: Noise opens at 50%, the real drum. At 0% only the pitched
+      skin is left; at 100% the kick and snare are noise with no pitch. The
+      loudness hardly changes from 50% up.
+- [ ] Acoustic kit: the snare is low, full and short, with no metal in it, on
+      headphones and on a phone's own speaker.
+- [ ] Double bass: no click at the front of a pluck with Attack as it opens.
+      Finger at 100% is a dark scrape and thud, not a hiss; at 0% it is gone.
+- [ ] Every kit has a Noise type: White, Pink, Brown. Hats and snares get
+      darker, at about the same loudness.
 - [ ] Both are per-instrument-overridable on the High/Mid/Low tabs like every
       other dial.
 - [ ] If this build ships against an engine that does not know the fields, the
@@ -1323,12 +1333,18 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       take a spread. Turn percussion on: hand drums join in the same pulse.
 - [ ] Slow Blues is not in the genre picker.
 - [ ] 12-Bar Blues, bass alone: no brush on each note. Percussion on as well:
-      the snare rattles softly under the loud bass notes, and Buzz in the kit's
-      editor sets how much. Kicks, snares and hats differ from hit to hit (Vary),
-      and some kicks are short and dry (Bury).
+      the snare rattles softly under the loud bass notes, and Buzz on the kit
+      editor's Mid tab sets how much. Kicks, snares and hats differ from hit to
+      hit (Vary, on every tab), and some kicks are short and dry (Bury, on Low).
 - [ ] 12-Bar Blues: press Finish. The band plays two bars of turnaround, slows,
       and lands on one chord together, which rings and fades. In Rules, clear
       Ending: Finish now closes on a plain chord at the next bar.
+- [ ] 12-Bar Blues, the first sixteen bars: the bass plays a tune you could hum,
+      the same shape on each chord, and the lead's idea sounds like it. The drums
+      hold one pattern, then everyone loosens up. In Rules, Figure at 0 (more,
+      Walking bass) and Opens at 100 bring back the old wandering start. In some
+      pieces the drums, lead, arp or chords are off: switch one on and it plays
+      from the next bar.
 - [ ] 12-Bar Blues: the lead and the bass sound like one band. In Rules, Listens
       on the melody and bass rows at 0 lets each play its own part; at 100 the
       lead lands with the bass, and the bass fills where the lead rests.

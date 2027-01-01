@@ -870,9 +870,11 @@ function outputGain(ctx) {
   const feeders = sink.length ? sink : [];
   let found = feeders.filter((n) => n.kind === 'gain');
   if (!found.length) {
-    // Walk back one hop through the limiter to the fader that feeds it.
-    found = ctx.nodes.filter((n) => n.kind === 'gain'
+    // Walk back through the limiter and the leveller's gain to the fader that feeds them.
+    const level = ctx.nodes.filter((n) => n.kind === 'gain'
       && n.connections.some((c) => feeders.includes(c)));
+    found = ctx.nodes.filter((n) => n.kind === 'gain'
+      && n.connections.some((c) => level.includes(c)));
   }
   assert.equal(found.length, 1,
     `expected exactly one gain feeding the destination (directly or through the limiter), found ${found.length}`);

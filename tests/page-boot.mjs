@@ -4108,7 +4108,7 @@ try {
             const descId = control && control.getAttribute('aria-describedby');
             const desc = descId ? doc.getElementById(descId) : null;
             if (!row) continue;
-            if (!desc || desc.textContent !== patchHint(wrap.dataset.field, row)) failures.push(`${track}.${voice}: the fallback ${wrap.dataset.field} control does not carry its registry hint`);
+            if (!desc || desc.textContent !== patchHint(wrap.dataset.field, row, voice === 'acoustic')) failures.push(`${track}.${voice}: the fallback ${wrap.dataset.field} control does not carry its registry hint`);
             described += 1;
           }
         }

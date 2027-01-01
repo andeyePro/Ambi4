@@ -58,11 +58,13 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `fallbackLists.progressions[]` | retired (v0.0.317): folded into the grammar rows' weights, no longer read | – |
 | `fallbackLists.motifs[]`, `perTrack.*.densityScale` | the melody's opening cells; a track's share of the density | yes — Line-up "more", Opening cells; the Line-up row's Share (v0.0.317) |
 | `perTrack.*.entersAt` | the bars before a track may enter (27.0 beta 5) | yes — the Line-up row's Enters |
-| `perTrack.bass.walking`, `walkingSlide`, `walkingSkips`, `walkingHolds`, `walkingGhosts`, `walkingTriplets` | how often the bass walks a chord, slides into the next, adds a short note, holds, ghosts, runs | yes — the bass row's Walk; Line-up "more", Walking bass |
+| `perTrack.bass.walking`, `walkingFigure`, `walkingSlide`, `walkingSkips`, `walkingHolds`, `walkingGhosts`, `walkingTriplets` | how often the bass walks a chord, keeps to its figure, slides into the next, adds a short note, holds, ghosts, runs | yes — the bass row's Walk; Line-up "more", Walking bass |
 | `perTrack.melody.scaleCents[]` | the melody's own scale, in cents above the key note | yes — Line-up "more", Melody scale |
 | `perTrack.melody.restBars` | the bars the melody leaves free in every four | yes — the melody row's Leaves free |
 | `chordLanguage.intro` | the opening bars | yes — Rules, Intro and ending |
 | `chordLanguage.ending` | the last chords, and how much they slow | yes — Rules, Intro and ending |
+| `essence.loosens` | the share of its randomness a piece opens with, and the bars to reach it all | yes — Rules, beside Intro and ending |
+| `perTrack.melody.fromBass` | how often the melody's idea is made from the bass's figure | yes — the melody row's From the bass |
 | `perTrack.*.spreadSteps` | how many bars the track's spreads hold a value before jumping | yes — the line-up's more, Spreads |
 | `perTrack.*.sitsOut` | how many pieces leave the track off | yes — each row's Sits out |
 | `perTrack.melody.listens`, `perTrack.bass.walkingListens` | how much the melody and the bass take notice of each other | yes — each row's Listens |
