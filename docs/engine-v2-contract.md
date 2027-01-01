@@ -4565,8 +4565,8 @@ transforms its LENGTH, in one direction, audibly, on purpose.
   mid-repetition; the cell runs continuously across barlines. Rhythm,
   velocity, gate, pan and octave wander are the arp's own and unchanged — the
   process replaces only WHICH figure note a slot plays.
-- **Deterministic.** `planArpAdditive(state, slots, length, every, mode)` is
-  exported, pure and draw-free: one bar's slot → cell map from the state at
+- **Deterministic.** `planArpAdditive(state, slots, length, every, mode)`
+  (`arp-additive.js`) is pure and draw-free: one bar's slot → cell map from the state at
   its first slot. No rng draw anywhere, so every other stream — every other
   track, and the arp's own rhythm and mask — is unmoved (the smoke compares a
   whole Minimalism piece with and without it, to the byte, everywhere but the
@@ -4892,6 +4892,32 @@ Mac; a phone has less to spare. The audio thread has 2.67 ms for each block.
   by itself when it ends, so nothing is asked during it, and once if it ends
   `suspended`. A context that stops again within two seconds is left paused.
   Browsers without `navigator.audioSession` are asked back once, as before.
+- **A press always gives sound** (27.0 beta 33). After Play or Resume no context is
+  believed, only its clock: `soundOrFresh` watches `heard` (`currentTime` on the
+  direct route) and, if it has not moved in 700 ms, closes the context and carries
+  on in a new one. The cases, each in `tests/pause-return-smoke.mjs`: `resume()`
+  that never settles, `resume()` that resolves over a clock that stands still, a
+  context left `interrupted`, a start iOS refuses, and a chunk of the reserve that
+  is never finished. A page that has not yet heard any clock gets two seconds.
+  - **Close first, then open** (`throwAway`). With `audioSession.type` set, WebKit
+    keeps believing its session is active after iOS has ended it, and a context
+    opened beside the old one inherits that. So the type goes to `auto`, the old
+    context is closed and waited for (250 ms at most), and only then is the type
+    `playback` again and the new context made. Read from WebKit's source; the
+    Simulator never ends a session in this way.
+  - **The same bar.** `rewind` goes back to the bar that was being heard, and the
+    bars already worked out ahead of it are played again as they were decided, so
+    every later count comes out as it would have.
+  - **Stop** on a piece paused from outside throws the context away at once, so
+    Play never meets the old one.
+  - **Without a press** Safari gives a new context no sound. The piece is then held
+    and the page says Paused; the next press brings it back. The same if two fresh
+    starts fail.
+  - **What the page cannot hear.** The Play of the lock screen and the Dynamic
+    Island goes to the context itself. If that wakes it, the page sees `running` and
+    checks the clock. If it does not, or iOS has frozen the page, no event reaches
+    the page at all, and only a press on the page helps.
+  - `getOutputInfo().freshStarts` counts them.
 - **The phone's reserve** (27.0 beta 32, `src/scripts/ahead.js`, fetched on an
   iPhone or iPad only). WebKit gives every page with a live context a 128-frame
   buffer, 2.7 ms, and nothing a page can ask for raises it: not `latencyHint`, a

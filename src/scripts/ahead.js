@@ -59,10 +59,16 @@ export function openAhead(Context, { before, failed, turn = TURN, length = LENGT
   let fresh = true;    // nothing is queued, and that is as it should be
   let full = false;    // the reserve has filled since
   let busy = false;
+  let making = 0;      // which chunk is being worked out, counted from 1; 0 between two
+  let asked = 0;
   let over = false;
   let changed = null;
   let streamDest = null;
 
+  // Whether the speaker's clock runs, whatever its state is called: after an
+  // interruption Safari can leave a context that plays named 'interrupted'.
+  let seen = 0;
+  const runs = () => { const was = seen; seen = out.currentTime; return out.state === 'running' || seen > was; };
   const ready = () => (fresh ? 0 : at / rate - out.currentTime);
 
   function take() {
@@ -126,6 +132,8 @@ export function openAhead(Context, { before, failed, turn = TURN, length = LENGT
       outputLatency: own(() => (out.outputLatency || 0) + ready()),
       onstatechange: own(() => changed, (fn) => { changed = fn; }),
       heard: own(() => self.done / rate - Math.max(0, ready())),
+      awake: own(() => out.currentTime),
+      making: own(() => making),
       ahead: own(() => ({ ...info, reserve: ready() })),
       spent: own(() => self.done > rate * (off.taking ? length - 30 : turn)),
     });
@@ -175,13 +183,15 @@ export function openAhead(Context, { before, failed, turn = TURN, length = LENGT
     if (busy) return;
     busy = true;
     try {
-      while (!over && out.state === 'running' && ready() < (globalThis.document?.hidden ? HIDDEN : RESERVE)) {
+      while (!over && runs() && ready() < (globalThis.document?.hidden ? HIDDEN : RESERVE)) {
         await takes[0].ready;
         before();
         takes = takes.filter((one) => one.done < one.ends || one.drop());
         const now = takes;
         await Promise.all(now.map((one) => one.settle()));
+        making = asked += 1;
         const sounds = await Promise.all(now.map((one) => one.render()));
+        making = 0;
         if (!over) queue(sounds);
       }
       if (ready() >= RESERVE) full = true;
@@ -226,10 +236,11 @@ export function openAhead(Context, { before, failed, turn = TURN, length = LENGT
   function close() {
     if (over) return Promise.resolve();
     over = true;
-    takes[0].off.fade(0, 0.03);
+    const heard = out.state === 'running';
+    if (heard) takes[0].off.fade(0, 0.03);
     // Not under a chunk still being made: pump() lets go of them then.
     if (!busy) for (const one of takes) one.drop();
-    return new Promise((done) => { setTimeout(done, 60); }).then(() => out.close());
+    return heard ? new Promise((done) => { setTimeout(done, 60); }).then(() => out.close()) : out.close();
   }
 
   out.onstatechange = (event) => { pump(); changed?.(event); };

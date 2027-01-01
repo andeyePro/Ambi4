@@ -38,7 +38,7 @@ export function healthText(engine, lost = 0) {
     + `${totalActiveNotes} notes sounding. `
     + `Late beats ${late.count || 0}, latest wake-up ${ms(late.wake)}, working ${ms(late.lead)} ahead. `
     + `Notes left out ${late.dropped || 0}. Sound lost ${lost.toFixed(2)} s. `
-    + `Interrupted ${out.interruptions || 0} times, asked back ${out.wakesAsked || 0}.`
+    + `Interrupted ${out.interruptions || 0} times, asked back ${out.wakesAsked || 0}. Fresh starts ${out.freshStarts || 0}.`
     + (out.ahead ? ` Ready-made sound ${ms(out.ahead.reserve)}, least ${ms(out.ahead.lowest ?? out.ahead.reserve)}; ran out ${out.ahead.gaps} times.` : '');
 }
 

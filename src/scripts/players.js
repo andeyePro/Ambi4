@@ -7,3 +7,5 @@ export * from './listening.js';
 export { createLeveller } from './loudness.js';
 export * from './turns.js';
 export * from './lead-line.js';
+export { planArpAdditive } from './arp-additive.js';
+export { developBassGroove } from './bass-groove.js';
