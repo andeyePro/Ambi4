@@ -72,7 +72,7 @@ export function step(state, power, seconds, peak = 0) {
 }
 
 /** One for a graph: call it as often as you like, and it works three times a second. */
-export function createLeveller(ctx, { output, level }) {
+export function createLeveller(ctx, { output, level }, from) {
   const ear = ctx.createAnalyser();
   if (typeof ear.getFloatTimeDomainData !== 'function') return () => {};
   ear.fftSize = WINDOW;
@@ -80,10 +80,12 @@ export function createLeveller(ctx, { output, level }) {
   const block = new Float32Array(WINDOW);
   const length = WINDOW / ctx.sampleRate;
   const base = level.gain.value;
-  const state = { mean: 0, top: 0, heard: 0, db: 0 };
+  // Carried from the graph before this one, the piece stays as loud as it was.
+  const state = from || { mean: 0, top: 0, heard: 0, db: 0 };
+  if (from) level.gain.value = base * 10 ** (state.db / 20);
   let last = ctx.currentTime;
   let fader = 0;
-  return () => {
+  return Object.assign(() => {
     const now = ctx.currentTime;
     if (now - last < length) return;
     // Stopped or asleep since: the next piece is listened to afresh.
@@ -100,5 +102,5 @@ export function createLeveller(ctx, { output, level }) {
     if (step(state, weighed(block, ctx.sampleRate) * own * own, length, peak * own) !== db) {
       level.gain.setTargetAtTime(base * 10 ** (state.db / 20), now, 0.5);
     }
-  };
+  }, { state });
 }

@@ -125,6 +125,10 @@ History audit and UX brief: tracked privately. Dial plan: `docs/dial-control-pla
 ---
 
 
+## Opened by 27.0 beta 32, 2027-01-01
+- [ ] **The phone's reserve has not been heard on an iPhone** — proved in WebKit on a Mac and in the iOS Simulator, which has no phone's speed, heat or audio hardware. `docs/TESTING.md` has the listening check.
+- [ ] **After Jam or a played key an iPhone is on the direct route**, which can still click when it is busy, until the next Play with Jam off.
+
 ## Opened by 27.0 beta 30, 2027-01-01
 - [ ] **Playing at Full still costs 94% of what it did, and no less energy that could be measured.** The aim was half. What is left, 12-Bar Blues on a Mac's WebKit, as a share of one core: the displays 10 points, the audio graph with no note in it 7, the drums 5, the chords 3, the bass 4, the arp 3, the reverb 3. Nothing exact is left that is large, so the next step is the owner's choice: displays at 15 a second on a phone at Full, or Auto stopping at Low there.
 - [!] **A pad's whole note in one worklet kernel** — built and dropped the same day. It nulled at 50 to 120 dB against the browser's own nodes and cost the same as they do (272 against 272 million instructions a second for the blues' chords alone).

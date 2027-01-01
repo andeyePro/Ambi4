@@ -7427,31 +7427,6 @@ const VOICES: Record<string, [string, string][]> = {
         return wrap;
       }
 
-      /**
-       * v0.0.57: the two explanations that answer a question you only ask
-       * once, so neither belongs in permanent prose taking a row of height on
-       * every visit. Both go behind an ⓘ beside the thing they explain.
-       */
-      const STRUCTURE_INFO = [
-        'How the piece is shaped over time — which sections it moves through and how busy each one is.',
-        '',
-        'Auto — the piece picks its own shape, and re-picks it when you move Energy or Complexity.',
-        'Drone — one continuous stretch. Nothing arrives, nothing leaves.',
-        'Waves — long swells up and back down again.',
-        'Build — starts sparse and adds layers over 32 bars, eases off, then builds again.',
-        'ABAB — two moods alternating, so each one returns.',
-        'Journey — a longer arc, six sections over 48 bars, that goes further before it comes round again.',
-        'Custom — your own blocks, below: how many bars each lasts and how busy it is. They loop in order, forever.',
-      ].join('\n');
-
-      const SHARE_NAME_INFO = [
-        'Every share link has its own three words, so you can say which link you mean out loud. It is a nickname the link works out for itself \u2014 not a web address, and not reserved to you.',
-        '',
-        'A preset can be called anything you like. The three words are separate: they are worked out from the settings in the link itself, so whoever you send it to sees the same three words, with no account and nothing stored on a server. They name the link; typing them does not open the piece \u2014 the link does.',
-        '',
-        'That means two things worth knowing. Renaming a preset does not change the words. Changing any setting does — even slightly — so the words you say out loud are the words for the piece as it was when you read them.',
-      ].join('\n');
-
       // ---- v14 randomness = the hold control ------------------------------
       // The Random button and the Hold toggle are gone: this one dial does
       // both jobs. 0 means "hold" — the engine keeps looping the material it
@@ -13606,11 +13581,11 @@ const VOICES: Record<string, [string, string][]> = {
       // v0.0.57: the ⓘ beside Structure, and the one beside the link name.
       {
         const slot = document.getElementById('structure-info');
-        if (slot) infoButton(slot, 'Structure', STRUCTURE_INFO);
+        if (slot) infoButton(slot, 'Structure', (box) => withPart('health', box, (part) => { box.textContent = part.STRUCTURE; }));
       }
       {
         const slot = document.getElementById('share-name-info');
-        if (slot) infoButton(slot, 'the link name', SHARE_NAME_INFO);
+        if (slot) infoButton(slot, 'the link name', (box) => withPart('health', box, (part) => { box.textContent = part.LINK_NAME; }));
       }
       // v0.0.241: the ⓘ on the sections that still had none.
       {
@@ -15899,7 +15874,9 @@ const VOICES: Record<string, [string, string][]> = {
         // sample-rate change): the tap hangs off the old graph, so the take
         // ends here and keeps what it had, and says why (2026-11-06 hunt —
         // it used to freeze while the button still said Stop and save).
-        engine.on('rebuilt', () => {
+        engine.on('rebuilt', ({ by }) => {
+          // Only moved to a new context: the stream goes on, a WAV's tap does not.
+          if (by && !wavCapture) return;
           // A MediaRecorder take on the old graph's stream is saved as far
           // as it got, the same way.
           if (typeof recorder !== 'undefined' && recorder) stopRecording();

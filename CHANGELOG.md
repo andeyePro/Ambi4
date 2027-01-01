@@ -2,6 +2,12 @@
 
 ## 2027-01-01
 
+- [x] **27.0 beta 32: music kept ready on an iPhone**
+  - **An iPhone or iPad keeps half a second of music ready**, to stop the crackles and skips when you swipe between apps or the phone is busy. Before, the sound was worked out a few thousandths of a second before you heard it, and one late moment was a click. Starved on purpose in Safari's engine on a Mac, the old way lost 1.7 seconds in 15 and the new way lost nothing. It has not been tried on an iPhone itself yet.
+  - Play, Pause and Stop act at once. **A dial is heard up to half a second later** there. Playing a key, or Jam, goes back to the old way at once so that notes sound under your fingers; the next Play with Jam off has the reserve again.
+  - The notes and the sound are the same. Each voice was played both ways, and what differs is at least 80 dB below the note. Computers and other phones play as before.
+  - The ⓘ beside **Processor** shows how much music is ready, the least there has been, and how often it ran out. To compare, add `?sound=direct` or `?sound=ahead` to the address.
+
 - [x] **27.0 beta 31: the lock screen's Pause pauses**
   - On an iPhone, **Pause on the lock screen**, in Control Center or on a headset crackled and the music played on. Safari puts the sound to sleep itself and tells the page nothing; Ambi4 took that for a fault and woke it again at once. Now the piece pauses, the page says so, and Play in either place picks it up where it was.
   - **A phone call or Siri** is no longer argued with. The piece waits, and comes back once when the call is over. If the sound is taken away again straight after, it stays paused until you press Play.
