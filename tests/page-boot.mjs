@@ -4805,8 +4805,8 @@ try {
                     const carriedMelody = decoded.g && decoded.g.essence && decoded.g.essence.instrumentation
                       && decoded.g.essence.instrumentation.perTrack && decoded.g.essence.instrumentation.perTrack.melody;
                     if (!carriedMelody || carriedMelody.autoThreshold !== 0.9) failures.push(`the carried genre lost its ruled Joins at threshold (${JSON.stringify(carriedMelody && carriedMelody.autoThreshold)})`);
-                    // 15, not the 2 any carried genre takes: this one was made from Synthdrive, whose melody drifts by 'always a change'.
-                    if (decoded.v !== 15) failures.push(`a link carrying a genre that drifts by 'always a change' is stamped ${JSON.stringify(decoded.v)}, not 15`);
+                    // 16, not the 2 any carried genre takes: this one was made from Synthdrive, whose melody drifts by 'always a change'.
+                    if (decoded.v !== 16) failures.push(`a link carrying a genre that drifts by 'always a change' is stamped ${JSON.stringify(decoded.v)}, not 16`);
                   }
                 }
               }
