@@ -81,7 +81,7 @@ globalThis.Audio = undefined;
 URL.createObjectURL = () => 'blob:x';
 URL.revokeObjectURL = () => {};
 
-const { openAhead, RESERVE, CHUNK } = await import('../src/scripts/ahead.js');
+const { openAhead, RESERVE, HIDDEN, CHUNK } = await import('../src/scripts/ahead.js');
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 async function open(more = {}) {
@@ -121,6 +121,21 @@ test('a stall shorter than the reserve is not heard; a longer one is counted, wi
   for (let i = 0; i < 5; i += 1) await out.pass(0.05);
   assert.ok(out.chunks.length > after, 'it goes on');
   assert.equal(ctx.ahead.gaps, 1);
+});
+
+test('hidden, the reserve fills to three seconds at once, and is let down when the page shows', async () => {
+  const { ctx, out } = await open();
+  globalThis.document = { hidden: true };
+  try {
+    for (let i = 0; i < 4; i += 1) await out.pass(0.05);
+    for (let i = 0; i < 10; i += 1) await settle();
+    assert.ok(ctx.ahead.reserve > HIDDEN - 0.2, `${ctx.ahead.reserve}`);
+    await out.pass(2.5); // the page held up, going or coming back
+    assert.equal(ctx.ahead.gaps, 0);
+    globalThis.document.hidden = false;
+    for (let i = 0; i < 40; i += 1) await out.pass(0.05);
+    assert.ok(ctx.ahead.reserve < RESERVE + 0.1 && ctx.ahead.gaps === 0, `${ctx.ahead.reserve}`);
+  } finally { delete globalThis.document; }
 });
 
 test('paused, nothing is made and nothing is lost', async () => {

@@ -522,6 +522,18 @@ File ownership for this wave (nobody touches another's files):
 - Base.astro header gains nav: "Generator" (/) · "Playlists" (/playlists/).
 
 ## Streaming services (free tiers CAN create playlists)
+
+ids: `youtube`, `spotify`, `deezer`, `soundcloud`, `apple` (legacy — needs paid sub).
+Content frontmatter replaces `playlist:` with:
+```yaml
+services:
+  apple: 'ambi4-work-ambient-eno/pl.u-oZyl4BYtRpW092'  # keep existing values
+  youtube: null      # PL… playlist id (also serves YouTube Music)
+  spotify: null      # playlist id
+  deezer: null       # numeric playlist id
+  soundcloud: null   # user/sets/slug path
+```
+Embed URL templates (ServiceEmbed component, replaces AppleMusicEmbed):
 - youtube: `https://www.youtube-nocookie.com/embed/videoseries?list=<id>` (h≈360)
 - spotify: `https://open.spotify.com/embed/playlist/<id>` (h≈380)
 - deezer: `https://widget.deezer.com/widget/auto/playlist/<id>` (h≈380)
@@ -4886,7 +4898,8 @@ Mac; a phone has less to spare. The audio thread has 2.67 ms for each block.
   media element, a capture, a sink or a sample rate. So the mix is worked out
   half a second ahead (`RESERVE`) in an OfflineAudioContext, 4096 frames at a
   time by `suspend()` and `resume()`, and a second AudioContext plays the chunks
-  end to end. That one has no worklet on purpose: in WebKit a worklet moves a
+  end to end. Hidden, the reserve grows at once to three seconds (`HIDDEN`): the
+  page's own thread fills it, and switching apps can hold that up for a second or two. The player has no worklet on purpose: in WebKit a worklet moves a
   context off the real-time thread. `getOutputInfo().mode` is `reserve`.
   - **Two clocks.** `ctx.currentTime` is where the work has got to, and is what
     everything is scheduled on. `engine.now()` is what is being heard, and is
@@ -4904,6 +4917,11 @@ Mac; a phone has less to spare. The audio thread has 2.67 ms for each block.
     ringing on under it. WebKit frees the old one only if it is run to its end and
     its samples are transferred away (`drop`). A WAV in progress puts the move off.
     Nine moves left a Mac's page at a 139 MB footprint, 317 at most on the way.
+  - **Why a swipe stalls the page.** WebKit logs every node made, connected and
+    started, and sends each line to the app's own process. In the background that
+    process is slow to take them, and the page waits: 0.1 to 5 seconds at a time in
+    the iOS Simulator on a Mac with every core busy, on either route. Under 3 is
+    covered. Fewer nodes a note is what would shorten it.
   - **Counted**: `getOutputInfo().ahead` is `{ reserve, lowest, gaps, lost }`. It
     cannot see a block the browser's own audio process missed.
   - `?sound=ahead` and `?sound=direct` in the address force a route on any device.

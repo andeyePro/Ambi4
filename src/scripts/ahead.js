@@ -19,6 +19,11 @@
 export const CHUNK = 4096;
 /** Seconds kept ready. What a dial moves is heard this much later. */
 export const RESERVE = 0.5;
+/**
+ * And once the page is hidden, when nobody is at a dial. Made at once: a phone
+ * goes on for a moment, then can hold this thread up for a second or two.
+ */
+export const HIDDEN = 3;
 /** The first chunk after silence sounds this soon. */
 const START = 0.06;
 /**
@@ -170,7 +175,7 @@ export function openAhead(Context, { before, failed, turn = TURN, length = LENGT
     if (busy) return;
     busy = true;
     try {
-      while (!over && out.state === 'running' && ready() < RESERVE) {
+      while (!over && out.state === 'running' && ready() < (globalThis.document?.hidden ? HIDDEN : RESERVE)) {
         await takes[0].ready;
         before();
         takes = takes.filter((one) => one.done < one.ends || one.drop());

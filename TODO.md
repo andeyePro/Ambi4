@@ -128,6 +128,7 @@ History audit and UX brief: tracked privately. Dial plan: `docs/dial-control-pla
 ## Opened by 27.0 beta 32, 2027-01-01
 - [ ] **The phone's reserve has not been heard on an iPhone** — proved in WebKit on a Mac and in the iOS Simulator, which has no phone's speed, heat or audio hardware. `docs/TESTING.md` has the listening check.
 - [ ] **After Jam or a played key an iPhone is on the direct route**, which can still click when it is busy, until the next Play with Jam off.
+- [ ] **Fewer audio nodes a note, for an iPhone in the background** — WebKit logs each one to the app's process and the page waits for it (`docs/engine-v2-contract.md`, "The phone's reserve"). A wait over three seconds still cuts the music.
 
 ## Opened by 27.0 beta 30, 2027-01-01
 - [ ] **Playing at Full still costs 94% of what it did, and no less energy that could be measured.** The aim was half. What is left, 12-Bar Blues on a Mac's WebKit, as a share of one core: the displays 10 points, the audio graph with no note in it 7, the drums 5, the chords 3, the bass 4, the arp 3, the reverb 3. Nothing exact is left that is large, so the next step is the owner's choice: displays at 15 a second on a phone at Full, or Auto stopping at Low there.
@@ -985,6 +986,7 @@ critical path, and can run concurrently with any build version.**
 
 ## Should not be built
 
+- [!] Greyed (plus)/(pro) editor buttons — superseded by the "hidden until purchasable" owner rule (commit 60217c0)
 - [!] Bass on by default — attempted twice (v14 groove, v24 craft pass), failed the owner's listening verdict both times
 - [!] Simultaneous value-and-spread drag at exactly 45° — see the axis re-arm item in v0.0.35 for the reasoning; superseded rather than rejected outright
 
