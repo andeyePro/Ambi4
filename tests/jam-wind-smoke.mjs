@@ -498,8 +498,6 @@ test('a rebuilt audio context forgets every onset timed on the old clock', async
   ctx.state = 'suspended';
   ctx.resume = () => Promise.resolve();
   await engine.resume();
-  // The engine looks for a moving clock first, and waits for the close.
-  for (let i = 0; i < 80 && liveContexts.length < 2; i++) await new Promise((done) => { setTimeout(done, 50); });
   assert.ok(liveContexts.length >= 2, 'the context was not rebuilt');
   const jam = engine.getJam();
   assert.equal(jam.following, false, 'the band stayed locked to a chord heard on the dead clock');

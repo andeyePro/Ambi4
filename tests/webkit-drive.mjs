@@ -300,7 +300,7 @@ export default async function drive(harnessPage) {
         AudioContext: typeof AudioContext, cancelAndHold: typeof AudioParam.prototype.cancelAndHoldAtTime,
         dvh: CSS.supports('height', '100dvh'), overscroll: CSS.supports('overscroll-behavior', 'contain'),
         requestFullscreen: typeof Element.prototype.requestFullscreen, exitFullscreen: typeof document.exitFullscreen,
-        touchAction: CSS.supports('touch-action', 'none'), audioSession: typeof navigator.audioSession, plays: 'switch' in HTMLInputElement.prototype,
+        touchAction: CSS.supports('touch-action', 'none'), audioSession: typeof navigator.audioSession,
       }));
       notes.push({ P, env });
       check(`${P} WebKit has the APIs the engine relies on (AudioContext, cancelAndHoldAtTime)`, [env.AudioContext, env.cancelAndHold], ['function', 'function']);
@@ -329,10 +329,11 @@ export default async function drive(harnessPage) {
       check(`${P} …and the AudioContext is 'running' (resume() settled, not left pending)`, a1.ctx.at(-1), 'running');
       check(`${P} …and the Play key reads pressed`, a1.pressed, 'true');
       check(`${P} one AudioContext, not a rebuild`, a1.ctx.length, 1);
-      // Every platform gets the direct route where the browser has an Audio
-      // Session to play the page as music (mute switch, lock screen). An older
-      // iPhone still goes out through a media element.
-      check(`${P} the output route is the one this platform needs`, a1.out && a1.out.mode, !C.touch ? 'direct' : env.plays && env.audioSession === 'object' ? 'reserve' : 'element');
+      // iOS gets the media-element sink (mute switch, lock-screen controls);
+      // everything else the direct route. The UA decides, and WebKit's
+      // <audio srcObject> must actually play() — a rejected play() silently
+      // rewires to direct, which getOutputInfo would show.
+      check(`${P} the output route is the one this platform needs`, a1.out && a1.out.mode, C.touch ? 'element' : 'direct');
       // Safari 17+: the engine asks for the 'playback' audio session so iOS
       // plays through the mute switch. WebKit has the object; it must be set.
       if (env.audioSession === 'object') {
@@ -355,16 +356,14 @@ export default async function drive(harnessPage) {
       notes.push({ P, pause: a2 });
       check(`${P} Pause holds the engine (paused, still running)`, [a2.paused, a2.running], [true, true]);
       check(`${P} …and the context suspends once the fade is done`, a2.ctx.at(-1), 'suspended');
-      // The reserve fades its own gate, by a ramp from where it stands (ahead.js).
-      const gated = a1.out?.mode === 'reserve';
-      if (!gated) check(`${P} …via cancelAndHoldAtTime (the fallback was not taken)`, a2.hold.hold > h0.hold, (v) => v === true);
+      check(`${P} …via cancelAndHoldAtTime (the fallback was not taken)`, a2.hold.hold > h0.hold, (v) => v === true);
       await page.waitForTimeout(400);
       check(`${P} Resume is pressable`, await pressSel('#pause-toggle'), true);
       const a3 = await untilEngine(page, (a) => !a.paused && a.ctx.at(-1) === 'running', 3000);
       notes.push({ P, resume: a3 });
       check(`${P} Resume un-holds the engine`, [a3.paused, a3.running], [false, true]);
       check(`${P} …and the context runs again`, a3.ctx.at(-1), 'running');
-      if (!gated) check(`${P} …via cancelAndHoldAtTime again`, a3.hold.hold > a2.hold.hold, (v) => v === true);
+      check(`${P} …via cancelAndHoldAtTime again`, a3.hold.hold > a2.hold.hold, (v) => v === true);
       check(`${P} …still on the same AudioContext`, a3.ctx.length, 1);
 
       // ---- dials: mouse, wheel, keyboard, finger -----------------------------

@@ -42,7 +42,7 @@
  * engine suites use. "Near the pack" is exactly what the owner heard, so the
  * gate is that Cinematic's mean sits OUTSIDE the range the other eleven
  * genres' means cover, in the cinematic direction, on at least five of the
- * seven measures — and on each of outer, mediant, swell and lowPerc by
+ * seven measures — and on each of span, outer, mediant, swell and lowPerc by
  * name, so a later change cannot trade one away for another.
  *
  * On the v0.0.220 file (before the voicing pass) it is apart on two of seven
@@ -298,7 +298,7 @@ async function measureGenre(genre) {
 }
 
 const table = {};
-for (const genre of GENRES) table[genre.slug] = { ...await measureGenre(genre), walks: genre.essence.instrumentation.perTrack.bass.walking > 0 };
+for (const genre of GENRES) table[genre.slug] = await measureGenre(genre);
 
 const fmt = (v) => (Number.isFinite(v) ? v.toFixed(2).padStart(7) : '    n/a');
 const printTable = () => {
@@ -316,10 +316,7 @@ if (process.argv.includes('--table')) printTable();
 const cinematic = table.cinematic;
 const others = Object.entries(table).filter(([slug]) => slug !== 'cinematic').map(([, row]) => row);
 const verdicts = MEASURES.map(([name, direction]) => {
-  // A walking bass is below C3 on every beat by its nature, and on 27.0 beta 31
-  // the players above it rest in turns: that is no cinematic pedal under a
-  // high line, so the blues do not set the pack's edge on `outer`.
-  const pack = (name === 'outer' ? others.filter((row) => !row.walks) : others).map((row) => row[name]).filter(Number.isFinite);
+  const pack = others.map((row) => row[name]).filter(Number.isFinite);
   const edge = direction > 0 ? Math.max(...pack) : Math.min(...pack);
   const value = cinematic[name];
   const apart = Number.isFinite(value) && (direction > 0 ? value > edge : value < edge);
@@ -345,11 +342,9 @@ check(`Cinematic stands outside the other genres on at least five of the ${MEASU
   assert.ok(apart.length >= 5, `apart only on [${apart.join(', ')}]`);
 });
 
-// The four that carry the film-score reading most directly are each held on
+// The five that carry the film-score reading most directly are each held on
 // their own, so a later change cannot trade one away for another.
-// Span is not among them since 12-Bar Blues has its arp in every piece: a double bass to
-// an electric piano covers more of the keyboard than Cinematic does.
-for (const name of ['outer', 'mediant', 'swell', 'lowPerc']) {
+for (const name of ['span', 'outer', 'mediant', 'swell', 'lowPerc']) {
   check(`Cinematic is outside the pack on ${name}`, () => {
     const v = verdicts.find((entry) => entry.name === name);
     assert.ok(v.apart, `${name}: cinematic ${fmt(v.value)} against the pack's edge ${fmt(v.edge)}`);

@@ -147,7 +147,6 @@ class MockAudioContext {
 globalThis.AudioContext = MockAudioContext;
 
 const engineModule = await import('../src/scripts/ambient-engine.js');
-const { planArpAdditive } = await import('../src/scripts/arp-additive.js');
 const { compileGenre } = await import('../src/scripts/genre-compiler.js');
 
 const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
@@ -294,7 +293,7 @@ test('planArpAdditive: the exact growing cell sequence, bar after bar, in both s
       const got = [];
       let state = null;
       for (let b = 0; b < bars; b++) {
-        const planned = planArpAdditive(state, slots, length, every, mode);
+        const planned = engineModule.planArpAdditive(state, slots, length, every, mode);
         for (let i = 0; i < slots; i++) got.push({ pos: planned.pos[i], len: planned.stage[i] });
         state = planned.next;
       }
@@ -305,7 +304,7 @@ test('planArpAdditive: the exact growing cell sequence, bar after bar, in both s
   // The brief's own example: figure 1-2-3-4-5, one repetition each.
   const cells = [];
   let run = [];
-  const planned = planArpAdditive(null, 2 + 3 + 4 + 5 + 2, 5, 1, 'grow');
+  const planned = engineModule.planArpAdditive(null, 2 + 3 + 4 + 5 + 2, 5, 1, 'grow');
   for (let i = 0; i < planned.pos.length; i++) {
     if (planned.pos[i] === 0 && run.length) { cells.push(run.join('-')); run = []; }
     run.push(planned.pos[i] + 1);
@@ -315,7 +314,7 @@ test('planArpAdditive: the exact growing cell sequence, bar after bar, in both s
 });
 
 test('planArpAdditive: a stage only changes at a cell boundary, after exactly `every` repetitions', () => {
-  const planned = planArpAdditive(null, 400, 6, 3, 'grow-shrink');
+  const planned = engineModule.planArpAdditive(null, 400, 6, 3, 'grow-shrink');
   for (let i = 1; i < 400; i++) {
     if (planned.stage[i] !== planned.stage[i - 1]) {
       assert.equal(planned.pos[i], 0, `slot ${i}: the cell changed mid-repetition`);

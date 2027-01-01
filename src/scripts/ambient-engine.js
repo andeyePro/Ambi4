@@ -46,19 +46,11 @@ import { createKeyFollower, KEY_MODES } from './jam-key.js';
 import {
   CHORD_QUALITIES, chordWords, isWrittenSlot, usualDegree, writtenName, writtenScaleSteps, writtenSlot, writtenStack,
 } from './written-chords.js';
+import { WALKING_FIELDS, walkLine, walkOpening, walkTurns } from './walking-bass.js';
 import { scaleCentsOf } from './melody-scales.js';
-import { chordBars, cleanEnding, cleanIntro, cleanLoosens, cleanPhraseForm, cleanTurns } from './ending.js';
-
-/**
- * The bass track's own settings, each 0..1 and absent for 0: `walking` is the
- * chance a chord is walked rather than grooved, `walkingFigure` how often a
- * walked bar keeps to the piece's figure rather than going its own way,
- * `walkingSlide` how often its last beat leads into the next root by a
- * semitone, `walkingSkips` how often a beat gains a short note before it.
- * `walkingHolds`, `walkingGhosts` and `walkingTriplets` are the player's own
- * turns. `walkingListens` is how often it takes notice of the melody.
- */
-export const WALKING_FIELDS = Object.freeze(['walking', 'walkingFigure', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
+import { bassHears, leadHears } from './listening.js';
+import { chordBars, cleanEnding, cleanIntro } from './ending.js';
+export { WALKING_FIELDS };
 export {
   CHORD_QUALITIES, WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, isWrittenSlot, parseWrittenChord, splitWrittenChord,
   usualDegree, writtenChordFault, writtenSlot, writtenSymbol,
@@ -2272,6 +2264,47 @@ function sanitiseArpAdditive(value, base) {
   return { every, mode: oneOf(v.mode, ARP_ADDITIVE_MODES, baseOut ? baseOut.mode : 'grow') };
 }
 
+/**
+ * v0.0.228 — one bar of the additive process, pure and draw-free. `state` is
+ * where the process stood at the bar's first grid slot (`null` = it is just
+ * starting: two notes, position 0); `slots` the bar's arp grid slots, sounded
+ * or not; `length` the figure's length this bar. Returns the cell position
+ * and cell length of every slot, and the state at the next bar's first slot.
+ * A stage changes only at a CELL boundary — straight after the cell's
+ * `every`-th complete repetition — so no repetition is ever cut short, and a
+ * slot that is silent still counts (a rest is a place in the cell).
+ */
+export function planArpAdditive(state, slots, length, every, mode = 'grow') {
+  const L = Math.max(1, Math.floor(length) || 1);
+  const first = Math.min(2, L);
+  const n = Math.max(1, Math.round(every) || 1);
+  const s = state ? { ...state } : { stage: first, pos: 0, reps: 0, dir: 1 };
+  // A figure that shrank under the process (a thinner chord) clamps the cell.
+  if (s.stage > L) s.stage = L;
+  if (s.stage < first) s.stage = first;
+  if (s.pos >= s.stage) s.pos = 0;
+  const pos = new Array(slots);
+  const stage = new Array(slots);
+  for (let i = 0; i < slots; i++) {
+    pos[i] = s.pos;
+    stage[i] = s.stage;
+    s.pos += 1;
+    if (s.pos < s.stage) continue;
+    s.pos = 0;
+    s.reps += 1;
+    if (s.reps < n) continue;
+    s.reps = 0;
+    if (mode === 'grow-shrink') {
+      if (s.dir > 0 && s.stage >= L) s.dir = -1;
+      else if (s.dir < 0 && s.stage <= first) s.dir = 1;
+      s.stage = clamp(s.stage + s.dir, first, L);
+    } else {
+      s.stage = s.stage >= L ? first : s.stage + 1;
+    }
+  }
+  return { pos, stage, next: s };
+}
+
 function sanitiseArp(value, base) {
   const from = base && typeof base === 'object' ? base : DEFAULT_PARAMS.arp;
   const v = value && typeof value === 'object' ? value : null;
@@ -2923,10 +2956,8 @@ export const MOTIF_SHAPES = Object.freeze(['rise', 'fall', 'arch', 'dip', 'own']
 export const MOTIF_RULE_WHEN = Object.freeze(['phrase', 'section', 'piece']);
 /** The melody's own numbers, each with its most; absent for 0. `restBars`: how
  * many bars at the end of every four it leaves free. `listens`: how often a
- * note of it takes notice of the bass (listening.js). `fromBass`: how often a
- * new cell is made from the bass's figure. `leansIn`: in a phrase form, how
- * often a note is led into by the one beside it. */
-export const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1, fromBass: 1, leansIn: 1 });
+ * note of it takes notice of the bass (listening.js). */
+export const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1 });
 /** The pad's: `strum`, the milliseconds between one note of a chord and the next. */
 export const PAD_FEEL = Object.freeze({ strum: 120 });
 export const STABS_MAX = 4;
@@ -3145,8 +3176,6 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
       const asked = scaleCentsOf(partial);
       const scaleCents = asked === undefined ? scaleCentsOf(baseTrack) : asked;
       if (scaleCents) track.scaleCents = scaleCents;
-      const form = cleanPhraseForm(partial && 'phraseForm' in partial ? partial.phraseForm : baseTrack.phraseForm);
-      if (form) track.phraseForm = form;
     }
     if (name === 'pad') {
       const stabs = cleanStabs(partial && 'stabs' in partial ? partial.stabs : baseTrack.stabs);
@@ -3163,10 +3192,6 @@ function sanitiseTracks(value, base, order = TRACK_ORDER, userById = null) {
     // inherits the stored value) decides what that number is.
     const autoThreshold = nullableNumber(partial, baseTrack, 'autoThreshold', [0, 1]);
     if (autoThreshold !== null) track.autoThreshold = autoThreshold;
-    // On Auto, the share of the bars it plays, taking turns with the others
-    // (turns.js) in place of the ladder. Sparse; 0 is the ladder.
-    const plays = TRACK_BY_ID.has(name) ? nullableNumber(partial, baseTrack, 'plays', [0, 1]) : null;
-    if (plays > 0) track.plays = plays;
     // 27.0 beta 5: how many bars into the piece the track may first sound,
     // over the engine's staged entry. Sparse, the same three-way answer.
     // Built-ins only: the Rules panel, where it is set, has no row for the rest.
@@ -3399,8 +3424,7 @@ function patchFieldSanitiser(row) {
       ? (v) => (v === null ? null : oneOf(v, row.domain, undefined))
       : (v) => oneOf(v, row.domain, undefined);
   }
-  const [lo, top] = row.domain;
-  const hi = row.over ?? top;
+  const [lo, hi] = row.domain;
   if (row.integer) {
     return (v) => {
       const ranged = sanitiseRangeValue(v, lo, hi);
@@ -3913,13 +3937,6 @@ export function sanitiseParams(partial, base = DEFAULT_PARAMS, order = TRACK_ORD
     const drive = driveOf(at('drive'), driveOf(from.drive));
     if (drive > 0) out.drive = drive;
   }
-  // How a piece loosens up (ending.js) — sparse: null clears, junk keeps.
-  {
-    const loosens = at('loosens') === null ? null : cleanLoosens(at('loosens')) ?? cleanLoosens(from.loosens);
-    if (loosens) out.loosens = loosens;
-    const turns = at('turns') === null ? null : cleanTurns(at('turns')) ?? cleanTurns(from.turns);
-    if (turns) out.turns = turns;
-  }
   // Polish (Glue and Tone) — sparse the same way: present only while a field
   // is off its zero, and holding only the fields that are. null clears the
   // lot; a field the partial does not name keeps its stored value; junk (a
@@ -4083,8 +4100,6 @@ function copyParams(params, order = TRACK_ORDER) {
     stepRule: { ...(params.stepRule || {}) },
     routing: (params.routing || []).map((edge) => ({ ...edge })),
     lfo1: { ...(params.lfo1 || { bars: 4 }) },
-    ...(params.loosens ? { loosens: { ...params.loosens } } : {}),
-    ...(params.turns ? { turns: { ...params.turns } } : {}),
     // A manifest is an object inside the entry: a spread of the entry alone
     // would hand its dials out by reference.
     userTracks: params.userTracks.map((entry) => (entry.manifest
@@ -4922,10 +4937,10 @@ export const NOTE_SOURCES = Object.freeze({
   pad: Object.freeze(['voicing', 'breath', 'double', 'cover', 'closing', 'restrike', 'stab']),
   // groove step by tone / the off-beat lean into the next chord / the root an
   // empty pattern still owes / a beat of a walked chord / its last beat, leading
-  // into the next root / its figure's own short note / a short note before a beat / a hand-sequenced step /
+  // into the next root / its short note before a beat / a hand-sequenced step /
   // floor / final bar
   bass: Object.freeze(['groove-root', 'groove-fifth', 'groove-octave', 'approach', 'owed-root',
-    'walk', 'walk-in', 'walk-figure', 'walk-skip', 'walk-ghost', 'walk-triplet', 'walk-answer', 'step', 'cover', 'closing']),
+    'walk', 'walk-in', 'walk-skip', 'walk-ghost', 'walk-triplet', 'walk-answer', 'step', 'cover', 'closing']),
   // a cell note as developed / one a dissonance draw leant off it / a grace
   // note / the phrase-ending chord tone / a hand-sequenced step / floor
   melody: Object.freeze(['motif', 'lean', 'grace', 'cadence', 'step', 'cover']),
@@ -4987,6 +5002,19 @@ const BASS_CELLS = Object.freeze([
 
 /** v0.0.203: the cells by name, index for index — what the groove rule calls them. */
 export const BASS_CELL_NAMES = GROOVE_RULE_CELLS;
+
+/**
+ * The runs a fill is drawn from: beats BEFORE the barline, paired with the tone
+ * each takes. Every placement is off the pulse, so the root discipline survives
+ * a fill intact, and the last note of the run is the one scheduleBass re-pitches
+ * towards the chord ahead — which is what turns a run into an approach.
+ */
+const BASS_FILLS = Object.freeze([
+  { before: [0.5, 0.25], tones: ['fifth', 'octave'] },
+  { before: [0.75, 0.5, 0.25], tones: ['root', 'fifth', 'octave'] },
+  { before: [0.75, 0.5, 0.25], tones: ['octave', 'fifth', 'octave'] },
+  { before: [0.5, 0.25], tones: ['octave', 'fifth'] },
+]);
 
 export const BASS_GROOVE_OPS = Object.freeze([
   'state', 'ghost', 'push', 'simplify', 'double', 'fill',
@@ -5183,6 +5211,84 @@ export function buildBassGroove({
 }
 
 const sortGroove = (steps) => steps.slice().sort((a, b) => a.beat - b.beat);
+
+export function cloneBassGroove(groove) {
+  return {
+    feel: groove.feel,
+    beats: groove.beats,
+    pocket: groove.pocket ?? 0,
+    steps: groove.steps.map((step) => ({ ...step })),
+    ...(groove.choice ? { choice: copyGrooveChoice(groove.choice) } : {}),
+  };
+}
+
+/**
+ * One development of a stated groove — the same idea, said slightly
+ * differently. `state` is the groove itself, which is what most bars play; the
+ * rest are the variations a bassist reaches for without changing the line:
+ *
+ * - ghost      a quiet extra note in a gap
+ * - push       one off-pulse note anticipated by a semiquaver
+ * - simplify   the last off-pulse note dropped
+ * - double     an off-pulse note repeated an eighth later
+ * - fill       the turnaround: the bar's last quarter cleared for a short run
+ *              into whatever comes next (v24)
+ *
+ * `starts` is passed so every branch can re-assert the harmonic contract: a
+ * step that lands on a felt pulse is the root, whatever it was before.
+ */
+export function developBassGroove(groove, op, {
+  starts = [0, 1, 2, 3], rng = Math.random,
+} = {}) {
+  const next = cloneBassGroove(groove);
+  const beats = next.beats;
+  const onPulse = (beat) => starts.some((start) => Math.abs(start - beat) < 1e-9);
+  const offPulse = next.steps.filter((step) => !onPulse(step.beat));
+  const taken = (beat) => next.steps.some((step) => Math.abs(step.beat - beat) < 1e-9);
+
+  if (op === 'ghost') {
+    const slots = [];
+    for (let beat = 0.5; beat < beats - 1e-9; beat += 0.5) {
+      if (!onPulse(beat) && !taken(beat)) slots.push(beat);
+    }
+    if (slots.length) {
+      const beat = pick(slots, rng);
+      next.steps.push({ beat, tone: 'octave', gate: 0.3, accent: false, ghost: true });
+    }
+  } else if (op === 'push' && offPulse.length) {
+    const step = pick(offPulse, rng);
+    const to = step.beat - 0.25;
+    if (to > 0 && !onPulse(to) && !taken(to)) step.beat = to;
+  } else if (op === 'simplify' && offPulse.length) {
+    const last = offPulse[offPulse.length - 1];
+    next.steps = next.steps.filter((step) => step !== last);
+  } else if (op === 'double' && offPulse.length) {
+    const step = pick(offPulse, rng);
+    const beat = step.beat + 0.5;
+    if (beat < beats - 1e-9 && !onPulse(beat) && !taken(beat)) {
+      next.steps.push({ ...step, beat, gate: 0.3, accent: false, ghost: true });
+    }
+  } else if (op === 'fill') {
+    // The turnaround. Everything the groove had in the bar's last quarter is
+    // cleared — a fill REPLACES the tail of the line rather than crowding it —
+    // and the felt pulses are left alone, so the bar still lands where it did.
+    const run = pick(BASS_FILLS, rng);
+    const from = beats - Math.max(...run.before);
+    next.steps = next.steps.filter((step) => onPulse(step.beat) || step.beat < from - 1e-9);
+    run.before.forEach((before, i) => {
+      const beat = beats - before;
+      if (beat <= 0 || onPulse(beat) || taken(beat)) return;
+      next.steps.push({
+        beat, tone: run.tones[i] ?? 'octave', gate: 0.45, accent: false, fill: true,
+      });
+    });
+  }
+
+  // The contract, re-asserted after every branch: felt pulses voice the root.
+  for (const step of next.steps) if (onPulse(step.beat)) step.tone = 'root';
+  next.steps = sortGroove(next.steps);
+  return next;
+}
 
 /**
  * Which development a bar of the groove states. Bar 0 of every four-bar cycle
@@ -5534,20 +5640,11 @@ export function generatePercussionPattern({
 
 const LOOKAHEAD = 0.12;         // seconds of audio scheduled ahead of the clock (visible tab)
 const LOOKAHEAD_HIDDEN = 2.5;   // hidden tabs clamp timers to >=1 s, so stay well ahead
-const LEAD_MAX = 1;              // …and as far ahead as a busy device can push it (see tick)
-const LEAD_HOLD = 60;            // seconds without a late wake before it comes back
-const LATE_PLAY = 0.06;          // a note this far behind is still played, a hair late
-const RESYNC_GAP = 8;            // behind by more than a busy device explains (sleep) → resync
+const RESYNC_GAP = 1.5;         // behind by more than any timer clamp explains → resync
 const TICK_MS = 25;             // scheduler wake-up interval, at its busiest
 const TICK_HOLD_MS = 500;       // the longest a visible tab sleeps between wakes
 const TICK_HIDDEN_MS = 500;     // a hidden one wakes this often: 2.5 s ahead, it has 2 s to spare
-const ASK_AGAIN_MS = 2000;      // a context that stops again this soon is not asked back
-// Safari can leave ctx.resume() pending forever, or answer it and play nothing.
-// A context is given this long to start its clock, and SLOW_START_MS where none
-// has yet on this page: a cold device, or headphones far away.
-const RESUME_TIMEOUT_MS = 700;
-const SLOW_START_MS = 2000;
-const CLOSE_MS = 250;
+const RESUME_TIMEOUT_MS = 2000; // Safari can leave ctx.resume() pending forever
 const CANCEL_TAIL = 12.5;       // max patch release (12 s) + margin; live-note prune window
 const NOTE_RATE_WINDOW = 20;    // seconds of onset history behind getStats().notesPerMin
 const NODES_PER_TRACK = 6;      // input, tone, dry, reverb send, delay send, analyser
@@ -5641,7 +5738,6 @@ const MASTER_HEADROOM = 0.7; // keeps the compressor's input where it was
 // — the mix peaked at −32.6 dBFS, so this lands it near −9 dBFS with the
 // limiter below catching whatever a dense bar adds on top.
 const MASTER_MAKEUP = 16;
-const MASTER_LEVEL = 1.28; // where loudness.js starts from
 
 /** Pitches the fallback percussion voice uses for each hit kind. */
 const PERCUSSION_TONES = { low: 72, mid: 220, high: 1500 };
@@ -6304,7 +6400,7 @@ function dropDriveStage(from) {
 // lazily, the first time a dial leaves zero.
 //
 // WHERE. The chain on the master is now
-//   master ─(drive)─► safety compressor ─(tone)─► makeup ─(glue)─► fader ─► level ─► limiter
+//   master ─(drive)─► safety compressor ─(tone)─► makeup ─(glue)─► fader ─► limiter
 // Tone hangs beside the compressor → makeup wire and Glue beside makeup →
 // fader, so the three compose in SERIES (each hears the one before it) while
 // each still uses the Drive stage's crossfade beside the untouched wire:
@@ -6645,20 +6741,12 @@ function buildGraph(ctx, tracks = TRACK_ORDER, mixFor = floorMix, rng = Math.ran
   makeup.connect(output);
 
   const limiter = ctx.createDynamicsCompressor();
-  // Its own makeup lifts all it passes by 0.6 of the range it takes away, 3.4 dB
-  // here, so what it holds is held at -2.6 dBFS: the start of a hard hit gets
-  // through its attack by up to 1.7 dB, and that must fit under full scale too.
-  limiter.threshold.value = -6;
+  limiter.threshold.value = -1;
   limiter.knee.value = 0;
   limiter.ratio.value = 20;
   limiter.attack.value = 0.001;
   limiter.release.value = 0.08;
-  // Between the fader and the limiter: the one gain the leveller moves
-  // (loudness.js). Its resting place is worth 2.1 dB.
-  const level = ctx.createGain();
-  level.gain.value = MASTER_LEVEL;
-  output.connect(level);
-  level.connect(limiter);
+  output.connect(limiter);
 
   /**
    * A second analyser, on what actually LEAVES the engine.
@@ -6719,7 +6807,7 @@ function buildGraph(ctx, tracks = TRACK_ORDER, mixFor = floorMix, rng = Math.ran
   // `convolver`, `reverbReturn` and `reverbSeconds` are the LIVE tail: a swap
   // replaces all three, which is why nothing else holds a reference to them.
   const graph = {
-    master, compressor, makeup, output, level, limiter, masterAnalyser, outputAnalyser, reverbBus, convolver, reverbReturn,
+    master, compressor, makeup, output, limiter, masterAnalyser, outputAnalyser, reverbBus, convolver, reverbReturn,
     reverbSeconds: DEFAULT_PARAMS.reverbTail, delay, feedback, tracks: {},
   };
   for (const name of tracks) graph.tracks[name] = createTrackChain(ctx, graph, mixFor(name));
@@ -6752,18 +6840,6 @@ function loadVoices() {
   return voicesPromise;
 }
 
-/** What the players do with a bar (players.js): fetched apart, so the page shows without it. */
-let players = null;
-let playersPromise = null;
-const loadPlayers = () => {
-  playersPromise ??= import('./players.js').then((mod) => { players = mod; }).catch(() => {});
-  return playersPromise;
-};
-
-/** A phone's route to the speaker (ahead.js), once it has loaded; only a phone fetches it. */
-let openAhead = null;
-const loadAhead = () => import('./ahead.js').then((mod) => { openAhead = mod.openAhead; }).catch(() => {});
-
 /** Whether a track takes the Enters rule: the built-in ones, which a genre stages. */
 const hasEntryRule = (id) => TRACK_BY_ID.has(id);
 
@@ -6776,13 +6852,6 @@ export function createEngine(initialParams, options = {}) {
   // v23: this engine's own view of its tracks. Nothing below reads a module
   // track table directly — every one of them is a floor an added track has to
   // be able to stand on top of.
-  loadPlayers();
-  // `?sound=ahead` and `?sound=direct` in the address force one route, to compare them.
-  const asked = /[?&]sound=(ahead|direct)/.exec(globalThis.location?.search)?.[1];
-  const aheadLoading = asked !== 'direct' && (asked || needsElementSink()) ? loadAhead() : null;
-  let live = false;            // hands on the keys: no reserve, which they would hear as lag
-  let levelled;                // what the leveller had learned on the context before this one
-  let turning = null;          // the context the piece moves to next (turnOver)
   const layer = createTrackLayer();
   const {
     trackOrder, sequencedTracks, trackViews, userTrackIds, trackById,
@@ -6807,18 +6876,6 @@ export function createEngine(initialParams, options = {}) {
     const own = params.tracks && params.tracks[name] ? params.tracks[name].entersAt : undefined;
     return Number.isFinite(own) ? own : stageIndexOf(name);
   };
-  /**
-   * The share of its full randomness the bar being planned is played with: 1,
-   * or where the piece loosens up (`params.loosens`) what it opens with,
-   * rising, slowly at first, to 1 so many bars after the last player is in.
-   */
-  function loosened() {
-    const { loosens } = params;
-    if (!loosens) return 1;
-    const last = Math.max(0, ...trackOrder().filter((name) => params.tracks[name].state !== 'off').map(stageBarOf));
-    const through = clamp(currentBarNumber / Math.max(1, last + loosens.bars), 0, 1);
-    return loosens.from + (1 - loosens.from) * through * through;
-  }
   let rng = options && typeof options.rng === 'function' ? options.rng : Math.random;
   /** Run `plan` with every draw it makes taken from `stream`, then hand the piece's rng back. */
   function withStream(stream, plan) {
@@ -6832,27 +6889,11 @@ export function createEngine(initialParams, options = {}) {
   let voices = null;
   let isRunning = false;
   let starting = false;        // start() is between its first await and running
-  let lead = LOOKAHEAD;        // seconds scheduled ahead, in a visible tab
-  let leadUntil = 0;           // ctx time it may come back down
-  let wakeDue = null;          // ctx time the next wake was asked for
   let ticker = null;           // { stop() } — Worker-backed, or setInterval fallback
   let suspendTimer = null;
   let ctxSampleRate = 0;       // hardware rate at context creation (iOS can change it)
   let idleSuspended = false;   // the engine suspended the context itself to save power
   let paused = false;          // v26: held mid-piece — the clock is suspended, nothing cleared
-  let waking = null;           // the page's poke still waiting, which a second one joins
-  let lastState = null;        // ctx.state as handleStateChange last saw it
-  let heldOutside = false;     // the lock screen paused the piece, not the page
-  let askedAt = -Infinity;     // Date.now() when the context was last asked back
-  let wakesAsked = 0;
-  let interruptions = 0;
-  let freshStarts = 0;         // contexts thrown away because a press got no sound from them
-  let proof = 0;               // the newest soundOrFresh(); an older one gives way
-  let clockRan = false;        // some context's clock has been seen to move
-  let closing = null;          // the close a new context waits for (throwAway)
-  let heardBars = [];          // the last bars scheduled, for rewind()
-  const again = new Map();     // bar number → its decisions, to be played again after a rewind
-  let restrike = false;        // the first of those strikes the chord it was in
   let pauseTimer = null;       // 2026-10-30: the suspend waiting out pause()'s fade
   let output = null;           // { mode: 'element', streamDest, el } | { mode: 'direct' }
   const liveNotes = new Set(); // { handle, end } cancel handles for sounding notes
@@ -7106,38 +7147,6 @@ export function createEngine(initialParams, options = {}) {
   let chordStartBar = 0; // the bar the chord sounding began in
   let lastChordBar = 0; // the bar the latest chord began in, half way through or not
   let bassRerolls = 0;   // times the bass has been re-rolled
-  let turnsTaken = null; // turns.js's own account of who has played how much,
-  let turnPlayers = null; // and who of them plays in this bar
-  /** Who of the tracks that take turns is in, from this bar on. */
-  function takeTurns() {
-    const tracks = params.tracks;
-    const taking = trackOrder().filter((name) => tracks[name].state === 'auto' && tracks[name].plays);
-    if (!taking.length || !players) { turnPlayers = null; return; }
-    if (turnPlayers && pieceHeld()) return;
-    bassStream();
-    turnsTaken ??= players.makeTurns((key) => seededWalkDraw(bassSeed, `turns|${key}`));
-    const loop = hook?.bars ? hook.bars.reduce((sum, bars) => sum + bars, 0) : (hook?.degrees.length ?? 0) * params.harmony.rhythm;
-    const bars = Number.isInteger(loop) && loop >= 4 ? loop : 16;
-    const intro = introBars();
-    // Everyone has come in, and the loop has come round, before anyone rests.
-    const last = Math.max(...taking.map(stageBarOf));
-    turnPlayers = turnsTaken.at(currentBarNumber, {
-      tracks: taking.map((name) => ({ name, share: tracks[name].plays })),
-      turns: params.turns ?? { min: 4, max: 12 },
-      loop: bars,
-      from: intro + Math.max(0, Math.ceil((last - intro) / bars)) * bars,
-      least: Math.max(0, 2 - trackOrder().filter((name) => tracks[name].state === 'on').length),
-    });
-  }
-  /** How many bars the intro has. */
-  const introBars = () => (params.harmony.intro ? chordBars(params.harmony.intro).length : 0);
-  let walkedRoot = null; // the root of the last bar walked on one chord, and how
-  let walkedBars = 0;    // many bars before it had the same
-  /** The bass's figure for a bar of `count` beats: the same one all piece long. */
-  const bassFigure = (count) => {
-    bassStream();
-    return players.makeFigure({ seed: walkHash('figure', bassRerolls), count, skips: params.tracks.bass.walkingSkips ?? 0 });
-  };
   let grooveSectionMoment = false;
   let groovePiecePending = true;
   // The line's lay-back: ONE constant every bass note of the section shares
@@ -7230,8 +7239,6 @@ export function createEngine(initialParams, options = {}) {
   let lateCount = 0;
   let lateWorst = 0;                // seconds, the furthest behind any pulse was
   let lateLastAt = 0;               // ctx time of the last late pulse
-  let lateWake = 0;                 // seconds, the furthest behind any wake was
-  let lateDropped = 0;              // notes left out because their moment had passed
   const noteTimes = new Map();      // track → recent note onsets (ctx seconds)
 
   // v23: the chains of removed tracks, waiting on their own last note. Cutting
@@ -7700,7 +7707,7 @@ export function createEngine(initialParams, options = {}) {
   /** A track's randomness macro as a number, resolving a v7 range via its walk. */
   function trackRandomness(track) {
     const value = resolveRange(track, 'randomness', params.tracks[track].randomness);
-    return clamp(value ?? RANDOMNESS_FALLBACK, 0, 1) * loosened();
+    return clamp(value ?? RANDOMNESS_FALLBACK, 0, 1);
   }
 
   /**
@@ -7928,13 +7935,6 @@ export function createEngine(initialParams, options = {}) {
       if (!isActive(track)) continue;
       const variantRule = ruledVariant(track);
       const fillRule = params.tracks[track].fillRule || null;
-      // A piece that has yet to loosen up stays on the pattern it is playing,
-      // unless that is a fill, which hands back.
-      const loose = loosened();
-      if (loose < 1 && sequencerPlayed.has(track) && !fillReturn.has(track) && params.tracks[track].sequencerAdvance !== 'chain') {
-        const now = activeSequencer.get(track) ?? 0;
-        if (list[now]?.weights[now] > 0 && rng() >= loose) continue;
-      }
       if (!sequencerPlayed.has(track)) {
         sequencerPlayed.add(track);
         // A once-per-piece variant rule draws HERE — the first bar the kit
@@ -8177,22 +8177,6 @@ export function createEngine(initialParams, options = {}) {
 
   // -- repeat brackets -------------------------------------------------------
 
-  /**
-   * Back to the bar that was being heard `at` the old clock, for a new context.
-   * The scheduler is ahead of the ear, by seconds on a hidden phone; those bars
-   * are played again as they were decided, so every count comes out level.
-   */
-  function rewind(at) {
-    const from = Math.max(0, heardBars.filter((b) => b.time <= at).length - 1);
-    const bars = heardBars.slice(from);
-    heardBars = [];
-    if (!bars.length || finishRequest || jamOn) return;
-    again.clear();
-    for (const b of bars) again.set(b.bar, b.record);
-    ({ bar: barIndex, left: chordBarsLeft, pad: lastPadStrike } = bars[0]);
-    restrike = true;
-  }
-
   /** The longest span a pair of brackets may enclose (v15). */
   const MAX_LOOP_BARS = 64;
 
@@ -8211,17 +8195,12 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /**
-   * The record for the bar about to be scheduled: a fresh one outside the loop
-   * and on the range's first traversal, and the captured one on every pass
-   * after that.
+   * The record for the bar about to be scheduled: null outside the loop (or
+   * with no loop set), a fresh one on the range's first traversal, and the
+   * captured one on every pass after that.
    */
   function loopRecordFor(number) {
-    if (!loopRegion || number < loopRegion.start || number >= loopRegion.end) {
-      // Kept for rewind(), and replayed only after one.
-      const kept = again.get(number) ?? {};
-      again.delete(number);
-      return kept;
-    }
+    if (!loopRegion || number < loopRegion.start || number >= loopRegion.end) return null;
     let record = loopCapture.get(number);
     if (!record) {
       record = {};
@@ -8455,7 +8434,6 @@ export function createEngine(initialParams, options = {}) {
       ? currentSection.tracks[name] : undefined;
     if (inSection === 'on') return true;
     if (inSection === 'off') return false;
-    if (params.tracks[name].plays) return !turnPlayers || turnPlayers.has(name);
     return autoActiveTracks(sectionIntensity(), params.complexity,
       trackOrder(), autoThresholdFor).includes(name);
   }
@@ -8729,11 +8707,7 @@ export function createEngine(initialParams, options = {}) {
     if (fade.timer !== null) clearTimeout(fade.timer);
     fade.timer = setTimeout(() => {
       fade.timer = null;
-      if (ctx && ctx.currentTime < fade.endsAt) {
-        if (ctx.state !== 'running') return;
-        // A reserve's clock goes a chunk at a time, and can be one short.
-        if (ctx.ahead) { armReverbFade(fade); return; }
-      }
+      if (ctx && ctx.state !== 'running' && ctx.currentTime < fade.endsAt) return;
       endReverbFade(fade);
     }, Math.max(0, fade.endsAt - ctx.currentTime) * 1000 + 20);
   }
@@ -9276,23 +9250,30 @@ export function createEngine(initialParams, options = {}) {
 
   /**
    * v9 voice-steal: with a power budget in force, make room for the note about
-   * to be scheduled by releasing the quietest one that began before it, the
-   * oldest of equals. A note is never taken back before it has been heard, nor
-   * one struck with this one: under a cap of eight, 12-Bar Blues lost one note
-   * in seven that way, chords and drum hits among them, and made no sense.
+   * to be scheduled by cancelling the quietest live one — the oldest of equals,
+   * and an already-sounding note ahead of one the lookahead has merely queued.
    *
    * The budget counts every note that has not finished by `at`, queued ones
    * included, rather than only those already sounding: a bar is scheduled in
-   * one burst and out of onset order. Where only such notes are left, the cap
-   * gives way rather than the music.
+   * one burst and out of onset order (the bass claims the second half of the
+   * bar before the melody claims its first beat), so counting onsets alone
+   * would let a burst sail past the cap and land it on the audio thread anyway.
    *
    * A note whose voice published no cancel handle cannot be stolen, so a
    * library of un-cancellable voices degrades to "no budget", not to silence.
    */
   function stealForBudget(at) {
     if (!Number.isFinite(maxNotes)) return;
-    const worse = (a, b) => (a.velocity === b.velocity ? a.when < b.when : a.velocity < b.velocity);
-    const now = ctx ? ctx.currentTime : at;
+    // Lower sorts first: already sounding before queued, then quietest, then oldest.
+    const rank = (entry) => [entry.when <= at ? 0 : 1, entry.velocity, entry.when];
+    const worse = (a, b) => {
+      const ra = rank(a);
+      const rb = rank(b);
+      for (let i = 0; i < ra.length; i++) {
+        if (ra[i] !== rb[i]) return ra[i] < rb[i];
+      }
+      return false;
+    };
     let guard = 0;
     while (guard++ < 64) {
       let allocated = 0;
@@ -9300,15 +9281,18 @@ export function createEngine(initialParams, options = {}) {
       for (const entry of liveNotes) {
         if (entry.until <= at) continue;
         allocated += 1;
-        if (entry.handle && entry.when < at - 0.05 && (!victim || worse(entry, victim))) victim = entry;
+        if (entry.handle && (!victim || worse(entry, victim))) victim = entry;
       }
       if (allocated < maxNotes || !victim) return;
       try {
-        // Released at `at` over STEAL_FADE, not cut.
-        const from = Math.max(at, now);
-        victim.handle.cancel(from, STEAL_FADE);
-        victim.end = from + STEAL_FADE;
-        leavingNotes.add(victim);
+        // Sounding now: released at `at` over STEAL_FADE, not cut. Not yet
+        // begun: silenced now, so it never starts (a fade would let a queued
+        // note begin inside it, and sound where it was taken back).
+        if (ctx && victim.when <= ctx.currentTime) {
+          victim.handle.cancel(at, STEAL_FADE);
+          victim.end = at + STEAL_FADE;
+          leavingNotes.add(victim);
+        } else victim.handle.cancel();
       } catch {
         // Unstealable, but it is off the books either way.
       }
@@ -9445,20 +9429,6 @@ export function createEngine(initialParams, options = {}) {
       // and equal to `kind` for the three built-in drum lanes.
       lane: note.lane ?? null,
     };
-    // Its moment has passed: the page was held up. A hair late, it plays now and
-    // ends on time (an envelope begun in the past would open with a step). A
-    // long held note joins for what is left of it. Anything else is left out:
-    // several struck at once, off the beat, is worse than the gap.
-    const behind = ctx ? ctx.currentTime - full.when : 0;
-    if (behind > 0) {
-      const left = full.duration - behind;
-      if (behind > LATE_PLAY && (left < 1 || full.kind)) {
-        lateDropped += 1;
-        return;
-      }
-      full.when += behind + 0.005;
-      full.duration = Math.max(0.05, left);
-    }
     const voice = voiceFor(track);
     if (voice) {
       stealForBudget(full.when);
@@ -9839,8 +9809,6 @@ export function createEngine(initialParams, options = {}) {
     // play into a silenced master. So a key on a paused engine is refused
     // out loud — false, nothing recorded — rather than claimed and unheard.
     if (paused) return false;
-    goLive();
-    ensureContext(); // Stop may have closed the last one
     if (!isRunning) wakeForKeys();
     const sent = Number(velocity);
     const vel = clamp(Number.isFinite(sent) && sent > 0 ? sent : LIVE_VELOCITY, 0.01, 1);
@@ -10247,7 +10215,6 @@ export function createEngine(initialParams, options = {}) {
     const next = on === true;
     if (next === jamOn) return getJam();
     jamOn = next;
-    if (jamOn) goLive();
     if (ticker !== null) ticker.every(nextWakeMs());
     jamNotes.length = 0;
     jamBreathSamples.length = 0;
@@ -11909,19 +11876,13 @@ export function createEngine(initialParams, options = {}) {
    */
   function establishMotif() {
     const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
-    let built = buildMotif({
+    const built = buildMotif({
       beatsPerBar: barBeats,
       complexity: params.complexity,
       // The piece's own steps: a chord of Jam's may be counting in seven.
       scaleLength: modeScale().length,
       rng,
     });
-    const { fromBass } = params.tracks.melody;
-    if (fromBass > 0 && rng() < fromBass && players) {
-      built = players.cellFromFigure({
-        figure: bassFigure(bar.starts.length), starts: bar.starts, length: barBeats, steps: players.rungSteps(melodyScale()), own: melodyScale()?.every((note) => Math.abs(note - 4) >= 0.5), random: rng,
-      });
-    }
     let cell = built;
     const named = params.tracks.melody.motif;
     if (named) {
@@ -11987,8 +11948,7 @@ export function createEngine(initialParams, options = {}) {
       const sectionTurn = motifSectionPending;
       motifSectionPending = false;
       const moment = rule.when === 'phrase' || (rule.when === 'section' && sectionTurn);
-      const chance = rule.chance * loosened();
-      if (moment && chance > 0 && (chance >= 1 || rng() < chance)) {
+      if (moment && rule.chance > 0 && (rule.chance >= 1 || rng() < rule.chance)) {
         if (!(rng() < params.repetition && recallMotif(intensity))) establishMotif();
         return;
       }
@@ -12020,14 +11980,6 @@ export function createEngine(initialParams, options = {}) {
     if (!motif) {
       establishMotif();
       phraseBar = 0;
-      return;
-    }
-    const form = params.tracks.melody.phraseForm;
-    if (form && players) {
-      // A form is laid along the chord loop, so its clock is the bar itself.
-      const at = currentBarNumber - introBars();
-      phraseBar = ((at % PHRASE_BARS) + PHRASE_BARS) % PHRASE_BARS;
-      if (at > 0 && at % (PHRASE_BARS * form.length) === 0 && !held.has('melody')) completeMelodyPhrase(intensity);
       return;
     }
     // A held melody loops the phrase it is on rather than moving the cell on.
@@ -12718,8 +12670,8 @@ export function createEngine(initialParams, options = {}) {
     const op = bassGrooveOp(bassGrooveBar, trackRandomness('bass'), bassStream(),
       bassGrooveOpLast, sectionIntensity());
     bassGrooveOpLast = op;
-    const shape = op === 'state' || !players ? groove
-      : players.developBassGroove(groove, op, { starts: bar.starts, rng: bassStream() });
+    const shape = op === 'state' ? groove
+      : developBassGroove(groove, op, { starts: bar.starts, rng: bassStream() });
     const pocket = bassPocketFor();
     return {
       manual: false,
@@ -12835,31 +12787,16 @@ export function createEngine(initialParams, options = {}) {
   function walkedEvents(at) {
     // Settled once for a bar inside a repeat, like the rest of its material.
     const rule = once('bassWalk', () => {
-      const {
-        walking = 0, walkingFigure = 0, walkingSlide = 0, walkingSkips = 0, walkingHolds = 0, walkingGhosts = 0, walkingTriplets = 0,
-      } = params.tracks.bass;
-      if (!(walking > 0) || !players) return null;
-      const loose = loosened();
-      // How many bars running this chord has been walked, and the figure's odds
-      // in this bar: most of the bars that leave it end a four, where a line turns.
-      const { root } = walkChord(chordAtBeat(0));
-      walkedBars = root === walkedRoot && currentBarNumber > 0 ? walkedBars + 1 : 0;
-      walkedRoot = barChords?.length > 1 ? null : root;
-      const leaves = (1 - walkingFigure) * loose;
-      const turn = Math.min(1, 2 * leaves);
-      return {
+      const { walking = 0, walkingSlide = 0, walkingSkips = 0, walkingHolds = 0, walkingGhosts = 0, walkingTriplets = 0 } = params.tracks.bass;
+      return walking > 0 ? {
         chance: walking,
         slide: walkingSlide,
-        skips: walkingSkips * loose,
-        turns: { holds: walkingHolds * loose, ghosts: walkingGhosts * loose, triplets: walkingTriplets * loose },
-        figure: walkingFigure > 0 ? bassFigure(bar.starts.length) : null,
-        keeps: 1 - (currentBarNumber % 4 === 3 ? turn : (4 * leaves - turn) / 3),
-        leads: walkingSlide * loose,
-        run: walkedBars,
+        skips: walkingSkips,
+        turns: { holds: walkingHolds, ghosts: walkingGhosts, triplets: walkingTriplets },
         // On a chord of the player's every bar opens on its root.
         barsIn: jamChord === null ? currentBarNumber - chordStartBar : 0,
         ahead: nextChordFrom(bar.beats),
-      };
+      } : null;
     });
     if (!rule) return null;
     const spans = (barChords ?? [chordAtBeat(0)]).map((chord, i, all) => ({
@@ -12880,23 +12817,16 @@ export function createEngine(initialParams, options = {}) {
       const beats = [from, ...bar.starts.filter((start) => start > from + 0.2 && start < to - 0.2)];
       const over = walkChord(chord);
       const barsIn = from === 0 ? rule.barsIn : 0;
-      const opening = (n) => players.walkOpening({ seed: walkHash('opening', at.line, n), chord: over, barsIn: n, ...WALK_RANGE });
+      const opening = (n) => walkOpening({ seed: walkHash('opening', at.line, n), chord: over, barsIn: n, ...WALK_RANGE });
       const next = last ? rule.ahead : nextChordFrom(from);
       // Where nobody can know the next chord the line comes back to this one.
       const into = next.beat !== null && next.chord ? walkChord(next.chord) : over;
       const where = walkHash('line', at.line, barsIn, from);
-      const target = next.beat === null ? opening(jamChord === null ? barsIn + 1 : 0) : into.root;
-      const drawn = (what) => seededWalkDraw(bassSeed, `${what}|${currentBarNumber}|${from}`);
-      const figure = rule.figure && drawn('figure') < rule.keeps ? players.figureLine({
-        figure: rule.figure, count: beats.length, chord: over, barsIn: from === 0 ? rule.run : 0,
-        target: into.root === over.root ? null : into.root, lead: drawn('figure leads') < rule.leads, low: WALK_RANGE.low,
-      }) : null;
-      const walked = players.walkLine({
-        figure,
+      const walked = walkLine({
         seed: where,
         count: beats.length,
         start: opening(barsIn),
-        target,
+        target: next.beat === null ? opening(jamChord === null ? barsIn + 1 : 0) : into.root,
         chord: over,
         targetFifth: into.fifth,
         arrives: next.beat !== null,
@@ -12905,13 +12835,9 @@ export function createEngine(initialParams, options = {}) {
         ...WALK_RANGE,
       });
       const jitter = seededStream(where);
-      const turns = players.walkTurns({
+      const turns = walkTurns({
         seed: where, line: walked.line, target: next.beat === null ? opening(barsIn + 1) : into.root, chord: over, ...rule.turns, ...WALK_RANGE,
       });
-      // The figure's own short notes come every time, whatever else would go there.
-      const own = figure ? rule.figure.skips.filter((beat) => beat < beats.length && !turns.held.has(beat) && !turns.held.has(beat - 1)) : [];
-      turns.runs = turns.runs.filter(({ after }) => !own.includes(after));
-      turns.ghosts = turns.ghosts.filter(({ after }) => !own.includes(after));
       // No player gives two notes the same length or lands on the click twice.
       // How far this goes is the track's Randomness; at 0 every note is alike.
       const loose = Math.min(1, trackRandomness('bass') * 3);
@@ -12936,12 +12862,7 @@ export function createEngine(initialParams, options = {}) {
         midis.forEach((midi, n) => add(beats[after] + third(after) * (n + 1), midi, 'walk-triplet', BASS_WALK_VELOCITIES.skip * (1 + 0.2 * n), 0.8));
       }
       for (const { after, midi } of turns.ghosts) add(beats[after] + third(after) * 2, midi, 'walk-ghost', BASS_WALK_VELOCITIES.ghost, 0.2);
-      for (const i of own) {
-        const beat = beats[i + 1] ?? to;
-        add(beat - Math.min(0.5, (beat - beats[i]) / 2), players.figurePassing(walked.line[i], walked.line[i + 1] ?? walked.line[i], over), 'walk-figure', BASS_WALK_VELOCITIES.skip * 1.2, 0.6);
-      }
-      // They are its share of Skips, so it takes none by chance.
-      for (const { before, midi } of figure ? [] : walked.skips) {
+      for (const { before, midi } of walked.skips) {
         // One turn a beat: a held beat, a run or a ghost has the space already.
         if (turns.held.has(before - 1) || turns.held.has(before - 2) || turns.runs.some((r) => r.after === before - 1) || turns.ghosts.some((g) => g.after === before - 1)) continue;
         const beat = beats[before] ?? to;
@@ -12965,7 +12886,7 @@ export function createEngine(initialParams, options = {}) {
     const pitches = new Map();
     if (!notes.length) return pitches;
     const chord = walkChord(target, r.bar);
-    const { line, skips } = players.walkLine({
+    const { line, skips } = walkLine({
       seed: walkHash('jam', r.number, Math.round((from - r.time) / r.spb)),
       count: Math.max(1, beats.length), start: chord.root, target: chord.root, chord, targetFifth: chord.fifth, skips: 1, ...WALK_RANGE,
     });
@@ -13298,14 +13219,6 @@ export function createEngine(initialParams, options = {}) {
    */
   function phraseOp() {
     if (phraseBar === 0) return 'repeat';
-    // Before the piece has loosened up the cell mostly comes back as it was.
-    const loose = loosened();
-    if (loose < 1 && rng() >= loose) return 'repeat';
-    return motifOp();
-  }
-
-  /** A development of the cell, by the motif rule's pool or the engine's own mix. */
-  function motifOp() {
     // The motif rule's Pool, when it names one, is the whole development
     // policy for bars 1.. of the phrase (bar 0 stays the statement): by
     // weight, or the next op in turn; an empty pool states the cell plain.
@@ -13379,14 +13292,14 @@ export function createEngine(initialParams, options = {}) {
   function hearEachOther() {
     const ofLead = params.tracks.melody.listens ?? 0;
     const ofBass = params.tracks.bass.walkingListens ?? 0;
-    if (!(ofLead > 0 || ofBass > 0) || !bassQueue.length || !players) return;
+    if (!(ofLead > 0 || ofBass > 0) || !bassQueue.length) return;
     const written = JSON.stringify([bassQueue.map(({ note }) => note.midi), melodyPlan.notes.map(({ beat, degree }) => [beat, degree])]);
     const atOf = (entry) => bar.starts[entry.pulse] + entry.offset;
     if (ofLead > 0 && !isManual('melody')) {
       const starts = new Set((barChords ?? (currentBarNumber === chordStartBar ? [{ beat: 0 }] : [])).map(({ beat }) => beat));
       const steps = scale().length;
       let landed = false;
-      const notes = players.leadHears({
+      const notes = leadHears({
         notes: melodyPlan.notes.map((note) => ({ ...note, at: swung(note.beat, 'melody'), secPerBeat: bar.secPerBeat })),
         // A bass note holds the ear until the next: not its ring, which is its sound's.
         bass: bassQueue.map((entry) => ({ at: atOf(entry), midi: entry.note.midi, nudge: entry.nudge }))
@@ -13406,14 +13319,12 @@ export function createEngine(initialParams, options = {}) {
       });
       melodyPlan = { ...melodyPlan, notes };
     }
-    // A lead that has not come in yet leaves no gap to answer.
-    if (ofBass > 0 && !isManual('bass') && isActive('melody')) {
+    if (ofBass > 0 && !isManual('bass')) {
       const line = bassQueue.map((entry) => ({ entry, at: atOf(entry), midi: entry.note.midi, velocity: entry.note.velocity, source: entry.note.source }))
         .sort((a, b) => a.at - b.at);
-      const heard = players.bassHears({
-        answers: loosened(),
+      const heard = bassHears({
         line,
-        lead: melodyPlan.notes.map((note) => swung(note.beat, 'melody')),
+        lead: isActive('melody') ? melodyPlan.notes.map((note) => swung(note.beat, 'melody')) : [],
         amount: ofBass,
         random: seededStream(walkHash('bass hears', written)),
       });
@@ -13463,12 +13374,6 @@ export function createEngine(initialParams, options = {}) {
     return best;
   }
 
-  /** The last bar of this phrase that is sung. A tune that came in part way through one sings what was left of it. */
-  function lastSungBar() {
-    const { restBars = 0, entersAt } = params.tracks.melody;
-    return PHRASE_BARS - 1 - (entersAt > currentBarNumber - phraseBar ? 0 : restBars);
-  }
-
   /**
    * One bar of the melody: a development of the cell, with its own breathing.
    * Degrees stay RELATIVE to the chord, so a held bar keeps tracking the hook
@@ -13476,8 +13381,7 @@ export function createEngine(initialParams, options = {}) {
    */
   function planMelody(intensity) {
     if (isManual('melody')) return planMelodyManual();
-    if (params.tracks.melody.phraseForm && players && motif) return planLead(intensity);
-    const lastSung = lastSungBar();
+    const lastSung = PHRASE_BARS - 1 - (params.tracks.melody.restBars ?? 0);
     if (!motif || phraseBar > lastSung) return emptyMelodyPlan();
     const op = phraseOp();
     const spread = trackRandomness('melody');
@@ -13504,58 +13408,6 @@ export function createEngine(initialParams, options = {}) {
     return planMelodyCell(op, intensity, spread, density);
   }
 
-  let leadLast = null; // the step the phrase's last bar ended on,
-  let leadOctave = 0;  // and the octave the phrase is sung in
-  /** Where the bar stands in a phrase form: its phrase's place, letter, and the bar of it. */
-  function formAt() {
-    const form = params.tracks.melody.phraseForm;
-    const at = Math.floor((currentBarNumber - introBars()) / PHRASE_BARS);
-    const place = ending ? form.length - 1 : ((at % form.length) + form.length) % form.length;
-    return { place, letter: form[place], closes: place === form.length - 1, again: form.indexOf(form[place]) < place };
-  }
-
-  /** A bar of a melody in phrases: lead-line.js writes it, and this is how it is played. */
-  function planLead(intensity) {
-    const { letter, closes, again } = formAt();
-    const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
-    const own = melodyScale() ?? bar.scale;
-    const sung = PHRASE_BARS - (params.tracks.melody.restBars ?? 0);
-    const spread = trackRandomness('melody');
-    // A phrase said again is now and then turned a little, as the cell is in any melody.
-    const op = phraseBar % 2 === 0 && phraseBar < sung && again && rng() < spread * 1.5 ? motifOp() : 'repeat';
-    const notes = players.leadBar({
-      cell: developMotif(motif, op, { beatsPerBar: barBeats, scaleLength: own.length, rng }),
-      letter, closes, sung, k: phraseBar, last: leadLast, scale: own, beats: barBeats,
-      leans: clamp((params.tracks.melody.leansIn ?? 0) * trackDensity('melody'), 0, 1),
-      random: seededStream(walkHash('lead', motifKey(motif), letter, phraseBar)),
-      chord: (beat) => {
-        const chord = chordAtBeat(beat);
-        const seventh = chord.extension > (chord.written ? -1 : 0);
-        const tones = (seventh ? [0, 2, 4, 6] : [0, 2, 4])
-          .map((up) => scaleDegreeToMidi(chord.degree + up, scaleOf(chord, bar.mode, bar.scale), 0, 4) % 12);
-        return { tones, root: tones[0] };
-      },
-    }).map(({ beat, step, length, role }) => {
-      const stray = role === 'main' ? dissonanceDraw('melody') : 0;
-      return {
-        beat,
-        degree: stray && !stray.chromatic ? step + stray.dir : step,
-        bend: stray && stray.chromatic ? stray.dir : 0,
-        duration: length,
-        // The first note says where the idea starts; a note leaned on is half a note.
-        velocity: (role === 'lean' ? 0.48 : role === 'end' ? 0.7 : beat === 0 ? 0.76 : 0.64) * (0.75 + intensity * 0.3) * velocityJitter('melody'),
-        pan: between(-0.25, 0.25, rng) + panSpread('melody'),
-        nudge: timingNudge('melody'),
-        own,
-        source: role === 'lean' ? 'grace' : role === 'end' ? 'cadence' : stray ? 'lean' : 'motif',
-        sure: !stray,
-      };
-    });
-    if (notes.length) leadLast = notes.at(-1).degree;
-    if (phraseBar === 0) leadOctave = octaveWander('melody');
-    return { motifDerived: notes.length > 0, notes, octave: leadOctave, op };
-  }
-
   /** The bar planMelody decided to play: its development, ornaments and leans. */
   function planMelodyCell(op, intensity, spread, density) {
     const barBeats = beatsPerBar(metreAt(params.timeSignature, currentBarNumber));
@@ -13563,20 +13415,12 @@ export function createEngine(initialParams, options = {}) {
     const scaleLength = own ? own.length : scale().length;
 
     const cell = developMotif(motif, op, { beatsPerBar: barBeats, scaleLength, rng });
-    // A tune that takes its cells from the bass moves with the chords as the
-    // bass does: the whole cell goes to where it starts on a note of the chord.
-    if (params.tracks.melody.fromBass > 0) {
-      const chord = chordAtBeat(cell.beats[0]);
-      const home = own ? nearestToneIn(own, cell.steps[0], chord) : nearestChordTone(cell.steps[0], scaleLength, triadSteps(chord));
-      const [start] = cell.steps;
-      cell.steps = cell.steps.map((step) => step + home - start);
-    }
     // A calm section shortens the cell from its tail rather than punching holes
     // through it: the head of a motif is what makes the motif recognisable.
     const keep = intensity >= 0.5 || cell.beats.length <= 3
       ? cell.beats.length
       : cell.beats.length - 1;
-    const cadence = phraseBar === lastSungBar() || sectionEndsThisBar();
+    const cadence = phraseBar === PHRASE_BARS - 1 - (params.tracks.melody.restBars ?? 0) || sectionEndsThisBar();
     // At randomness 0 the bar is a hold: the cell is stated undecorated.
     const ornamentChance = spread > 0
       ? clamp(params.complexity * 0.3 * (0.4 + spread) * density, 0, 1) : 0;
@@ -13934,7 +13778,7 @@ export function createEngine(initialParams, options = {}) {
       return;
     }
     const length = arpPlan ? arpSequenceFor(arpPlan).length : 0;
-    if (!length || !players) {
+    if (!length) {
       arpAdditiveBar = null;
       return;
     }
@@ -13943,7 +13787,7 @@ export function createEngine(initialParams, options = {}) {
     let slots = 0;
     for (let beat = 0; beat < bar.beats - 1e-6; beat += stepBeats) slots += 1;
     const start = arpAdditiveNext;
-    const planned = players.planArpAdditive(start, slots, length, cfg.every, cfg.mode);
+    const planned = planArpAdditive(start, slots, length, cfg.every, cfg.mode);
     arpAdditiveBar = {
       ...planned,
       length,
@@ -14326,9 +14170,7 @@ export function createEngine(initialParams, options = {}) {
     // The close of a repeat: the bar that would have followed it is the bar
     // the open bracket points at, and the piece plays the range again.
     if (loopRegion && barIndex >= loopRegion.end) barIndex = loopRegion.start;
-    if (params.timeSignature !== bankTimeSignature) again.clear();
     loopRecord = loopRecordFor(barIndex);
-    heardBars = [...heardBars.slice(-15), { bar: barIndex, time, record: loopRecord, left: chordBarsLeft, pad: lastPadStrike }];
     const replaying = Boolean(loopRecord && loopRecord.captured);
     barReplays = replaying;
     currentBarNumber = barIndex;
@@ -14419,7 +14261,6 @@ export function createEngine(initialParams, options = {}) {
     // round, so the section — and every activity decision the section drives —
     // repeats with the material rather than sliding out from under it.
     structureBar = once('structureBar', () => structureBar);
-    takeTurns();
 
     const preset = resolveStructure(params.structure, params.complexity, params.customStructure);
     // Keyed on block count + labels only: dragging a block's intensity (or
@@ -14670,8 +14511,6 @@ export function createEngine(initialParams, options = {}) {
         if (carried > 0) playChordVoicing(time, bar.duration * carried, padCarry, 'restrike');
       }
     }
-    if (restrike && !frame.fresh && lastPadStrike && isActive('pad')) playChordVoicing(time, bar.duration * chordBarsLeft, lastPadStrike, 'restrike');
-    restrike = false;
     if (frame.fresh) {
       chordBarsLeft = frame.span;
       chordStartBar = frame.carries ? lastChordBar : currentBarNumber;
@@ -14719,8 +14558,7 @@ export function createEngine(initialParams, options = {}) {
     // no such length — the lane IS the material and it is bar-anchored — so it
     // freezes as one plan that repeats every bar.
     melodyPlan = isActive('melody')
-      ? planFor('melody', isManual('melody') ? undefined
-        : params.tracks.melody.phraseForm ? phraseBar + PHRASE_BARS * formAt().place : phraseBar,
+      ? planFor('melody', isManual('melody') ? undefined : phraseBar,
         () => planMelody(intensity)) : emptyMelodyPlan();
     melodyShift = melodyOctave(melodyPlan);
     hearEachOther();
@@ -15081,33 +14919,11 @@ export function createEngine(initialParams, options = {}) {
     lateLastAt = ctx ? ctx.currentTime : 0;
   }
 
-  /**
-   * One scheduler pass, then sleep until there is something to schedule. A
-   * page held up by the device wakes late, and what was due meanwhile is lost:
-   * after a wake 0.1 s late, most of its 0.12 s, the engine works further
-   * ahead, enough for one half as long again, and comes back once a minute has
-   * passed without another.
-   */
-  function tick(still) {
-    // Played from a reserve, the scheduler runs when the work is about to go on.
-    if (ctx?.ahead && !still) return;
-    const now = ctx ? ctx.currentTime : 0;
-    const slip = wakeDue === null ? 0 : now - wakeDue;
-    if (slip > 0.1 && slip < RESYNC_GAP && !still) {
-      lateWake = Math.max(lateWake, slip);
-      lead = Math.min(LEAD_MAX, Math.max(lead, LOOKAHEAD + 1.5 * slip));
-      leadUntil = now + LEAD_HOLD;
-    } else if (now > leadUntil) lead = LOOKAHEAD;
+  /** One scheduler pass, then sleep until there is something to schedule. */
+  function tick() {
     schedulePass();
-    if (graph) (graph.leveller ??= players?.createLeveller?.(ctx, graph, levelled))?.();
-    if (ticker === null) return;
-    const ms = nextWakeMs();
-    ticker.every(ms);
-    wakeDue = typeof document !== 'undefined' && document.hidden ? null : now + ms / 1000;
+    if (ticker !== null) ticker.every(nextWakeMs());
   }
-
-  /** Jam follows hands, so it never plans further ahead than it must. */
-  const leadNow = () => (jamOn ? LOOKAHEAD : lead) + (ctx.ahead ? 0.1 : 0);
 
   /**
    * How long the scheduler may sleep. It used to wake every 25 ms and find
@@ -15122,7 +14938,7 @@ export function createEngine(initialParams, options = {}) {
     if (!ctx || jamOn) return TICK_MS;
     const hidden = typeof document !== 'undefined' && document.hidden === true;
     if (hidden) return TICK_HIDDEN_MS;
-    const idle = nextPulseTime - leadNow() - ctx.currentTime;
+    const idle = nextPulseTime - LOOKAHEAD - ctx.currentTime;
     return clamp(Math.ceil(idle * 1000), TICK_MS, TICK_HOLD_MS);
   }
 
@@ -15132,8 +14948,8 @@ export function createEngine(initialParams, options = {}) {
     // throttling far harder), so the horizon widens while hidden. Events fire
     // early there, which is fine — the visualiser is off while hidden.
     const hidden = typeof document !== 'undefined' && document.hidden === true;
-    const horizon = ctx.currentTime + (hidden && !ctx.ahead ? LOOKAHEAD_HIDDEN : leadNow());
-    // Behind by more than a busy device explains (system sleep, a frozen
+    const horizon = ctx.currentTime + (hidden ? LOOKAHEAD_HIDDEN : LOOKAHEAD);
+    // Behind by more than any timer clamp explains (system sleep, a frozen
     // tab): resume MID-PIECE by advancing the bar/structure accounting by the
     // wall-clock bars that elapsed, then continue from a fresh barline —
     // never by minting a new bar per tick, which shreds the music into
@@ -15164,7 +14980,6 @@ export function createEngine(initialParams, options = {}) {
     let guard = 0;
     while (nextPulseTime < horizon && guard++ < 64) {
       if (pulseIndex === 0) {
-        if (ctx.spent && turnOver()) return schedulePass();
         beginBar(nextPulseTime);
       } else {
         // Tempo reads live per pulse rather than per bar, so a bpm change
@@ -15197,9 +15012,7 @@ export function createEngine(initialParams, options = {}) {
           retuneDelay(nextPulseTime, live);
         }
       }
-      // Behind the clock by less than RESYNC_GAP: every pulse is still counted,
-      // so the beat, the chords and the form go on from where they should be.
-      // What it would have played is playNote's to leave out.
+      // Behind the clock by less than RESYNC_GAP: the pulse still plays, late.
       if (nextPulseTime < ctx.currentTime) noteLate(ctx.currentTime - nextPulseTime);
       schedulePulse(nextPulseTime, pulseIndex);
       nextPulseTime += bar.pulses[pulseIndex] * bar.secPerBeat;
@@ -15258,12 +15071,11 @@ export function createEngine(initialParams, options = {}) {
     } catch {
       // Worker creation can be blocked (CSP worker-src); the interval still works.
     }
-    const id = setInterval(() => tick(), TICK_MS);
+    const id = setInterval(tick, TICK_MS);
     return { every() {}, stop() { clearInterval(id); } };
   }
 
   function startScheduler() {
-    wakeDue = null;
     stopScheduler(); // defensive: there must never be two tickers
     ticker = createTicker();
   }
@@ -15428,24 +15240,9 @@ export function createEngine(initialParams, options = {}) {
     }
   }
 
-  /**
-   * Whether this browser plays a bare context as music (Safari's Audio Session):
-   * through the mute switch, and on with the screen locked. The element is then
-   * not needed, and is worse than nothing: WebKit plays its stream 5% flat or
-   * sharp for as long as its own buffer runs low or high, so one late block was
-   * a dip in pitch (AudioSampleDataConverter; the owner's iPhone, 2026-12-31).
-   * Safari 16.4 to 17.3 has the session but stops a bare context when the screen
-   * locks; 17.4, which lifted that, is also the first with a switch input.
-   */
-  function playsAsMusic() {
-    requestPlaybackAudioSession();
-    try { return 'switch' in HTMLInputElement.prototype && navigator.audioSession.type === 'playback'; } catch { return false; }
-  }
-
   function wireOutput() {
-    if (ctx.sink) return ctx.sink(graph.limiter);
     try {
-      if (needsElementSink() && !playsAsMusic() &&
+      if (needsElementSink() &&
           typeof Audio === 'function' && typeof ctx.createMediaStreamDestination === 'function') {
         const streamDest = ctx.createMediaStreamDestination();
         const el = new Audio();
@@ -15504,57 +15301,23 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /**
-   * The context's state changed, and not always by our hand. In Safari the lock
-   * screen's Pause, and a headset's, suspend a bare context themselves and call
-   * no Media Session handler; its Play resumes it the same way. So that
-   * suspend is a pause of the piece, and taking the context back (as this did
-   * until 27.0 beta 31) was a crackle and no pause. A call or Siri is
-   * 'interrupted', and Safari brings the context back when it is over: nothing
-   * is asked for meanwhile, and once if it ends without.
+   * iOS fires 'interrupted' (phone call, Siri, another app) and auto-suspends
+   * without telling the app; a running engine must claw the context back or
+   * sit silent forever with running=true.
    */
   function handleStateChange() {
-    const was = lastState;
-    lastState = ctx && ctx.state;
-    if (lastState === 'running') {
-      // The audio clock moves again: reverb tails caught mid-fade by a pause
-      // finish, and are unwired, after what their fades have left.
-      for (const fade of reverbFades) armReverbFade(fade);
-      if (heldOutside) resume();
-      return;
-    }
+    // The audio clock moves again: reverb tails caught mid-fade by a pause
+    // finish, and are unwired, after what their fades have left.
+    if (ctx && ctx.state === 'running') for (const fade of reverbFades) armReverbFade(fade);
     // A pause suspends the context deliberately; waking it here would unfreeze
     // the clock the pause exists to stop.
-    if (!ctx || !isRunning || paused) return;
-    if (lastState === 'interrupted') {
-      interruptions += 1;
-      if (was === 'running') proof += 1; // a call, not a context that will not start
-      return;
+    if (!ctx || !isRunning || paused || ctx.state === 'running') return;
+    try {
+      const resumed = ctx.resume();
+      if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
+    } catch {
+      // The next resume()/start() poke gets another chance.
     }
-    const now = Date.now();
-    if (now - askedAt < ASK_AGAIN_MS || (was !== 'interrupted' && output?.mode !== 'element'
-      && globalThis.navigator?.audioSession?.type === 'playback')) {
-      holdOutside();
-      return;
-    }
-    askedAt = now;
-    wakesAsked += 1;
-    resumeWithTimeout();
-  }
-
-  /** Paused from outside the page: the context is asleep already, and it is not ours to suspend. */
-  function holdOutside() {
-    heldOutside = paused = true;
-    stopScheduler();
-    clearSuspend();
-    if (ctx.fade) ctx.fade(0, 0);
-    else if (graph && !outroStarted) {
-      // So that it comes back from silence, as from any pause.
-      const at = ctx.currentTime;
-      holdParam(graph.output.gain, at);
-      graph.output.gain.setValueAtTime(SILENCE, at);
-      outputRamp = null;
-    }
-    emit('state', { running: true, paused: true });
   }
 
   /**
@@ -15570,7 +15333,7 @@ export function createEngine(initialParams, options = {}) {
     }
     if (!resumed || typeof resumed.then !== 'function') return Promise.resolve();
     return new Promise((resolve) => {
-      let timer = setTimeout(() => { timer = null; resolve(); }, clockRan ? RESUME_TIMEOUT_MS : SLOW_START_MS);
+      let timer = setTimeout(() => { timer = null; resolve(); }, RESUME_TIMEOUT_MS);
       const settle = () => {
         if (timer !== null) clearTimeout(timer);
         resolve();
@@ -15579,81 +15342,12 @@ export function createEngine(initialParams, options = {}) {
     });
   }
 
-  /** The clock at the ear. */
-  const heardNow = () => ctx.heard ?? ctx.currentTime;
-
-  /**
-   * After a press of Play or Resume only a clock that moves is believed: on an
-   * iPhone, after a pause from outside the page, a context can refuse to run,
-   * say it will and never do so, or say that it runs and play nothing. One
-   * that has not moved in RESUME_TIMEOUT_MS is thrown away and the piece goes
-   * on in a new one. If that fails too the piece is held, so that the page says
-   * so, and the next press tries again.
-   */
-  async function soundOrFresh(waited) {
-    const mine = ++proof;
-    const over = () => mine !== proof || !isRunning || paused;
-    for (let tries = 0; ; tries += 1) {
-      // Safari lets a new context sound only soon after a press.
-      const may = !(globalThis.navigator?.audioSession && globalThis.navigator.userActivation?.isActive === false);
-      const on = ctx;
-      const from = heardNow();
-      const { awake, making } = ctx;
-      // The reserve would play on over a chunk that never gets made.
-      const stuck = () => making && ctx.making === making;
-      const most = !clockRan || tries || !may ? SLOW_START_MS : waited ? 0 : RESUME_TIMEOUT_MS;
-      // Counted in looks and not by the clock: a page held up is not a context that is silent.
-      for (let ms = 0; ctx.state !== 'closed' && ms < (ctx.awake > awake && !stuck() ? 3 * SLOW_START_MS : most); ms += 50) {
-        await new Promise((done) => { setTimeout(done, 50); });
-        if (over() || ctx !== on) return;
-        if (heardNow() > from && !stuck()) { clockRan = true; return; }
-      }
-      if (tries > 1 || !may) break;
-      await startFresh();
-      if (over()) return;
-      resumeWithTimeout();
-    }
-    holdOutside();
-  }
-
-  /**
-   * Close the context and let go of Safari's audio session. Under a type of our
-   * own WebKit goes on believing that the session is active after iOS has taken
-   * it away, and never asks for it again; 'auto', with no context left, lets it
-   * go, and the next context asks. So the close comes before the new one.
-   */
-  function throwAway() {
-    const old = ctx;
-    old.onstatechange = null;
-    try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch { /* as it was */ }
-    const closed = Promise.resolve(old.state === 'closed' ? null : old.close?.()).catch(() => {});
-    closing = Promise.race([closed, new Promise((done) => { setTimeout(done, CLOSE_MS); })]);
-    return closing;
-  }
-
-  /** The same piece, from the bar that was being heard, in a context with no past. */
-  async function startFresh() {
-    freshStarts += 1;
-    const old = ctx;
-    await throwAway();
-    if (ctx !== old || paused) return;
-    requestPlaybackAudioSession();
-    rebuildContext();
-  }
-
   /** Create the context, graph and output route once. False without Web Audio. */
-  function ensureContext(next) {
+  function ensureContext() {
     const Ctor = audioContextCtor();
     if (!Ctor) return false;
-    if (ctx?.state === 'closed') {
-      requestPlaybackAudioSession();
-      rebuildContext();
-    }
     if (!ctx) {
-      ctx = next || (aheadLoading && openAhead && !live && (asked || playsAsMusic()) && openAhead(Ctor, {
-        before: () => { if (ticker) tick(true); },
-        failed: goLive,
-      })) || new Ctor();
+      ctx = new Ctor();
       ctxSampleRate = ctx.sampleRate;
       graph = buildGraph(ctx, trackOrder(), mixFor);
       output = wireOutput();
@@ -15672,7 +15366,7 @@ export function createEngine(initialParams, options = {}) {
    * context; resuming it would play through a corrupt graph (noise buffers and
    * the reverb IR are baked at the old rate). Tear down and start over.
    */
-  function rebuildContext(next) {
+  function rebuildContext() {
     // 2026-11-06 (play-along hunt): a key held through the rebuild has a
     // capture row that only its release would close — and the release never
     // comes, because the key leaves heldKeys here. The row closes NOW, on the
@@ -15695,14 +15389,12 @@ export function createEngine(initialParams, options = {}) {
     retiring.clear();
     const old = ctx;
     ctx = null;
-    levelled = graph?.leveller?.state;
     graph = null;
-    turning = null;
     outputRamp = null; // its times were the old context's clock
     output = null;
     delayTarget = 0;
     resetReverbState();
-    if (old && !next) {
+    if (old) {
       try { old.onstatechange = null; } catch { /* best effort */ }
       try {
         const closed = typeof old.close === 'function' ? old.close() : null;
@@ -15711,57 +15403,21 @@ export function createEngine(initialParams, options = {}) {
         // A context that will not close is abandoned to the GC.
       }
     }
-    if (!ensureContext(next)) return;
+    if (!ensureContext()) return;
     if (isRunning) {
       // Same piece, fresh clock: re-anchor the scheduler and fade back in.
-      if (!next && old) rewind(old.heard ?? old.currentTime);
       nextPulseTime = ctx.currentTime + 0.15;
       pulseIndex = 0;
       // A sleep measured on the old clock would run past that pulse.
       if (ticker !== null) ticker.every(TICK_MS);
-      applyLevels(next ? 0.01 : FADE_IN);
+      applyLevels(FADE_IN);
       playOutputElement();
     }
     // 2026-11-06: anything tapped off the OLD graph (the WAV tap, a
     // MediaRecorder on its stream) is now listening to a closed context; the
     // page ends those takes on this event rather than leave them recording
     // silence while the UI says "recording".
-    // `by`: the piece only moved on, and its new clock began this long after the old.
-    emit('rebuilt', { sampleRate: ctx.sampleRate, by: next ? old.currentTime : 0 });
-  }
-
-  /** Off the reserve: what the hands play must sound under them. */
-  function goLive() {
-    live = true;
-    if (!ctx?.ahead) return;
-    rebuildContext();
-    if (isRunning && !paused) { resumeWithTimeout(); soundOrFresh(); }
-  }
-
-  /**
-   * An offline context keeps every second it renders, so a long piece moves to
-   * a new one now and then: at a barline, between two chunks, the old one
-   * ringing on under it. True once it has moved.
-   */
-  function turnOver() {
-    if (!turning) {
-      const next = ctx.next();
-      const mine = turning = { next };
-      Promise.all([next.own.ready, prepareVoices?.(next, params.tracks, ctx)]).then(() => { mine.loaded = true; });
-    }
-    if (!turning.loaded || finishRequest || heldKeys.size) return false;
-    const by = ctx.currentTime;
-    const due = nextPulseTime - by;
-    ctx.turn(turning.next, Math.max(0, ...[...liveNotes].map((entry) => entry.end - by)) + wetTailSeconds());
-    monoNotes.clear();
-    noteTimes.clear();
-    rebuildContext(turning.next);
-    nextPulseTime = due;
-    statsStart -= by;
-    lastNoteEnd -= by;
-    textureCoverEnd -= by;
-    for (const b of heardBars) b.time -= by;
-    return true;
+    emit('rebuilt', { sampleRate: ctx.sampleRate });
   }
 
   /**
@@ -15808,25 +15464,19 @@ export function createEngine(initialParams, options = {}) {
     playOutputElement();
     if (ctx.state !== 'running') {
       requestPlaybackAudioSession();
-      // Coming back to the page pokes twice, by visibility and by focus. A
-      // press on Resume always asks: it may be the one the browser allows.
-      if (paused || !waking) waking = resumeWithTimeout();
-      const mine = waking;
-      await mine;
-      if (waking === mine) waking = null;
+      await resumeWithTimeout();
     }
     if (!ctx) return;
     if (paused) {
       // Unpausing is the ticker starting again and nothing else: the clock
       // stopped where the scheduler left it, so the piece continues from its
-      // own next pulse rather than from a re-anchored one. Only a context that
-      // then plays nothing is rebuilt (soundOrFresh).
-      paused = heldOutside = false;
+      // own next pulse rather than from a re-anchored one. Never a rebuild —
+      // that re-anchors, which is precisely what a pause exists to avoid.
+      paused = false;
       cancelPauseSuspend();
       // pause() faded the output to silence; the mix comes back the same way
       // rather than starting again at full level on the first sample.
-      if (ctx.ahead) ctx.fade(1, PAUSE_FADE);
-      else if (graph && !outroStarted) {
+      if (graph && !outroStarted) {
         const now = ctx.currentTime;
         holdParam(graph.output.gain, now);
         graph.output.gain.setTargetAtTime(Math.max(params.volume, SILENCE), now, PAUSE_FADE / 4);
@@ -15837,13 +15487,10 @@ export function createEngine(initialParams, options = {}) {
         tick();
       }
       emit('state', { running: isRunning, paused: false });
-      if (isRunning) soundOrFresh(ctx.state !== 'running');
       return;
     }
-    // Not during a call: a new context would only be one more for it to stop.
-    if (isRunning && ctx.state !== 'interrupted') {
-      if (ctx.sampleRate !== ctxSampleRate) rebuildContext();
-      soundOrFresh(ctx.state !== 'running');
+    if (isRunning && (ctx.state !== 'running' || ctx.sampleRate !== ctxSampleRate)) {
+      rebuildContext();
     }
   }
 
@@ -15881,14 +15528,11 @@ export function createEngine(initialParams, options = {}) {
         try { output.el.pause(); } catch { /* an unplayable sink can't pause */ }
       }
     };
-    if (ctx && graph && ctx.state === 'running' && (!outroStarted || ctx.ahead)) {
+    if (ctx && graph && ctx.state === 'running' && !outroStarted) {
       const now = ctx.currentTime;
-      if (ctx.ahead) ctx.fade(0, PAUSE_FADE);
-      else {
-        holdParam(graph.output.gain, now);
-        graph.output.gain.setTargetAtTime(SILENCE, now, PAUSE_FADE / 6);
-        outputRamp = null;
-      }
+      holdParam(graph.output.gain, now);
+      graph.output.gain.setTargetAtTime(SILENCE, now, PAUSE_FADE / 6);
+      outputRamp = null;
       cancelPauseSuspend();
       pauseTimer = setTimeout(suspendNow, PAUSE_FADE * 1000 + 20);
     } else {
@@ -15931,15 +15575,7 @@ export function createEngine(initialParams, options = {}) {
     resetJam();
     try {
       if (!voices) voices = await loadVoices();
-      if (!players) await loadPlayers();
-      await aheadLoading;
-      await closing;
       if (isRunning || !ensureContext()) return;
-      // The hands have left the keys: back to the reserve, if a press lets a new context play.
-      if (live && aheadLoading && openAhead && !jamOn && !ctx.ahead && globalThis.navigator?.userActivation?.isActive) {
-        live = false;
-        rebuildContext();
-      }
       clearSuspend();
       idleSuspended = false;
       // Unless arm() already did it, this must be reached from a user gesture
@@ -15955,9 +15591,7 @@ export function createEngine(initialParams, options = {}) {
         // play a corrupt graph. Still not running afterwards? Proceed anyway —
         // scheduling against a suspended clock is safe, and onstatechange or a
         // resume() poke will unstick it at the next user signal.
-        if (ctx.sampleRate === ctxSampleRate) await startFresh();
-        else rebuildContext();
-        if (isRunning || !ctx) return;
+        rebuildContext();
         if (ctx.state !== 'running') {
           requestPlaybackAudioSession();
           await resumeWithTimeout();
@@ -15971,7 +15605,6 @@ export function createEngine(initialParams, options = {}) {
         if (isRunning || !ctx) return;
       }
       playOutputElement();
-      ctx.clear?.();
 
       isRunning = true;
       chordBarsLeft = 0;
@@ -16032,8 +15665,6 @@ export function createEngine(initialParams, options = {}) {
       grooveRedraws = 0;
       // A new performance seeds the groove's own stream afresh (bassStream).
       bassRng = null;
-      turnsTaken = null;
-      turnPlayers = null;
       changesRng = null;
       changesComing = null;
       grooveSectionMoment = false;
@@ -16058,9 +15689,6 @@ export function createEngine(initialParams, options = {}) {
       // performance has not reached yet: nothing captured is worth keeping.
       loopCapture.clear();
       loopRecord = null;
-      heardBars = [];
-      again.clear();
-      restrike = false;
       // The voice wander is ephemeral: a new performance starts on the voices
       // the user actually selected. v0.0.195: so is a rule's draw, and a
       // rule that redraws per piece gets its one chance at bar 0.
@@ -16096,7 +15724,6 @@ export function createEngine(initialParams, options = {}) {
       startScheduler();
       tick();
       emit('state', { running: true, paused: false });
-      soundOrFresh();
     } finally {
       starting = false;
     }
@@ -16129,9 +15756,7 @@ export function createEngine(initialParams, options = {}) {
     stopScheduler();
     // A stop ends the piece a pause was holding: the next start() is a new one.
     const frozen = paused && ctx && ctx.state === 'suspended';
-    // One that something else put to sleep is not trusted with the next piece.
-    const lost = heldOutside && ctx && ctx.state !== 'running';
-    paused = heldOutside = false;
+    paused = false;
     cancelPauseSuspend();
     // A stop during an ending cuts the outro short but still keeps its promise.
     settleFinish();
@@ -16154,8 +15779,6 @@ export function createEngine(initialParams, options = {}) {
     isRunning = false;
     emit('state', { running: false, paused: false });
     if (!ctx || !graph) return;
-    if (lost) { freshStarts += 1; idleSuspended = true; throwAway(); return; }
-    ctx.fade?.(0, FADE_OUT);
     applyLevels(FADE_OUT);
     if (frozen) {
       // What the pause froze (notes, reverb, echoes) would thaw under the next
@@ -16582,11 +16205,6 @@ export function createEngine(initialParams, options = {}) {
       baseLatency: Number.isFinite(ctx.baseLatency) ? ctx.baseLatency : null,
       outputLatency: Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : null,
       sampleRate: ctx.sampleRate,
-      state: ctx.state,
-      interruptions,
-      wakesAsked,
-      freshStarts,
-      ahead: ctx.ahead,
     };
   }
 
@@ -16596,9 +16214,8 @@ export function createEngine(initialParams, options = {}) {
     return graph ? graph.outputAnalyser : null;
   }
 
-  /** The audio clock, as it is heard. */
   function now() {
-    return ctx ? ctx.heard ?? ctx.currentTime : 0;
+    return ctx ? ctx.currentTime : 0;
   }
 
   /**
@@ -16642,12 +16259,7 @@ export function createEngine(initialParams, options = {}) {
       total: totalActiveNotes,
       // The scheduler's own starvation record: pulses reached after their
       // start time, how far behind the worst was, and when the last one was.
-      late: {
-        count: lateCount, worstSeconds: round3(lateWorst), lastAt: round3(lateLastAt),
-        // The furthest behind a wake came, how far ahead the engine now works,
-        // and the notes left out.
-        wake: round3(lateWake), lead: round3(lead), dropped: lateDropped,
-      },
+      late: { count: lateCount, worstSeconds: round3(lateWorst), lastAt: round3(lateLastAt) },
     };
   }
 
