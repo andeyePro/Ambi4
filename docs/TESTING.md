@@ -1170,6 +1170,13 @@ Pause
   (heard at once, after a short fade), then Stop and Play.
 - [ ] On an iPhone with the screen locked: Pause on the lock screen stops the
       sound without a crackle and the page then says Resume; Play brings it back.
+- [ ] On an iPhone, pause from the Dynamic Island, from Control Center and from
+      the lock screen, each after a few seconds and after five minutes in another
+      app. Come back each way: Play in the same place, Resume on the page, Stop
+      then Play on the page. One press on the page always gives sound within about
+      a second, from the bar it was paused in (Stop then Play, from the top). Play
+      in the Island may do nothing after a long pause; the page then still says
+      Paused. The ⓘ beside Processor counts the **Fresh starts**.
 - [ ] Headphone/lock-screen pause key holds the piece as the button does. A
       second press on a piece already held does nothing — it never stops it
       or throws the position away (v0.0.285) — and the play key resumes it.

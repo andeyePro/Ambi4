@@ -215,12 +215,18 @@ function stubAudioNode(extra = {}) {
 class StubAudioContext {
   constructor() {
     this.state = 'suspended';
-    this.currentTime = 0;
+    this.born = performance.now();
+    this.at = 0;
     this.sampleRate = 48000;
     this.baseLatency = 0.01;
     this.outputLatency = 0.02;
     this.destination = stubAudioNode({ channelCount: 2 });
     this.listener = {};
+  }
+  // A clock that runs: one that stands still is a dead context, and the engine replaces it.
+  get currentTime() {
+    if (this.state === 'running') this.at = (performance.now() - this.born) / 1000;
+    return this.at;
   }
   createGain() {
     return stubAudioNode({ gain: stubAudioParam(1) });
@@ -9318,12 +9324,14 @@ try {
       if (status.getAttribute('role') !== 'status') failures.push('a11y live: #transport-status lost role=status');
       preset.click();
       await settle(50);
-      const said = [spoken(status)];
+      // The piece plays on meanwhile, and a track coming in is news of its own.
+      const timer = () => spoken(status).replace(/ · Still to enter: .*/, '');
+      const said = [timer()];
       const shown = [status.textContent];
       const started = Date.now();
       while (Date.now() - started < 3300) {
         await settle(100);
-        if (spoken(status) !== said[said.length - 1]) said.push(spoken(status));
+        if (timer() !== said[said.length - 1]) said.push(timer());
         if (status.textContent !== shown[shown.length - 1]) shown.push(status.textContent);
       }
       if (said.length > 2) failures.push(`a11y live: #transport-status spoke ${said.length} times in 3 s of sleep timer: ${JSON.stringify(said.slice(0, 4))}`);

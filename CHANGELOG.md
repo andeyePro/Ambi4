@@ -2,6 +2,15 @@
 
 ## 2027-01-01
 
+- [x] **27.0 beta 33: a pause from the lock screen or Dynamic Island can always be undone**
+  - **On an iPhone, a pause from the Dynamic Island could leave Ambi4 silent for good.** Play there, Resume on the page, and even Stop then Play did nothing. iOS can take the sound away from a paused page, and Ambi4 believed Safari when it said the sound was back.
+  - Now **one press of Resume or Play on the page brings the music back**. Ambi4 checks that the sound is really moving. If it is not within about 0.7 seconds, it starts the sound afresh and the piece goes on from the start of the bar you paused in.
+  - Stop, after a pause from outside the page, clears the old sound away, so Play begins clean.
+  - If there is still no sound, the page says **Paused** instead of Playing, and the next press tries again.
+  - Play in the Dynamic Island or on the lock screen goes to Safari and not to Ambi4. When Safari cannot restart the sound, Ambi4 is not told. Open the page and press Resume.
+  - The ⓘ beside **Processor** counts these fresh starts.
+  - The notes and the sound are the same. The cause was read from Safari's source and each failure acted out in tests; the fix has not yet been tried on an iPhone.
+
 - [x] **27.0 beta 32: music kept ready on an iPhone**
   - **An iPhone or iPad keeps half a second of music ready**, to stop the crackles and skips when you swipe between apps or the phone is busy. Before, the sound was worked out a few thousandths of a second before you heard it, and one late moment was a click. Starved on purpose in Safari's engine on a Mac, the old way lost 1.7 seconds in 15 and the new way lost nothing. It has not been tried on an iPhone itself yet.
   - While the page is out of sight it keeps three seconds ready, because switching apps is when the phone is busiest. For that long after you come back, a dial is heard later still.

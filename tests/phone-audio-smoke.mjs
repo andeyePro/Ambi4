@@ -408,10 +408,10 @@ test('starting one page holds the others, and only those that are playing', asyn
   a.part.claim();
   assert.deepEqual([a.held, b.held, c.held], [0, 1, 0]);
   const words = healthText({
-    getOutputInfo: () => ({ state: 'running', sampleRate: 48000, mode: 'direct', baseLatency: 0.005, outputLatency: 0.015 }),
+    getOutputInfo: () => ({ state: 'running', sampleRate: 48000, mode: 'direct', freshStarts: 4, baseLatency: 0.005, outputLatency: 0.015 }),
     getStats: () => ({ totalActiveNotes: 9, late: { count: 2, wake: 0.41, lead: 0.735, dropped: 3 } }),
   }, 1.5);
-  for (const w of ['running', '48000 Hz', 'direct', '20 ms', '9 notes', 'Late beats 2', '410 ms', '735 ms ahead', 'left out 3', '1.50 s']) assert.ok(words.includes(w), `${w}: ${words}`);
+  for (const w of ['running', '48000 Hz', 'direct', '20 ms', '9 notes', 'Late beats 2', '410 ms', '735 ms ahead', 'left out 3', 'Fresh starts 4', '1.50 s']) assert.ok(words.includes(w), `${w}: ${words}`);
 });
 
 // --- a context Safari puts to sleep by itself --------------------------------
@@ -447,6 +447,7 @@ async function playing({ session, interruptedHolds = true } = {}) {
   const started = engine.start();
   await clock.advance(20);
   await started;
+  await clock.advance(100); // heard to play
   asked.length = 0;
   states.length = 0;
   return {

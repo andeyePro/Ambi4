@@ -179,6 +179,7 @@ const handTicker = installHandTicker();
 const HandWorker = globalThis.Worker;
 
 const engineModule = await import('../src/scripts/ambient-engine.js');
+const { cloneBassGroove, developBassGroove } = await import('../src/scripts/bass-groove.js');
 
 const {
   sanitiseParams,
@@ -246,8 +247,6 @@ const {
   longestSilentRun,
   isContinuouslyAudible,
   buildBassGroove,
-  cloneBassGroove,
-  developBassGroove,
   bassGrooveOp,
   BASS_GROOVE_OPS,
   BASS_FEEL_NAMES,

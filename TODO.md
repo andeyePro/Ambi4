@@ -125,8 +125,12 @@ History audit and UX brief: tracked privately. Dial plan: `docs/dial-control-pla
 ---
 
 
+## Opened by 27.0 beta 33, 2027-01-01
+- [ ] **Coming back from a pause in the Dynamic Island has not been tried on an iPhone since the fix** — the Simulator does not take the sound away as a phone does, so the cause is read from WebKit's source and not seen. `docs/TESTING.md` has the check.
+- [ ] **Play in the Dynamic Island can do nothing when iOS has ended the page's sound** — Safari tells the page nothing then, so there is nothing to answer. Resume on the page works.
+
 ## Opened by 27.0 beta 32, 2027-01-01
-- [ ] **The phone's reserve has not been heard on an iPhone** — proved in WebKit on a Mac and in the iOS Simulator, which has no phone's speed, heat or audio hardware. `docs/TESTING.md` has the listening check.
+- [x] **The phone's reserve has not been heard on an iPhone** — the owner has now played it on one and noticed no crackle or skip.
 - [ ] **After Jam or a played key an iPhone is on the direct route**, which can still click when it is busy, until the next Play with Jam off.
 - [ ] **Fewer audio nodes a note, for an iPhone in the background** — WebKit logs each one to the app's process and the page waits for it (`docs/engine-v2-contract.md`, "The phone's reserve"). A wait over three seconds still cuts the music.
 
