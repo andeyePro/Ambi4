@@ -59,7 +59,7 @@ check(pages.some((p) => p.rel === 'index.html'), 'the generator page is among th
 for (const { rel, doc } of pages) {
   const meta = (sel) => doc.querySelector(sel)?.getAttribute('content') ?? '';
   const icon = doc.querySelector('link[rel="icon"]')?.getAttribute('href') ?? '';
-  check(icon && existsSync(join(DIST, icon)), `${rel}: favicon linked and present (${icon || 'none'})`);
+  check(icon && existsSync(join(DIST, icon.split('?')[0])), `${rel}: favicon linked and present (${icon || 'none'})`);
   for (const tag of ['og:title', 'og:description', 'og:image', 'og:url']) {
     check(meta(`meta[property="${tag}"]`) !== '', `${rel}: ${tag} set`);
   }
