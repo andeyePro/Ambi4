@@ -332,7 +332,7 @@ export default async function drive(harnessPage) {
       // Every platform gets the direct route where the browser has an Audio
       // Session to play the page as music (mute switch, lock screen). An older
       // iPhone still goes out through a media element.
-      check(`${P} the output route is the one this platform needs`, a1.out && a1.out.mode, C.touch && !(env.plays && env.audioSession === 'object') ? 'element' : 'direct');
+      check(`${P} the output route is the one this platform needs`, a1.out && a1.out.mode, !C.touch ? 'direct' : env.plays && env.audioSession === 'object' ? 'reserve' : 'element');
       // Safari 17+: the engine asks for the 'playback' audio session so iOS
       // plays through the mute switch. WebKit has the object; it must be set.
       if (env.audioSession === 'object') {
@@ -355,14 +355,16 @@ export default async function drive(harnessPage) {
       notes.push({ P, pause: a2 });
       check(`${P} Pause holds the engine (paused, still running)`, [a2.paused, a2.running], [true, true]);
       check(`${P} …and the context suspends once the fade is done`, a2.ctx.at(-1), 'suspended');
-      check(`${P} …via cancelAndHoldAtTime (the fallback was not taken)`, a2.hold.hold > h0.hold, (v) => v === true);
+      // The reserve fades its own gate, by a ramp from where it stands (ahead.js).
+      const gated = a1.out?.mode === 'reserve';
+      if (!gated) check(`${P} …via cancelAndHoldAtTime (the fallback was not taken)`, a2.hold.hold > h0.hold, (v) => v === true);
       await page.waitForTimeout(400);
       check(`${P} Resume is pressable`, await pressSel('#pause-toggle'), true);
       const a3 = await untilEngine(page, (a) => !a.paused && a.ctx.at(-1) === 'running', 3000);
       notes.push({ P, resume: a3 });
       check(`${P} Resume un-holds the engine`, [a3.paused, a3.running], [false, true]);
       check(`${P} …and the context runs again`, a3.ctx.at(-1), 'running');
-      check(`${P} …via cancelAndHoldAtTime again`, a3.hold.hold > a2.hold.hold, (v) => v === true);
+      if (!gated) check(`${P} …via cancelAndHoldAtTime again`, a3.hold.hold > a2.hold.hold, (v) => v === true);
       check(`${P} …still on the same AudioContext`, a3.ctx.length, 1);
 
       // ---- dials: mouse, wheel, keyboard, finger -----------------------------

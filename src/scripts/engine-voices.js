@@ -5822,7 +5822,9 @@ for (const [track, bank] of Object.entries(CATEGORIES)) {
 const BAND = new Set([VOICES.bass.double, VOICES.percussion.acoustic]);
 
 /** Load what these tracks' voices play from, before a note asks: a promise, or null for nothing to load. */
-export function prepareVoices(ctx, tracks) {
+export function prepareVoices(ctx, tracks, from) {
+  // A piece moving from one context to another takes every kernel with it.
+  if (from) return Promise.all([...(WORKLETS.get(from)?.keys() || [])].map((name) => workletEntry(ctx, name)?.promise));
   const wanted = Object.entries(tracks || {})
     .filter(([, spec]) => spec && spec.state !== 'off').map(([track, spec]) => VOICES[track]?.[spec.voice]);
   const loads = [['modal', (voice) => BAND.has(voice)], ['instruments', (voice) => instrumentOf(voice?.defaults)]]

@@ -278,6 +278,8 @@ a sweep that cries wolf is a sweep that stops being run.
 | sound-edges-drive | Reverb/Drive/Tempo typed extremes and rapid drags while sounding, the Timers popover's focus and caps, genre/key/scale while playing, the resolution ladder |
 | first-visit-drive | the consent flow from an empty store, No thanks, a later yes, Storage throwing, quota, corrupt stored values, reload while playing, two tabs, ten fresh draws |
 | webkit-drive | the page in Playwright's WebKit, desktop and iPhone UA: boot, play, pause fade, dials, popovers, share, storage, fullscreen/pinned stage, record container, layout sweeps |
+| ahead-drive | the phone's reserve in WebKit, starved (a held-up render thread, busy cores, the page hidden and shown): what the direct route loses and the reserve does not; the chunks' joins, the move to a new context, Pause, Stop, a played key; ~2 min |
+| ahead-null-drive | every voice played through the reserve and in one plain render: the difference at least 80 dB under the note; ~2 min |
 | wav-silence-drive | Save as WAV over four seconds of music and four of silence (every track off): both files report their full length — the tap keeps silence |
 | firefox-drive | the page in Playwright's Firefox (desktop): boot, play/pause/resume on the no-cancelAndHold fallback, Reverb tail bursts with one convolver left wired, dials, an editor, storage, layout sweeps |
 | soak-drive | fifteen minutes playing with an edit every 20 s: post-GC heap, DOM outside the voice editors, listeners, audio-node census, bar starvation, long tasks; ~16 min |
@@ -1159,6 +1161,13 @@ Pause
 - [ ] Pause, then leave the tab for a minute and come back: it is still
       paused, not quietly resumed.
 - [ ] Pause then Finish: stopped at once, and the button reads Pause again.
+- [ ] On an iPhone, by its own speaker, at Full and at Low: play for five minutes
+  and swipe between apps often. No crackles or skips. The ⓘ beside Processor says
+  **ran out 0 times**. Then the same with `?sound=direct` in the address, which is
+  the old way, to compare. A crackle while it says 0 is in the phone's own audio
+  process, and worth reporting.
+- [ ] On an iPhone: turn a dial (heard within half a second), then play a key
+  (heard at once, after a short fade), then Stop and Play.
 - [ ] On an iPhone with the screen locked: Pause on the lock screen stops the
       sound without a crackle and the page then says Resume; Play brings it back.
 - [ ] Headphone/lock-screen pause key holds the piece as the button does. A

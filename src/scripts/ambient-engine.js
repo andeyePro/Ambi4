@@ -6887,6 +6887,10 @@ const loadPlayers = () => {
   return playersPromise;
 };
 
+/** A phone's route to the speaker (ahead.js), once it has loaded; only a phone fetches it. */
+let openAhead = null;
+const loadAhead = () => import('./ahead.js').then((mod) => { openAhead = mod.openAhead; }).catch(() => {});
+
 /** Whether a track takes the Enters rule: the built-in ones, which a genre stages. */
 const hasEntryRule = (id) => TRACK_BY_ID.has(id);
 
@@ -6900,6 +6904,12 @@ export function createEngine(initialParams, options = {}) {
   // track table directly — every one of them is a floor an added track has to
   // be able to stand on top of.
   loadPlayers();
+  // `?sound=ahead` and `?sound=direct` in the address force one route, to compare them.
+  const asked = /[?&]sound=(ahead|direct)/.exec(globalThis.location?.search)?.[1];
+  const aheadLoading = asked !== 'direct' && (asked || needsElementSink()) ? loadAhead() : null;
+  let live = false;            // hands on the keys: no reserve, which they would hear as lag
+  let levelled;                // what the leveller had learned on the context before this one
+  let turning = null;          // the context the piece moves to next (turnOver)
   const layer = createTrackLayer();
   const {
     trackOrder, sequencedTracks, trackViews, userTrackIds, trackById,
@@ -8818,7 +8828,11 @@ export function createEngine(initialParams, options = {}) {
     if (fade.timer !== null) clearTimeout(fade.timer);
     fade.timer = setTimeout(() => {
       fade.timer = null;
-      if (ctx && ctx.state !== 'running' && ctx.currentTime < fade.endsAt) return;
+      if (ctx && ctx.currentTime < fade.endsAt) {
+        if (ctx.state !== 'running') return;
+        // A reserve's clock goes a chunk at a time, and can be one short.
+        if (ctx.ahead) { armReverbFade(fade); return; }
+      }
       endReverbFade(fade);
     }, Math.max(0, fade.endsAt - ctx.currentTime) * 1000 + 20);
   }
@@ -9924,6 +9938,7 @@ export function createEngine(initialParams, options = {}) {
     // play into a silenced master. So a key on a paused engine is refused
     // out loud — false, nothing recorded — rather than claimed and unheard.
     if (paused) return false;
+    goLive();
     if (!isRunning) wakeForKeys();
     const sent = Number(velocity);
     const vel = clamp(Number.isFinite(sent) && sent > 0 ? sent : LIVE_VELOCITY, 0.01, 1);
@@ -10330,6 +10345,7 @@ export function createEngine(initialParams, options = {}) {
     const next = on === true;
     if (next === jamOn) return getJam();
     jamOn = next;
+    if (jamOn) goLive();
     if (ticker !== null) ticker.every(nextWakeMs());
     jamNotes.length = 0;
     jamBreathSamples.length = 0;
@@ -15166,16 +15182,18 @@ export function createEngine(initialParams, options = {}) {
    * ahead, enough for one half as long again, and comes back once a minute has
    * passed without another.
    */
-  function tick() {
+  function tick(still) {
+    // Played from a reserve, the scheduler runs when the work is about to go on.
+    if (ctx?.ahead && !still) return;
     const now = ctx ? ctx.currentTime : 0;
     const slip = wakeDue === null ? 0 : now - wakeDue;
-    if (slip > 0.1 && slip < RESYNC_GAP) {
+    if (slip > 0.1 && slip < RESYNC_GAP && !still) {
       lateWake = Math.max(lateWake, slip);
       lead = Math.min(LEAD_MAX, Math.max(lead, LOOKAHEAD + 1.5 * slip));
       leadUntil = now + LEAD_HOLD;
     } else if (now > leadUntil) lead = LOOKAHEAD;
     schedulePass();
-    if (graph) (graph.leveller ??= players?.createLeveller?.(ctx, graph))?.();
+    if (graph) (graph.leveller ??= players?.createLeveller?.(ctx, graph, levelled))?.();
     if (ticker === null) return;
     const ms = nextWakeMs();
     ticker.every(ms);
@@ -15183,7 +15201,7 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /** Jam follows hands, so it never plans further ahead than it must. */
-  const leadNow = () => (jamOn ? LOOKAHEAD : lead);
+  const leadNow = () => (jamOn ? LOOKAHEAD : lead) + (ctx.ahead ? 0.1 : 0);
 
   /**
    * How long the scheduler may sleep. It used to wake every 25 ms and find
@@ -15208,7 +15226,7 @@ export function createEngine(initialParams, options = {}) {
     // throttling far harder), so the horizon widens while hidden. Events fire
     // early there, which is fine — the visualiser is off while hidden.
     const hidden = typeof document !== 'undefined' && document.hidden === true;
-    const horizon = ctx.currentTime + (hidden ? LOOKAHEAD_HIDDEN : leadNow());
+    const horizon = ctx.currentTime + (hidden && !ctx.ahead ? LOOKAHEAD_HIDDEN : leadNow());
     // Behind by more than a busy device explains (system sleep, a frozen
     // tab): resume MID-PIECE by advancing the bar/structure accounting by the
     // wall-clock bars that elapsed, then continue from a fresh barline —
@@ -15240,6 +15258,7 @@ export function createEngine(initialParams, options = {}) {
     let guard = 0;
     while (nextPulseTime < horizon && guard++ < 64) {
       if (pulseIndex === 0) {
+        if (ctx.spent && turnOver()) return schedulePass();
         beginBar(nextPulseTime);
       } else {
         // Tempo reads live per pulse rather than per bar, so a bpm change
@@ -15333,7 +15352,7 @@ export function createEngine(initialParams, options = {}) {
     } catch {
       // Worker creation can be blocked (CSP worker-src); the interval still works.
     }
-    const id = setInterval(tick, TICK_MS);
+    const id = setInterval(() => tick(), TICK_MS);
     return { every() {}, stop() { clearInterval(id); } };
   }
 
@@ -15518,6 +15537,7 @@ export function createEngine(initialParams, options = {}) {
   }
 
   function wireOutput() {
+    if (ctx.sink) return ctx.sink(graph.limiter);
     try {
       if (needsElementSink() && !playsAsMusic() &&
           typeof Audio === 'function' && typeof ctx.createMediaStreamDestination === 'function') {
@@ -15619,7 +15639,8 @@ export function createEngine(initialParams, options = {}) {
     heldOutside = paused = true;
     stopScheduler();
     clearSuspend();
-    if (graph && !outroStarted) {
+    if (ctx.fade) ctx.fade(0, 0);
+    else if (graph && !outroStarted) {
       // So that it comes back from silence, as from any pause.
       const at = ctx.currentTime;
       holdParam(graph.output.gain, at);
@@ -15652,11 +15673,14 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /** Create the context, graph and output route once. False without Web Audio. */
-  function ensureContext() {
+  function ensureContext(next) {
     const Ctor = audioContextCtor();
     if (!Ctor) return false;
     if (!ctx) {
-      ctx = new Ctor();
+      ctx = next || (aheadLoading && openAhead && !live && (asked || playsAsMusic()) && openAhead(Ctor, {
+        before: () => { if (ticker) tick(true); },
+        failed: goLive,
+      })) || new Ctor();
       ctxSampleRate = ctx.sampleRate;
       graph = buildGraph(ctx, trackOrder(), mixFor);
       output = wireOutput();
@@ -15675,7 +15699,7 @@ export function createEngine(initialParams, options = {}) {
    * context; resuming it would play through a corrupt graph (noise buffers and
    * the reverb IR are baked at the old rate). Tear down and start over.
    */
-  function rebuildContext() {
+  function rebuildContext(next) {
     // 2026-11-06 (play-along hunt): a key held through the rebuild has a
     // capture row that only its release would close — and the release never
     // comes, because the key leaves heldKeys here. The row closes NOW, on the
@@ -15698,12 +15722,14 @@ export function createEngine(initialParams, options = {}) {
     retiring.clear();
     const old = ctx;
     ctx = null;
+    levelled = graph?.leveller?.state;
     graph = null;
+    turning = null;
     outputRamp = null; // its times were the old context's clock
     output = null;
     delayTarget = 0;
     resetReverbState();
-    if (old) {
+    if (old && !next) {
       try { old.onstatechange = null; } catch { /* best effort */ }
       try {
         const closed = typeof old.close === 'function' ? old.close() : null;
@@ -15712,21 +15738,55 @@ export function createEngine(initialParams, options = {}) {
         // A context that will not close is abandoned to the GC.
       }
     }
-    if (!ensureContext()) return;
+    if (!ensureContext(next)) return;
     if (isRunning) {
       // Same piece, fresh clock: re-anchor the scheduler and fade back in.
       nextPulseTime = ctx.currentTime + 0.15;
       pulseIndex = 0;
       // A sleep measured on the old clock would run past that pulse.
       if (ticker !== null) ticker.every(TICK_MS);
-      applyLevels(FADE_IN);
+      applyLevels(next ? 0.01 : FADE_IN);
       playOutputElement();
     }
     // 2026-11-06: anything tapped off the OLD graph (the WAV tap, a
     // MediaRecorder on its stream) is now listening to a closed context; the
     // page ends those takes on this event rather than leave them recording
     // silence while the UI says "recording".
-    emit('rebuilt', { sampleRate: ctx.sampleRate });
+    // `by`: the piece only moved on, and its new clock began this long after the old.
+    emit('rebuilt', { sampleRate: ctx.sampleRate, by: next ? old.currentTime : 0 });
+  }
+
+  /** Off the reserve: what the hands play must sound under them. */
+  function goLive() {
+    live = true;
+    if (!ctx?.ahead) return;
+    rebuildContext();
+    if (isRunning && !paused) resumeWithTimeout();
+  }
+
+  /**
+   * An offline context keeps every second it renders, so a long piece moves to
+   * a new one now and then: at a barline, between two chunks, the old one
+   * ringing on under it. True once it has moved.
+   */
+  function turnOver() {
+    if (!turning) {
+      const next = ctx.next();
+      const mine = turning = { next };
+      Promise.all([next.own.ready, prepareVoices?.(next, params.tracks, ctx)]).then(() => { mine.loaded = true; });
+    }
+    if (!turning.loaded || finishRequest || heldKeys.size) return false;
+    const by = ctx.currentTime;
+    const due = nextPulseTime - by;
+    ctx.turn(turning.next, Math.max(0, ...[...liveNotes].map((entry) => entry.end - by)) + wetTailSeconds());
+    monoNotes.clear();
+    noteTimes.clear();
+    rebuildContext(turning.next);
+    nextPulseTime = due;
+    statsStart -= by;
+    lastNoteEnd -= by;
+    textureCoverEnd -= by;
+    return true;
   }
 
   /**
@@ -15790,7 +15850,8 @@ export function createEngine(initialParams, options = {}) {
       cancelPauseSuspend();
       // pause() faded the output to silence; the mix comes back the same way
       // rather than starting again at full level on the first sample.
-      if (graph && !outroStarted) {
+      if (ctx.ahead) ctx.fade(1, PAUSE_FADE);
+      else if (graph && !outroStarted) {
         const now = ctx.currentTime;
         holdParam(graph.output.gain, now);
         graph.output.gain.setTargetAtTime(Math.max(params.volume, SILENCE), now, PAUSE_FADE / 4);
@@ -15843,11 +15904,14 @@ export function createEngine(initialParams, options = {}) {
         try { output.el.pause(); } catch { /* an unplayable sink can't pause */ }
       }
     };
-    if (ctx && graph && ctx.state === 'running' && !outroStarted) {
+    if (ctx && graph && ctx.state === 'running' && (!outroStarted || ctx.ahead)) {
       const now = ctx.currentTime;
-      holdParam(graph.output.gain, now);
-      graph.output.gain.setTargetAtTime(SILENCE, now, PAUSE_FADE / 6);
-      outputRamp = null;
+      if (ctx.ahead) ctx.fade(0, PAUSE_FADE);
+      else {
+        holdParam(graph.output.gain, now);
+        graph.output.gain.setTargetAtTime(SILENCE, now, PAUSE_FADE / 6);
+        outputRamp = null;
+      }
       cancelPauseSuspend();
       pauseTimer = setTimeout(suspendNow, PAUSE_FADE * 1000 + 20);
     } else {
@@ -15891,7 +15955,13 @@ export function createEngine(initialParams, options = {}) {
     try {
       if (!voices) voices = await loadVoices();
       if (!players) await loadPlayers();
+      await aheadLoading;
       if (isRunning || !ensureContext()) return;
+      // The hands have left the keys: back to the reserve, if a press lets a new context play.
+      if (live && aheadLoading && openAhead && !jamOn && !ctx.ahead && globalThis.navigator?.userActivation?.isActive) {
+        live = false;
+        rebuildContext();
+      }
       clearSuspend();
       idleSuspended = false;
       // Unless arm() already did it, this must be reached from a user gesture
@@ -15921,6 +15991,7 @@ export function createEngine(initialParams, options = {}) {
         if (isRunning || !ctx) return;
       }
       playOutputElement();
+      ctx.clear?.();
 
       isRunning = true;
       chordBarsLeft = 0;
@@ -16097,6 +16168,7 @@ export function createEngine(initialParams, options = {}) {
     isRunning = false;
     emit('state', { running: false, paused: false });
     if (!ctx || !graph) return;
+    ctx.fade?.(0, FADE_OUT);
     applyLevels(FADE_OUT);
     if (frozen) {
       // What the pause froze (notes, reverb, echoes) would thaw under the next
@@ -16526,6 +16598,7 @@ export function createEngine(initialParams, options = {}) {
       state: ctx.state,
       interruptions,
       wakesAsked,
+      ahead: ctx.ahead,
     };
   }
 
@@ -16535,8 +16608,9 @@ export function createEngine(initialParams, options = {}) {
     return graph ? graph.outputAnalyser : null;
   }
 
+  /** The audio clock, as it is heard. */
   function now() {
-    return ctx ? ctx.currentTime : 0;
+    return ctx ? ctx.heard ?? ctx.currentTime : 0;
   }
 
   /**

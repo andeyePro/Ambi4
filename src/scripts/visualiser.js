@@ -753,6 +753,9 @@ export function initVisualiser(canvas, engine) {
   safeOn('section', onSection);
   safeOn('chord', onChord);
   safeOn('state', onState);
+  safeOn('rebuilt', ({ by }) => {
+    for (const list of [...notesByTrack.values(), barTicks, sectionMarks, chordMarks]) for (const mark of list) mark.time -= by;
+  });
 
   // -- reduced motion --------------------------------------------------
 
