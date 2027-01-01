@@ -57,6 +57,7 @@ const STARVE = async (seconds) => {
     constructor() { super(); this.seed = 7; this.owed = 0; this.port.onmessage = (e) => { this.owed = e.data; }; }
     random() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
     process() {
+      if (this.owed < 0) return true;
       const ms = this.owed || (this.random() < 0.006 ? 5 + 15 * this.random() : 0);
       this.owed = 0;
       for (const end = Date.now() + ms; Date.now() < end;);
@@ -87,6 +88,7 @@ const STARVE = async (seconds) => {
   }
   const lost = (performance.now() - wall) / 1000 - (engine.now() - clock);
   hold.disconnect();
+  hold.port.postMessage(-1); // it is still run when nothing hears it
   const { ahead } = engine.getOutputInfo();
   return { lost: Math.round(lost * 1000) / 1000, gaps: ahead ? ahead.gaps - before.gaps : null, least: ahead ? ahead.lowest : null, onHide, onShow };
 };
@@ -136,14 +138,16 @@ export default async function drive(harnessPage) {
           const wait = (ms) => new Promise((r) => setTimeout(r, ms));
           const engine = window.__ambi4Engine;
           const old = engine.getOutputAnalyser().context;
+          window.__old = new WeakRef(old);
           let turned = null;
-          engine.on('rebuilt', (e) => { turned = e; });
+          const unhook = engine.on('rebuilt', (e) => { turned = e; }); // or this would keep `old` itself
           window.__keep = true;
           await wait(2000);
           Object.defineProperty(old, 'spent', { get: () => true });
           for (let i = 0; i < 200 && !turned; i += 1) await wait(100);
           await wait(4000);
           window.__keep = false;
+          unhook();
           const { ahead } = engine.getOutputInfo();
           return { turned, moved: engine.getOutputAnalyser().context !== old, gaps: ahead.gaps, now: engine.now() };
         });
@@ -175,6 +179,15 @@ export default async function drive(harnessPage) {
         check('a new context: the piece moved, without a gap', notes.turn.moved && notes.turn.turned?.by > 0 && notes.turn.gaps === 0, notes.turn);
         check('a new context: both play while the old one rings out', sound1.doubled > 0, sound1.doubled);
         check('a new context: as loud after as before, within 6 dB', Math.abs(20 * Math.log10(sound1.after / sound1.before)) < 6, [sound1.before, sound1.after]);
+
+        // It rings out first, then is run to its end and let go.
+        notes.kept = true;
+        for (let i = 0; i < 25 && notes.kept; i += 1) {
+          await sleep(2000);
+          await page.requestGC();
+          notes.kept = await page.evaluate(() => Boolean(window.__old.deref()));
+        }
+        check('a new context: the browser has the old one back', !notes.kept, notes.kept);
 
         notes.hands = await page.evaluate(async () => {
           const wait = (ms) => new Promise((r) => setTimeout(r, ms));

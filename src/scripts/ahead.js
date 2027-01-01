@@ -109,6 +109,8 @@ export function openAhead(Context, { before, failed, turn = TURN, length = LENGT
       if (!self.started) return;
       tail.disconnect();
       ears[0].disconnect();
+      // An open port keeps its handler, and the handler everything above.
+      if (echo) { echo.port.onmessage = null; echo.port.close?.(); echo = null; }
       go().catch(() => {});
       self.all.then((all) => { const { buffer } = all.getChannelData(0); if (buffer.transfer) buffer.transfer(0); else structuredClone(buffer, { transfer: [buffer] }); }, () => {});
     };
@@ -154,7 +156,7 @@ export function openAhead(Context, { before, failed, turn = TURN, length = LENGT
         return { mode: 'reserve', streamDest };
       },
       /** A new clock beside this one, for turn(). Its worklets want loading first. */
-      next: take,
+      next: () => take(), // not `take` itself: its arrows would keep this context as their `this`
       /** From this chunk on `to` plays too, its 0 being this moment; this one rings on for `seconds`. */
       turn(to, seconds) {
         self.ends = self.done + seconds * rate;

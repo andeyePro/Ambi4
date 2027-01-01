@@ -4903,6 +4903,7 @@ Mac; a phone has less to spare. The audio thread has 2.67 ms for each block.
     minutes the piece moves to a new one at a barline (`turnOver`), the old one
     ringing on under it. WebKit frees the old one only if it is run to its end and
     its samples are transferred away (`drop`). A WAV in progress puts the move off.
+    Nine moves left a Mac's page at a 139 MB footprint, 317 at most on the way.
   - **Counted**: `getOutputInfo().ahead` is `{ reserve, lowest, gaps, lost }`. It
     cannot see a block the browser's own audio process missed.
   - `?sound=ahead` and `?sound=direct` in the address force a route on any device.
