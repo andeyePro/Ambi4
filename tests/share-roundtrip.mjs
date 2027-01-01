@@ -595,12 +595,20 @@ stampCases.push({ want: 15, label: 'every registry field edited (compact)', payl
 // Squelch's own section would stamp 15 by itself, as the compact one above does.
 const older = structuredClone(edited.params);
 for (const bank of Object.values(older.patches ?? {})) for (const patch of Object.values(bank)) delete patch.squelch;
+// So would a voice rule that always changes, which is 16's and the genre's own.
+for (const track of Object.values(older.tracks)) if (track.voiceRule?.order === 'other') track.voiceRule.order = 'weight';
 load('roundtrip whole', { ...older, origin: { kind: 'genre', id: 'no-such-genre-roundtrip', seed: 7 } });
 const wholeLink = await share();
 const wholePayload = decodeLink(wholeLink);
 const wholeSent = structuredClone(sengine.getParams());
 if (!wholePayload || 'o' in wholePayload || 'd' in wholePayload) failures.push('an origin the page cannot rebuild did not mint a whole-tree link');
 stampCases.push({ want: 6, label: 'whole tree with spreads and Polish', payload: wholePayload });
+{
+  const always = structuredClone(older);
+  always.tracks.melody.voiceRule = { ...edited.params.tracks.melody.voiceRule, order: 'other' };
+  load('roundtrip whole, always a change', { ...always, origin: { kind: 'genre', id: 'no-such-genre-roundtrip', seed: 7 } });
+  stampCases.push({ want: 16, label: 'whole tree with a voice rule that always changes', payload: decodeLink(await share()) });
+}
 {
   // The same tree without Polish: the spreads alone still stamp 5.
   const { polish, ...unpolished } = older;
