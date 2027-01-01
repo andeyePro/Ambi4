@@ -7869,8 +7869,8 @@ export function createTrackEditor(page) {
     const hint = document.createElement('p');
     hint.className = 'hint';
     hint.textContent =
-      'The voices a redraw may pick from. By weight draws one of the others '
-      + 'by these weights; in turn steps down the list. Voice chance in the '
+      'The voices a redraw may pick from. By weight draws by these weights, '
+      + 'and may keep the one playing; always a change never does; in turn steps down the list. Voice chance in the '
       + 'editor says how often; 0 holds what you picked.';
     panel.append(hint);
     const list = document.createElement('div');
@@ -7952,7 +7952,7 @@ export function createTrackEditor(page) {
     orderRow.className = 'blend-order';
     orderRow.setAttribute('role', 'radiogroup');
     orderRow.setAttribute('aria-label', 'Draw order');
-    for (const [value, text] of [['weight', 'By weight'], ['turn', 'In turn']]) {
+    for (const [value, text] of [['weight', 'By weight'], ['other', 'By weight, always a change'], ['turn', 'In turn']]) {
       const lab = document.createElement('label');
       const radio = document.createElement('input');
       radio.type = 'radio';

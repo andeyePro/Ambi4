@@ -3210,8 +3210,8 @@ are rangeable, walk on `bar`, and are described by the words line.
 ## The Additive engine section (v0.0.176)
 
 Module ownership: **the registry** (`patch.additive.p1`..`p8`, `.stretch`),
-**the voice library** (`summed()`, `additiveOf`, `partialOf`; glass and stab
-publish `additive` and read it), both editors; gated by `tests/voices-smoke.mjs`
+**the voice library** (`summed()`, `additiveOf`, `partialOf`; glass, stab and the
+melody's additive publish `additive` and read it), both editors; gated by `tests/voices-smoke.mjs`
 (the defaults rebuild the shipped partial stack exactly; a drawbar scales its
 own partial, stretch moves the upper ratios by `1 + stretch × i`, the
 fundamental never moves, a bar at zero sits at SILENCE), `tests/page-boot.mjs`
@@ -3556,10 +3556,12 @@ Module ownership: **the engine** (`sanitiseVoiceRule`; `tracks[t].voiceRule =
 { chance, when, pool, order }`, sparse — present only when set, so every stored
 piece reads back byte-equal; `chance` 0..1 or null = follow Randomness at the
 old wander factor; `when` bar | section | piece; `pool` an ordered list of
-`{ id, weight }`; `order` weight | turn. With a rule, `wanderVoices` and
+`{ id, weight }`; `order` weight | turn | other. With a rule, `wanderVoices` and
 `drawSectionVoices` follow it and nothing else: at each `when` a draw fires
 with probability `chance` and picks from the whole pool by weight (the
-current voice included, the law the blend always had), or the next in turn; the draw is ephemeral like the wander, so
+current voice included, the law the blend always had), by weight among the others (`other`, 27.0 beta 35:
+the wander's own draw, so a genre can name what its track drifts between, a
+retired voice included: Synthdrive's melody keeps Tines this way), or the next in turn; the draw is ephemeral like the wander, so
 `getParams` reports the pick — Now — and `getResolved` the sounding voice.
 Touching the rule or the pick drops that track's draw at once, and only that track's. A track with no rule
 keeps the pre-v0.0.195 wander and blend to the byte) and **the page** (the
@@ -4512,7 +4514,10 @@ piece that names it plays and shows it as before. It is left out of:
 
 - the engine's voice wander. The draw is still made over the whole bank, so the
   rng stream and every other landing stand; one that lands on a retired voice
-  takes the next voice in the bank. A track's own pick is always a landing;
+  takes the next voice in the bank. A track's own pick is always a landing. A
+  genre keeps a retired voice by naming it in that track's `voiceRule.pool`:
+  Synthdrive's melody (and Machine Tools', once turned on) has the eight it always drifted between, `order` `other`,
+  which spends the same draws and lands the same;
 - every picker, unless the track has chosen or is sounding it (the same rule as
   a voice a person hides); the picker's description then says it is an older
   sound, and "Use X instead" when the list names one. Also New…, the Line-up's voices, the Pool and a rule made from the
@@ -4538,7 +4543,7 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   modal. No voice is brass yet; the Instrument door shows only headings a
   track uses.
 - `starting-patches.js`: `STARTING_PATCHES[id] = { door, engine, name, words, hosts, patch }` —
-  `door` `synth` (subtractive, fm, modal) or `noise` (white, pink,
+  `door` `synth` (subtractive, fm, additive, modal) or `noise` (white, pink,
   brown); `hosts` maps a voice set to the existing voice that plays it, which
   must BE that engine and have a dial for every field `patch` sets. Each patch
   is complete for the sections it names, so it is sent after clearing the
@@ -4550,8 +4555,8 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   -6 dB per octave across 125 Hz-8 kHz.
 - `startingPatchFor(voices, voiceSet, id)` returns `{ voice, patch }` (a copy) or null
   when that set has no host — the kit has none for any synth engine, the
-  colours only on the texture. A retired host offers nothing. There is no
-  Additive start: the one voice that is only partials, Organ stab, is retired.
+  colours only on the texture, Additive only on the melody. A retired host offers
+  nothing, so Additive has its own voice, `melody.additive`: six sines, no click.
 - The page: New… is the last entry of every voice picker (`__new`, never a
   voice id). Instrument picks a stock voice exactly as the picker does; Synth
   and Noise pick the host, park any edit of it under Edited, set the patch at

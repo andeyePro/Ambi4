@@ -4805,7 +4805,8 @@ try {
                     const carriedMelody = decoded.g && decoded.g.essence && decoded.g.essence.instrumentation
                       && decoded.g.essence.instrumentation.perTrack && decoded.g.essence.instrumentation.perTrack.melody;
                     if (!carriedMelody || carriedMelody.autoThreshold !== 0.9) failures.push(`the carried genre lost its ruled Joins at threshold (${JSON.stringify(carriedMelody && carriedMelody.autoThreshold)})`);
-                    if (decoded.v !== 2) failures.push(`a link carrying a genre is stamped ${JSON.stringify(decoded.v)}, not the latest schema`);
+                    // 15, not the 2 any carried genre takes: this one was made from Synthdrive, whose melody drifts by 'always a change'.
+                    if (decoded.v !== 15) failures.push(`a link carrying a genre that drifts by 'always a change' is stamped ${JSON.stringify(decoded.v)}, not 15`);
                   }
                 }
               }
@@ -6520,17 +6521,18 @@ try {
           if (toggle && editor() && !editor().hidden) toggle.click();
         }
         // Deterministic: the same settings, shared again, is the same name.
-        clipboard.text = '';
-        shareButton.click();
-        const again = await waitUntil(() => clipboard.text.includes('#'));
-        const secondName = again
-          ? shareNameModule.shareNameFor(
-              clipboard.text.slice(clipboard.text.indexOf('#') + 1),
-              SHARE_POOL
-            )
-          : '';
-        if (secondName !== expected) {
-          failures.push(`sharing the same settings twice named "${expected}" then "${secondName}"`);
+        // (Both shared here: picking Sync lead above left the voice held.)
+        const nameOfShare = async () => {
+          clipboard.text = '';
+          shareButton.click();
+          return (await waitUntil(() => clipboard.text.includes('#')))
+            ? shareNameModule.shareNameFor(clipboard.text.slice(clipboard.text.indexOf('#') + 1), SHARE_POOL)
+            : '';
+        };
+        const firstName = await nameOfShare();
+        const secondName = await nameOfShare();
+        if (!firstName || secondName !== firstName) {
+          failures.push(`sharing the same settings twice named "${firstName}" then "${secondName}"`);
         }
         // A name the user has typed is theirs — Share must not overwrite it.
         nameBox.value = 'My own name';
@@ -7029,8 +7031,8 @@ try {
       if (!subtractive) {
         failures.push('New…: the Synth door lists no Subtractive');
       } else {
-        const fm = chooser().querySelector('button[data-start="fm"]');
-        if (!fm || fm.disabled) failures.push('New…: FM should be offered on the melody (Keys plays it)');
+        const additive = chooser().querySelector('button[data-start="additive"]');
+        if (!additive || additive.disabled) failures.push('New…: Additive should be offered on the melody');
         subtractive.click();
         const landed = await until(() => {
           const p = params();

@@ -9,7 +9,8 @@
  * the second time with seven more voices in the list: adding one must stay a
  * one-line change. tests/retired-voices-page.mjs holds the pickers.
  *
- * Red before the list existed: Synthdrive's melody drifted onto Tines.
+ * A genre that names one in its own pool keeps it: Synthdrive's melody drifts
+ * onto Tines, by its voice rule, exactly as it did before the list existed.
  */
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -75,14 +76,48 @@ test('a track on a retired voice drifts off it and comes back', async () => {
   assert.deepEqual(turns.filter((id) => id !== 'tines' && isRetiredVoice('melody', id)), []);
 });
 
-test('no public genre names one, and every track turned on plays one that is offered', async () => {
+const inPool = (spec) => (spec.voiceRule?.pool ?? []).map(({ id }) => id);
+
+test('a public genre, every track turned on, plays only what is offered or what its own pool names', async () => {
   for (const genre of GENRES.filter((g) => PUBLIC.includes(g.slug))) {
     for (let seed = 1; seed <= 4; seed++) {
       const params = compileGenre(genre, { rng: mulberry(seed) });
       for (const track of Object.values(params.tracks)) track.state = 'on';
-      assert.deepEqual(retiredIn(await heard(params, seed, 64)), [], `${genre.slug}, seed ${seed}`);
+      const named = ([track, id]) => inPool(params.tracks[track]).includes(id);
+      assert.deepEqual(retiredIn(await heard(params, seed, 64)).filter((at) => !named(at.split(' '))), [], `${genre.slug}, seed ${seed}`);
     }
   }
+});
+
+// Machine Tools' melody is off until someone turns it on, as here.
+for (const slug of ['synthwave', 'techno-tools']) test(`${slug}: the melody drifts as it always did, the whole bank, Tines included, on the same draws`, async () => {
+  const genre = GENRES.find((g) => g.slug === slug);
+  const rule = compileGenre(genre, { rng: mulberry(1) }).tracks.melody.voiceRule;
+  // What the wander drew from before any voice was retired, in its order.
+  assert.deepEqual(inPool({ voiceRule: rule }), Object.keys(VOICES.melody).filter((id) => !VOICES.melody[id].optIn));
+  assert.deepEqual([rule.chance, rule.when, rule.order, [...new Set(rule.pool.map((r) => r.weight))]], [null, 'bar', 'other', [1]]);
+  const wander = structuredClone(genre);
+  delete wander.essence.instrumentation.perTrack.melody.voiceRule;
+  const kept = { ...RETIRED_VOICES.melody };
+  let tines = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const turns = async (from) => {
+      const params = compileGenre(from, { rng: mulberry(seed) });
+      params.tracks.melody.state = 'on';
+      const out = [];
+      const { notes } = await recordPiece(params, { seed, bars: 64, step: 0.5, at: (engine) => {
+        out.push(JSON.stringify(Object.values(engine.getResolved().tracks).map((t) => t.voice)));
+      } });
+      return { out, notes: JSON.stringify(notes) };
+    };
+    const now = await turns(genre);
+    for (const id of Object.keys(kept)) delete RETIRED_VOICES.melody[id];
+    const before = await turns(wander);
+    Object.assign(RETIRED_VOICES.melody, kept);
+    assert.deepEqual(now, before, `seed ${seed}`);
+    tines += now.out.filter((v) => v.includes('"tines"')).length;
+  }
+  assert.ok(tines > 0, 'the melody never reached Tines');
 });
 
 test('a genre that names one keeps it', async () => {

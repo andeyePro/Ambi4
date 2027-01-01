@@ -101,7 +101,7 @@ for (const line of lines) {
     const near = Math.abs(parseFloat(said) - parseFloat(value)) <= 3 && /chance|Swing|Density/.test(line.label); // stepped dials
     if (said !== value && !near) failures.push(`${at}: its dial reads "${value}"`);
   } else if (el.tagName === 'SELECT' && !/^Block/.test(line.label)) {
-    const shown = el.selectedOptions[0]?.textContent || '';
+    const shown = (el.selectedOptions[0]?.textContent || '').replace(/ · drawn$/, '');
     // Before Play the bass has no groove yet, and its lists show the likeliest.
     if (!line.value.includes(shown) && line.value !== 'drawn') failures.push(`${at}: its list shows "${shown}"`);
   } else if (el.type === 'radio' && !el.checked) failures.push(`${at} landed on the choice that is not set`);

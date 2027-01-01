@@ -2207,6 +2207,14 @@ const DEFAULTS = {
       // v0.0.176: six drawbars, the tonewheel registration as shipped.
       additive: { p1: 1, p2: 1, p3: 1, p4: 1, p5: 1, p6: 1, stretch: 0 },
     },
+    // A sawtooth by its first six partials.
+    additive: {
+      source: { osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, octave: 0 },
+      filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
+      adsr: { attack: 0.01, decay: 0.3, sustain: 0.8, release: 0.3 },
+      sends: { reverb: 0.2, delay: 0 },
+      additive: { p1: 1, p2: 1, p3: 1, p4: 1, p5: 1, p6: 1, stretch: 0 },
+    },
     // The plucked string (Karplus–Strong on an AudioWorklet). Opt-in: no
     // genre or preset names it, and the voice wander never lands on it (see
     // `optIn` on its VOICES entry). The filter is the patch filter after the
@@ -2551,6 +2559,7 @@ const CONTROLS = {
     nylon: { source: true, filter: true, adsr: true, sends: true },
     tape: { source: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
     stab: { source: ['octave'], additive: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'stretch'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
+    additive: { source: ['octave'], additive: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'stretch'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
     // The string has no oscillator to re-type, blend or detune: octave is
     // its only source control, the Pluck section is its voice, and the patch
     // filter sits after the string (type, cutoff, Q — it does not move).
@@ -2709,6 +2718,8 @@ const ENGINE_TYPES = {
     // class because drawbars are the one engine a listener can read at a
     // glance, and the editor chip would otherwise teach the wrong word.
     stab: 'additive',
+    // Six sines at whole multiples of the note, and nothing else.
+    additive: 'additive',
     // A Karplus–Strong string: a delay line one period long, fed a burst of
     // noise and read back through a lossy, darkening loop — a physical model
     // of a vibrating string. Where no AudioWorklet can run, the voice falls
@@ -3833,6 +3844,30 @@ function melodyStab(ctx, destination, note, patch) {
 
   const end = sustainEnv(amp.gain, t, {
     attack, hold, release, peak: level(PEAK.melody * 0.7, v),
+  }, p);
+  return rig.finish(end + 0.05);
+}
+
+/** Additive: six sines at 1 to 6 times the note, each at 1/n of the first. No click, no noise: New… starts from it. */
+function melodyAdditive(ctx, destination, note, patch) {
+  const rig = createRig(ctx, destination, note);
+  const d = DEFAULTS.melody.additive;
+  const p = patchFor(d, patch) || d;
+  const t = timeOf(ctx, note);
+  const f = shifted(p, freqOf(note, 440));
+  const { attack, release } = p.adsr;
+  const amp = rig.gain(SILENCE);
+  const { node: lowpass, out: filtered } = mainFilter(rig, p, { type: 'lowpass', freq: 12000, q: 0.7 });
+  amp.connect(lowpass);
+  filtered.connect(rig.out);
+  for (let i = 0; i < 6; i++) {
+    const { ratio, mix } = partialOf(p, i, i + 1, 0.5 / (i + 1));
+    const gain = rig.gain(Math.max(mix, SILENCE));
+    rig.osc('sine', f * ratio, t).connect(gain);
+    gain.connect(amp);
+  }
+  const end = sustainEnv(amp.gain, t, {
+    attack, hold: Math.max(0.05, durOf(note, 1) - attack), release, peak: level(PEAK.melody * 0.7, velOf(note)),
   }, p);
   return rig.finish(end + 0.05);
 }
@@ -5550,8 +5585,17 @@ export const VOICES = {
       // uninvited, because it sounds jarring in most genres. It was heard in
       // Synthwave, which never names it: the melody's voice wander drew it. No stock genre or
       // preset names it now (Deep House's lead moved to tines) and the wander
-      // never lands on it. It stays in the picker because it is the only host
-      // the New additive door has, and stored pieces and share links name it.
+      // never lands on it. Retired since 27.0 beta 35; stored pieces and share
+      // links name it.
+      optIn: true,
+    },
+    additive: {
+      label: 'Additive',
+      play: melodyAdditive,
+      engineType: ENGINE_TYPES.melody.additive,
+      defaults: DEFAULTS.melody.additive,
+      controls: CONTROLS.melody.additive,
+      // Opt-in, as above.
       optIn: true,
     },
     string: {
@@ -5804,7 +5848,7 @@ const CATEGORIES = {
   },
   melody: {
     pluck: 'synth', bell: 'mallets', flute: 'wind', keys: 'keys', call: 'nature', tines: 'keys',
-    nylon: 'plucked', tape: 'keys', stab: 'keys', string: 'plucked', sync: 'synth',
+    nylon: 'plucked', tape: 'keys', stab: 'keys', additive: 'synth', string: 'plucked', sync: 'synth',
   },
   texture: {
     sparkle: 'synth', grains: 'noise', chimes: 'mallets', wash: 'noise', colour: 'noise',

@@ -2717,11 +2717,12 @@ function sanitiseDissolved(partial, baseTrack, name, shape) {
  * CHANCE is how likely a redraw is at each `when` (bar, section or piece) —
  * 0 holds the pick for good, null follows the track's Randomness at the old
  * wander factor; POOL is the ordered, weighted list a redraw may pick from,
- * `by weight` or `in turn`. Sparse: present only when set. A track with no
+ * `by weight`, `in turn`, or `other`: by weight, never the one playing (as the
+ * wander draws). Sparse: present only when set. A track with no
  * rule keeps the pre-v0.0.195 wander and blend to the byte.
  */
 const VOICE_RULE_WHEN = Object.freeze(['bar', 'section', 'piece']);
-const VOICE_RULE_ORDER = Object.freeze(['weight', 'turn']);
+const VOICE_RULE_ORDER = Object.freeze(['weight', 'turn', 'other']);
 const VOICE_RULE_POOL_CAP = 32;
 function sanitiseVoiceRule(value, base) {
   if (value === null) return null;
@@ -8876,12 +8877,13 @@ export function createEngine(initialParams, options = {}) {
       : rule.chance;
   }
 
-  /** One draw from the rule's pool: by weight among the OTHER voices, or the next in turn. */
+  /** One draw from the rule's pool: by weight, by weight among the OTHER voices, or the next in turn. */
   function drawFromRule(track, rule) {
     const bank = voiceBank(track) || {};
-    const pool = rule.pool.filter((entry) => bank[entry.id]);
-    if (!pool.length) return null;
     const current = effectiveVoice(track);
+    // A genre that names a retired voice in its own pool keeps it.
+    const pool = rule.pool.filter((entry) => bank[entry.id] && (rule.order !== 'other' || entry.id !== current));
+    if (!pool.length) return null;
     if (rule.order === 'turn') {
       const at = pool.findIndex((entry) => entry.id === current);
       return pool[(at + 1) % pool.length].id;

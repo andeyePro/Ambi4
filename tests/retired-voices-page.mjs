@@ -61,7 +61,7 @@ const nothingOffers = (label, gone) => visit('https://ambi4.work/', label,
       choose(picker(set), '__new');
       await waitUntil(() => doc.querySelector('#voice-new-chooser [data-door="instrument"]'));
       doc.querySelector('#voice-new-chooser [data-door="synth"]')?.click();
-      if (doc.querySelector('#voice-new-chooser [data-start="additive"]')) fail(`${label}: New… offers a plain Additive, which only the Organ stab plays`);
+      if (doc.querySelector('#voice-new-chooser [data-start="additive"]')?.disabled !== (set !== 'melody')) fail(`${label}: New… should offer a plain Additive on the melody, and only there (${set})`);
       doc.querySelector('.new-voice-back')?.click();
       doc.querySelector('#voice-new-chooser [data-door="instrument"]')?.click();
       const list = doc.getElementById(`new-voice-instrument-${set}`);
@@ -74,7 +74,10 @@ const nothingOffers = (label, gone) => visit('https://ambi4.work/', label,
     await waitUntil(() => row('bass'));
     for (const set of SETS) {
       row(set)?.querySelector('.rules-voice-add')?.click();
-      for (const el of row(set)?.querySelectorAll('.rules-voice-pick') || []) offered('the Line-up', set, [...el.options].map((o) => o.value));
+      for (const el of row(set)?.querySelectorAll('.rules-voice-pick') || []) {
+        // A row on a voice the genre's own pool names keeps it, and offers no other.
+        offered('the Line-up', set, [...el.options].map((o) => o.value).filter((id) => id !== el.value));
+      }
       if (!row(set)?.querySelector('.rules-voice-pick')) fail(`${label}: the Line-up has no voice for ${set}`);
     }
     doc.getElementById('genre-rules-cancel')?.click();

@@ -3,11 +3,13 @@
 ## 2027-01-01
 
 - [x] **27.0 beta 35: a shorter list of instruments**
-  - Four older sounds are no longer offered anywhere: the bass's **Upright** (Double bass replaces it), the melody's **Organ stab** and **Tines** (Electric piano replaces Tines), and **Electric guitar** on the pad, melody and arp. They are gone from the voice pickers, New…, Rules, the pool, "A sound in mind?", Match a sample and the guided tour, and no track drifts onto one by itself.
+  - Four older sounds are no longer offered anywhere: the bass's **Upright** (Double bass replaces it), the melody's **Organ stab** and **Tines** (Electric piano replaces Tines), and **Electric guitar** on the pad, melody and arp. They are gone from the voice pickers, New…, Rules, the pool, "A sound in mind?", Match a sample and the guided tour, and no track drifts onto one by itself unless its genre names it.
   - **Your pieces keep their instruments.** A link, a saved piece or a preset that uses one still plays it and shows its name, and the picker's tooltip says it is an older sound kept for old pieces, and what to use instead where there is a replacement. Once you pick another voice there, it leaves the list.
-  - **A track left to drift between voices no longer lands on Tines or Upright.** Synthdrive's melody did that now and then; at those moments it now takes another voice. Its notes are the same, and Machine Tools, 12-Bar Blues and Phase Music are unchanged.
+  - **The four public genres sound exactly as before.** Synthdrive's melody drifts between eight voices, Tines among them, and the genre now says so itself, in the melody's voice Pool, where it can be read and changed. Machine Tools does the same for a melody you turn on.
+  - A voice Pool can now be drawn **By weight, always a change**: one of the other voices, never the one playing.
   - "A sound in mind?" answers those words with other voices, each measured to do what the word says. Dark, warm and the rest are as they were.
-  - New… no longer has a plain **Additive** sound, which only the Organ stab could play. The Additive lesson is now on the pad's **Glass**.
+  - New… keeps its plain **Additive** sound on the melody, now a voice of its own: six sine partials, without the Organ stab's key click. The Additive lesson is now on the pad's **Glass**.
+  - The page loads a little less before Play: the help behind four ⓘ buttons, the chord voicing editors and the Hidden list arrive just after.
 
 - [x] **27.0 beta 34: the icon has no brown square**
   - The Ambi4 icon and the animated logo are see-through outside the dial, so the browser tab shows through instead of a brown square.

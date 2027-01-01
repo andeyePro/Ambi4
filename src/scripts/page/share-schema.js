@@ -67,6 +67,9 @@ const SHARE_SCHEMA_FIGURE = 13;
 // 14: a link whose tracks take turns or whose melody has phrases. An older
 // build goes by energy and plays the melody without a form, in silence.
 const SHARE_SCHEMA_TURNS = 14;
+// 15: a link with the melody on Additive, or a voice rule whose draw is always
+// a change. An older build plays its default voice, or draws by weight, in silence.
+const SHARE_SCHEMA_ADDITIVE = 15;
 /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
 const SHARE_SCHEMA_ROUTED = 2;
 
@@ -92,6 +95,7 @@ export function createShareSchema(page) {
     // share handler's own catch turned into a link that silently never
     // arrived on the clipboard. page-boot caught it.
     const defaults = engineDefaults || null;
+    if (/"order":"other"|"(voice|id)":"additive"|"additive":[\d.]/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_ADDITIVE;
     if (/"(turns":{|phraseForm":"|(plays|leansIn)":(0\.|1))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_TURNS;
     if (/"(loosens":{|(walkingFigure|fromBass)":(0\.|1))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_FIGURE;
     if (/"noise(Type":"[pb]|":({"min":[^}]+"max":)?(1\.|2))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_NOISE;

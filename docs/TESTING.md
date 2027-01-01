@@ -1629,7 +1629,8 @@ owed to the bridge key (open question 13).
       held. Raise Voice chance: the picker reads "Keys · drawn" and the voice
       moves at the rate you set, at the moment you chose.
 - [ ] Pool…: remove Call (×), reorder with ▲▼, add a voice from the
-      list, choose In turn, Done. The melody now steps through your list in
+      list, choose In turn, Done. (By weight, always a change never draws the
+      voice already playing.) The melody now steps through your list in
       order; Call never sounds. No pool sets Hold. (v0.0.316: the pool opens
       WITHOUT Plucked string, Sync lead, Electric piano and Drawbar organ — opt-in voices the
       wander never draws — unless the melody is on one of them.)

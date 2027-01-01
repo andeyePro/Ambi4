@@ -62,8 +62,7 @@ test('every voice has a category from the allowed list', () => {
 
 test('every engine a person can start from has a starting patch', () => {
   const engines = new Set(Object.values(STARTING_PATCHES || {}).filter((e) => e.door === 'synth').map((e) => e.engine));
-  // Not additive: the one voice that is only partials is retired (retired-voices.js).
-  for (const engine of ['subtractive', 'fm', 'physical']) {
+  for (const engine of ['subtractive', 'fm', 'additive', 'physical']) {
     assert.ok(engines.has(engine), `no Synth starting patch for ${engine}`);
   }
   for (const colour of ['white', 'pink', 'brown']) {
