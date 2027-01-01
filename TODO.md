@@ -19,6 +19,8 @@ drawn notes under swing, Save or share in the transport.
 Still to build:
 
 - [ ] The double bass's and acoustic kit's own numbers (each harmonic's level and ring, each drum mode) cannot be read or changed in the app. Show them, editable.
+- [x] Acid House: a bass pattern that repeats, slides and accents, a filter that climbs, a drum machine (27.0 beta 35).
+- [ ] Acid House: the owner to hear whether the filter opens far enough and the stab earns its place.
 - [x] An electric piano, a drawbar organ and a guitar for 12-Bar Blues, each editable (27.0 beta 23). The genre no longer plays the guitar.
 - [ ] Two tabs share one current setup, and the last write wins (saved lists merge).
 - [ ] Links do not pin track levels, so a later relevelling moves them.

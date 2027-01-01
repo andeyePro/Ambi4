@@ -440,7 +440,7 @@ const EXPECTED = {
   },
   percussion: {
     soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit',
-    acoustic: 'Acoustic kit',
+    acoustic: 'Acoustic kit', machine: 'Drum machine',
   },
 };
 
@@ -822,7 +822,7 @@ test('every voice publishes a complete, in-range default patch', () => {
       // v0.0.159: a kit also publishes each sound's own envelope in perKind.
       // v0.0.175: an FM voice also publishes its `fm` section (unit 4).
       // v0.0.176: an additive voice publishes its drawbars the same way.
-      const groups = Object.keys(defaults).filter((k) => !['perKind', 'fm', 'additive', 'modal', 'pluck', 'strike', 'pulse', ...MODELS].includes(k)).sort();
+      const groups = Object.keys(defaults).filter((k) => !['perKind', 'fm', 'additive', 'modal', 'pluck', 'strike', 'squelch', 'pulse', ...MODELS].includes(k)).sort();
       assert.deepEqual(groups, ['adsr', 'filter', 'sends', 'source'],
         `${where}: wrong groups`);
       if (defaults.modal !== undefined) {
@@ -984,7 +984,7 @@ const V2_ATTACK = {
     softPluck: 0.006, crystal: 0.003, marimba: 0.003, muted: 0.004, string: 0.003, epiano: 0.003, drawbar: 0.003, electric: 0.003,
   },
   percussion: {
-    soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008, acoustic: 0.002,
+    soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008, acoustic: 0.002, machine: 0.002,
   },
 };
 
@@ -1347,7 +1347,7 @@ test('an inapplicable source field never silences a voice', () => {
     ['arp', 'crystal'], ['arp', 'marimba'],
     ['percussion', 'soft'], ['percussion', 'hand'], ['percussion', 'tick'],
     // v27: an FM pair and an additive drawbar stack, plus the new kit.
-    ['melody', 'tines'], ['melody', 'stab'], ['percussion', 'dust'],
+    ['melody', 'tines'], ['melody', 'stab'], ['percussion', 'dust'], ['percussion', 'machine'],
     // The plucked string: no oscillator stack, in either branch.
     ['melody', 'string'], ['arp', 'string'],
     ['pad', 'epiano'], ['melody', 'epiano'], ['arp', 'epiano'],
@@ -1843,10 +1843,11 @@ test('controls: schema shape, and every applicable field exists in defaults', ()
       assert.ok(controls && typeof controls === 'object', `${where}: missing`);
       // v0.0.175: an FM voice also declares `fm: true`, and only an FM voice —
       // the section a voice exposes is the section it publishes.
-      assert.deepEqual(Object.keys(controls).filter((k) => !['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse', ...MODELS].includes(k)).sort(), ['adsr', 'filter', 'sends', 'source'],
+      assert.deepEqual(Object.keys(controls).filter((k) => !['fm', 'additive', 'modal', 'pluck', 'strike', 'squelch', 'pulse', ...MODELS].includes(k)).sort(), ['adsr', 'filter', 'sends', 'source'],
         `${where}: wrong groups`);
       assert.equal('pulse' in controls, defaults.pulse !== undefined,
         `${where}: pulse control declared ${'pulse' in controls} but defaults publish ${defaults.pulse !== undefined}`);
+      assert.equal('squelch' in controls, defaults.squelch !== undefined, `${where}: the squelch section is declared where it is published`);
       assert.equal('strike' in controls, defaults.strike !== undefined, `${where}: the strike section is declared where it is published`);
       if (defaults.strike) assert.deepEqual(Object.keys(defaults.strike).sort(), ['bury', 'buzz', 'vary'], `${where}.strike: wrong fields`);
       assert.equal('pluck' in controls, defaults.pluck !== undefined,
@@ -1979,7 +1980,8 @@ function checkFieldHonesty(track, id, group, fields, wildValueFor) {
     if (value === null) continue; // no wild variant of "no second oscillator"
     const wild = wildValueFor(field, value);
     const varied = withSeed(seed, () => playAndCheck(`${track}.${id} ${group}.${field}=${wild}`, voice,
-      note, { patch: { ...voice.defaults, [group]: { ...voice.defaults[group], [field]: wild } } }));
+      // Noise of another colour is not the white noise bandpassShare weighs it as.
+      note, { patch: { ...voice.defaults, [group]: { ...voice.defaults[group], [field]: wild } }, levels: field !== 'noiseType' }));
     const identical = renderSignature(base) === renderSignature(varied);
     const applies = controlsApplies(voice.controls[group], field);
     if (applies) {
@@ -2962,7 +2964,7 @@ test('v18: every voice declares an engineType from the contract\'s six classes',
   // 21 at v18, plus v19's colour, cloud and the two readings of call, plus
   // v27's eleven signature voices, plus the two plucked strings, plus Pulse
   // bass and Sync lead.
-  assert.equal(declared, 51, `${declared} voices carry an engineType, not 51`);
+  assert.equal(declared, 52, `${declared} voices carry an engineType, not 52`);
 });
 
 // --------------------------------------------------------------------------
@@ -3354,7 +3356,7 @@ test('pluck: only the strings publish the section, and they are opt-in', () => {
       // the owner hates it, and the wander kept drawing it into pieces that
       // never named it). Nothing else is.
       const isStab = track === 'melody' && id === 'stab';
-      const isKit = track === 'percussion' && id === 'acoustic';
+      const isKit = track === 'percussion' && ['acoustic', 'machine'].includes(id);
       assert.equal(voice.optIn === true, isString || isPulse || isStab || isKit || instrumentOf(voice.defaults) !== undefined, `${track}.${id}: optIn`);
       if (voice.optIn !== undefined) assert.equal(voice.optIn, true, `${track}.${id}: optIn is true or absent`);
     }
