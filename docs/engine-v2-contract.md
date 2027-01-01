@@ -2567,6 +2567,7 @@ instruments and gives each genre a front line an ear can name in one bar.
 | melody | `stab` | Organ stab | six drawbar partials (1,2,3,4,6,8) with a key click; sustained, peak-trimmed |
 | arp | `muted` | Muted comp | saw + square at Q 5, shut in 60 ms — the damped sixteenth chop |
 | percussion | `dust` | Worn kit | short thumpy kick, snare as a noise puff over a small body, dark quiet hats |
+| percussion | `machine` | Drum machine | long low kick that drops in pitch, a clap of four bursts, noise-and-metal hats that ring when the step is tied (opt-in, 27.0 beta 35) |
 
 House rules are unchanged and each new voice obeys them: dry into
 `destination`, exponential ramps only, peak per note under ~0.25, published
@@ -2665,8 +2666,7 @@ most people associate with Lofi Beats."
 - **The organ stab is opt-in** (`optIn: true` on `VOICES.melody.stab`): the
   melody's voice wander never draws it (that is how it reached Synthwave,
   which never names it), Deep House's lead moved to `keys`, and no genre or
-  preset names it. It stays in the picker: it is the only host the New
-  additive door has, the synthesis lesson for Additive plays it, and stored
+  preset names it. Since 27.0 beta 35 it is retired (see Retired voices); stored
   pieces name it. `tests/genre-fidelity-smoke.mjs`.
 - **Far Rain** is distant and continuous: the rain bed's band sits at 850 Hz
   (was 2.6 kHz) under a 1.7 kHz lowpass (was 5.2 kHz), tilted brown, with few
@@ -3211,8 +3211,8 @@ are rangeable, walk on `bar`, and are described by the words line.
 ## The Additive engine section (v0.0.176)
 
 Module ownership: **the registry** (`patch.additive.p1`..`p8`, `.stretch`),
-**the voice library** (`summed()`, `additiveOf`, `partialOf`; glass and stab
-publish `additive` and read it), both editors; gated by `tests/voices-smoke.mjs`
+**the voice library** (`summed()`, `additiveOf`, `partialOf`; glass, stab and the
+melody's additive publish `additive` and read it), both editors; gated by `tests/voices-smoke.mjs`
 (the defaults rebuild the shipped partial stack exactly; a drawbar scales its
 own partial, stretch moves the upper ratios by `1 + stretch × i`, the
 fundamental never moves, a bar at zero sits at SILENCE), `tests/page-boot.mjs`
@@ -3320,6 +3320,20 @@ Contract:
   that is sooner. ADSR is honoured in full under a patch. The patch filter
   sits after the envelope (type, cutoff, Q; published open at 12 kHz); the
   string's tone is Brightness, inside the loop, where a filter cannot reach.
+
+## The Squelch section
+
+`patch.squelch` on `bass.acid`. Its defaults are the voice as it was before 27.0 beta 35.
+
+- **`decay`** (0.03..2.5 s, 0.22): how long the filter takes to close. Rangeable.
+- **`accent`** (0..1, 0): what a hard note (velocity above 0.78, all of it at 0.92) does to the
+  filter: up to an octave further open on each of cutoff and sweep, closed within 0.2 s, and more
+  after accents a quarter of a second or less apart. On a slid note it opens the filter and
+  strikes nothing. Rangeable.
+- **`steep`** (0..1, 0): a second low-pass behind the first: 12 dB an octave at 0, 24 at 1.
+
+Measured by `tests/squelch-render.mjs`. A link that carries the section away from its defaults is
+stamped schema 15.
 
 ## The Pulse & sync section and its worklet oscillator
 
@@ -3557,10 +3571,12 @@ Module ownership: **the engine** (`sanitiseVoiceRule`; `tracks[t].voiceRule =
 { chance, when, pool, order }`, sparse — present only when set, so every stored
 piece reads back byte-equal; `chance` 0..1 or null = follow Randomness at the
 old wander factor; `when` bar | section | piece; `pool` an ordered list of
-`{ id, weight }`; `order` weight | turn. With a rule, `wanderVoices` and
+`{ id, weight }`; `order` weight | turn | other. With a rule, `wanderVoices` and
 `drawSectionVoices` follow it and nothing else: at each `when` a draw fires
 with probability `chance` and picks from the whole pool by weight (the
-current voice included, the law the blend always had), or the next in turn; the draw is ephemeral like the wander, so
+current voice included, the law the blend always had), by weight among the others (`other`, 27.0 beta 35:
+the wander's own draw, so a genre can name what its track drifts between, a
+retired voice included: Synthdrive's melody keeps Tines this way), or the next in turn; the draw is ephemeral like the wander, so
 `getParams` reports the pick — Now — and `getResolved` the sounding voice.
 Touching the rule or the pick drops that track's draw at once, and only that track's. A track with no rule
 keeps the pre-v0.0.195 wander and blend to the byte) and **the page** (the
@@ -3767,6 +3783,26 @@ the engine says where it goes and `nextChordFrom` what it is heading for.
 Gated by `tests/walking-bass-smoke.mjs`, `tests/figure-smoke.mjs` and
 `tests/walking-bass-page.mjs`.
 
+## The bass pattern
+
+One bar written by the piece, played over and over (`bass-pattern.js`, gated by
+`tests/acid-house-smoke.mjs`). Fields on `tracks.bass`, all sparse; absent, nothing moves:
+
+- **`pattern`** (0..1): how often a bar plays it. A bar that does not is the bass's usual one.
+- **`patternNotes`**, **`patternOctaves`**, **`patternColour`**, **`patternAccents`**,
+  **`patternSlides`** (0..1): the share of the sixteenths that sound; of those notes, the
+  share an octave up, the share on another note of the scale (the second and seventh most
+  often, and no more than two such notes in a pattern), the share struck hard, and the share
+  that slide. The first step is always the root.
+- **`patternChanges`** (0..1): every fourth bar, the chance that one thing in it moves, such as
+  a note, an accent or a rest. No more than two steps differ from the bar before.
+
+A slide ties its step into the next note, so the voice glides with no new strike, whatever the
+track's Glide. An accent is velocity 0.95 against 0.7. Notes last 0.55 of a step. The pattern is
+set against the chord's root, in the piece's scale, and comes from the bass's own seed, so a
+rebuilt piece has the same one. Note source `pattern`. Rules: Line-up "more", Bass pattern.
+A link that carries one is stamped schema 15.
+
 ## Loosening up
 
 `params.loosens` (`{ from: 0..1, bars: 0..32 }`, sparse, `null` clears;
@@ -3875,6 +3911,12 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   value for that many bars, then jump to another from anywhere in the span. It compiles
   to `driftShape: 'step'` and `driftBars`; 0 or unset leaves them drifting. In Rules it
   is under the line-up's more, Spreads.
+- **`perTrack.*.spreadShape`** (`rise`, `fall`, `swell`, `cycle`; genre only): with `spreadSteps`
+  (up to 32 bars), the track's spreads sweep together over that many bars in place of jumping.
+  It compiles to `driftShape`. A pass begins at its own start, so a 16-bar rise is at its lowest
+  in bar 1 and its highest in bar 16; before 27.0 beta 35 it came round a bar early.
+- **`o` in a kit mask** is a hit tied on to the next step: an open hat, on a kit that has one.
+  In Rules a step on the High row goes from rest to hit to open.
 - **Live marks.** `getResolved().tracks[t].now` holds pan and timing (the latest note
   drawn), glide, passingNotes and, on the arp, gate and phase, each null until a note
   has used it; `getResolved().kinds` holds the kit sounds struck this bar. Reading them
@@ -3910,6 +3952,32 @@ always plays and a swung acoustic kit. Kit, melody, arp and pad take turns.
 stored in either: the notes are drawn like any genre's.
 
 Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
+
+### Acid House
+
+The stock genre **Acid House** (slug `acid-house`). What makes it that, and where each rule
+comes from. All of it is a field in Rules; no pattern is stored.
+
+- 118 to 128 bpm, straight, one minor chord, Phrygian or Aeolian. The tempo
+  is from a founding player's own account, 128 slowed to 120
+  (https://daily.redbullmusicacademy.com/2012/12/dj-pierre-interview). The two modes are our
+  choice: dark, with the flat seconds and sevenths the lines lean on.
+- One sixteen-step bass pattern: mostly the root, octave jumps, a few flat seconds, sevenths and
+  thirds, some rests, accents and slides on chosen steps (producers' guides, and programming notes
+  for the silver bass box of 1982). It repeats, and changes a step or two now and then.
+- The performance is the filter. Cutoff, resonance, envelope and decay climb together for
+  sixteen bars and fall back as the next part begins. That shape is our choice: players turned
+  the knobs by hand, to no fixed length.
+- **Squelch** was checked against published measurements of that circuit and the source of an
+  open emulation of it. A slide has a time constant of about 12 ms and strikes nothing. An accent
+  is louder, opens the filter further, closes it within 200 ms whatever the decay, and builds up
+  over accents that come close together. The filter falls 18 to 24 dB an octave.
+- The drum machine: kick on every beat, clap on 2 and 4, open hat between the beats, shut
+  hats on sixteenths. Every eighth bar is a fill, and every second one leaves the kick out.
+- Nothing plays a tune. A short minor chord, struck off the beat, comes and goes, and so do the
+  drums. The bass never leaves.
+
+Gated by `tests/acid-house-smoke.mjs`, on 24 seeds and eleven ways of breaking it.
 
 ## An arp figure in a genre
 
@@ -4375,7 +4443,7 @@ kit's `mono`/`glide` stay without a control: the engine never sounds them.
 The TODO's verdict on Minimalism was that its surface was right and its
 PROCESS was missing: the engine could vary material (a bounded walk) and
 recall it (the hook bank), but not transform one fixed cell in one direction,
-audibly, on purpose. This is the first process, and it is Reich's Piano Phase.
+audibly, on purpose. This is the first process: phase shifting, used in minimal music since the 1960s.
 
 - **Param.** `arp.phase` — how many percent slower a SECOND copy of the arp's
   own figure runs than the first, 0.1–10. Sparse: absent unless set, and 0 or
@@ -4502,6 +4570,32 @@ What changed, and which measure each answers:
 
 Cinematic stays in HIDDEN_GENRES (the test asserts it): this pass is to make
 it worth his listening again, not to publish it.
+## Retired voices (27.0 beta 35)
+
+`src/scripts/retired-voices.js` holds `RETIRED_VOICES`, by voice set, each id with the
+voice to use instead (or null), and
+`isRetiredVoice(voiceSet, id)`; the engine re-exports both and the page reads
+them from there. Adding an entry is the whole change. A retired voice keeps its
+entry in `VOICES`, its label and its editor, so a genre, link, preset or saved
+piece that names it plays and shows it as before. It is left out of:
+
+- the engine's voice wander. The draw is still made over the whole bank, so the
+  rng stream and every other landing stand; one that lands on a retired voice
+  takes the next voice in the bank. A track's own pick is always a landing. A
+  genre keeps a retired voice by naming it in that track's `voiceRule.pool`:
+  Synthdrive's melody (and Machine Tools', once turned on) has the eight it always drifted between, `order` `other`,
+  which spends the same draws and lands the same;
+- every picker, unless the track has chosen or is sounding it (the same rule as
+  a voice a person hides); the picker's description then says it is an older
+  sound, and "Use X instead" when the list names one. Also New…, the Line-up's voices, the Pool and a rule made from the
+  bank, Match a sample, and the Hidden list;
+- the sound finder: `findSound(..., { offered })` skips its row for the row's
+  `or`. A voice still offered today has an `or` where the seven
+  expected next would leave a word with no answer.
+
+`tests/retired-voices-smoke.mjs` and `tests/retired-voices-page.mjs` run as
+shipped and again with those seven in the list.
+
 ## New… — categories and starting patches (TODO "Factory, edited and your own", step 3)
 
 Module ownership: **`src/scripts/engine-voices.js`** (data only; the engine is
@@ -4527,8 +4621,9 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   with its weather off, the band four octaves wide, measured at about 0, -3 and
   -6 dB per octave across 125 Hz-8 kHz.
 - `startingPatchFor(voices, voiceSet, id)` returns `{ voice, patch }` (a copy) or null
-  when that set has no host — the kit has none for any synth engine, Additive
-  plays only on the melody (Organ stab), the colours only on the texture.
+  when that set has no host — the kit has none for any synth engine, the
+  colours only on the texture, Additive only on the melody. A retired host offers
+  nothing, so Additive has its own voice, `melody.additive`: six sines, no click.
 - The page: New… is the last entry of every voice picker (`__new`, never a
   voice id). Instrument picks a stock voice exactly as the picker does; Synth
   and Noise pick the host, park any edit of it under Edited, set the patch at
@@ -4540,7 +4635,7 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
 
 ## The arp's additive process (v0.0.228)
 
-The second process, Philip Glass's additive structure: a fixed cell to which
+The second process, additive structure: a fixed cell to which
 one note is added every N repetitions, in order, until the whole figure
 sounds. Where phase transforms the figure's TIMING against itself, this
 transforms its LENGTH, in one direction, audibly, on purpose.

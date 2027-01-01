@@ -36,6 +36,7 @@ export function createCreateDoors(page) {
     'soul-groove': 'Soul starts with the chords, and the bass answers them.',
     bossa: 'Bossa starts with the chords and their rhythm.',
     'acid-jazz': 'Acid jazz starts with the bassline.',
+    'acid-house': 'Acid house starts with one bar of bass that never stops, then the drums. The tune is you, turning its filter.',
     cinematic: 'Cinematic writing starts with the pad — the bed everything else sits on.',
     'new-age': 'New age starts with the pad.',
   };

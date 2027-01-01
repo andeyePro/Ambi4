@@ -101,7 +101,7 @@ for (const line of lines) {
     const near = Math.abs(parseFloat(said) - parseFloat(value)) <= 3 && /chance|Swing|Density/.test(line.label); // stepped dials
     if (said !== value && !near) failures.push(`${at}: its dial reads "${value}"`);
   } else if (el.tagName === 'SELECT' && !/^Block/.test(line.label)) {
-    const shown = el.selectedOptions[0]?.textContent || '';
+    const shown = (el.selectedOptions[0]?.textContent || '').replace(/ · drawn$/, '');
     // Before Play the bass has no groove yet, and its lists show the likeliest.
     if (!line.value.includes(shown) && line.value !== 'drawn') failures.push(`${at}: its list shows "${shown}"`);
   } else if (el.type === 'radio' && !el.checked) failures.push(`${at} landed on the choice that is not set`);
@@ -332,7 +332,8 @@ const T = 'tracks.melody';
 const stepAt = `${T}.sequencers.0.steps.0`;
 const span = { min: 0.2, max: 0.8 };
 const SPARSE = {
-  loosens: { from: 0.2, bars: 5 }, 'tracks.bass.walkingFigure': 0.4, 'tracks.melody.fromBass': 0.4,
+  loosens: { from: 0.2, bars: 5 }, 'tracks.bass.walkingFigure': 0.4, 'tracks.bass.pattern': 1, 'tracks.bass.patternNotes': 0.7,
+  'tracks.bass.patternOctaves': 0.3, 'tracks.bass.patternColour': 0.2, 'tracks.bass.patternAccents': 0.3, 'tracks.bass.patternSlides': 0.25, 'tracks.bass.patternChanges': 0.45, 'tracks.melody.fromBass': 0.4,
   ...Object.fromEntries(['pad', 'arp', 'melody', 'bass', 'texture', 'percussion'].map((id) => [`tracks.${id}.plays`, 0.5])),
   turns: { min: 8, max: 12 }, 'tracks.melody.leansIn': 0.4, 'tracks.melody.phraseForm': 'AAB',
   drive: 0.4, 'polish.glue': 0.4, 'polish.tone': -0.3, 'harmony.beats': 2, 'harmony.voicing': [{ inversion: 2, extension: 1 }, { inversion: 1, extension: -1 }, { inversion: 0, extension: 0 }, { inversion: 0, extension: 0 }],

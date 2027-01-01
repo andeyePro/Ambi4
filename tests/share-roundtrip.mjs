@@ -498,6 +498,10 @@ const variants = [
   { want: 13, label: 'the bass\'s Figure alone', edit: (p) => { p.tracks.bass.walkingFigure = 0.6; } },
   { want: 13, label: 'a melody From the bass alone', edit: (p) => { p.tracks.melody.fromBass = 1; } },
   // Taking turns and a melody in phrases: likewise.
+  // A bass pattern, the drum machine, and Squelch with an accent: likewise.
+  { want: 15, label: 'a bass Pattern alone', edit: (p) => { p.tracks.bass.pattern = 1; } },
+  { want: 15, label: 'the drum machine alone', edit: (p) => { p.tracks.percussion.voice = 'machine'; } },
+  { want: 15, label: 'an accent on Squelch alone', edit: (p) => { p.patches = { ...p.patches, bass: { ...p.patches?.bass, acid: { squelch: { accent: 0.6 } } } }; } },
   { want: 14, label: 'the arp\'s Plays alone', edit: (p) => { p.tracks.arp.plays = 0.7; } },
   { want: 14, label: 'Turns alone', edit: (p) => { p.turns = { min: 8, max: 12 }; } },
   { want: 14, label: 'a melody in phrases alone', edit: (p) => { p.tracks.melody.phraseForm = 'AAB'; } },
@@ -581,22 +585,33 @@ const editedLink = await share();
 const editedPayload = decodeLink(editedLink);
 const editedSent = structuredClone(sengine.getParams());
 if (!editedPayload || !editedPayload.o) failures.push('the edited setup minted a whole-tree link, not a compact one');
-stampCases.push({ want: 6, label: 'every registry field edited (compact)', payload: editedPayload });
+stampCases.push({ want: 15, label: 'every registry field edited (compact)', payload: editedPayload });
 
 // ==========================================================================
 // Case 3 — a whole-tree link, minted by the page: an origin it cannot
 // rebuild (a genre this build does not have) leaves it nothing to diff
 // against, so it sends the tree. The receiver takes the legacy branch.
 // ==========================================================================
-load('roundtrip whole', { ...edited.params, origin: { kind: 'genre', id: 'no-such-genre-roundtrip', seed: 7 } });
+// Squelch's own section would stamp 15 by itself, as the compact one above does.
+const older = structuredClone(edited.params);
+for (const bank of Object.values(older.patches ?? {})) for (const patch of Object.values(bank)) delete patch.squelch;
+// So would a voice rule that always changes, which is 16's and the genre's own.
+for (const track of Object.values(older.tracks)) if (track.voiceRule?.order === 'other') track.voiceRule.order = 'weight';
+load('roundtrip whole', { ...older, origin: { kind: 'genre', id: 'no-such-genre-roundtrip', seed: 7 } });
 const wholeLink = await share();
 const wholePayload = decodeLink(wholeLink);
 const wholeSent = structuredClone(sengine.getParams());
 if (!wholePayload || 'o' in wholePayload || 'd' in wholePayload) failures.push('an origin the page cannot rebuild did not mint a whole-tree link');
 stampCases.push({ want: 6, label: 'whole tree with spreads and Polish', payload: wholePayload });
 {
+  const always = structuredClone(older);
+  always.tracks.melody.voiceRule = { ...edited.params.tracks.melody.voiceRule, order: 'other' };
+  load('roundtrip whole, always a change', { ...always, origin: { kind: 'genre', id: 'no-such-genre-roundtrip', seed: 7 } });
+  stampCases.push({ want: 16, label: 'whole tree with a voice rule that always changes', payload: decodeLink(await share()) });
+}
+{
   // The same tree without Polish: the spreads alone still stamp 5.
-  const { polish, ...unpolished } = edited.params;
+  const { polish, ...unpolished } = older;
   load('roundtrip whole, unpolished', { ...unpolished, origin: { kind: 'genre', id: 'no-such-genre-roundtrip', seed: 7 } });
   stampCases.push({ want: 5, label: 'whole tree with spreads', payload: decodeLink(await share()) });
 }

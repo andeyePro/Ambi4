@@ -86,6 +86,7 @@ function trackFields(track) {
     rows.push({ path: 'tracks.bass.walking', label: 'Bass walk', kind: 'number' });
     rows.push({ path: 'tracks.bass.walkingSlide', label: 'Bass walk slide in', kind: 'number' });
     rows.push({ path: 'tracks.bass.walkingSkips', label: 'Bass walk skips', kind: 'number' });
+    for (const part of ['', 'Notes', 'Octaves', 'Colour', 'Accents', 'Slides', 'Changes']) rows.push({ path: `tracks.bass.pattern${part}`, label: `Bass pattern${part && ` ${part.toLowerCase()}`}`, kind: 'number' });
     for (const turn of ['Figure', 'Holds', 'Ghosts', 'Triplets', 'Listens']) rows.push({ path: `tracks.bass.walking${turn}`, label: `Bass walk ${turn.toLowerCase()}`, kind: 'number' });
   }
   if (track === 'melody') {
@@ -295,7 +296,7 @@ function parseRangeText(text) {
 
 /**
  * The voice rule as a sentence: "chance <n|hold> when <bar|section|piece>
- * order <weight|turn> pool <id:weight,...|empty>", or "none" when the track
+ * order <weight|turn|other> pool <id:weight,...|empty>", or "none" when the track
  * carries no rule at all (the pre-v0.0.195 wander/blend, unaffected).
  */
 function formatVoiceRule(rule) {

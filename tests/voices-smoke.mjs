@@ -427,7 +427,7 @@ const EXPECTED = {
   },
   melody: {
     pluck: 'Pluck', bell: 'Bell', flute: 'Flute', keys: 'Keys', call: 'Call',
-    tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab',
+    tines: 'Tines', nylon: 'Nylon guitar', tape: 'Worn keys', stab: 'Organ stab', additive: 'Additive',
     string: 'Plucked string', sync: 'Sync lead', epiano: 'Electric piano', drawbar: 'Drawbar organ', electric: 'Electric guitar',
   },
   texture: {
@@ -440,7 +440,7 @@ const EXPECTED = {
   },
   percussion: {
     soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit',
-    acoustic: 'Acoustic kit',
+    acoustic: 'Acoustic kit', machine: 'Drum machine',
   },
 };
 
@@ -822,7 +822,7 @@ test('every voice publishes a complete, in-range default patch', () => {
       // v0.0.159: a kit also publishes each sound's own envelope in perKind.
       // v0.0.175: an FM voice also publishes its `fm` section (unit 4).
       // v0.0.176: an additive voice publishes its drawbars the same way.
-      const groups = Object.keys(defaults).filter((k) => !['perKind', 'fm', 'additive', 'modal', 'pluck', 'strike', 'pulse', ...MODELS].includes(k)).sort();
+      const groups = Object.keys(defaults).filter((k) => !['perKind', 'fm', 'additive', 'modal', 'pluck', 'strike', 'squelch', 'pulse', ...MODELS].includes(k)).sort();
       assert.deepEqual(groups, ['adsr', 'filter', 'sends', 'source'],
         `${where}: wrong groups`);
       if (defaults.modal !== undefined) {
@@ -970,7 +970,7 @@ const V2_ATTACK = {
   },
   melody: {
     pluck: 0.006, bell: 0.005, flute: 0.09, keys: 0.004, call: 0.006,
-    tines: 0.005, nylon: 0.005, tape: 0.006, stab: 0.006,
+    tines: 0.005, nylon: 0.005, tape: 0.006, stab: 0.006, additive: 0.01,
     // No v2 past: the plucked string's own envelope is its published one.
     string: 0.003,
     sync: 0.006, epiano: 0.003, drawbar: 0.003, electric: 0.003,
@@ -984,7 +984,7 @@ const V2_ATTACK = {
     softPluck: 0.006, crystal: 0.003, marimba: 0.003, muted: 0.004, string: 0.003, epiano: 0.003, drawbar: 0.003, electric: 0.003,
   },
   percussion: {
-    soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008, acoustic: 0.002,
+    soft: 0.008, hand: 0.005, tick: 0.003, dust: 0.008, acoustic: 0.002, machine: 0.002,
   },
 };
 
@@ -1347,7 +1347,7 @@ test('an inapplicable source field never silences a voice', () => {
     ['arp', 'crystal'], ['arp', 'marimba'],
     ['percussion', 'soft'], ['percussion', 'hand'], ['percussion', 'tick'],
     // v27: an FM pair and an additive drawbar stack, plus the new kit.
-    ['melody', 'tines'], ['melody', 'stab'], ['percussion', 'dust'],
+    ['melody', 'tines'], ['melody', 'stab'], ['melody', 'additive'], ['percussion', 'dust'], ['percussion', 'machine'],
     // The plucked string: no oscillator stack, in either branch.
     ['melody', 'string'], ['arp', 'string'],
     ['pad', 'epiano'], ['melody', 'epiano'], ['arp', 'epiano'],
@@ -1843,10 +1843,11 @@ test('controls: schema shape, and every applicable field exists in defaults', ()
       assert.ok(controls && typeof controls === 'object', `${where}: missing`);
       // v0.0.175: an FM voice also declares `fm: true`, and only an FM voice —
       // the section a voice exposes is the section it publishes.
-      assert.deepEqual(Object.keys(controls).filter((k) => !['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse', ...MODELS].includes(k)).sort(), ['adsr', 'filter', 'sends', 'source'],
+      assert.deepEqual(Object.keys(controls).filter((k) => !['fm', 'additive', 'modal', 'pluck', 'strike', 'squelch', 'pulse', ...MODELS].includes(k)).sort(), ['adsr', 'filter', 'sends', 'source'],
         `${where}: wrong groups`);
       assert.equal('pulse' in controls, defaults.pulse !== undefined,
         `${where}: pulse control declared ${'pulse' in controls} but defaults publish ${defaults.pulse !== undefined}`);
+      assert.equal('squelch' in controls, defaults.squelch !== undefined, `${where}: the squelch section is declared where it is published`);
       assert.equal('strike' in controls, defaults.strike !== undefined, `${where}: the strike section is declared where it is published`);
       if (defaults.strike) assert.deepEqual(Object.keys(defaults.strike).sort(), ['bury', 'buzz', 'vary'], `${where}.strike: wrong fields`);
       assert.equal('pluck' in controls, defaults.pluck !== undefined,
@@ -1979,7 +1980,8 @@ function checkFieldHonesty(track, id, group, fields, wildValueFor) {
     if (value === null) continue; // no wild variant of "no second oscillator"
     const wild = wildValueFor(field, value);
     const varied = withSeed(seed, () => playAndCheck(`${track}.${id} ${group}.${field}=${wild}`, voice,
-      note, { patch: { ...voice.defaults, [group]: { ...voice.defaults[group], [field]: wild } } }));
+      // Noise of another colour is not the white noise bandpassShare weighs it as.
+      note, { patch: { ...voice.defaults, [group]: { ...voice.defaults[group], [field]: wild } }, levels: field !== 'noiseType' }));
     const identical = renderSignature(base) === renderSignature(varied);
     const applies = controlsApplies(voice.controls[group], field);
     if (applies) {
@@ -2786,7 +2788,7 @@ test('v0.0.175 FM: ratio moves the modulator, depth scales the index, bite sets 
 // v0.0.176 — the Additive engine section (unit 5 of docs/synthesis-programme.md)
 // --------------------------------------------------------------------------
 
-const ADDITIVE_VOICES = [['pad', 'glass'], ['melody', 'stab']];
+const ADDITIVE_VOICES = [['pad', 'glass'], ['melody', 'stab'], ['melody', 'additive']];
 
 /** Every sine partial of one recorded note: [frequency, its gain's settled level]. */
 function partialsOf() {
@@ -2961,8 +2963,8 @@ test('v18: every voice declares an engineType from the contract\'s six classes',
   }
   // 21 at v18, plus v19's colour, cloud and the two readings of call, plus
   // v27's eleven signature voices, plus the two plucked strings, plus Pulse
-  // bass and Sync lead.
-  assert.equal(declared, 51, `${declared} voices carry an engineType, not 51`);
+  // bass, Sync lead and Additive.
+  assert.equal(declared, 53, `${declared} voices carry an engineType, not 53`);
 });
 
 // --------------------------------------------------------------------------
@@ -3352,9 +3354,9 @@ test('pluck: only the strings publish the section, and they are opt-in', () => {
       assert.equal(voice.defaults.pluck !== undefined, isString, `${track}.${id}: pluck section`);
       // The worklet voices are opt-in, and so is the organ stab (v0.0.316:
       // the owner hates it, and the wander kept drawing it into pieces that
-      // never named it). Nothing else is.
-      const isStab = track === 'melody' && id === 'stab';
-      const isKit = track === 'percussion' && id === 'acoustic';
+      // never named it), and the plain Additive New… starts from. Nothing else is.
+      const isStab = track === 'melody' && ['stab', 'additive'].includes(id);
+      const isKit = track === 'percussion' && ['acoustic', 'machine'].includes(id);
       assert.equal(voice.optIn === true, isString || isPulse || isStab || isKit || instrumentOf(voice.defaults) !== undefined, `${track}.${id}: optIn`);
       if (voice.optIn !== undefined) assert.equal(voice.optIn, true, `${track}.${id}: optIn is true or absent`);
     }

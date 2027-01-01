@@ -173,6 +173,8 @@ node tests/listening-fixes-smoke.mjs  # hidden genres stay on their own instrume
 node tests/stop-tail-smoke.mjs       # Stop, Finish and Pause then Stop: nothing of the old piece is left to sound in the next
 node tests/tiny-dial-page.mjs        # on the built page: Undo from a tiny dial, a Recipe line's highlight let go
 node tests/blues-smoke.mjs  # a melody scale in cents, bars left free, a chord rhythm, and 12-Bar Blues bar by bar
+node tests/acid-house-smoke.mjs     # the bass pattern, open hats, sweeping spreads, and Acid House on 24 seeds
+node tests/acid-house-page.mjs      # on the built page: the link, and the same rules entered by hand on another genre
 node tests/turns-lead-smoke.mjs    # tracks that take turns and a melody in phrases, over twenty long pieces
 node tests/walking-bass-smoke.mjs  # the walking bass: the line over thousands of seeds, and in the engine
 node tests/feel-smoke.mjs          # swung takes, triplets, slowdowns under a slur, the arp grid under Auto, Enters
@@ -292,7 +294,8 @@ a sweep that cries wolf is a sweep that stops being run.
 | long-render-drive | the real page and engine rendered OFFLINE for eight minutes (Far Rain, Lofi Beats, Synthwave; Energy 0-100 and Change Never/Often typed into the dials mid-play): no lone step in the output that no track accounts for, none in any track outside a drum's noise burst, and a canary step that must be found; ~50 s |
 | genre-measure-drive | every stock genre, 48 bars: notes per bar per track, silence, out-of-scale notes, loudness per bar, chord-loop adherence, and each genre's median within 4 dB of the public genres'; ~12 min |
 | turns-lamp-drive | 12-Bar Blues just started: tracks on Auto that wait their turn have "rests" beside their name, within the name's room from 1280 to 320 px wide; the lamp says how much each plays; Stop clears it; ~10 s |
-| mix-balance-drive | 12-Bar Blues on sixteen seeds, rendered offline: each part's loudness beside the whole and how often it stands clear, on models of headphones, a small speaker, a phone and a car; the piece's LUFS, true peak, and how hard the limiter works; ~1 min |
+| squelch-render | Squelch and the drum machine, one note at a time, rendered offline: a slide strikes nothing, an accent opens the filter and closes it sooner, accents build up, the filter's slope, an open hat as long as its tie; ~10 s |
+| mix-balance-drive | 12-Bar Blues on sixteen seeds and Acid House on eight, rendered offline: each part's loudness beside the whole and how often it stands clear, on models of headphones, a small speaker, a phone and a car; the piece's LUFS, true peak, and how hard the limiter works; ~1 min |
 | undo-everywhere-drive | 72 actions, each diffed at the page store and the engine before, after ⌘Z and after ⇧⌘Z; a no-change gesture leaves no entry; ~9 min |
 | share-browser-drive, presets-drive | a minted link re-opened and compared at the engine, every path; presets save/overwrite/load/delete/caps/full storage |
 | chosen-drive, pitch-drive, section-drive | the grid's engine readouts |
@@ -1225,12 +1228,12 @@ What makes this sound (v0.0.173)
       that number. Open a spread on a dial: the line prints both ends.
 
 The three engine sections (v0.0.175–177)
-- [ ] Melody → Bell, Keys, Tines; Texture → Sparkle; Arp → Crystal: the editor
+- [ ] Melody → Bell, Keys; Texture → Sparkle; Arp → Crystal: the editor
       has an FM row (Ratio, Depth, Bite). Pluck, Warm and every other voice has
       none. At the defaults the voice sounds exactly as before; Depth to 0 is a
       bare sine, Ratio between whole numbers rings like a bell.
-- [ ] Pad → Glass: an Additive row with P1–P5 and Stretch, never a P6; Melody
-      → Organ stab: P1–P6 and Stretch. A bar to zero removes that partial
+- [ ] Pad → Glass: an Additive row with P1–P5 and Stretch, never a P6.
+      A bar to zero removes that partial
       without a click; Stretch to the right goes bell-like.
 - [ ] Texture → Chimes; Arp → Marimba: a Modal row (Material, Hardness,
       Damping). Material steps metal → wood → glass → bell and the same note
@@ -1376,6 +1379,14 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
 - [ ] 12-Bar Blues: the lead and the bass sound like one band. In Rules, Listens
       on the melody and bass rows at 0 lets each play its own part; at 100 the
       lead lands with the bass, and the bass fills where the lead rests.
+- [ ] Acid House: choose it, or open `/#genre=acid-house`. One bar of squelching bass
+      repeats, sliding between some notes and harder on others; its filter opens over
+      sixteen bars and drops back. Drum machine under it, a fill every eighth bar, the
+      kick gone in every second one. A short chord comes and goes. No tune.
+- [ ] Acid House, Rules: under the Line-up, Bass pattern, move each dial and Apply. In Kit
+      patterns a step on the High row goes rest, hit, open. Spreads sweep set to Drift
+      makes the filter wander in place of climbing.
+- [ ] Squelch, in the bass's voice editor: Accent and Steep at 0 is the old sound.
 - [ ] In Rules, change the pad's voice and Apply, change it back and Apply: it
       sounds as it did.
 - [ ] On any genre, choose Double bass and
@@ -1384,11 +1395,12 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
       when soft and barks when loud (turn Bark up); chords ring and thin out. In
       its editor the Electric piano dials each say what you will hear; Tremolo
       swings it slowly from side to side, the whole chord together.
-- [ ] Choose Drawbar organ for the pads: a held, breathing organ, nothing like
-      Organ stab. On the melody it has a struck front. In its editor pull the
+- [ ] Choose Drawbar organ for the pads: a held, breathing organ. On the melody it has a struck front. In its editor pull the
       nine drawbars in and out, and set Rotating speaker to fast.
-- [ ] Choose Electric guitar for the melody: a clean guitar through an amplifier,
-      its pitch steady. Overdrive makes it crunch; Speaker at 0 is the bare lead.
+- [ ] No voice picker, New… list or Rules row offers Upright (bass), Organ stab or
+      Tines (melody), or Electric guitar. Open a saved piece or link that uses
+      one: it plays, its name shows, and the picker's tooltip calls it an older
+      sound (and for Upright and Tines, what to use instead). Pick another voice: the old one leaves the list.
 - [ ] (With "Chords: from the scale" chosen on the blank genre.) Enter two
       loops (one at weight 0), a stand-in, a bass articulation and
       a pocket: "New genre" appears under User and plays only the
@@ -1442,7 +1454,7 @@ The engine lessons (v0.0.184)
       moves", the Ratio dial is highlighted, and the text says what to drag
       and what to listen for. Next moves the highlight to Depth, then Bite.
       Close: the highlight goes; the "?" tour opens under its own title.
-- [ ] The same on Warm (Subtractive), Organ stab (Additive), Marimba (Modal),
+- [ ] The same on Warm (Subtractive), Glass (Additive), Marimba (Modal),
       Coloured noise (Noise). Every highlighted dial is a dial that editor has.
 
 The plucked string (AudioWorklet)
@@ -1628,9 +1640,10 @@ owed to the bridge key (open question 13).
       held. Raise Voice chance: the picker reads "Keys · drawn" and the voice
       moves at the rate you set, at the moment you chose.
 - [ ] Pool…: remove Call (×), reorder with ▲▼, add a voice from the
-      list, choose In turn, Done. The melody now steps through your list in
+      list, choose In turn, Done. (By weight, always a change never draws the
+      voice already playing.) The melody now steps through your list in
       order; Call never sounds. No pool sets Hold. (v0.0.316: the pool opens
-      WITHOUT Organ stab, Plucked string, Sync lead, Electric piano, Drawbar organ and Electric guitar — opt-in voices the
+      WITHOUT Plucked string, Sync lead, Electric piano and Drawbar organ — opt-in voices the
       wander never draws — unless the melody is on one of them.)
 - [ ] Pool… is the pool's only door (ui-review fix 13): no voice picker lists
       a "Pool of voices…" entry among its voices any more.
