@@ -59,7 +59,6 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `fallbackLists.motifs[]`, `perTrack.*.densityScale` | the melody's opening cells; a track's share of the density | yes — Line-up "more", Opening cells; the Line-up row's Share (v0.0.317) |
 | `perTrack.*.entersAt` | the bars before a track may enter (27.0 beta 5) | yes — the Line-up row's Enters |
 | `perTrack.bass.walking`, `walkingFigure`, `walkingSlide`, `walkingSkips`, `walkingHolds`, `walkingGhosts`, `walkingTriplets` | how often the bass walks a chord, keeps to its figure, slides into the next, adds a short note, holds, ghosts, runs | yes — the bass row's Walk; Line-up "more", Walking bass |
-| `perTrack.bass.pattern`, `patternNotes`, `patternOctaves`, `patternColour`, `patternAccents`, `patternSlides`, `patternChanges` | one bar the piece writes for the bass and repeats | yes — Line-up "more", Bass pattern |
 | `perTrack.melody.scaleCents[]` | the melody's own scale, in cents above the key note | yes — Line-up "more", Melody scale |
 | `perTrack.melody.restBars` | the bars the melody leaves free in every four | yes — the melody row's Leaves free |
 | `chordLanguage.intro` | the opening bars | yes — Rules, Intro and ending |
@@ -70,7 +69,6 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `essence.turns` | how many bars a turn lasts | yes — Rules, Turns, beside Intro and ending |
 | `perTrack.melody.phraseForm`, `perTrack.melody.leansIn` | the order of the melody's phrases, and how often a note is led into by the one beside it | yes — the melody row's phrases and Leans in |
 | `perTrack.*.spreadSteps` | how many bars the track's spreads hold a value before jumping | yes — the line-up's more, Spreads |
-| `perTrack.*.spreadShape` | whether those spreads climb, fall, swell or cycle over the bars in place of jumping | yes — the same place |
 | `perTrack.*.sitsOut` | how many pieces leave the track off | yes — each row's Sits out |
 | `perTrack.melody.listens`, `perTrack.bass.walkingListens` | how much the melody and the bass take notice of each other | yes — each row's Listens |
 | `perTrack.pad.stabs[]` | the steps the pad strikes its chord on, a bar each, in turn | yes — Line-up "more", Chord rhythm |

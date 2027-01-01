@@ -616,9 +616,7 @@ export function expandProgression(genreJson, rng = Math.random, mode = null) {
 // -- the groove grammar -----------------------------------------------------
 
 /** What a mask character means. Anything else is a rest, including a space. */
-const MASK_HIT = /[xXo]/;
-/** A hit tied on to the next step: on a hat, an open one. */
-const MASK_LONG = 'o';
+const MASK_HIT = /[xX]/;
 
 /**
  * The velocity band each built-in lane's steps are written in. A kit only reads
@@ -649,7 +647,6 @@ export function maskToLane(mask, timeSignature = '4/4', band = DEFAULT_KIT_VELOC
       prob: 1,
       vmin: band.vmin,
       vmax: band.vmax,
-      ...(text[i] === MASK_LONG && i + 1 < slots ? { tie: true } : {}),
     };
   }
   return lane;
@@ -830,9 +827,6 @@ export function cleanArpFigure(value) {
     steps,
   };
 }
-
-/** What a track's spreads may do together instead of jumping: climb, fall, or go there and back. */
-export const SPREAD_SWEEPS = Object.freeze(['rise', 'fall', 'swell', 'cycle']);
 
 /** The kit's tab rules (ambient-engine.js sanitiseTabRule), carried per track. */
 const KIT_RULE_KEYS = Object.freeze(['variantRule', 'fillRule']);
@@ -1183,10 +1177,8 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
       const sitsOut = numberOr(spec.sitsOut, undefined);
       if (sitsOut !== undefined) clean.sitsOut = clamp(sitsOut, 0, 1);
       // The bars its spread dials hold a value before jumping to another.
-      const spreadSteps = Math.round(clamp(numberOr(spec.spreadSteps, 0), 0, 32));
+      const spreadSteps = Math.round(clamp(numberOr(spec.spreadSteps, 0), 0, 16));
       if (spreadSteps) clean.spreadSteps = spreadSteps;
-      // What they do in those bars, where it is not a jump at the end of them.
-      if (spreadSteps && SPREAD_SWEEPS.includes(spec.spreadShape)) clean.spreadShape = spec.spreadShape;
       // The kit's tab rules ride through like the voice rule; the engine's
       // sanitiser holds their pools to the tabs the compiled kit has.
       for (const key of KIT_RULE_KEYS) {
@@ -1354,7 +1346,7 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
       if (spec.autoThreshold !== undefined) track.autoThreshold = spec.autoThreshold;
       if (spec.plays !== undefined) track.plays = spec.plays;
       if (spec.entersAt !== undefined) track.entersAt = spec.entersAt;
-      if (spec.spreadSteps) Object.assign(track, { driftShape: SPREAD_SWEEPS.includes(spec.spreadShape) ? spec.spreadShape : 'step', driftBars: spec.spreadSteps });
+      if (spec.spreadSteps) Object.assign(track, { driftShape: 'step', driftBars: spec.spreadSteps });
       if (name === 'percussion') {
         for (const key of KIT_RULE_KEYS) if (spec[key] !== undefined) track[key] = spec[key];
       }

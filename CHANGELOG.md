@@ -2,16 +2,6 @@
 
 ## 2027-01-01
 
-- [x] **27.0 beta 35: Acid House**
-  - **A new genre, Acid House.** The piece writes one bar of bass, mostly one note with octave jumps, slides and accents, and repeats it. A step or two changes now and then. The bass's filter opens over sixteen bars, then drops back.
-  - Under it is a drum machine: kick on every beat, clap on 2 and 4, an open hat between the beats. Every eighth bar is a fill, and every second fill leaves the kick out. A short chord and the drums come and go; the bass never leaves. Nothing plays a tune. To open it, add `#genre=acid-house` to the address.
-  - Everything in it is a control in Rules, for any genre. **Bass pattern**, under the Line-up's more, has notes, octaves, other notes, accents, slides and changes. **Spreads** can climb, fall, swell or cycle over the bars you choose. A step on a kit pattern's High row can be **open**, ringing into the next.
-  - **Squelch** has three more dials: Decay, Accent and Steep. An accent opens the filter, closes it sooner and builds up over accents close together; a slide runs into the next note without striking it again. All were set from published measurements of the circuit. Left alone, the voice sounds as it did.
-  - **Drum machine** is a new kit, made from scratch like every voice here; there are no samples.
-  - A spread set by hand to Rise, Fall, Swell or Cycle now starts at the start of its shape and peaks in the last bar. It came round one bar early. No genre or preset used one.
-  - A link that uses any of this tells an older version it is newer. No other genre or preset changed.
-  - For a first visit the page is no bigger: the keyboard shortcut list, the Back to factory question and the chord-voicing editors are fetched after the page is up.
-
 - [x] **27.0 beta 34: the icon has no brown square**
   - The Ambi4 icon and the animated logo are see-through outside the dial, so the browser tab shows through instead of a brown square.
   - In the small icon the long marks round the dial are a mid brown, so that they show on a light tab as well as a dark one.

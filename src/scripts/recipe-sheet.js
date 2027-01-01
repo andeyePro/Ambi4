@@ -330,7 +330,7 @@ export function buildRecipeSheet(ctx) {
       add('Groove pool', poolText(g.pool, g.order, grooveText, { empty: 'empty, the groove holds' }), inEditor('#groove-rule-pool'));
     }
     if (id === 'bass') {
-      for (const [key, name] of [['walking', 'Walk'], ['walkingFigure', 'Walk figure'], ['walkingSlide', 'Walk slide in'], ['walkingSkips', 'Walk skips'], ['walkingHolds', 'Walk holds'], ['walkingGhosts', 'Walk ghosts'], ['walkingTriplets', 'Walk triplets'], ['walkingListens', 'Bass listens'], ['pattern', 'Pattern'], ['patternNotes', 'Pattern notes'], ['patternOctaves', 'Pattern octaves'], ['patternColour', 'Pattern colour'], ['patternAccents', 'Pattern accents'], ['patternSlides', 'Pattern slides'], ['patternChanges', 'Pattern changes']]) {
+      for (const [key, name] of [['walking', 'Walk'], ['walkingFigure', 'Walk figure'], ['walkingSlide', 'Walk slide in'], ['walkingSkips', 'Walk skips'], ['walkingHolds', 'Walk holds'], ['walkingGhosts', 'Walk ghosts'], ['walkingTriplets', 'Walk triplets'], ['walkingListens', 'Bass listens']]) {
         if (t[key] > 0) add(name, pct(t[key]), ctx.walking(key));
       }
     }

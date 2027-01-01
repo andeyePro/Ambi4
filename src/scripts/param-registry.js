@@ -242,11 +242,6 @@ export const PARAM_REGISTRY = Object.freeze({
   'patch.strike.vary': number(0, 1),
   'patch.strike.bury': number(0, 1),
   'patch.strike.buzz': number(0, 1),
-  // Squelch's own three (engine-voices.js, bassAcid): how long its filter takes
-  // to close, what an accented note does to it, and how steep it is.
-  'patch.squelch.decay': number(0.03, 2.5, { curve: 'log' }),
-  'patch.squelch.accent': number(0, 1),
-  'patch.squelch.steep': number(0, 1),
   // The Pulse & sync section (docs/synthesis-programme.md § 2, the "PWM,
   // hard sync" row): a band-limited oscillator on an AudioWorklet
   // (src/scripts/pulse-kernel.js). Read only by a voice whose defaults

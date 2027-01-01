@@ -57,12 +57,8 @@ import { chordBars, cleanEnding, cleanIntro, cleanLoosens, cleanPhraseForm, clea
  * semitone, `walkingSkips` how often a beat gains a short note before it.
  * `walkingHolds`, `walkingGhosts` and `walkingTriplets` are the player's own
  * turns. `walkingListens` is how often it takes notice of the melody.
- * `pattern` is how much of the piece the bass plays one bar of sixteenths over
- * and over (bass-pattern.js); the others say what is in that bar, and
- * `patternChanges` how often a step or two of it is different.
  */
-export const WALKING_FIELDS = Object.freeze(['walking', 'walkingFigure', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens',
-  'pattern', 'patternNotes', 'patternOctaves', 'patternColour', 'patternAccents', 'patternSlides', 'patternChanges']);
+export const WALKING_FIELDS = Object.freeze(['walking', 'walkingFigure', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
 export {
   CHORD_QUALITIES, WRITTEN_ACCIDENTALS, WRITTEN_SUFFIXES, isWrittenSlot, parseWrittenChord, splitWrittenChord,
   usualDegree, writtenChordFault, writtenSlot, writtenSymbol,
@@ -4926,11 +4922,10 @@ export const NOTE_SOURCES = Object.freeze({
   pad: Object.freeze(['voicing', 'breath', 'double', 'cover', 'closing', 'restrike', 'stab']),
   // groove step by tone / the off-beat lean into the next chord / the root an
   // empty pattern still owes / a beat of a walked chord / its last beat, leading
-  // into the next root / its figure's own short note / a short note before a beat /
-  // a step of the bass pattern / a hand-sequenced step /
+  // into the next root / its figure's own short note / a short note before a beat / a hand-sequenced step /
   // floor / final bar
   bass: Object.freeze(['groove-root', 'groove-fifth', 'groove-octave', 'approach', 'owed-root',
-    'walk', 'walk-in', 'walk-figure', 'walk-skip', 'walk-ghost', 'walk-triplet', 'walk-answer', 'pattern', 'step', 'cover', 'closing']),
+    'walk', 'walk-in', 'walk-figure', 'walk-skip', 'walk-ghost', 'walk-triplet', 'walk-answer', 'step', 'cover', 'closing']),
   // a cell note as developed / one a dissonance draw leant off it / a grace
   // note / the phrase-ending chord tone / a hand-sequenced step / floor
   melody: Object.freeze(['motif', 'lean', 'grace', 'cadence', 'step', 'cover']),
@@ -4946,8 +4941,6 @@ export const NOTE_SOURCES = Object.freeze({
 
 /** What a walked note is played at: every beat alike, 2 and 4 of 4/4 a little up. */
 const BASS_WALK_VELOCITIES = Object.freeze({ beat: 0.72, lift: 0.79, skip: 0.42, ghost: 0.26 });
-/** A bass pattern's two levels, a plain step and an accented one, and how much of a step a note holds. */
-const BASS_PATTERN = Object.freeze({ plain: 0.7, accent: 0.95, gate: 0.55, bars: 8 });
 /** How much of its beat a walked note holds, by feel: clear of the next unless Held. */
 const BASS_WALK_GATES = Object.freeze({ staccato: 0.5, mixed: 0.85, held: 0.98 });
 
@@ -7113,7 +7106,6 @@ export function createEngine(initialParams, options = {}) {
   let chordStartBar = 0; // the bar the chord sounding began in
   let lastChordBar = 0; // the bar the latest chord began in, half way through or not
   let bassRerolls = 0;   // times the bass has been re-rolled
-  let patternMade = null; // bass-pattern.js's own pattern, as it is by this bar
   let turnsTaken = null; // turns.js's own account of who has played how much,
   let turnPlayers = null; // and who of them plays in this bar
   /** Who of the tracks that take turns is in, from this bar on. */
@@ -7528,9 +7520,7 @@ export function createEngine(initialParams, options = {}) {
       ? clamp(params.tracks[track].driftRate, DRIFT_RATE_RANGE[0], DRIFT_RATE_RANGE[1])
       : DEFAULT_TRACK_DRIFT_RATE;
     const step = rate / bars;
-    // A pass starts at its own start, so a 16-bar rise is at its lowest in bar 1
-    // and its highest in bar 16. (Sample and hold counts as it always has.)
-    const phase = ((driftPhases.get(key) ?? (shape === 'step' ? 0 : -step)) + step) % 1;
+    const phase = ((driftPhases.get(key) ?? 0) + step) % 1;
     driftPhases.set(key, phase);
     if (shape === 'rise') return phase;
     if (shape === 'fall') return 1 - phase;
@@ -8382,7 +8372,6 @@ export function createEngine(initialParams, options = {}) {
           bassGrooveOpLast = 'state';
           bassPocket = null;
           bassRerolls += 1;
-          patternMade = null;
           // v0.0.203: a re-roll lets go of the live choice — a held rule's Now
           // still rules the redraw (Chance 0 means yours), nothing else does.
           grooveChoice = null;
@@ -9455,8 +9444,6 @@ export function createEngine(initialParams, options = {}) {
       // v21: which lane of the kit struck this. Null for every melodic track,
       // and equal to `kind` for the three built-in drum lanes.
       lane: note.lane ?? null,
-      // A drum stroke tied on to the next step: an open hat rings to its end.
-      ...(note.held ? { held: true } : {}),
     };
     // Its moment has passed: the page was held up. A hair late, it plays now and
     // ends on time (an envelope begun in the past would open with a step). A
@@ -12965,50 +12952,6 @@ export function createEngine(initialParams, options = {}) {
     return { events, covers: (beat) => spans.some(({ from, to }) => beat >= from - 1e-9 && beat < to - 1e-9) };
   }
 
-  /**
-   * This bar of the bass pattern as scheduleBass's own events, or null when the
-   * bass has none: the same bar of sixteenths each time, on the root in force
-   * at each step. It draws nothing from the groove's stream, as a walk does not.
-   */
-  function patternEvents(tonesAt) {
-    const steps = once('bassPattern', () => {
-      const {
-        pattern = 0, patternNotes = 0, patternOctaves = 0, patternColour = 0, patternAccents = 0, patternSlides = 0, patternChanges = 0,
-      } = params.tracks.bass;
-      if (!(pattern > 0) || !players) return null;
-      bassStream();
-      if (pattern < 1 && seededWalkDraw(bassSeed, `pattern|plays|${Math.floor(currentBarNumber / BASS_PATTERN.bars)}`) >= pattern) return null;
-      if (!patternMade) {
-        const made = walkHash('pattern', bassRerolls);
-        patternMade = players.makeBassPattern((key) => seededWalkDraw(made, key));
-      }
-      const { root } = tonesAt(0);
-      return patternMade.at(currentBarNumber, {
-        slots: Math.max(1, Math.round(bar.beats * 4)),
-        scale: modeScale().map((step) => ((step + pitchClass(params.root) - root) % 12 + 12) % 12).sort((a, b) => a - b),
-        notes: patternNotes, octaves: patternOctaves, colour: patternColour,
-        accents: patternAccents, slides: patternSlides, changes: patternChanges,
-      });
-    });
-    if (!steps) return null;
-    const sounding = steps.map((step, i) => ({ ...step, beat: i / 4 })).filter((step) => step.on);
-    return sounding.map((step, i) => {
-      const { root } = tonesAt(step.beat);
-      const gap = ((sounding[i + 1]?.beat ?? bar.beats) - step.beat) * 4;
-      const up = root + step.tone;
-      return {
-        beat: step.beat,
-        // A colour a slide or an octave would take past the top is played below.
-        midi: up > BASS_RANGE.high ? up - 12 : up,
-        // A slide is held into the next note, which takes it over without being struck.
-        gate: step.slide ? 1 : BASS_PATTERN.gate / gap,
-        nudge: 0,
-        velocity: clamp((step.accent ? BASS_PATTERN.accent : BASS_PATTERN.plain) * bassCalmScale(params.complexity), 0.05, 1),
-        source: 'pattern',
-      };
-    });
-  }
-
   const isWalkedNote = (note) => typeof note.source === 'string' && note.source.startsWith('walk');
 
   /**
@@ -13225,9 +13168,6 @@ export function createEngine(initialParams, options = {}) {
       last.approach = true;
     }
 
-    // A bass pattern takes the place of the whole groove, and a walked chord
-    // that of either.
-    events = patternEvents(tonesAt) ?? events;
     // The chords that are walked take the place of the groove under them.
     const walked = plan.walk ? walkedEvents(plan.walk) : null;
     if (walked) {
@@ -13240,7 +13180,7 @@ export function createEngine(initialParams, options = {}) {
     const legato = params.tracks.bass.mono ? 1.02 : 0.95;
     events.forEach((event, i) => {
       const next = i + 1 < events.length ? events[i + 1].beat : bar.beats;
-      const gate = clamp(event.gate ?? 0.9, event.source === 'pattern' ? 0.03 : 0.12, 1);
+      const gate = clamp(event.gate ?? 0.9, 0.12, 1);
       const at = swung(event.beat, 'bass');
       const spanBeats = swung(next, 'bass') - at;
       queueBass(event.beat, at, event.nudge, (spb) => {
@@ -14244,8 +14184,6 @@ export function createEngine(initialParams, options = {}) {
       }
       // A tie on a drum lane swallows the hit it merges with: one longer stroke.
       laneHits = mergeTies(laneHits, steps, slots);
-      // How long a tied stroke is, in beats: an open hat rings until its tie ends.
-      for (const hit of laneHits) if (hit.slots > 1) hit.held = hit.slots * stepBeats;
       for (const hit of laneHits) hits.push(hit);
     }
     hits.sort((a, b) => a.pulse - b.pulse || a.offset - b.offset);
@@ -14349,8 +14287,6 @@ export function createEngine(initialParams, options = {}) {
         });
       }
       laneHits = mergeTies(laneHits, steps, slots);
-      // How long a tied stroke is, in beats: an open hat rings until its tie ends.
-      for (const hit of laneHits) if (hit.slots > 1) hit.held = hit.slots * stepBeats;
       for (const hit of laneHits) hits.push(hit);
     }
     hits.sort((a, b) => a.pulse - b.pulse || a.offset - b.offset);
@@ -15091,10 +15027,9 @@ export function createEngine(initialParams, options = {}) {
         kind: hit.kind,
         lane: hit.lane ?? hit.kind,
         when: time + swingOffset * bar.secPerBeat + (hit.nudge ?? 0),
-        duration: hit.held ? hit.held * bar.secPerBeat : hit.kind === 'low' ? 0.4 : hit.kind === 'mid' ? 0.22 : 0.14,
+        duration: hit.kind === 'low' ? 0.4 : hit.kind === 'mid' ? 0.22 : 0.14,
         velocity: hit.velocity,
         pan: hit.pan ?? 0,
-        held: hit.held > 0,
       });
     }
 
@@ -15112,10 +15047,9 @@ export function createEngine(initialParams, options = {}) {
             kind: hit.kind,
             lane: hit.lane,
             when: time + swingOffset * bar.secPerBeat + (hit.nudge ?? 0),
-            duration: hit.held ? hit.held * bar.secPerBeat : hit.kind === 'low' ? 0.4 : hit.kind === 'mid' ? 0.22 : 0.14,
+            duration: hit.kind === 'low' ? 0.4 : hit.kind === 'mid' ? 0.22 : 0.14,
             velocity: hit.velocity,
             pan: hit.pan ?? 0,
-            held: hit.held > 0,
           });
         }
         continue;
@@ -16098,7 +16032,6 @@ export function createEngine(initialParams, options = {}) {
       grooveRedraws = 0;
       // A new performance seeds the groove's own stream afresh (bassStream).
       bassRng = null;
-      patternMade = null;
       turnsTaken = null;
       turnPlayers = null;
       changesRng = null;

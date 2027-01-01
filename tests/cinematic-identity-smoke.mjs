@@ -298,7 +298,7 @@ async function measureGenre(genre) {
 }
 
 const table = {};
-for (const genre of GENRES) table[genre.slug] = { ...await measureGenre(genre), walks: ['walking', 'pattern'].some((key) => genre.essence.instrumentation.perTrack.bass[key] > 0) };
+for (const genre of GENRES) table[genre.slug] = { ...await measureGenre(genre), walks: genre.essence.instrumentation.perTrack.bass.walking > 0 };
 
 const fmt = (v) => (Number.isFinite(v) ? v.toFixed(2).padStart(7) : '    n/a');
 const printTable = () => {
@@ -319,7 +319,6 @@ const verdicts = MEASURES.map(([name, direction]) => {
   // A walking bass is below C3 on every beat by its nature, and on 27.0 beta 31
   // the players above it rest in turns: that is no cinematic pedal under a
   // high line, so the blues do not set the pack's edge on `outer`.
-  // Nor does a bass pattern (Acid House), which fills every bar down there.
   const pack = (name === 'outer' ? others.filter((row) => !row.walks) : others).map((row) => row[name]).filter(Number.isFinite);
   const edge = direction > 0 ? Math.max(...pack) : Math.min(...pack);
   const value = cinematic[name];

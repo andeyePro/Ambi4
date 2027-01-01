@@ -176,7 +176,6 @@ const VOICES: Record<string, [string, string][]> = {
     ['tick', 'Ticks'],
     ['dust', 'Worn kit'],
     ['acoustic', 'Acoustic kit'],
-    ['machine', 'Drum machine'],
   ],
 };
 ---
@@ -1647,7 +1646,7 @@ const VOICES: Record<string, [string, string][]> = {
         cloud: 'Grain cloud',
         call: 'Call',
       },
-      percussion: { soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit', acoustic: 'Acoustic kit', machine: 'Drum machine' },
+      percussion: { soft: 'Soft kit', hand: 'Hand drum', tick: 'Ticks', dust: 'Worn kit', acoustic: 'Acoustic kit' },
     };
 
     // Transport controls hidden on the Simple tab. Deliberately EMPTY for this
@@ -1850,9 +1849,9 @@ const VOICES: Record<string, [string, string][]> = {
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
       walking: 'Walk', walkingFigure: 'Walk figure', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
-      walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets', walkingListens: 'Listens', pattern: 'Pattern', patternNotes: 'Pattern notes', patternOctaves: 'Pattern octaves', patternColour: 'Pattern colour', patternAccents: 'Pattern accents', patternSlides: 'Pattern slides', patternChanges: 'Pattern changes', listens: 'Listens', fromBass: 'From the bass',
+      walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets', walkingListens: 'Listens', listens: 'Listens', fromBass: 'From the bass',
       scaleCents: 'Melody scale', restBars: 'Leaves free', phraseForm: 'Phrases', leansIn: 'Leans in', plays: 'Plays', stabs: 'Chord rhythm', strum: 'Strum',
-      driftShape: 'Spread shape', driftBars: 'Spread length', spreadSteps: 'Spreads step', spreadShape: 'Spreads sweep', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
+      driftShape: 'Spread shape', driftBars: 'Spread length', spreadSteps: 'Spreads step', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
     const PATCH_FIELD_NAMES = {
       'source.shape1': 'OSC 1', 'source.shape2': 'OSC 2', 'source.pitch': 'Pitch', 'source.noise': 'Noise', 'source.mix': 'Mix', 'source.detune': 'Detune', 'source.fold': 'Fold',
@@ -1982,7 +1981,7 @@ const VOICES: Record<string, [string, string][]> = {
      * asked for it. Slow Blues was taken off the day it was heard: it did not
      * sound like the style.
      */
-    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues', 'phase-music', 'acid-house']);
+    const PUBLIC_GENRE_SLUGS = new Set(['synthwave', 'techno-tools', 'blues', 'phase-music']);
 
     const HIDDEN_GENRES = new Set(
       GENRES.map((genre) => genre.slug).filter((slug) => !PUBLIC_GENRE_SLUGS.has(slug))
@@ -2387,7 +2386,7 @@ const VOICES: Record<string, [string, string][]> = {
     // The v3 Patch schema's sections, in editor order. Anything else on a
     // patch object (v14 `perKind`) is state, not an editable section.
     // v0.0.175: `fm` joined (the FM engine section; only FM voices publish it).
-    const PATCH_SECTIONS = ['source', 'fm', 'additive', 'modal', 'pluck', 'strike', 'squelch', 'pulse', 'tine', 'organ', 'electric', 'filter', 'adsr', 'sends'];
+    const PATCH_SECTIONS = ['source', 'fm', 'additive', 'modal', 'pluck', 'strike', 'pulse', 'tine', 'organ', 'electric', 'filter', 'adsr', 'sends'];
 
     // Used only when a voice doesn't export .defaults (older engine-voices).
     const FALLBACK_PATCH = {
@@ -3154,7 +3153,7 @@ const VOICES: Record<string, [string, string][]> = {
      */
     // Each number, and what it says a link carries, is in
     // ../scripts/page/share-schema.js, fetched with the page's other parts.
-    const SHARE_SCHEMA_LATEST = 15;
+    const SHARE_SCHEMA_LATEST = 14;
     const SHARE_VERSION_KEY = 'v';
 
     /**
@@ -6410,20 +6409,6 @@ const VOICES: Record<string, [string, string][]> = {
             return m.createSubmitPreset(pageForParts());
           },
         },
-        dialogs: {
-          words: 'the panel',
-          load: () => import('../scripts/page/dialogs.js'),
-          make: (m) => m.createDialogs({ asHeading, shortcutSlots, closeShortcutSheet, rememberFocus }),
-        },
-        hook: {
-          words: 'the voicing editor',
-          load: () => import('../scripts/page/hook-voicing.js'),
-          make: (m) => m.createHookVoicing({
-            clamp, describe, isPlainObject, slotToNumeral, progressionSeedSlots, editableVoicing, liveHookVoicing, commitHookVoicing,
-            ensureHookRule, commitHookRule, commitSlots, refreshHookRule, voicingWords,
-            get settings() { return settings; },
-          }),
-        },
       };
       const partReady = {}; // the parts that are here
       const partComing = {}; // the fetches under way
@@ -9333,6 +9318,8 @@ const VOICES: Record<string, [string, string][]> = {
        */
       const HOOK_WHEN = [['pass', 'each time round'], ['section', 'each section'], ['piece', 'each piece']];
       const INVERSION_WORDS = ['root', '1st', '2nd'];
+      const INVERSION_LABELS = ['Root position', '1st inversion', '2nd inversion'];
+      const COLOUR_LABELS = [[-1, 'narrower'], [0, 'as the piece'], [1, 'wider']];
       let hookRuleHandle = null;
       let hookChanceKnob = null;
       let hookVoicingEditor = null;
@@ -9417,9 +9404,204 @@ const VOICES: Record<string, [string, string][]> = {
         commitHookRule();
       }
 
-      // The two editors are in ../scripts/page/hook-voicing.js.
-      const drawHookNow = () => { withPart('hook', hookVoicingEditor, (part) => part.renderNow(hookVoicingEditor)); };
-      const drawHookPool = () => { withPart('hook', hookPoolEditor, (part) => part.renderPool(hookPoolEditor)); };
+      /** The Now editor: per chord an inversion and a colour, plus the two shortcuts. */
+      function renderHookVoicingEditor() {
+        if (!hookVoicingEditor) return;
+        hookVoicingEditor.replaceChildren();
+        const voicing = editableVoicing();
+        const numerals = progressionSeedSlots();
+        const list = document.createElement('div');
+        list.className = 'hook-voicing-slots';
+        voicing.forEach((slot, i) => {
+          const cell = document.createElement('div');
+          cell.className = 'hook-voicing-slot';
+          const name = document.createElement('span');
+          name.className = 'hook-voicing-name';
+          name.textContent = numerals && numerals[i] ? slotToNumeral(numerals[i]) : `Chord ${i + 1}`;
+          const inv = document.createElement('select');
+          inv.className = 'genre-select';
+          inv.id = `hook-voicing-inv-${i}`;
+          inv.setAttribute('aria-label', `${name.textContent}: inversion`);
+          INVERSION_LABELS.forEach((label, value) => {
+            const option = document.createElement('option');
+            option.value = String(value);
+            option.textContent = label;
+            inv.append(option);
+          });
+          inv.value = String(slot.inversion);
+          inv.addEventListener('change', () => {
+            const next = editableVoicing();
+            next[i].inversion = clamp(Number(inv.value) || 0, 0, 2);
+            commitHookVoicing(next);
+          });
+          describe(inv, 'Which note of this chord is lowest: root position, or the chord turned over once or twice. The notes are the same; the shape is not.');
+          const ext = document.createElement('select');
+          ext.className = 'genre-select';
+          ext.id = `hook-voicing-ext-${i}`;
+          ext.setAttribute('aria-label', `${name.textContent}: colour`);
+          for (const [value, label] of COLOUR_LABELS) {
+            const option = document.createElement('option');
+            option.value = String(value);
+            option.textContent = label;
+            ext.append(option);
+          }
+          ext.value = String(slot.extension);
+          ext.addEventListener('change', () => {
+            const next = editableVoicing();
+            next[i].extension = clamp(Number(ext.value) || 0, -1, 1);
+            settings.harmony.voicing = next;
+            // A typed loop names its colour in the numeral too: keep the two in
+            // step, so the chip and the text field say what is played.
+            const own = progressionSeedSlots();
+            if (own && own[i]) {
+              own[i] = { ...own[i], extension: next[i].extension };
+              commitSlots(own);
+              refreshHookRule();
+              return;
+            }
+            commitHookVoicing(next);
+          });
+          describe(ext, 'How wide this chord is next to the rest of the piece: one step narrower, as Complexity plays it, or one step wider (a 7th becomes a 9th).');
+          cell.append(name, inv, ext);
+          list.append(cell);
+        });
+        const tools = document.createElement('div');
+        tools.className = 'hook-voicing-tools';
+        const take = document.createElement('button');
+        take.type = 'button';
+        take.className = 'secondary-button';
+        take.id = 'hook-voicing-take';
+        take.textContent = 'Keep what is playing';
+        take.addEventListener('click', () => {
+          const live = liveHookVoicing();
+          if (live) commitHookVoicing(live);
+        });
+        describe(take, 'Write the voicing the loop is sounding right now into Now, so it stays. Press Play first: before then nothing is sounding.');
+        const own = document.createElement('button');
+        own.type = 'button';
+        own.className = 'secondary-button';
+        own.id = 'hook-voicing-clear';
+        own.textContent = 'The loop\u2019s own';
+        own.disabled = !Array.isArray(settings.harmony.voicing);
+        own.addEventListener('click', () => commitHookVoicing(null));
+        describe(own, 'Hand the voicing back: every chord in root position at the colour the loop names, as it was before you set one.');
+        tools.append(take, own);
+        hookVoicingEditor.append(list, tools);
+      }
+
+      /** The Pool editor: alternative voicings, weighted or in turn. */
+      function renderHookPoolEditor() {
+        if (!hookPoolEditor) return;
+        hookPoolEditor.replaceChildren();
+        const rule = isPlainObject(settings.harmony.hookRule) ? settings.harmony.hookRule : null;
+        const pool = rule && Array.isArray(rule.pool) ? rule.pool : [];
+        const order = rule && rule.order === 'turn' ? 'turn' : 'weight';
+        const list = document.createElement('ol');
+        list.className = 'hook-pool-list';
+        pool.forEach((entry, i) => {
+          const row = document.createElement('li');
+          row.className = 'hook-pool-row';
+          const words = document.createElement('span');
+          words.className = 'hook-pool-words';
+          words.textContent = voicingWords(entry.voicing);
+          row.append(words);
+          if (order === 'weight') {
+            const weight = document.createElement('input');
+            weight.type = 'number';
+            weight.min = '1';
+            weight.max = '100';
+            weight.step = '1';
+            weight.value = String(Math.round(entry.weight || 1));
+            weight.className = 'hook-pool-weight';
+            weight.setAttribute('aria-label', `Pool voicing ${i + 1}: weight`);
+            weight.addEventListener('change', () => {
+              ensureHookRule().pool[i].weight = clamp(Number(weight.value) || 1, 1, 100);
+              commitHookRule();
+            });
+            row.append(weight);
+          }
+          const move = (delta, text, label) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'secondary-button hook-pool-move';
+            button.textContent = text;
+            button.setAttribute('aria-label', label);
+            const to = i + delta;
+            button.disabled = to < 0 || to >= pool.length;
+            button.addEventListener('click', () => {
+              const list2 = ensureHookRule().pool;
+              [list2[i], list2[to]] = [list2[to], list2[i]];
+              commitHookRule();
+            });
+            row.append(button);
+          };
+          move(-1, '\u25B2', `Move pool voicing ${i + 1} up`);
+          move(1, '\u25BC', `Move pool voicing ${i + 1} down`);
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'secondary-button hook-pool-remove';
+          remove.textContent = 'Remove';
+          remove.setAttribute('aria-label', `Remove pool voicing ${i + 1}`);
+          remove.addEventListener('click', () => {
+            ensureHookRule().pool.splice(i, 1);
+            commitHookRule();
+          });
+          row.append(remove);
+          list.append(row);
+        });
+        if (!pool.length) {
+          const empty = document.createElement('p');
+          empty.className = 'hint';
+          empty.textContent = 'Empty: when the loop moves it moves its own way \u2014 a shape it kept comes back, or one chord changes.';
+          hookPoolEditor.append(empty);
+        } else {
+          hookPoolEditor.append(list);
+        }
+        const tools = document.createElement('div');
+        tools.className = 'hook-voicing-tools';
+        const addLive = document.createElement('button');
+        addLive.type = 'button';
+        addLive.className = 'secondary-button';
+        addLive.id = 'hook-pool-add-live';
+        addLive.textContent = 'Add what is playing';
+        addLive.disabled = pool.length >= 16;
+        addLive.addEventListener('click', () => {
+          const live = liveHookVoicing();
+          if (!live) return;
+          ensureHookRule().pool.push({ voicing: live, weight: 1 });
+          commitHookRule();
+        });
+        describe(addLive, 'Add the voicing the loop is sounding right now to the pool. Press Play first.');
+        const addNow = document.createElement('button');
+        addNow.type = 'button';
+        addNow.className = 'secondary-button';
+        addNow.id = 'hook-pool-add-now';
+        addNow.textContent = 'Add the Now';
+        addNow.disabled = pool.length >= 16;
+        addNow.addEventListener('click', () => {
+          ensureHookRule().pool.push({ voicing: editableVoicing(), weight: 1 });
+          commitHookRule();
+        });
+        describe(addNow, 'Add the voicing in Now to the pool, so a move can come back to it.');
+        const orderSelect = document.createElement('select');
+        orderSelect.className = 'genre-select';
+        orderSelect.id = 'hook-pool-order';
+        orderSelect.setAttribute('aria-label', 'Chord voicing pool: order');
+        for (const [value, label] of [['weight', 'by weight'], ['turn', 'in turn']]) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = label;
+          orderSelect.append(option);
+        }
+        orderSelect.value = order;
+        orderSelect.addEventListener('change', () => {
+          ensureHookRule().order = orderSelect.value === 'turn' ? 'turn' : 'weight';
+          commitHookRule();
+        });
+        describe(orderSelect, 'By weight draws a voicing at random, the heavier the likelier. In turn plays them in this order, one per move.');
+        tools.append(addLive, addNow, orderSelect);
+        hookPoolEditor.append(tools);
+      }
 
       /** Re-read the rule into every part of its control. */
       function refreshHookRule() {
@@ -9433,8 +9615,8 @@ const VOICES: Record<string, [string, string][]> = {
         if (hookChanceKnob && typeof hookChanceKnob.set === 'function') {
           try { hookChanceKnob.set(hookRawFromChance(rule ? rule.chance : null)); } catch {}
         }
-        if (hookVoicingEditor && !hookVoicingEditor.hidden) drawHookNow();
-        if (hookPoolEditor && !hookPoolEditor.hidden) drawHookPool();
+        if (hookVoicingEditor && !hookVoicingEditor.hidden) renderHookVoicingEditor();
+        if (hookPoolEditor && !hookPoolEditor.hidden) renderHookPoolEditor();
       }
 
       function mountHookRule() {
@@ -9453,7 +9635,7 @@ const VOICES: Record<string, [string, string][]> = {
             hint: 'How each chord of the loop is voiced: which note is lowest, and how wide it is. Press to set it chord by chord.',
             onOpen: () => {
               hookVoicingEditor.hidden = !hookVoicingEditor.hidden;
-              if (!hookVoicingEditor.hidden) drawHookNow();
+              if (!hookVoicingEditor.hidden) renderHookVoicingEditor();
             },
           },
           chance: {
@@ -9476,7 +9658,7 @@ const VOICES: Record<string, [string, string][]> = {
             ids: { edit: 'hook-rule-pool' },
             onEdit: () => {
               hookPoolEditor.hidden = !hookPoolEditor.hidden;
-              if (!hookPoolEditor.hidden) drawHookPool();
+              if (!hookPoolEditor.hidden) renderHookPoolEditor();
             },
           },
         });
@@ -12644,11 +12826,58 @@ const VOICES: Record<string, [string, string][]> = {
       /**
        * v0.0.206: going back to factory asks first when more than two changes
        * would go (his rule) — the count, and a disclosure listing each one.
-       * Two or fewer, it simply happens. The dialog is in ../scripts/page/dialogs.js.
+       * Two or fewer, it simply happens.
        */
       function confirmBackToFactory(what, changes, run, { verb = 'Back to factory' } = {}) {
         if (changes.length <= 2) { run(); return; }
-        withPart('dialogs', document.body, (part) => part.confirmFactory(what, changes, run, verb));
+        document.getElementById('factory-confirm')?.remove();
+        // Opened from the leave-guard, a Go that settles the row removes the
+        // button that opened it: the guard's own next control is the relative.
+        const focusBack = rememberFocus(() => document.querySelector('#leave-guard button'), '#genre-select');
+        const panel = document.createElement('div');
+        panel.className = 'module-panel blend-editor factory-confirm';
+        panel.id = 'factory-confirm';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-labelledby', 'factory-confirm-title');
+        const title = document.createElement('span');
+        title.className = 'panel-label popover-title';
+        asHeading(title, 2);
+        title.id = 'factory-confirm-title';
+        title.textContent = `${verb} — ${what}`;
+        const lead = document.createElement('p');
+        lead.className = 'hint factory-confirm-count';
+        lead.textContent = `This undoes ${changes.length} changes.`;
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = 'Show them';
+        const list = document.createElement('ul');
+        list.className = 'factory-confirm-list';
+        for (const line of changes) {
+          const item = document.createElement('li');
+          item.textContent = line;
+          list.append(item);
+        }
+        details.append(summary, list);
+        const actions = document.createElement('div');
+        actions.className = 'genre-fav-actions';
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'secondary-button factory-confirm-go';
+        go.textContent = verb;
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'secondary-button factory-confirm-cancel';
+        cancel.textContent = 'Cancel';
+        go.addEventListener('click', () => { panel.remove(); run(); focusBack(); });
+        cancel.addEventListener('click', () => { panel.remove(); focusBack(); });
+        // v0.0.207: Esc is Cancel, as in every other dialog here.
+        panel.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape') { event.preventDefault(); panel.remove(); focusBack(); }
+        });
+        actions.append(go, cancel);
+        panel.append(title, lead, details, actions);
+        document.body.append(panel);
+        go.focus();
       }
 
       /**
@@ -17770,12 +17999,61 @@ const VOICES: Record<string, [string, string][]> = {
         shortcutReturnFocus = null;
         if (back && back.isConnected && typeof back.focus === 'function') back.focus();
       }
-      /** The sheet itself is in ../scripts/page/dialogs.js. */
-      const openShortcutSheet = () => {
+      /** The sheet: the factory-confirm dialog's shape, built on demand. */
+      function openShortcutSheet() {
         if (document.getElementById('shortcut-sheet')) return;
         shortcutReturnFocus = document.activeElement;
-        withPart('dialogs', document.getElementById('shortcuts-open')?.parentElement ?? document.body, (part) => part.openShortcuts());
-      };
+        const panel = document.createElement('div');
+        panel.className = 'module-panel blend-editor shortcut-sheet';
+        panel.id = 'shortcut-sheet';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-labelledby', 'shortcut-sheet-title');
+        const title = document.createElement('span');
+        title.className = 'panel-label popover-title';
+        asHeading(title, 2);
+        title.id = 'shortcut-sheet-title';
+        title.textContent = 'Keyboard shortcuts';
+        const list = document.createElement('dl');
+        list.className = 'shortcut-list';
+        const row = (keys, what) => {
+          const dt = document.createElement('dt');
+          dt.textContent = keys;
+          const dd = document.createElement('dd');
+          dd.textContent = what;
+          list.append(dt, dd);
+        };
+        shortcutSlots().forEach((slot, i) => {
+          row(String(i + 1), `${slot.name}${slot.kind === 'genre' ? ' ☆' : ''}`);
+        });
+        row('[  ]', 'Previous / next genre, or preset');
+        row('S  A', 'Simple / Advanced tab');
+        row('⌘Z  ⇧⌘Z', 'Undo / redo anything');
+        row('↑  ↓', 'A focused dial up or down one step of its readout (1 bpm on Tempo); Page Up/Down ten');
+        row('Backspace', 'A focused dial back to its default (Tempo, Swing, Reverb tail: the genre\u2019s or preset\u2019s own)');
+        row('P', 'Pin a focused dial to Simple, or unpin it');
+        row('?', 'This sheet');
+        const note = document.createElement('p');
+        note.className = 'hint';
+        note.textContent = 'Star genres with the ☆ beside the genre picker and they take the first numbers. ' +
+          'The keys rest while Musical typing is on, because there they play notes.';
+        const actions = document.createElement('div');
+        actions.className = 'genre-fav-actions';
+        const done = document.createElement('button');
+        done.type = 'button';
+        done.className = 'secondary-button shortcut-sheet-close';
+        done.textContent = 'Close';
+        done.addEventListener('click', closeShortcutSheet);
+        actions.append(done);
+        panel.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' || event.key === '?') {
+            event.preventDefault();
+            closeShortcutSheet();
+          }
+        });
+        panel.append(title, list, note, actions);
+        document.body.append(panel);
+        done.focus();
+      }
       document.getElementById('shortcuts-open')?.addEventListener('click', openShortcutSheet);
 
       /** Whether a key belongs to something else and must not be a shortcut. */
@@ -19965,10 +20243,6 @@ const VOICES: Record<string, [string, string][]> = {
     .rule-step[aria-pressed='true'] {
       background: var(--link);
       border-color: var(--link);
-    }
-    /* Open, and ringing: half filled, towards the step it runs into. */
-    .rule-step-long[aria-pressed='true'] {
-      background: linear-gradient(90deg, var(--link) 50%, transparent 50%);
     }
     .rules-lane-label {
       flex: 0 0 2.125rem;
