@@ -848,6 +848,12 @@ test('D10: the same edges go over budget when the governor steps the tier down u
 // Reverb budget against the Reverb tail dial's range.
 // --------------------------------------------------------------------------
 
+test('Low draws half as often as Full, and Eco less again', () => {
+  // The displays are what a tier can save: 12-Bar Blues at 24 a second cost 2% less than Full.
+  assert.ok(power.TIER_BUDGETS.low.visualFps <= power.TIER_BUDGETS.full.visualFps / 2);
+  assert.ok(power.TIER_BUDGETS.eco.visualFps < power.TIER_BUDGETS.low.visualFps);
+});
+
 test('Full lets the Reverb tail dial reach its whole range; only Eco, Low and Med cap it', async () => {
   // v0.0.21 widened the tail to 0.5-6 s and promised that raising the tier
   // to Full "restores the 6 s", but Full kept the 4 s it had carried since

@@ -115,7 +115,38 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
       Object.keys(family || {}).map((id) => [track, id]));
 
   // A modelled instrument is heard from its worklet, not its stand-in.
-  const ready = (ctx, id) => (['epiano', 'drawbar', 'electric'].includes(id) ? mod.prepareInstruments(ctx) : null);
+  const ready = (ctx, id) => {
+    if (['epiano', 'drawbar', 'electric'].includes(id)) return mod.prepareInstruments(ctx);
+    return ['double', 'acoustic'].includes(id) ? mod.prepareModalNotes(ctx) : null;
+  };
+  // A level can click with no step in it, by turning too sharply: the Double bass's
+  // did, climbing 40 dB in its last two milliseconds. What gives that away is energy
+  // where the instrument has none: the loudest 5 ms above 4 kHz as the note starts,
+  // in dB of the note. Read for every voice, held for the one that has nothing there.
+  const burstOf = (data) => {
+    let y = data;
+    for (const q of [0.541, 1.307]) {
+      const w = (2 * Math.PI * 4000) / SR;
+      const alpha = Math.sin(w) / (2 * q);
+      const c = Math.cos(w);
+      const [b0, b1, a1, a2] = [(1 + c) / 2, -(1 + c), -2 * c, 1 - alpha].map((v) => v / (1 + alpha));
+      const z = new Float64Array(y.length);
+      let x1 = 0; let x2 = 0; let y1 = 0; let y2 = 0;
+      for (let i = 0; i < y.length; i++) {
+        const v = b0 * y[i] + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = y[i]; y2 = y1; y1 = v; z[i] = v;
+      }
+      y = z;
+    }
+    const mean = (x, from, to) => {
+      let e = 0;
+      for (let i = Math.round(from * SR); i < Math.round(to * SR); i++) e += x[i] ** 2;
+      return e / ((to - from) * SR);
+    };
+    let worst = 0;
+    for (let t = 0.248; t < 0.285; t += 0.001) worst = Math.max(worst, mean(y, t, t + 0.005));
+    return +(10 * Math.log10((worst + 1e-20) / (mean(data, 0.25, 0.45) + 1e-20))).toFixed(1);
+  };
   for (const [track, id] of list) {
     const voice = VOICES?.[track]?.[id];
     if (!voice || typeof voice.play !== 'function') {
@@ -172,6 +203,21 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
       // The body: well past any attack, before any release.
       const body = jump(at(0.45), at(0.95));
       const peak = peakOf(data);
+      let burstDb = burstOf(data);
+      // No two of its plucks are alike, so the worst of eight, drawn the same each run.
+      if (track === 'bass' && id === 'double') {
+        const random0 = Math.random;
+        let seed = 7;
+        Math.random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+        try {
+          for (let i = 0; i < 8; i++) {
+            const c = new OfflineAudioContext(1, SR, SR);
+            await ready(c, id);
+            voice.play(c, c.destination, { when: 0.25, freq: 110, midi: 45, velocity: 0.9, duration: 0.5 }, null);
+            burstDb = Math.max(burstDb, burstOf((await c.startRendering()).getChannelData(0)));
+          }
+        } finally { Math.random = random0; }
+      }
       // A FAST LINE, which is where the owner heard it: a second note landing
       // 120 ms after the first, so the first note's release is still ringing
       // when the second starts. One isolated note cannot show a collision.
@@ -439,6 +485,7 @@ const PROBE = async (moduleUrl, targets, handoverFades, releaseFades) => {
         id,
         firstAudible,
         silenceBefore,
+        burstDb,
         peak: +peak.toFixed(4),
         onsetJump: onset.worst,
         onsetSteepness: onset.steepness,
@@ -650,9 +697,14 @@ export default async function drive(page) {
       + `ceiling ${STEEP_MULT}×), ${spikes} steep step(s) in the window`,
     );
   };
+  // Before its attack was mended it read -39.5.
+  const BURST_LIMIT_DB = { 'bass/double': -50 };
   for (const row of rows) {
     if (row.error) continue;
     const label = `${row.track}/${row.id}`;
+    if (label in BURST_LIMIT_DB && !(row.burstDb < BURST_LIMIT_DB[label])) {
+      problems.push(`${label} onset: ${row.burstDb} dB of the note is above 4 kHz as it starts (limit ${BURST_LIMIT_DB[label]})`);
+    }
     claim(`${label} onset`, row.onsetJump, row.onsetSteepness,
       row.nextCyclesSteepness ?? row.bodySteepness, row.onsetSpikes, row.onsetRecurs);
     claim(`${label} fast-line second onset`, row.fastLine?.secondOnsetJump,
@@ -668,6 +720,8 @@ export default async function drive(page) {
       if (r.error || r.skipped) continue;
       claim(`${label} ${r.name}`, r.jump, r.eventSteepness, r.referenceSteepness, r.spikes, r.recurs);
       // A fall the voice makes on its own (a pluck's decay) is not the fade's.
+      // A drum has no pitch, and the engine hands over pitched notes only.
+      if (row.track === 'percussion' && r.name === 'mono hand-over') continue;
       if (r.dropDb > MAX_DROP_DB && !(r.voiceAloneDropDb > MAX_DROP_DB)) {
         problems.push(`${label} ${r.name}: falls ${r.dropDb} dB in 100 ms at ${r.at} s over a ${r.fade} s fade `
           + `(the note left alone falls ${r.voiceAloneDropDb} dB there; law ${MAX_DROP_DB} dB) — a cut, not a release`);

@@ -135,8 +135,7 @@ export function createTineNote(options) {
     s[10] = thump;
   };
   let gain = 1;
-  /** Write the next samples of the note into out[from..to), and right (or not). */
-  const run = (out, from, to, right) => {
+  const play = (out, from, to, right) => {
     let r1 = s[0]; let i1 = s[1]; let r2 = s[2]; let i2 = s[3];
     let e1 = s[4]; let e2 = s[5]; let e3 = s[6]; let was = s[7];
     let z1 = s[8]; let z2 = s[9]; let et = s[10];
@@ -189,14 +188,27 @@ export function createTineNote(options) {
   // note's first moments are played once in silence to find out how loud it is.
   rested();
   const head = new Float32Array(Math.ceil(sr * Math.max(0.06, 4 / f)));
-  run(head, 0, head.length);
-  let sum = 0;
-  let peak = 1e-9;
-  for (const x of head) { sum += x * x; peak = Math.max(peak, Math.abs(x)); }
-  gain = Math.min(0.25 / Math.sqrt(sum / head.length + 1e-18), 0.8 / peak);
-  rested();
-  count = 0;
+  let warmed = 0;
+  /** Play that much more of them. Whatever is left when the note starts is played then. */
+  const warm = (samples) => {
+    if (warmed >= head.length) return;
+    const to = Math.min(head.length, warmed + samples);
+    play(head, warmed, to);
+    warmed = to;
+    if (to < head.length) return;
+    let sum = 0;
+    let peak = 1e-9;
+    for (const x of head) { sum += x * x; peak = Math.max(peak, Math.abs(x)); }
+    gain = Math.min(0.25 / Math.sqrt(sum / head.length + 1e-18), 0.8 / peak);
+    rested();
+    count = 0;
+  };
+  /** Write the next samples of the note into out[from..to), and right (or not). */
+  const run = (out, from, to, right) => {
+    warm(head.length);
+    play(out, from, to, right);
+  };
   /** The key is let go: the felt lands. The envelope outside does the silencing. */
   const off = () => { s[16] = (num(o.damper, 0) * 0.6) / gain; };
-  return { run, off };
+  return { run, off, warm };
 }

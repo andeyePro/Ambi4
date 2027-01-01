@@ -1,6 +1,78 @@
 # Changelog
 
+## 2027-01-01
+
+- [x] **27.0 beta 32: music kept ready on an iPhone**
+  - **An iPhone or iPad keeps half a second of music ready**, to stop the crackles and skips when you swipe between apps or the phone is busy. Before, the sound was worked out a few thousandths of a second before you heard it, and one late moment was a click. Starved on purpose in Safari's engine on a Mac, the old way lost 1.7 seconds in 15 and the new way lost nothing. It has not been tried on an iPhone itself yet.
+  - While the page is out of sight it keeps three seconds ready, because switching apps is when the phone is busiest. For that long after you come back, a dial is heard later still.
+  - Play, Pause and Stop act at once. **A dial is heard up to half a second later** there. Playing a key, or Jam, goes back to the old way at once so that notes sound under your fingers; the next Play with Jam off has the reserve again.
+  - The notes and the sound are the same. Each voice was played both ways, and what differs is at least 80 dB below the note. Computers and other phones play as before.
+  - The ⓘ beside **Processor** shows how much music is ready, the least there has been, and how often it ran out. To compare, add `?sound=direct` or `?sound=ahead` to the address.
+
+- [x] **27.0 beta 31: 12-Bar Blues keeps its whole band, and the lead has something to say**
+  - **Every 12-Bar Blues has all five players.** The bass starts, then the drums, the lead and, by the ninth bar, the arp; everyone is in by the thirteenth. Beta 29 left somebody out of about half the pieces, the arp out of three in ten. That was wrong and is gone.
+  - After that the drums, lead, arp and chords come and go, four, eight or twelve bars at a time, always where a phrase starts. One tends to leave as another comes in. The arp plays about three quarters of the time, the drums more, the chords a little over half and the lead a little under half. The bass always plays.
+  - **Plays**, a new dial on each row of the Line-up in Rules, for any genre: how much of the piece a track on Auto plays. **Turns**, beside Intro and ending: how long each turn lasts.
+  - A track on **Auto** that is waiting its turn now has "rests" beside its name, and its tooltip says how much it plays. It used to look almost the same as one that was playing.
+  - **The lead** makes a short line from the bass's figure, says it, says it again over the next chord, then answers it and comes home. Beta 30's leapt about, rarely said anything twice and left its blue notes hanging. Now it moves mostly by step, lands on the chord, and the blue third and flat fifth lead into the next note.
+  - The order of a melody's phrases, such as AAB, is a box on the melody's row in Rules, and **Leans in** beside it is how often a note is led into. Both work in any genre. **Blues, major and minor mixed** is a new melody scale.
+  - The lead is a little quieter beside the arp.
+  - A link that uses any of this tells an older version it is newer. The frozen sound digest of 12-Bar Blues moved on purpose. No other genre or preset changed.
+  - For a first visit the page is no bigger: the share link's version stamp and the line beside Submit are fetched after the page is up.
+  - On an iPhone, **Pause on the lock screen**, in Control Center or on a headset crackled and the music played on. Safari puts the sound to sleep itself and tells the page nothing; Ambi4 took that for a fault and woke it again at once. Now the piece pauses, the page says so, and Play in either place picks it up where it was.
+  - **A phone call or Siri** is no longer argued with. The piece waits, and comes back once when the call is over. If the sound is taken away again straight after, it stays paused until you press Play.
+  - Coming back to the page during a call no longer builds the sound again from nothing.
+  - The ⓘ beside **Processor** counts both: how often the sound was interrupted, and how often Ambi4 asked for it back.
+
+- [x] **27.0 beta 30: a mix that holds up in a car and on a phone**
+  - **12-Bar Blues** is mixed again, against models of headphones, a small speaker, a phone and a car at speed. The drums were far louder than anything else and the chords and arp were lost under them. The drums and bass now sit with the others, and the chords and arp stand well clear on everything but a noisy road, where the chords are still the softest part.
+  - The organ chords in 12-Bar Blues play an octave higher. It is the **Octave** dial in the Drawbar organ's editor, so you can put them back.
+  - **Every genre plays at about the same loudness.** A slow hand on the level, a quarter to half a decibel a second and never more than 6 dB, brings each genre to about the level music apps use. Most are 5 to 10 dB louder than before, so you may want your device's own volume lower. The balance between tracks, and every Level and Volume you set, stay as they are.
+  - A piece of sharp hits stays a little quieter instead of being squashed, and Phase Music, two marimbas alone, stays quieter than the rest. Peaks no longer clip.
+  - **Double bass**, **Electric piano**, **Drawbar organ**, **Electric guitar** and **Acoustic kit**: a soft note is nearer in level to a hard one. They were nearly twice as far apart, in decibels, as they are now.
+  - **Acoustic kit**: the kick is 10 dB quieter and hard-played hats 9 dB quieter, level with the other kits. **Drawbar organ**: about as loud as the electric piano, and its top notes are no longer weaker than the rest.
+  - Saved and shared pieces that use these five instruments keep their Levels but play with the new balance. The frozen sound digest of 12-Bar Blues moved on purpose. No other public genre's balance changed.
+  - **Processor** at **Low** now takes about a fifth less of a processor than Full did before, where it used to take almost as much. Its displays draw 15 times a second instead of 24. If your phone gets warm, set it to Low: the notes are the same and the reverb is shorter.
+  - **Eco** is still the lightest, a third below Full. Its piano roll draws 10 times a second instead of 15.
+  - **Full** takes about 6% less. The oscilloscope and the piano roll draw together in one frame, instead of each waking the screen for its own.
+  - On a touch screen they are drawn at two pixels to a point, not three, which you cannot see at the distance a phone is held. The oscilloscope's line has half the points, which shows only in dense noise, as a slightly more open weave.
+  - None of this changed how a genre, preset or voice sounds. Each voice was rendered before and after, and what differs is at least 78 dB below the note.
+
 ## 2026-12-31
+
+- [x] **27.0 beta 29: a band with a theme, on a phone too**
+  - **Phase Music** moves through four chords, changing every four or eight bars. Half its pieces had one chord and never left it.
+  - **12-Bar Blues** has a bass line you recognise. Each piece makes one figure from the notes of the chord, repeats it with the same rhythm, moves it as the chords move and turns it round when a chord lasts. Now and then a bar goes its own way, most often the last of four.
+  - **Figure**, a new dial under the line-up's more in Rules, Walking bass: how often any walking bass keeps to its figure.
+  - **Opens at** and **Loose after**, two new dials beside Intro and ending in Rules, for any genre: how much of its randomness a piece starts with, and how many bars after its last player comes in it has it all. **12-Bar Blues** opens at 10% and is as free as before eight bars after everyone is in, so it starts on a theme, with the drums steady.
+  - **From the bass**, a new dial on the melody's row in Rules: how often the melody's idea is made from the bass's figure, with its beats and its climb, or its way back down. Each bar then starts on a note of its chord. **12-Bar Blues** has it at 85%.
+  - **12-Bar Blues** varies who plays. The arp sits out 30% of pieces, the chords 25%, the drums and the lead 10% each. The bass always plays, with at least two others.
+  - **Sits out**, for any genre: at least three tracks always play, the players left come in sooner so no turn is empty, and a track you switch on plays from the next bar.
+  - The frozen sound digests of 12-Bar Blues and Phase Music moved on purpose. No other genre or preset changed.
+  - **Double bass**: the click at the front of its notes is gone, with **Attack** where it was. The low, heavy part of the note has not changed.
+  - **Finger**, in its editor, is a short, dark scrape and thud, higher and quicker on high or hard notes. It was a bright hiss. At 0 there is none.
+  - **Acoustic kit**: the snare is tuned an octave lower and is fuller and drier. The hard ring at the top of the old one is gone. Noise at 50% is still the real drum, and every dial works as before.
+  - 12-Bar Blues, and links to Slow Blues, use both and sound different. No other genre or preset does, and no notes changed.
+  - Long listening no longer wears the sound down in Safari. Every finished note left a little work behind, so after some minutes the music could crackle, skip and drop in pitch until the page was closed. Finished notes now leave nothing running.
+  - On a recent iPhone the sound takes a more direct way out, one that does not bend the pitch when the phone is busy.
+  - **Eco** and **Low** no longer leave notes out. At the cap, the quietest note already sounding fades early to make room.
+  - When the phone holds the page up, the music comes back on the beat. It used to play the notes it had missed all at once, or start a bar in the wrong place. After one hold-up the app works further ahead, so the next is less likely to be heard.
+  - Only one Ambi4 page plays at a time in a browser. Press Play in another tab and the first one pauses, and says why.
+  - The **i** beside **Processor** now shows how the sound is doing on your device: late beats, notes left out and sound lost. It stays on your device.
+  - None of the phone work changes how a genre, preset or voice sounds at Full.
+
+- [x] **27.0 beta 28: a noise dial that means what it says**
+  - **Acoustic kit**: **Noise** is now a balance. 0% is the drum's pitched skin alone, 50% is the real drum, and 100% is noise alone, with no pitch left in it. It opens at 50%, which is exactly how the kit sounded before. Anything you saved or shared sounds the same: what read 100% reads 50%.
+  - **Noise type**, a new dial on every drum kit: White, Pink or Brown. Each is darker than the last and about as loud, so it changes the colour of the snare and hats, not their volume. White is how the kits have always sounded. On a kick, where the noise is a small part of the sound, it is slight.
+  - The other kits' **Noise** works as before, and its description is now true: 100% is the kit as made, and the pitched drums still have their pitch there.
+  - **Buzz** is now only on the snare's tab and **Bury** only on the kick's, because those are the only drums they change. **Vary** is on every tab. A Buzz or Bury you set for the whole kit still works, and that drum's tab shows it.
+  - No genre or preset sounds different.
+
+- [x] **27.0 beta 27: a bass that can play alone**
+  - **12-Bar Blues**: while the bass plays on its own it walks steadily. It was filling every bar with extra notes, as if answering a lead that had not come in. Any genre whose bass Listens has the same fix.
+  - **12-Bar Blues** no longer has the synth among its leads: an electric piano (56%) or a drawbar organ (44%).
+  - **12-Bar Blues** has its arp and its chords in every piece. **Sits out**, on their rows in Rules, still leaves them out of some.
+  - The frozen sound digests of 12-Bar Blues moved on purpose. No other genre or preset changed.
 
 - [x] **27.0 beta 26: a line on every spread dial**
   - Every dial set to a spread shows a thin line, and the word "now", for the value playing at that moment: every dial in every instrument's editor, Change and Variation, and the spreads in Rules. Pan and Timing differ for each note, so theirs show one note from each bar.
@@ -1173,7 +1245,6 @@
   Suites green: engine 222, voices 283, knob/scope 106, visualiser 45, blocks 41, governor 12,
   prefs 22, share-name 13, genre 29, tutorial 8+8, page-boot.
 
-
 - [x] **v0.0.35 — the two randomness dials come apart, and share links learn their own version** —
   Three things, all of them things that were quietly wrong.
 
@@ -1215,7 +1286,6 @@
   `docs/dial-control-plane-plan.md`; the share-versioning gap above was its most serious catch.
   All suites green: engine 222, voices 283, knob/scope 106, visualiser 45, blocks 41,
   governor 12, prefs 22, share-name 13, genre 29, tutorial 8+8, page-boot.
-
 
 ## 2026-07-25
 
