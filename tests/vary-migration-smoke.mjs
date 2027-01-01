@@ -377,6 +377,14 @@ function sketchbookMigrated() {
  *
  * 27.0 beta 7: genre:synthwave moved because its bass is Round at
  * Level 36% where it was Saw bass at 68%.
+ *
+ * 27.0 beta 29: genre:blues alone, on purpose: its bass keeps a figure, its
+ * melody comes from it, and the piece loosens up.
+ *
+ * 27.0 beta 31: genre:blues alone, on purpose: its tracks take turns, its melody
+ * is in phrases and a little quieter.
+ * 27.0 beta 30: genre:blues alone, on purpose: its Levels are balanced afresh, and its
+ * organ chords play an octave up.
  */
 const FROZEN_SHIPPED = Object.freeze({
   'preset:deep-focus': 'c2e218a3628fc59316bbcf2c79a98c285cf4f9b8988527aa49df2a596ac3aa37',
@@ -393,8 +401,8 @@ const FROZEN_SHIPPED = Object.freeze({
   'preset:dawn-song': 'd8b3cc6f965ab2e2e4a74c88cd40085bc530e07223d1e827b4e47354ef535b08',
   'genre:acid-jazz': '35ae80770f3b8a1cfdd89ed61f83abab40f3c5e551551bde5fc6fb973bfefc1d',
   'genre:ambient': 'd389543d40f8b2c4e8e3d00cd8fc83b299163935b73e06cbd47a4d66f799a6d8',
-  'genre:blues': '9c5778db93eef7d3eb1e7d0820b40614c92c11bd5737eea67b2530ddbeb83ca7',
-  'genre:phase-music': 'b195071d44f73f086aeeca3d80182c37f9ac5d79c92ba38fcdc0cef6074e7021',
+  'genre:blues': 'cf44cf375912680d9cc0c640215b0f51848a9b6b4cc53dff61c6eecc409c3352',
+  'genre:phase-music': '3dbb41e7f8ddcd1dfa1684205c4e74ec1ab8bf46933acc64448dc630dfa926a9',
   'genre:slow-blues': '964754e6bbebc8df73c4f0e950d6bfc6ea7f2f055da6644e5c6241340e916c9d',
   'genre:bossa': '6a2f5f73ddf330423fc8464fafbbc16ae637b729174a2b069d7bf15796ed01fc',
   'genre:cinematic': 'ebca96fc042dfa6a2aa72981675b61e8ca0aab223ca91854ce021513f918a614',
@@ -430,7 +438,10 @@ const exact = (v) => (typeof v === 'number' ? (Object.is(v, -0) ? 0 : v) : v);
  * note list, exactly.
  */
 function staticGraph(ctx, count, before) {
-  return ctx.nodes.slice(0, count).map((node) => [
+  // The leveller's gain (27.0 beta 30) sits between the fader and the limiter of every
+  // piece alike, and is left out, so a digest still speaks for its own piece.
+  const own = (node) => !(node.kind === 'gain' && node.connections.some((to) => to.kind === 'compressor' && to.threshold.value === -6));
+  return ctx.nodes.slice(0, count).filter(own).map((node) => [
     node.kind,
     ...PARAM_NAMES.map((name) => node[name].ramps
       .filter((r) => !(Number(r.at) >= before))

@@ -39,7 +39,7 @@ export const TUTORIAL_STEPS = [
   {
     tab: 'simple',
     target: '#processor-dial',
-    text: 'Processor decides how hard this runs. Left alone it spans Eco to Full and picks inside that span itself, backing off when your device is struggling; drag sideways to narrow the span, or set one level to stay on it. Eco is the coolest setting. If you link more dials together than the level can run smoothly, a line under the genre picker says so.',
+    text: 'Processor decides how hard this runs. Left alone it spans Eco to Full and picks inside that span itself, backing off when your device is struggling; drag sideways to narrow the span, or set one level to stay on it. Eco is the coolest setting. If the sound breaks up, the i beside it shows how your device is coping. If you link more dials together than the level can run smoothly, a line under the genre picker says so.',
   },
   {
     // The ICON, not the popover it opens: #play-along is hidden until the

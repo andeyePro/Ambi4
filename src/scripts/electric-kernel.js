@@ -151,22 +151,30 @@ export function createElectricNote(options) {
   s[0] = num(o.noise, 0.1) * (0.5 + 0.5 * v) * (1 + luck());
   const kn = Math.exp(-1 / (0.00823 * sr));
   let gain = 1;
-  /** Write the next samples of the note into out[from..to). */
-  const run = (out, from, to) => {
+  const mix = new Float64Array(64);
+  /** The string alone, up to 64 samples: one overtone at a time over them all. */
+  const swing = (size) => {
+    for (let i = 0; i < size; i++) mix[i] = 0;
+    for (let k = 0; k < count; k++) {
+      const c = co[k]; const d = si[k]; const f1 = k1[k]; const f2 = k2[k];
+      let a = re[k]; let b = im[k]; let p = e1[k]; let q = e2[k];
+      for (let i = 0; i < size; i++) {
+        const r = a * c + b * d;
+        b = b * c - a * d;
+        a = r;
+        mix[i] += r * (p + q);
+        p *= f1; q *= f2;
+      }
+      re[k] = a; im[k] = b; e1[k] = p; e2[k] = q;
+    }
+  };
+  const play = (out, from, to) => {
+    let start = from;
     for (let i = from; i < to; i++) {
       // The highest overtones die first, and are then no longer worked out.
       if ((i & 63) === 0) while (count > 0 && Math.abs(e1[count - 1]) + Math.abs(e2[count - 1]) < 1e-5) count -= 1;
-      let x = 0;
-      for (let k = 0; k < count; k++) {
-        const a = re[k]; const b = im[k]; const c = co[k]; const d = si[k];
-        const p = e1[k]; const q = e2[k];
-        const r = a * c + b * d;
-        im[k] = b * c - a * d;
-        re[k] = r;
-        x += r * (p + q);
-        e1[k] = p * k1[k]; e2[k] = q * k2[k];
-      }
-      x *= scale;
+      if (i === from || (i & 63) === 0) { start = i; swing(Math.min(to, (i | 63) + 1) - i); }
+      let x = mix[i - start] * scale;
       if (s[0] > 1e-6) {
         const white = random() * 2 - 1;
         const was = s[1];
@@ -187,12 +195,25 @@ export function createElectricNote(options) {
   const kept = [re, im, e1, e2, s, wire.z, knobs.z, box.z].map((a) => [a, a.slice()]);
   const all = count;
   const head = new Float32Array(Math.ceil(sr * Math.max(0.02, 2 / f)));
-  run(head, 0, head.length);
-  let sum = 0;
-  let peak = 1e-9;
-  for (const x of head) { sum += x * x; peak = Math.max(peak, Math.abs(x)); }
-  gain = Math.min(0.2 / Math.sqrt(sum / head.length + 1e-18), 0.8 / peak);
-  for (const [a, was] of kept) a.set(was);
-  count = all;
-  return { run };
+  let warmed = 0;
+  /** Play that much more of them. Whatever is left when the note starts is played then. */
+  const warm = (samples) => {
+    if (warmed >= head.length) return;
+    const to = Math.min(head.length, warmed + samples);
+    play(head, warmed, to);
+    warmed = to;
+    if (to < head.length) return;
+    let sum = 0;
+    let peak = 1e-9;
+    for (const x of head) { sum += x * x; peak = Math.max(peak, Math.abs(x)); }
+    gain = Math.min(0.2 / Math.sqrt(sum / head.length + 1e-18), 0.8 / peak);
+    for (const [a, was] of kept) a.set(was);
+    count = all;
+  };
+  /** Write the next samples of the note into out[from..to). */
+  const run = (out, from, to) => {
+    warm(head.length);
+    play(out, from, to);
+  };
+  return { run, warm };
 }

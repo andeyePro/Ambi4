@@ -804,7 +804,7 @@ const VOICES: Record<string, [string, string][]> = {
           <div id="genre-rules-form-ui" class="rules-rows" role="group" aria-label="Song form" hidden></div>
           <div id="genre-rules-progressions-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-progressions-label"></div>
           <div id="genre-rules-progressions-more" class="rules-more-slot"></div>
-          <span class="genre-rules-label" id="genre-rules-ending-label">Intro and ending — the chords a piece opens and finishes on, with | between bars</span>
+          <span class="genre-rules-label" id="genre-rules-ending-label">Intro and ending — the chords a piece opens and finishes on, with | between bars, and how loosely it starts</span>
           <div id="genre-rules-ending-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-ending-label"></div>
           <span class="genre-rules-label" id="genre-rules-subs-label">Substitutions — sometimes swap one chord for another, at the odds you set</span>
           <div id="genre-rules-subs-ui" class="rules-rows" role="group" aria-labelledby="genre-rules-subs-label"></div>
@@ -1837,7 +1837,7 @@ const VOICES: Record<string, [string, string][]> = {
       bpm: 'Tempo', root: 'Key', mode: 'Scale', timeSignature: 'Time signature',
       swing: 'Swing', complexity: 'Complexity', repetition: 'Reprise', randomness: 'Variation',
       volume: 'Volume', reverbTail: 'Reverb tail', drive: 'Drive', polish: 'Polish', structure: 'Structure',
-      customStructure: 'Structure blocks', arp: 'Arp', harmony: 'Chords', userTracks: 'Your tracks',
+      customStructure: 'Structure blocks', arp: 'Arp', harmony: 'Chords', userTracks: 'Your tracks', loosens: 'Loosens up', turns: 'Turns',
       routing: 'What moves the spreads', lfo1: 'LFO 1', macro1: 'Macro 1',
       sampling: 'When the spreads move', stepRule: 'How the spreads step',
     };
@@ -1848,9 +1848,9 @@ const VOICES: Record<string, [string, string][]> = {
       voiceWander: 'Voice chance', macroPatch: 'Follows Randomness', passingNotes: 'Passing notes',
       voiceRule: 'Voice rule', voiceWeights: 'Voice pool', grooveRule: 'Groove rule',
       variantRule: 'Kit tabs', fillRule: 'Fills', userVoice: 'Your voice',
-      walking: 'Walk', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
-      walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets', walkingListens: 'Listens', listens: 'Listens',
-      scaleCents: 'Melody scale', restBars: 'Leaves free', stabs: 'Chord rhythm', strum: 'Strum',
+      walking: 'Walk', walkingFigure: 'Walk figure', walkingSlide: 'Walk slide in', walkingSkips: 'Walk skips',
+      walkingHolds: 'Walk holds', walkingGhosts: 'Walk ghosts', walkingTriplets: 'Walk triplets', walkingListens: 'Listens', listens: 'Listens', fromBass: 'From the bass',
+      scaleCents: 'Melody scale', restBars: 'Leaves free', phraseForm: 'Phrases', leansIn: 'Leans in', plays: 'Plays', stabs: 'Chord rhythm', strum: 'Strum',
       driftShape: 'Spread shape', driftBars: 'Spread length', spreadSteps: 'Spreads step', walkSeed: 'Drift path', walkHold: 'Spreads that never move',
     };
     const PATCH_FIELD_NAMES = {
@@ -3055,45 +3055,6 @@ const VOICES: Record<string, [string, string][]> = {
     const SHAPE_NAMES = ['sine', 'triangle', 'sawtooth', 'square'];
     const SHAPE_FROM_STRING = { sine: 0, triangle: 1, sawtooth: 2, square: 3 };
 
-    // v12: mini waveform glyphs for the shape dials — inline SVG paths on a
-    // 24×24 canvas, stroked in currentColor so they pick up the theme's
-    // tick/text colour wherever they're placed (ring mark or readout).
-    const SHAPE_GLYPH_PATHS = [
-      // sine
-      '<path d="M1 12 C4 3 8 3 12 12 C16 21 20 21 23 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-      // triangle
-      '<path d="M1 12 L6.5 3 L12 12 L17.5 21 L23 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-      // sawtooth — one full cycle: two ramps, each ended by a truly vertical
-      // drop (the old path trailed off mid-ramp with no closing edge).
-      '<path d="M3 18 L12 6 L12 18 L21 6 L21 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-      // square — one full cycle: high half, drop, low half, rise. Exactly two
-      // verticals (the old path opened on a third, at the left edge).
-      '<path d="M3 6 L12 6 L12 18 L21 18 L21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-    ];
-
-    // v14: what each canonical mark sounds like, shown as an SVG <title> on
-    // the mark glyph — a native tooltip that reaches AT as well, and needs no
-    // knob.js change (markGlyphs markup is inserted verbatim).
-    const SHAPE_MARK_HINTS = [
-      'Sine — pure, no harmonics: the softest of the four.',
-      'Triangle — odd harmonics, falling away fast: hollow and flute-like.',
-      'Sawtooth — every harmonic: bright and brassy, the richest.',
-      'Square — odd harmonics only: hollow but strong, clarinet-ish.',
-    ];
-
-    function shapeMarkGlyph(index) {
-      return `<title>${SHAPE_MARK_HINTS[index]}</title>${SHAPE_GLYPH_PATHS[index]}`;
-    }
-
-    // Passed to knob.js's `markGlyphs`: one entry per canonical mark value.
-    // The 24×24 paths are centred on the mark by the -12,-12 translate.
-    const SHAPE_MARK_GLYPHS = Object.fromEntries(
-      [0, 1, 2, 3].map((i) => [
-        i,
-        `<svg viewBox="0 0 24 24" width="12" height="12" x="-6" y="-6" overflow="visible">${shapeMarkGlyph(i)}</svg>`,
-      ])
-    );
-
     function readShape(source, n) {
       const shape = source[`shape${n}`];
       // v0.0.74: the morph is rangeable, so a stored {min,max} comes back as
@@ -3190,61 +3151,9 @@ const VOICES: Record<string, [string, string][]> = {
      * wrong fix — it would warn on every link minted from here on, including
      * the ones nothing was added to.
      */
-    // v0.0.254: 3 — a link carrying a Drive (master or any track). A pre-249
-    // build would play it clean and say nothing; the stamp makes it say so.
-    const SHARE_SCHEMA_DRIVEN = 3;
-    // 4 — a link carrying what a v0.0.254-261 build reads past in silence: the
-    // Pulse bass or Sync lead (v0.0.259; an older sanitiser swaps an unknown
-    // voice for the track's default), a Vowel filter (v0.0.257; the patch's
-    // type falls back to a biquad) or a texture grid (v0.0.262; the texture
-    // drifts instead). Those builds read a schema-3 link as their own, so
-    // only a new number makes them say the link is newer than they are.
-    const SHARE_SCHEMA_VOICED = 4;
-    // 5 (v0.0.275) — a link carrying the dissolved Randomise row: Pan, Timing,
-    // Dynamics, Octave wander, the voice wander, the Randomness patch or
-    // Passing notes that the LINK carries (in a compact link's diff, or away
-    // from the page's defaults in a whole tree). A v0.0.274-or-older build
-    // reads `vary` and nothing else, so it would play such a link with every
-    // aspect following Randomness; the stamp makes it say the link is newer.
-    const SHARE_SCHEMA_SPREAD = 5;
-    // 6: a link naming a dial by its address: a modulation connection, a
-    // sampling choice or a step rule. The address is dotted now (pad.level,
-    // dial-address.js); every earlier build reads only pad:level and drops the
-    // rest, so only a new number makes one say the link is newer than it is.
-    // Links minted with the old spelling open here exactly as they did.
-    const SHARE_SCHEMA_ADDRESSED = 6;
-    // Also 6 — a link carrying Polish (Glue or Tone). An older build reads past
-    // params.polish in silence and would play the piece unpolished, the same
-    // reason Drive took 3.
-    const SHARE_SCHEMA_POLISHED = 6;
-    // And 6 — a link carrying a track's Enters (27.0 beta 5). An older build
-    // drops the bar and brings the track in on its staged turn, in silence.
-    const SHARE_SCHEMA_ENTERS = 6;
-    // 7: a link whose chords are written ("bII7" as its symbol says). An older
-    // build keeps each chord's degree and drops the rest, so it would play the
-    // scale's own chords and say nothing.
-    const SHARE_SCHEMA_WRITTEN = 7;
-    // Also 7: a link carrying a walking bass. An older build drops it and plays
-    // the groove, in silence.
-    const SHARE_SCHEMA_WALKING = 7;
-    // 8: a link whose chords come from a song form, or say how many bars each
-    // lasts. An older build reads past both: it plays the opening chords round
-    // and round, each for the piece's chord length, and above sixteen chords
-    // it writes a loop of its own.
-    const SHARE_SCHEMA_FORM = 8;
-    // 9: a link whose melody sings blue notes or leaves bars free, or whose pad
-    // has a chord rhythm. An older build drops all three, in silence.
-    const SHARE_SCHEMA_FEEL = 9;
-    // 10: a link whose melody or bass listens, or that names an electric piano,
-    // a drawbar organ or an electric guitar. An older build plays its default
-    // voice, and neither player listens, in silence.
-    const SHARE_SCHEMA_PLAYERS = 10;
-    // 11: a link with an intro or an ending written for it, or a track that sits pieces out.
-    // An older build closes plainly, and draws every track in, in silence.
-    const SHARE_SCHEMA_ENDING = 11;
-    const SHARE_SCHEMA_LATEST = 11;
-    /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
-    const SHARE_SCHEMA_ROUTED = 2;
+    // Each number, and what it says a link carries, is in
+    // ../scripts/page/share-schema.js, fetched with the page's other parts.
+    const SHARE_SCHEMA_LATEST = 14;
     const SHARE_VERSION_KEY = 'v';
 
     /**
@@ -3280,125 +3189,6 @@ const VOICES: Record<string, [string, string][]> = {
       if (!lost) return '';
       const of = Math.max(lost, Math.floor(Number(total) || 0));
       return ` ${lost} of this link\u2019s ${of} modulation connection${of === 1 ? '' : 's'} cannot work here: ${parts.join('; ')}.`;
-    }
-
-    /**
-     * The lowest schema that can carry these settings without losing anything.
-     *
-     * Read from the EFFECTIVE params, never from the payload's own shape: all
-     * four keys are always present at their defaults (the sanitiser emits
-     * them), and a compact link carries only a diff, so presence says nothing
-     * either way. What matters is whether a value an older build would drop is
-     * actually set.
-     *
-     * `carried` (v0.0.275) is the payload the link will hold, compact or whole;
-     * the spread stamp reads it (see below). Omitted, the settings are read as
-     * a whole-tree link.
-     */
-    function shareSchemaFor(params, engineDefaults, carried = null) {
-      // The defaults are handed IN: this scope is outside the block that holds
-      // engineModule, and reaching for it here threw at click time — which the
-      // share handler's own catch turned into a link that silently never
-      // arrived on the clipboard. page-boot caught it.
-      const defaults = engineDefaults || null;
-      const written = (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.quality === 'string'))
-        || params.genreRules?.chordsAs === 'written'
-        || carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.chordsAs === 'written';
-      const formed = isPlainObject(params.harmony?.changes) || isPlainObject(params.genreRules?.changes)
-        || isPlainObject(carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.changes)
-        || (Array.isArray(params.harmony?.seed) && params.harmony.seed.some((slot) => typeof slot?.bars === 'number'));
-      const own = carried?.[SHARE_GENRE_KEY]?.essence?.instrumentation?.perTrack;
-      const sent = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.tracks : params.tracks;
-      const sentHarmony = isCompactShare(carried) ? carried[SHARE_DIFF_KEY]?.harmony : params.harmony;
-      if ([sentHarmony?.ending, params.genreRules?.ending, carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.ending,
-        sentHarmony?.intro, params.genreRules?.intro, carried?.[SHARE_GENRE_KEY]?.essence?.chordLanguage?.intro].some(Boolean)
-        || [own, params.genreRules?.perTrack].some((t) => Object.values(t ?? {}).some((row) => row?.sitsOut > 0 || row?.spreadSteps > 0))) return SHARE_SCHEMA_ENDING;
-      const MODELLED = ['epiano', 'drawbar', 'electric'];
-      if ([sent, own, params.genreRules?.perTrack].some((t) => t?.bass?.walkingListens > 0 || t?.melody?.listens > 0
-        || ['melody', 'pad', 'arp'].some((id) => MODELLED.includes(t?.[id]?.voice) || MODELLED.some((v) => Number(t?.[id]?.voiceWeights?.[v]) > 0)
-          || (Array.isArray(t?.[id]?.voiceRule?.pool) && t[id].voiceRule.pool.some((row) => MODELLED.includes(row?.id ?? row)))))) return SHARE_SCHEMA_PLAYERS;
-      if ([sent, own, params.genreRules?.perTrack].some((t) => t?.melody?.scaleCents?.length > 0 || t?.melody?.restBars > 0
-        || t?.pad?.stabs?.length > 0 || t?.pad?.strum > 0
-        || t?.bass?.walkingHolds > 0 || t?.bass?.walkingGhosts > 0 || t?.bass?.walkingTriplets > 0)) return SHARE_SCHEMA_FEEL;
-      if (formed) return SHARE_SCHEMA_FORM;
-      if (written) return SHARE_SCHEMA_WRITTEN;
-      const routed = Array.isArray(params.routing) && params.routing.length > 0;
-      const sampled = isPlainObject(params.sampling) && Object.keys(params.sampling).length > 0;
-      const lfoSet = !!(defaults && defaults.lfo1 && isPlainObject(params.lfo1)
-        && params.lfo1.bars !== defaults.lfo1.bars);
-      const macroSet = !!(defaults && params.macro1 !== undefined
-        && params.macro1 !== defaults.macro1);
-      // v0.0.178: an essence re-ruling (tempo, swing, metres, modes, chord
-      // change rates) is a genreRules key a pre-178 build reads past — the
-      // link would play with only the chord rules — so it carries the stamp.
-      const essenceRuled = isPlainObject(params.genreRules)
-        && ['bpm', 'swing', 'timeSignatures', 'modes', 'harmonicRhythm', 'energyArc', 'extensionBias', 'dissonanceRange', 'densityBias', 'reverbTail', 'perTrack', 'modeNumerals', 'chordsAs', 'changes', 'intro', 'ending', 'articulation', 'pocketMs', 'motifs', 'process'].some((k) => params.genreRules[k] !== undefined);
-      const driven = (typeof params.drive === 'number' && params.drive > 0)
-        || (isPlainObject(params.tracks) && Object.values(params.tracks)
-          .some((t) => isPlainObject(t) && typeof t.drive === 'number' && t.drive > 0));
-      const tracks = isPlainObject(params.tracks) ? params.tracks : {};
-      const NEWER_VOICES = { bass: ['pulse'], melody: ['sync'] };
-      const voiced = Object.entries(NEWER_VOICES).some(([id, ids]) => isPlainObject(tracks[id])
-        && (ids.includes(tracks[id].voice)
-          || (isPlainObject(tracks[id].voiceWeights) && ids.some((v) => Number(tracks[id].voiceWeights[v]) > 0))));
-      const vowelled = isPlainObject(params.patches) && Object.values(params.patches).some((bank) => isPlainObject(bank)
-        && Object.values(bank).some((patch) => isPlainObject(patch) && isPlainObject(patch.filter) && patch.filter.type === 'vowel'));
-      const textureGrid = isPlainObject(tracks.texture) && ((Array.isArray(tracks.texture.sequencers) && tracks.texture.sequencers.length > 0)
-        || isPlainObject(tracks.texture.sequencer));
-      const polished = isPlainObject(params.polish)
-        && ((typeof params.polish.glue === 'number' && params.polish.glue > 0)
-          || (typeof params.polish.tone === 'number' && params.polish.tone !== 0));
-      // v0.0.275: the spread stamp reads what the link CARRIES, not what the
-      // settings hold. A compact link names an origin the receiver rebuilds
-      // with its own compiler and presets — an older build rebuilds a
-      // factory preset's pad voice wander 0.15 or a genre's bass pocket as
-      // the vary it always was — so only a spread the DIFF carries is one an
-      // older build would drop. The settings-against-page-defaults test this
-      // replaces stamped 5 on every link from a genre draw or a preset with
-      // a wander or pocket, which is nearly every link. A whole-tree link has
-      // no origin, so there the page's defaults ARE what the receiver starts
-      // from, and any departure from them is carried.
-      const compact = isCompactShare(carried);
-      const spreadTracks = compact
-        ? (isPlainObject(carried[SHARE_DIFF_KEY]) && isPlainObject(carried[SHARE_DIFF_KEY].tracks) ? carried[SHARE_DIFF_KEY].tracks : {})
-        : tracks;
-      const fresh = defaultSpreads();
-      // A diff entry an older build would play the same is not carried news
-      // (2026-10-30, bug hunt): `passingNotes: null` removes what no older
-      // origin can hold, and a user track arrives whole in a diff — an older
-      // build starts one from no vary, i.e. every dial at its default.
-      const userIds = new Set((Array.isArray(params.userTracks) ? params.userTracks : []).map((u) => u && u.id));
-      const sameAsOld = (id, t, field) => (field === 'passingNotes'
-        ? t[field] === null
-        : userIds.has(id) && (field === 'macroPatch'
-          ? Array.isArray(t[field]) && t[field].length === fresh[field].length && fresh[field].every((d) => t[field].includes(d))
-          : JSON.stringify(t[field]) === JSON.stringify(fresh[field])));
-      const spread = Object.entries(spreadTracks).some(([id, t]) => isPlainObject(t) && (compact
-        ? ['passingNotes', 'macroPatch', ...SPREAD_FIELDS].some((field) => field in t && !sameAsOld(id, t, field))
-        : (t.passingNotes !== undefined
-          || SPREAD_FIELDS.some((field) => t[field] !== undefined && JSON.stringify(t[field]) !== JSON.stringify(fresh[field]))
-          || (Array.isArray(t.macroPatch) && JSON.stringify(t.macroPatch) !== JSON.stringify(fresh.macroPatch)))));
-      // Read as the spread stamp is: only an Enters the link itself carries (on a
-      // track, or in a genre of the sender's own), not one a stock genre draws
-      // at the other end.
-      const ownGenre = compact && isPlainObject(carried[SHARE_GENRE_KEY]) ? carried[SHARE_GENRE_KEY] : null;
-      const carriedTracks = [spreadTracks, ownGenre?.essence?.instrumentation?.perTrack];
-      if (carriedTracks.some((tracks) => isPlainObject(tracks?.bass)
-        && ['walking', 'walkingSlide', 'walkingSkips'].some((key) => tracks.bass[key] > 0))) return SHARE_SCHEMA_WALKING;
-      if (polished) return SHARE_SCHEMA_POLISHED;
-      const enters = carriedTracks
-        .some((tracks) => Object.values(isPlainObject(tracks) ? tracks : {}).some((t) => isPlainObject(t) && typeof t.entersAt === 'number'));
-      if (enters) return SHARE_SCHEMA_ENTERS;
-      const stepRuled = isPlainObject(params.stepRule) && Object.keys(params.stepRule).length > 0;
-      if (routed || sampled || stepRuled) return SHARE_SCHEMA_ADDRESSED;
-      if (spread) return SHARE_SCHEMA_SPREAD;
-      if (voiced || vowelled || textureGrid) return SHARE_SCHEMA_VOICED;
-      // The plucked string (v0.0.251) predates schema 3, so 3 announces it to
-      // every build that cannot play it.
-      const plucked = ['melody', 'arp'].some((id) => isPlainObject(tracks[id]) && (tracks[id].voice === 'string'
-        || (isPlainObject(tracks[id].voiceWeights) && Number(tracks[id].voiceWeights.string) > 0)));
-      if (driven || plucked) return SHARE_SCHEMA_DRIVEN;
-      return lfoSet || macroSet || essenceRuled ? SHARE_SCHEMA_ROUTED : SHARE_SCHEMA;
     }
 
     /** True when the link this visit arrived on was minted by a newer build. */
@@ -3457,6 +3247,7 @@ const VOICES: Record<string, [string, string][]> = {
     // writes an Auto track's rung when the drawn arc never reaches it
     // (reachAutoTracks), so a rung moves with the drawn structure too.
     // The six states: which tracks sit this piece out (the genre's Sits out).
+    // The six entersAt: the tracks left close up into the missing ones' turns.
     const SHARE_PIN_PATHS = Object.freeze([
       'root', 'mode', 'timeSignature', 'bpm', 'swing', 'structure',
       'harmony.rhythm', 'harmony.seed', 'repetition', 'complexity', 'tracks.melody.motif',
@@ -3464,6 +3255,8 @@ const VOICES: Record<string, [string, string][]> = {
       'tracks.arp.autoThreshold', 'tracks.percussion.autoThreshold',
       'tracks.pad.state', 'tracks.arp.state', 'tracks.melody.state',
       'tracks.bass.state', 'tracks.texture.state', 'tracks.percussion.state',
+      'tracks.pad.entersAt', 'tracks.arp.entersAt', 'tracks.melody.entersAt',
+      'tracks.bass.entersAt', 'tracks.texture.entersAt', 'tracks.percussion.entersAt',
     ]);
     const pinAt = (tree, path) => path.split('.').reduce((node, key) => (isPlainObject(node) && Object.hasOwn(node, key) ? node[key] : undefined), tree);
     /** The pins of a base: its value at every pin path, null where it has none. */
@@ -5408,10 +5201,11 @@ const VOICES: Record<string, [string, string][]> = {
             for (const key of ['voiceRule', 'voiceWeights', 'grooveRule', 'variantRule', 'fillRule']) {
               if (!isPlainObject(t[key])) t[key] = null;
             }
-            for (const key of ['autoThreshold', 'entersAt', 'walkSeed', ...(t === p.tracks.bass ? ['walking', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens'] : t === p.tracks.melody ? ['restBars', 'listens'] : t === p.tracks.pad ? ['strum'] : [])]) {
+            for (const key of ['autoThreshold', 'entersAt', 'plays', 'walkSeed', ...(t === p.tracks.bass ? engineModule?.WALKING_FIELDS ?? [] : t === p.tracks.melody ? Object.keys(engineModule?.MELODY_FEEL ?? {}) : t === p.tracks.pad ? ['strum'] : [])]) {
               if (typeof t[key] !== 'number') t[key] = null;
             }
             if (t === p.tracks.melody && !Array.isArray(t.scaleCents) && !(t.blueNotes > 0)) t.scaleCents = null;
+            if (t === p.tracks.melody) t.phraseForm ??= null;
             if (!Array.isArray(t.walkHold)) t.walkHold = null;
             if (t === p.tracks.pad && !Array.isArray(t.stabs)) t.stabs = null;
             // A spread's length has no null either: absent is the default.
@@ -5473,6 +5267,7 @@ const VOICES: Record<string, [string, string][]> = {
             tone: typeof polish.tone === 'number' && Number.isFinite(polish.tone) ? polish.tone : 0,
           };
         }
+        for (const key of ['loosens', 'turns']) if (!isPlainObject(p[key])) p[key] = null;
         // "Chord loop as voiced": the voicing and the loop rule are stated on
         // EVERY push, as the genre tag is — the sanitiser keeps a stored one
         // when the key is missing, so a preset or link without them would
@@ -5924,7 +5719,7 @@ const VOICES: Record<string, [string, string][]> = {
       // data-track-state attribute also drives the track-row lamp's dot
       // colour (off/auto/on), so the row's aria-label is refreshed here too.
       const TRACK_STATE_TEXT = { off: 'Off', auto: 'Auto', on: 'On' };
-      const LAMP_HINT = 'Off never plays · Auto lets the generator decide · On always plays.';
+      const LAMP_HINT = 'Off never plays · Auto comes and goes · On always plays.';
       // v0.0.272: the energy each track joins at while on Auto, from the
       // engine's getResolved() poll (its own override, or the registry
       // floor). It used to be the last item of the row's summary line; the
@@ -5938,7 +5733,10 @@ const VOICES: Record<string, [string, string][]> = {
         const lamp = document.getElementById(`track-lamp-${id}`);
         if (lamp) {
           const at = state === 'auto' ? joinsAt.get(id) : null;
-          const joins = typeof at === 'number' ? ` Joins at ${pctFormat(at)} of the piece's drive (its section intensity and Complexity blended).` : '';
+          const share = settings.tracks[id].plays;
+          const rests = row?.hasAttribute('data-rests') ? ' It rests now, and comes in by itself.' : '';
+          const joins = state === 'auto' && share ? ` Plays about ${pctFormat(share)} of the piece, in turns with the others.${rests}`
+            : typeof at === 'number' ? ` Joins at ${pctFormat(at)} of the piece's drive (its section intensity and Complexity blended).${rests}` : '';
           lamp.setAttribute(
             'aria-label',
             `${TRACK_LABELS[id]} state: ${TRACK_STATE_TEXT[state] || state}.${joins} Press to cycle Off, Auto, On.`
@@ -6554,6 +6352,11 @@ const VOICES: Record<string, [string, string][]> = {
       // browser that could not fetch one can remember that, and no retry of the
       // part would ask for it again. What one part takes from another it `needs`.
       const PARTS = {
+        health: {
+          words: 'this help',
+          load: () => import('../scripts/page/audio-health.js'),
+          make: (m) => m.createAudioHealth({ engine, hold: holdForAnother }),
+        },
         tour: {
           words: 'the tour',
           load: () => import('../scripts/page/tour-text.js'),
@@ -6593,10 +6396,18 @@ const VOICES: Record<string, [string, string][]> = {
           load: () => import('../scripts/page/recipe-view.js'),
           make: (m) => m.createRecipeView(pageForParts()),
         },
+        share: {
+          words: 'sharing',
+          load: () => import('../scripts/page/share-schema.js'),
+          make: (m) => m.createShareSchema(pageForParts()),
+        },
         submit: {
           words: 'the preset terms',
           load: () => import('../scripts/page/submit-preset.js'),
-          make: (m) => m.createSubmitPreset(pageForParts()),
+          make: (m) => {
+            queueMicrotask(syncProvenance);
+            return m.createSubmitPreset(pageForParts());
+          },
         },
       };
       const partReady = {}; // the parts that are here
@@ -6681,7 +6492,8 @@ const VOICES: Record<string, [string, string][]> = {
       let pageTable = null;
       function pageForParts() {
         pageTable ??= {
-          partReady, loadPart, adoptEngineRouting, GLOBAL_DIAL_NAMES, heldSpreads, isHoldValue, MODULATOR_NAMES,
+          defaultSpreads, isCompactShare, SHARE_DIFF_KEY, SHARE_GENRE_KEY, SPREAD_FIELDS,
+          diffTree, factoryPresetBySlug, originBase, originSnapshot, paramsSnapshot, partReady, loadPart, adoptEngineRouting, GLOBAL_DIAL_NAMES, heldSpreads, isHoldValue, MODULATOR_NAMES,
           refreshPatchLists, reportConnections, setHeldSpreads, TRACK_PATCH_DIALS,
           activateTab, adoptEngineSequencers, applyScopeVisibility, ARP_ADDITIVE_MAX,
           ARP_ADDITIVE_MODES, ARP_ADDITIVE_REFUSED, ARP_ADDITIVE_SHAPE_HINT, ARP_PATTERNS,
@@ -6715,9 +6527,9 @@ const VOICES: Record<string, [string, string][]> = {
           revealRuleLayer, RULE_LEVEL_WORDS, ruleLevel, sanitiseRangeValueIn, saveAsMyVoice,
           sayUnderDials, scaledLevel, scheduleScopeRender, SCOPE_FREQ, sendPatch, SEQ_GATE_MAX,
           SEQ_GATE_MIN, SEQ_MAX, setPlayAlong, setPlayAlongUI, setRuleLevel, settingsFromGenre,
-          settleStockPick, SHAPE_FROM_STRING, SHAPE_MARK_GLYPHS, SHAPE_NAMES, slotEdgesFor,
-          slotToNumeral, soundingVoice, sourceName, SPREAD_DIAL_SPECS, spreadDialsFor,
-          startedVoice, startPlayback, submissionPayload, stepsPerBarFor, stockPicks, stockVoiceKey, stockVoiceOptions, syncArpUI,
+          settleStockPick, SHAPE_FROM_STRING, SHAPE_NAMES, slotEdgesFor,
+          slotToNumeral, soundingVoice, sourceName, spreadDialsFor,
+          startedVoice, startPlayback, stepsPerBarFor, stockPicks, stockVoiceKey, stockVoiceOptions, syncArpUI,
           syncGenreRulesUI, syncGenreUI, syncGridSwing, syncMyVoicesEverywhere, syncScopeControls,
           syncTrackOffIndicator, syncTrackStateUI, syncUIFromSettings, teardownEditor,
           timeSignatureSelect, TRACK_DENSITY_MAX, TRACK_IDS_BUILTIN, trackColourClass,
@@ -8048,7 +7860,7 @@ const VOICES: Record<string, [string, string][]> = {
           const ladder = engineModule?.autoActiveTracks?.(0.5, complexity) ?? [];
           const stateOf = (id) => settings.tracks?.[id]?.state ?? 'auto';
           return {
-            tracks: TRACK_IDS.filter((id) => (stateOf(id) === 'auto' ? ladder.includes(id) : stateOf(id) === 'on')),
+            tracks: TRACK_IDS.filter((id) => (stateOf(id) === 'auto' ? settings.tracks[id].plays || ladder.includes(id) : stateOf(id) === 'on')),
             structure: settings.structure === 'auto'
               ? engineModule?.resolveStructure?.('auto', complexity, settings.customStructure) ?? 'auto'
               : settings.structure,
@@ -10329,40 +10141,7 @@ const VOICES: Record<string, [string, string][]> = {
       // first four is that dial patched to the track's Randomness macro (the
       // old null): any turn sets the dial's own value, a double-click gives it
       // back to Randomness.
-      const panText = (v) => {
-        const n = Math.round(clamp(v, -1, 1) * 100);
-        return n === 0 ? 'C' : n < 0 ? `L${-n}` : `R${n}`;
-      };
-      const panParse = (n) => clamp(Math.abs(n) > 1 ? n / 100 : n, -1, 1);
-      const timingText = (v) => {
-        const ms = Math.round(clamp(v, -1, 1) * 25);
-        return ms === 0 ? '0ms' : `${ms > 0 ? '+' : ''}${ms}ms`;
-      };
-      const timingParse = (n) => clamp(Math.abs(n) > 1 ? n / 25 : n, -1, 1);
-      const SPREAD_DIAL_SPECS = {
-        pan: {
-          label: 'Pan', min: -1, max: 1, step: 0.01, spread: true, format: panText, parse: panParse,
-          hint: (name) => `Where ${name} sits, left to right. Drag sideways for a spread: each note lands somewhere between its two ends. At Auto the spread follows this track's Randomness; turn it to set your own, double-click to hand it back.`,
-        },
-        timing: {
-          label: 'Timing', min: -1, max: 1, step: 0.02, spread: true, format: timingText, parse: timingParse,
-          hint: (name, track) => (track === 'bass'
-            ? `Pushes the bass ahead of the beat or drags it behind, up to 25 ms. Its spread is the pocket: how far the whole line lays back behind the kick, steady all section. At Auto the pocket follows this track's Randomness; double-click to hand it back.`
-            : `Pushes ${name} ahead of the beat or drags it behind, up to 25 ms. Drag sideways for a spread: each note lands somewhere inside it, which is the human feel. At Auto the spread follows this track's Randomness; turn it to set your own, double-click to hand it back.`),
-        },
-        dynamics: {
-          label: 'Dynamics', min: 0, max: 1, step: 0.01, spread: false, format: pctFormat, parse: pctParse,
-          hint: (name) => `How much ${name}'s loudness breathes: a slow swing of up to 6 dB around its Level, and an accent on every note. At Auto it follows this track's Randomness; turn it to set your own, double-click to hand it back.`,
-        },
-        octaveWander: {
-          label: 'Octave wander', min: 0, max: 1, step: 0.01, spread: false, format: pctFormat, parse: pctParse,
-          hint: (name, track) => `How often ${track === 'melody' ? 'a bar of the motif' : 'a note'} jumps an octave up or down. At Auto it follows this track's Randomness; turn it to set your own, double-click to hand it back.`,
-        },
-        passingNotes: {
-          label: 'Passing notes', min: 0, max: 1, step: 0.01, spread: false, format: pctFormat, parse: pctParse, macro: false,
-          hint: (name) => `How often a note of ${name} steps to its neighbour in the scale on the way — a passing tone, always in key. Dissonance decides first; this adds in-key steps to the notes it leaves alone. Off at the left.`,
-        },
-      };
+      // What each dial says and how it reads is in track-editor.js, which draws them.
 
       /**
        * v0.0.57 — Universal | Per instrument.
@@ -12590,8 +12369,11 @@ const VOICES: Record<string, [string, string][]> = {
         for (const id of TRACK_IDS) {
           const live = tracks[id];
           const at = live && typeof live.autoThreshold === 'number' ? live.autoThreshold : null;
-          if (joinsAt.get(id) === at) continue;
+          const row = document.querySelector(`.track-row[data-track="${id}"]`);
+          const rests = live?.state === 'auto' && !live.active;
+          if (joinsAt.get(id) === at && row?.hasAttribute('data-rests') === rests) continue;
           joinsAt.set(id, at);
+          row?.toggleAttribute('data-rests', rests);
           syncTrackOffIndicator(id);
         }
       }
@@ -12694,6 +12476,12 @@ const VOICES: Record<string, [string, string][]> = {
           try {
             applyResolved(engine.getResolved());
           } catch {}
+        }
+        if (!engine.running) {
+          for (const row of document.querySelectorAll('[data-rests]')) {
+            row.removeAttribute('data-rests');
+            syncTrackOffIndicator(row.dataset.track);
+          }
         }
         setCostPolling(live);
         setResolvedPolling(live);
@@ -13670,19 +13458,19 @@ const VOICES: Record<string, [string, string][]> = {
       // v0.0.241: the ⓘ on the sections that still had none.
       {
         const slot = document.getElementById('processor-info');
-        if (slot) infoButton(slot, 'the Processor', 'How hard the generator may work. Eco, Low, Med and Full each cap how many notes can sound at once and how often the visuals redraw \u2014 the readout under the dial shows both, and Full has no note cap. Left across the whole dial (the readout says Auto), or dragged sideways to a narrower span, it watches how busy your device is and picks a level inside that span, naming the one it chose in brackets; set one level to stay on it. A lower level turns the busiest tracks down a little and shortens the longest reverb tails; your own Level and Reverb tail settings are never overwritten, so raising it brings them back.');
+        if (slot) infoButton(slot, 'the Processor', (box) => withPart('health', box, (part) => part.show(box)));
       }
       {
         const slot = document.getElementById('sleep-timer-info');
-        if (slot) infoButton(slot, 'the sleep timer', 'Pick 15 min, 30 min, 1 h, 2 h, or type any number of minutes (1 to 720 \u2014 a larger number is held to 720) and Start. While it counts down a chip shows the time left; when it reaches zero a playing piece finishes musically \u2014 it resolves and fades \u2014 instead of cutting off. Cancel stops the countdown.');
+        if (slot) infoButton(slot, 'the sleep timer', (box) => withPart('health', box, (part) => { box.textContent = part.SLEEP; }));
       }
       {
         const slot = document.getElementById('alarm-timer-info');
-        if (slot) infoButton(slot, 'Schedule start', 'Choose a time of day and Set alarm: the music starts by itself at that time (tomorrow, if the time has already passed today). It only works while this tab stays open and the device is awake \u2014 the page asks the screen to stay on where the browser allows. If the browser refuses the automatic start you are told to press Play. Cancel clears it.');
+        if (slot) infoButton(slot, 'Schedule start', (box) => withPart('health', box, (part) => { box.textContent = part.ALARM; }));
       }
       {
         const slot = document.getElementById('tracks-info');
-        if (slot) infoButton(slot, 'the tracks', 'One row per instrument. Its name is a lamp: press it to cycle Off (never plays), Auto (the generator decides when it plays) and On (always plays). The menu picks the voice, the level control sets how loud it is, and Edit opens that instrument\u2019s voice editor with all its controls.');
+        if (slot) infoButton(slot, 'the tracks', 'One row per instrument. Its name is a lamp: press it to cycle Off (never plays), Auto (it comes and goes; while it waits its turn, rests stands beside its name) and On (always plays). The menu picks the voice, the level control sets how loud it is, and Edit opens that instrument\u2019s voice editor with all its controls.');
       }
       {
         // The words of both, and the terms, are in submit-preset.js.
@@ -14185,8 +13973,21 @@ const VOICES: Record<string, [string, string][]> = {
         transportHeard.textContent = state;
       }
 
+      /** Another Ambi4 page began to play: this one gives way to it. */
+      function holdForAnother() {
+        if (paused) return;
+        if (finishing) engine.stop();
+        else pauseButton.click();
+        playNotice = 'Paused: Ambi4 plays in another tab.';
+        updateTimerUI();
+      }
+
+      let claimed = false;
       function setTransportUI() {
         const running = !!engine.running;
+        const sounding = running && !paused;
+        if (sounding && !claimed) loadPart('health').then((part) => part.claim(), () => {});
+        claimed = sounding;
         // A paused piece is still a piece: the main key stays on Finish and
         // Stop stays live, whether or not this engine keeps `running` true
         // while it holds.
@@ -14225,9 +14026,9 @@ const VOICES: Record<string, [string, string][]> = {
         updateAllScopeModes();
       }
 
-      // Lock-screen / hardware-key transport. Full lock-screen support also
-      // needs the engine's media-element routing; the handlers are correct
-      // without it.
+      // Lock-screen / hardware-key transport. Safari calls these only where a
+      // media element plays; on a bare context it suspends and resumes that,
+      // and the engine reads it from there (handleStateChange).
       let mediaSessionReady = false;
       function setupMediaSession() {
         if (mediaSessionReady) return;
@@ -14360,6 +14161,8 @@ const VOICES: Record<string, [string, string][]> = {
         if (paused) {
           paused = false;
           if (exactPause) {
+            playNotice = '';
+            updateTimerUI();
             setTransportUI();
             try {
               await engine.resume();
@@ -17990,6 +17793,8 @@ const VOICES: Record<string, [string, string][]> = {
         delete blank.harmony.changes;
         delete blank.harmony.ending;
         delete blank.harmony.intro;
+        delete blank.loosens;
+        delete blank.turns;
         blank.harmony.hookRule = { chance: 0, when: 'pass', pool: [], order: 'weight' };
         blank.arp.mode = 'manual';
         // v0.0.89 (his 103): blank means the FX too — he pressed Blank slate
@@ -18948,14 +18753,10 @@ const VOICES: Record<string, [string, string][]> = {
        * moved. A reviewer reading a submission can then see the difference
        * between "our Synthwave, eleven fields changed" and "an opaque tree
        * with no origin at all", which is exactly the distinction he asked for.
+       *
+       * The summary and its sentence are in ../scripts/page/submit-preset.js:
+       * the line sits beside Submit, and says nothing until that part is here.
        */
-      function countDiffLeaves(diff) {
-        if (!isPlainObject(diff)) return diff === undefined ? 0 : 1;
-        let n = 0;
-        for (const value of Object.values(diff)) n += countDiffLeaves(value);
-        return n;
-      }
-
       const provenanceLine = document.getElementById('preset-provenance');
 
       /**
@@ -18970,72 +18771,10 @@ const VOICES: Record<string, [string, string][]> = {
         // throws, and a throw here would take the page down.
         try {
           if (!provenanceLine) return;
-          provenanceLine.textContent = provenanceSentence();
+          provenanceLine.textContent = partReady.submit?.provenanceSentence() ?? '';
         } catch {}
       }
       syncProvenance();
-
-      function provenanceSummary() {
-        const o = originSnapshot();
-        const base = originBase();
-        const rebuildable = !!base;
-        const changed = rebuildable ? countDiffLeaves(diffTree(base, paramsSnapshot())) : null;
-        let from;
-        if (o.kind === 'genre' && typeof o.id === 'string') {
-          const genre = GENRE_BY_SLUG.get(o.id);
-          from = genre ? genre.name || o.id : o.id;
-        } else if (o.kind === 'preset' && typeof o.id === 'string') {
-          from = factoryPresetBySlug(o.id)?.name || o.id;
-        } else if (o.kind === 'blank') {
-          from = 'a blank slate';
-        } else {
-          from = null;
-        }
-        return { kind: o.kind, id: o.id ?? null, seed: o.seed ?? null, from, rebuildable, changed };
-      }
-
-      /** The provenance in one plain sentence, for the person about to submit. */
-      function provenanceSentence() {
-        const p = provenanceSummary();
-        if (!p.rebuildable) {
-          return p.kind === 'preset'
-            ? 'The preset this grew from is no longer in Ambi4, so a submission sends the whole of it.'
-            : 'This setup does not say what it grew from, so a submission sends the whole of it.';
-        }
-        if (p.kind === 'blank') {
-          return p.changed === 0
-            ? 'Built from a blank slate, with nothing changed yet — everything you hear is silence.'
-            : `Built from a blank slate: every one of the ${p.changed} setting${p.changed === 1 ? '' : 's'} in this piece is yours.`;
-        }
-        if (p.kind === 'preset' && p.from) {
-          return p.changed === 0
-            ? `This is our ${p.from} preset exactly as it ships — nothing of yours in it yet.`
-            : `Built on our ${p.from} preset, with ${p.changed} setting${p.changed === 1 ? '' : 's'} changed by you. A submission sends that preset's name and your changes, not a copy of it.`;
-        }
-        if (p.kind === 'genre' && p.from) {
-          return p.changed === 0
-            ? `This is our ${p.from} style exactly as the app drew it — nothing of yours in it yet.`
-            : `Built on our ${p.from} style, with ${p.changed} setting${p.changed === 1 ? '' : 's'} changed by you. A submission sends that style's id and your changes, not a copy of the style.`;
-        }
-        return 'A submission sends what this grew from plus your own changes.';
-      }
-
-      function submissionPayload(name) {
-        const base = originBase();
-        const now = paramsSnapshot();
-        if (!base) {
-          return { v: 1, name, origin: originSnapshot(), params: now, note: 'full tree — origin could not be rebuilt' };
-        }
-        return {
-          v: 1,
-          name,
-          origin: originSnapshot(),
-          diff: diffTree(base, now),
-          // Evidence beside the claim, never instead of it: the AI-free label
-          // is something a person signs about the music.
-          provenance: provenanceSummary(),
-        };
-      }
 
       function presetJSON() {
         const name = presetName.value.trim() || 'Untitled';
@@ -19050,18 +18789,12 @@ const VOICES: Record<string, [string, string][]> = {
       // clipboard is refused (Safari without a user-gesture-bound permission,
       // an insecure context), the link is printed in the note instead so it
       // can still be copied by hand — a failed copy must not lose the link.
-      presetShare?.addEventListener('click', async () => {
+      presetShare?.addEventListener('click', () => withPart('share', presetShare.parentElement, async (schemaFor) => {
         let url = '';
         let name = '';
         try {
           const payload = sharePayload();
-          // v0.0.181: a link carrying a genre is stamped at least
-          // SHARE_SCHEMA_ROUTED (2; the latest when it shipped) — a pre-181
-          // build reads past the genre and plays the diff on defaults.
-          const schemaOfParams = shareSchemaFor(paramsSnapshot(), engineModule && engineModule.DEFAULT_PARAMS, payload);
-          const schema = payload[SHARE_GENRE_KEY]
-            ? Math.max(SHARE_SCHEMA_ROUTED, schemaOfParams)
-            : schemaOfParams;
+          const schema = schemaFor(paramsSnapshot(), engineModule && engineModule.DEFAULT_PARAMS, payload);
           const fragment = `${SHARE_PARAM}=${encodeShareParams(payload, schema)}`;
           url = `${SHARE_BASE}#${fragment}`;
           // The same fragment the receiver's browser will hash on arrival, so
@@ -19107,7 +18840,7 @@ const VOICES: Record<string, [string, string][]> = {
         setTimeout(() => {
           presetShare.textContent = 'Share';
         }, 2000);
-      });
+      }));
 
       presetCopy.addEventListener('click', async () => {
         try {
@@ -21919,6 +21652,14 @@ const VOICES: Record<string, [string, string][]> = {
 
     .track-row[data-track-state='off'] .track-name::after {
       content: ' — off';
+    }
+
+    /* On Auto and waiting its turn: not off, and back by itself. */
+    .track-row[data-track-state='auto'][data-rests] .track-name::after {
+      content: ' rests';
+      color: var(--secondary);
+      font-size: 0.8em;
+      font-weight: 400;
     }
 
     /* v0.0.163: the voice-blend dialog — small, fixed, self-contained. */

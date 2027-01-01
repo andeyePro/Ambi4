@@ -11,8 +11,8 @@
  * Tier budget table (the contract other modules should treat as fixed):
  *
  *   tier   maxNotes  visualFps  scopeEnabled  reverbSeconds  textureDensityScale  maxConnections
- *   eco    8         15         false         1              0.5                  4
- *   low    14        24         true          2              0.75                 8
+ *   eco    8         10         false         1              0.5                  4
+ *   low    14        15         true          2              0.75                 8
  *   med    22        30         true          4              1                    16
  *   full   Infinity  30         true          6              1                    32
  *
@@ -102,8 +102,8 @@
 export const TIER_ORDER = Object.freeze(['eco', 'low', 'med', 'full']);
 
 export const TIER_BUDGETS = Object.freeze({
-  eco: Object.freeze({ maxNotes: 8, visualFps: 15, scopeEnabled: false, reverbSeconds: 1, textureDensityScale: 0.5, maxConnections: 4 }),
-  low: Object.freeze({ maxNotes: 14, visualFps: 24, scopeEnabled: true, reverbSeconds: 2, textureDensityScale: 0.75, maxConnections: 8 }),
+  eco: Object.freeze({ maxNotes: 8, visualFps: 10, scopeEnabled: false, reverbSeconds: 1, textureDensityScale: 0.5, maxConnections: 4 }),
+  low: Object.freeze({ maxNotes: 14, visualFps: 15, scopeEnabled: true, reverbSeconds: 2, textureDensityScale: 0.75, maxConnections: 8 }),
   med: Object.freeze({ maxNotes: 22, visualFps: 30, scopeEnabled: true, reverbSeconds: 4, textureDensityScale: 1, maxConnections: 16 }),
   full: Object.freeze({ maxNotes: Infinity, visualFps: 30, scopeEnabled: true, reverbSeconds: 6, textureDensityScale: 1, maxConnections: 32 }),
 });

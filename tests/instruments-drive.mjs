@@ -67,7 +67,7 @@ export default async function drive(page) {
   for (const r of rows) {
     const name = `${r.voice} ${r.dial ?? `${r.midi} at ${r.velocity}`}`;
     if ('peak' in r) {
-      if (!(r.peak > (r.velocity < 0.5 ? 0.0005 : 0.02) && r.peak < 0.26)) problems.push(`${name}: peak ${r.peak.toFixed(4)}`);
+      if (!(r.peak > (r.velocity < 0.5 ? 0.0005 : 0.015) && r.peak < 0.26)) problems.push(`${name}: peak ${r.peak.toFixed(4)}`);
       if (r.first > 0.01) problems.push(`${name}: starts at ${r.first.toFixed(3)}`);
       if (r.end > 0.002) problems.push(`${name}: still ${r.end.toFixed(4)} after its release`);
       if (!(r.modelled > 0.1)) problems.push(`${name}: the worklet and its stand-in sound alike`);

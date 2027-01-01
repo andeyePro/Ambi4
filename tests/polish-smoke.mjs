@@ -204,7 +204,7 @@ function busNodes(ctx) {
   assert.ok(safety, 'no safety compressor');
   const makeup = safety.connections.find((n) => n.kind === 'gain' && n.gain.value === 16);
   assert.ok(makeup, 'no makeup gain after the safety compressor');
-  const output = makeup.connections.find((n) => n.kind === 'gain' && n.connections.some((c) => c.kind === 'compressor' && c.threshold.value === -1));
+  const output = makeup.connections.find((n) => n.kind === 'gain' && n.connections.some((c) => c.connections.some((d) => d.kind === 'compressor' && d.threshold.value === -6)));
   assert.ok(output, 'no fader between the makeup and the limiter');
   return { safety, makeup, output };
 }
@@ -219,7 +219,7 @@ function crossfade(ctx, from, head, tail) {
 }
 
 function glueStage(ctx) {
-  const glue = ctx.nodes.filter((n) => n.kind === 'compressor' && n.threshold.value !== -18 && n.threshold.value !== -1);
+  const glue = ctx.nodes.filter((n) => n.kind === 'compressor' && n.threshold.value !== -18 && n.threshold.value !== -6);
   if (glue.length === 0) return null;
   assert.equal(glue.length, 1, `${glue.length} glue compressors`);
   const [compressor] = glue;
