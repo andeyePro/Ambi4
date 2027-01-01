@@ -98,10 +98,7 @@ function readBack(sanitised, path, { raw = false } = {}) {
 for (const [path, row] of Object.entries(PARAM_REGISTRY)) {
 
   if (row.kind === 'number') {
-    // `over`: how far past its dial's scale a field is still taken, for the one
-    // voice that reads it there (the acoustic kit's Noise, a balance to 2).
-    const [lo, top] = row.domain;
-    const hi = row.over ?? top;
+    const [lo, hi] = row.domain;
 
     test(`${path}: a mid-domain value round-trips unchanged`, () => {
       const mid = row.integer ? Math.round((lo + hi) / 2) : (lo + hi) / 2;
@@ -111,7 +108,7 @@ for (const [path, row] of Object.entries(PARAM_REGISTRY)) {
         `${path}: mid-domain value ${mid} (domain [${lo}, ${hi}]) must survive sanitiseParams unchanged, got ${got}`);
     });
 
-    test(`${path}: a value above ${hi} clamps to it`, () => {
+    test(`${path}: a value above domain[1] clamps to ${hi}`, () => {
       const over = hi + 1;
       const out = sanitiseParams(partialFor(path, over));
       const got = readBack(out, path);
@@ -356,10 +353,8 @@ test('the page reads every dial\'s hint from the registry, not from a literal of
     'a sculpt or call spec carries its own hint literal — the registry row is the one source');
   // And both editors ask the registry: the knob editor once per dial, the
   // slider editor once per control.
-  assert.ok(/if \(field\) describe\(handle\.el, hint \|\| registryHint\(field\)\);/.test(page),
+  assert.ok(/if \(field\) describe\(handle\.el, registryHint\(field\)\);/.test(page),
     'buildKnobEditor no longer describes every dial from its registry row');
-  // The one other wording, a kit whose Noise is a balance, is from the same place.
-  assert.deepEqual(page.match(/\bhint: (?!registryHint\()[^,}]+/g)?.filter((h) => /noise/i.test(h)) ?? [], []);
   // v0.0.189: the slider editor's Filter/Envelope/Sends controls are one loop
   // (the count of literal call sites that stood in for this is gone with the
   // literals); page-boot's fallback check proves every rendered control's

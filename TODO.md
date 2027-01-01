@@ -125,23 +125,8 @@ History audit and UX brief: tracked privately. Dial plan: `docs/dial-control-pla
 ---
 
 
-## Opened by 27.0 beta 32, 2027-01-01
-- [ ] **The phone's reserve has not been heard on an iPhone** — proved in WebKit on a Mac and in the iOS Simulator, which has no phone's speed, heat or audio hardware. `docs/TESTING.md` has the listening check.
-- [ ] **After Jam or a played key an iPhone is on the direct route**, which can still click when it is busy, until the next Play with Jam off.
-- [ ] **Fewer audio nodes a note, for an iPhone in the background** — WebKit logs each one to the app's process and the page waits for it (`docs/engine-v2-contract.md`, "The phone's reserve"). A wait over three seconds still cuts the music.
-
-## Opened by 27.0 beta 30, 2027-01-01
-- [ ] **Playing at Full still costs 94% of what it did, and no less energy that could be measured.** The aim was half. What is left, 12-Bar Blues on a Mac's WebKit, as a share of one core: the displays 10 points, the audio graph with no note in it 7, the drums 5, the chords 3, the bass 4, the arp 3, the reverb 3. Nothing exact is left that is large, so the next step is the owner's choice: displays at 15 a second on a phone at Full, or Auto stopping at Low there.
-- [!] **A pad's whole note in one worklet kernel** — built and dropped the same day. It nulled at 50 to 120 dB against the browser's own nodes and cost the same as they do (272 against 272 million instructions a second for the blues' chords alone).
-
 ## Opened by the v0.0.319 sweep, 2026-12-18
-- [x] **The kit's full-strength hits are over the peak its browser check allows** — the ceiling was wrong for a struck drum: at velocity 0.7 the snare is 0.8 dB and the hats 2.4 dB louder to an ear than the loudest other kit's, though their peaks are several times higher. The check now holds loudness beside the other kits, and a peak of 0.75.
-- [ ] **The electric piano, drawbar organ and electric guitar open on the exponential attack that made the Double bass click** — `instrumentNote` in `engine-voices.js`. Measured, not heard: the cure is the same `open` and `rise`.
-- [ ] **In a car the chords of 12-Bar Blues are still mostly under the road** — by the model in `tests/mix-balance-drive.mjs` (68 dB(A) of road, music at 76 dB) the polysaw chords stand clear about a fifth of the time and the electric piano's a third, up from none. Louder would put them over the tune on headphones. The model's road is a judgement: needs a listen in the car.
-- [ ] **Phase Music leaves the page 4 to 7 dB quieter than the other genres** — two marimbas and nothing else: their Levels are at the top and their peaks stop the leveller. More would mean squashing the strokes. `tests/genre-measure-drive.mjs` is red on it alone (median 11 dB under the other public genres).
-- [ ] Picking a voice does nothing when its genre has its own settings for that voice, the loaded preset has none, and the voice being left was edited: `applyVoicePick` reads `settings.patches[id][pickedVoice]` after the last patch was cleared, and throws. Found 2026-12-31.
-- [ ] A track of your own on a drum kit gets a general editor, with no Noise, Pitch or Vary: `renderVoiceEditorBuild` looks the voice up by the track's id, not its voice set. Found 2026-12-31.
-- [ ] Without the worklet, and on the kits built from oscillators, a drum's skin drops 3 dB the moment Noise reaches 0: with no stereo noise beside it the panner treats it as mono. Found 2026-12-31.
+- [ ] **The kit's full-strength hits are over the peak its browser check allows** — `tests/band-instruments-drive.mjs` reads 0.71 (kick), 0.55 (snare) and 0.66 (hats) against a 0.26 ceiling. It read the same on beta 25. Find out whether the ceiling is out of date or the drums are too hot before moving either.
 - [ ] Step-grid drawn notes still overlap under swing (the grid draws straight slots; the engine plays them swung).
 - [ ] 7/16 and 11/16 play unswung since v0.0.319 (no eighth inside their short beats): the owner may want sixteenth swing there.
 - [ ] The mono hand-over's 0.5 s (v0.0.317) is too short for texture/call by the 30 dB per 100 ms rule that set steals to 0.75 s.
