@@ -20,10 +20,8 @@
  * the one named and whose dials reach every field the patch sets
  * (new-voice-smoke holds that, and voices-smoke plays each one). A track with
  * no such voice has no host for it, and New… says so rather than offering a
- * door that does nothing — the kit, for one, has no oscillator voice. A host
- * that is a retired voice (retired-voices.js) offers nothing either. Additive's
- * host is a voice made for it, six sines and nothing else: Organ stab adds a
- * key click, and Glass and the Drawbar organ are each more than partials.
+ * door that does nothing — the kit, for one, has no oscillator voice, and
+ * Additive is only the melody's organ.
  *
  * The noise colours are the Coloured noise voice with its weather taken out:
  * no sweep, no gusts, no droplets, the band as wide as it goes, and the bed's
@@ -83,10 +81,10 @@ export const STARTING_PATCHES = deepFreeze({
     engine: 'additive',
     name: 'New additive',
     words: 'The sawtooth again, built from its partials: each a sine at 1/n of the first.',
-    hosts: { melody: 'additive' },
+    hosts: { melody: 'stab' },
     patch: {
       source: { octave: 0 },
-      additive: { p1: 1, p2: 1, p3: 1, p4: 1, p5: 1, p6: 1, stretch: 0 },
+      additive: { p1: 1, p2: 0.5, p3: 0.33, p4: 0.25, p5: 0.2, p6: 0.17, stretch: 0 },
       filter: { ...OPEN_FILTER },
       adsr: { ...HELD },
       sends: { ...PLAIN_ROOM },

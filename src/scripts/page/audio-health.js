@@ -6,7 +6,7 @@
 const WORDS = 'How hard the generator may work. Eco, Low, Med and Full each cap how many notes can sound at once and how often the visuals redraw — the readout under the dial shows both, and Full has no note cap. At a cap, the quietest note already sounding fades early to make room; no note is left out for it. Left across the whole dial (the readout says Auto), or dragged sideways to a narrower span, it watches how busy your device is and picks a level inside that span, naming the one it chose in brackets; set one level to stay on it. A lower level turns the busiest tracks down a little and shortens the longest reverb tails; your own Level and Reverb tail settings are never overwritten, so raising it brings them back.';
 const SLEEP = 'Pick 15 min, 30 min, 1 h, 2 h, or type any number of minutes (1 to 720 — a larger number is held to 720) and Start. While it counts down a chip shows the time left; when it reaches zero a playing piece finishes musically — it resolves and fades — instead of cutting off. Cancel stops the countdown.';
 const ALARM = 'Choose a time of day and Set alarm: the music starts by itself at that time (tomorrow, if the time has already passed today). It only works while this tab stays open and the device is awake — the page asks the screen to stay on where the browser allows. If the browser refuses the automatic start you are told to press Play. Cancel clears it.';
-/** The help texts of other controls, here because they are only read when asked for. */
+/** Two help texts of other controls, here because they are only read when asked for. */
 const STRUCTURE = [
   'How the piece is shaped over time — which sections it moves through and how busy each one is.',
   '',
@@ -25,40 +25,6 @@ const LINK_NAME = [
   'A preset can be called anything you like. The three words are separate: they are worked out from the settings in the link itself, so whoever you send it to sees the same three words, with no account and nothing stored on a server. They name the link; typing them does not open the piece \u2014 the link does.',
   '',
   'That means two things worth knowing. Renaming a preset does not change the words. Changing any setting does — even slightly — so the words you say out loud are the words for the piece as it was when you read them.',
-].join('\n');
-
-const CHORD_LOOP = [
-  'The chord loop the piece keeps coming back to. Leave it empty and the app writes one for you.',
-  '',
-  'Every chord in the loop has a card of its own. Press one to hear it, and the notes it plays are printed on it, so you need not know a chord by its name.',
-  '',
-  'The arrows move a chord through the scale, and the button beside them sets it a step narrower or wider than Complexity plays it (narrower, as played, wider, then round again): how wide a chord gets is Complexity\u2019s call, and the button nudges it either side. Hear the loop plays them all in order.',
-  '',
-  'Chords are written as numbers of the scale, in roman numerals — the same way the built-in styles are written. I is the home chord, IV and V are the two it leans on most.',
-  '',
-  'Unless the genre\u2019s Rules say its chords are as written, every chord is the scale\u2019s own: whether it sounds major or minor comes from the scale, not from how you write it, so i and I are the same chord. A plain numeral is a step narrower than Complexity plays it, a 7 is as played, and a 9 a step wider.',
-  '',
-  'Each scale has one tense, unstable chord, the diminished one (vii in a major key). A chord you write is played as written, that one included; when the app writes or changes the loop itself, or you pick another scale under a genre\u2019s or preset\u2019s own loop, it steps round it. And a ninth that would sit a semitone above the chord\u2019s root is left out, so a wide chord never grinds against the bass.',
-  '',
-  'So "i VI III VII" is a common minor loop, and "I IV V IV" is about as ordinary as music gets.',
-  '',
-  'A loop written in a scale with more notes than the one you pick (a VII, say, in a five-note scale) is parked rather than lost: the cards are put away and the app writes its own loop until you pick a scale that has those chords, when yours comes back.',
-  '',
-  'As written (Genre rules, Chords), a chord is what its symbol says, in the scale or not: a capital numeral is a major chord, a small one minor, b or # before the numeral moves the root a semitone, and the ending names the colour \u2014 bII7, VI7b9, iim7b5, V7sus4. Numerals then count the major scale whatever the mode, the arrows move a chord by a semitone, the menu beside them picks its quality, Complexity does not widen it, and a loop may hold sixteen chords. The other tracks follow each chord\u2019s own notes.',
-  '',
-  'A genre can also make its chords from a song form (Genre rules, Chords: as written, A song form): a twelve-bar blues, say, whose chords come out different each time and always fill the twelve bars. The cards then show the chords the piece opens on.',
-  '',
-  'Voicing, under the cards, is how the loop is played. Now is each chord\u2019s lowest note (root position or turned over once or twice) and how wide it is. Chance is how likely the loop is to change each time round, each section or once a piece: Hold keeps it exactly, Auto lets Reprise decide. Pool is the voicings a change may pick from; empty, the loop changes its own way.',
-].join('\n');
-
-const TRACKS = 'One row per instrument. Its name is a lamp: press it to cycle Off (never plays), Auto (it comes and goes; while it waits its turn, rests stands beside its name) and On (always plays). The menu picks the voice, the level control sets how loud it is, and Edit opens that instrument\u2019s voice editor with all its controls.';
-
-const RECIPE = [
-  'Every rule behind the piece in play, in the order you would set them: the piece, its chords, then each instrument. Nothing here changes the music.',
-  '',
-  'Each instrument starts with what plays; more shows its chances, pools, dials, steps and sound. Press any line and the app opens the control that sets it.',
-  '',
-  'Copy as text takes the whole sheet, folded or not. With it beside you, a Blank slate can be built up by hand into the same piece. A dial showing two ends drifts between them, so a rebuild is the same rules rather than the same notes.',
 ].join('\n');
 
 const ms = (seconds) => `${Math.round((seconds || 0) * 1000)} ms`;
@@ -102,9 +68,6 @@ export function createAudioHealth({ engine, hold }) {
     ALARM,
     STRUCTURE,
     LINK_NAME,
-    CHORD_LOOP,
-    TRACKS,
-    RECIPE,
     /** This page has begun to play. */
     claim() {
       channel?.postMessage(1);

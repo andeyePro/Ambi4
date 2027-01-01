@@ -30,7 +30,6 @@ export const SOURCE_WORDS = Object.freeze({
   'walk-ghost': 'a quiet, damped pluck between two beats of the walking line',
   'walk-triplet': 'one of two quick notes running into the next beat',
   'walk-answer': 'a quick note into the next beat, where the melody left a gap',
-  pattern: 'a step of the bass pattern, which comes round every bar',
   // melody
   motif: 'from the motif',
   lean: 'a dissonant lean off the motif’s note',

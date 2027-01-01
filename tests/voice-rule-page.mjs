@@ -540,14 +540,14 @@ async function check6(ctx) {
 /** [7] Picking a voice explicitly holds the rule (chance -> 0) at that voice. */
 async function check7(ctx) {
   const { win, doc, engine } = ctx;
-  setSelect(win, doc, 'track-voice-melody', 'bell');
+  setSelect(win, doc, 'track-voice-melody', 'tines');
   const ok = await waitUntil(() => {
     const t = engine.getParams().tracks.melody;
-    return t.voice === 'bell' && t.voiceRule && t.voiceRule.chance === 0;
+    return t.voice === 'tines' && t.voiceRule && t.voiceRule.chance === 0;
   }, 3000);
   const t = engine.getParams().tracks.melody;
   record(
-    '[7] picking Bell explicitly holds the rule (voice = \'bell\', voiceRule.chance = 0)',
+    '[7] picking Tines explicitly holds the rule (voice = \'tines\', voiceRule.chance = 0)',
     ok,
     `voice = ${JSON.stringify(t.voice)}, voiceRule = ${JSON.stringify(t.voiceRule)}`
   );

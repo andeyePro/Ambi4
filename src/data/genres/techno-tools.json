@@ -52,22 +52,7 @@
       "perTrack": {
         "pad": { "state": "auto", "voice": "glass", "level": 0.3, "randomness": 0.15 },
         "arp": { "state": "on", "voice": "crystal", "level": 0.38, "randomness": { "min": 0.15, "max": 0.35 } },
-        "melody": {
-          "state": "off", "voice": "pluck", "level": 0.4, "randomness": 0.2,
-          "voiceRule": {
-            "chance": null, "when": "bar", "order": "other",
-            "pool": [
-              { "id": "pluck", "weight": 1 },
-              { "id": "bell", "weight": 1 },
-              { "id": "flute", "weight": 1 },
-              { "id": "keys", "weight": 1 },
-              { "id": "call", "weight": 1 },
-              { "id": "tines", "weight": 1 },
-              { "id": "nylon", "weight": 1 },
-              { "id": "tape", "weight": 1 }
-            ]
-          }
-        },
+        "melody": { "state": "off", "voice": "pluck", "level": 0.4, "randomness": 0.2 },
         "bass": { "state": "on", "voice": "acid", "level": 0.66, "randomness": 0.1 },
         "texture": { "state": "auto", "voice": "colour", "level": { "min": 0.1, "max": 0.22 }, "randomness": 0.3, "autoThreshold": 0.36 },
         "percussion": { "state": "on", "voice": "tick", "level": 0.55, "randomness": 0.18 }

@@ -67,13 +67,6 @@ const SHARE_SCHEMA_FIGURE = 13;
 // 14: a link whose tracks take turns or whose melody has phrases. An older
 // build goes by energy and plays the melody without a form, in silence.
 const SHARE_SCHEMA_TURNS = 14;
-// 15: a link whose bass plays a pattern, whose kit is the drum machine, whose
-// Squelch has an accent, a filter decay or a steepness of its own, or whose
-// genre sweeps its spreads. An older build plays none of them, in silence.
-const SHARE_SCHEMA_PATTERN = 15;
-// 16: a link with the melody on Additive, or a voice rule whose draw is always
-// a change. An older build plays its default voice, or draws by weight, in silence.
-const SHARE_SCHEMA_ADDITIVE = 16;
 /** The stamp the v0.0.171 keys (and a carried genre, v0.0.181) take. */
 const SHARE_SCHEMA_ROUTED = 2;
 
@@ -99,8 +92,6 @@ export function createShareSchema(page) {
     // share handler's own catch turned into a link that silently never
     // arrived on the clipboard. page-boot caught it.
     const defaults = engineDefaults || null;
-    if (/"order":"other"|"(voice|id)":"additive"|"additive":(0\.|[1-9])/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_ADDITIVE;
-    if (/"(pattern":(0\.|1)|squelch":(?!{"decay":0.22,"accent":0,"steep":0}){|spreadShape":"|(voice|id)":"machine"|machine":(0\.|[1-9]))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_PATTERN;
     if (/"(turns":{|phraseForm":"|(plays|leansIn)":(0\.|1))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_TURNS;
     if (/"(loosens":{|(walkingFigure|fromBass)":(0\.|1))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_FIGURE;
     if (/"noise(Type":"[pb]|":({"min":[^}]+"max":)?(1\.|2))/.test(JSON.stringify(carried ?? params))) return SHARE_SCHEMA_NOISE;

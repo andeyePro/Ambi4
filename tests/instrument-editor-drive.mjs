@@ -3,8 +3,7 @@
  *
  *   npm run build && .vibe/measure.sh local drive tests/instrument-editor-drive.mjs
  *
- * Each voice arrives on the melody by a link (the Electric guitar is retired,
- * and no picker has it), at a phone's width and a desktop's: every
+ * Each voice is chosen on the melody at a phone's width and a desktop's: every
  * dial of its section is there under a name, no two dials touch, nothing runs
  * past the edge, and a dial moved by its key moves the ENGINE's value, not only
  * its readout.
@@ -18,15 +17,17 @@ export default async function drive(page) {
       // A boot each: leaving a voice just edited asks a question first.
       await page.goto('about:blank');
       await page.setViewportSize({ width, height });
-      const link = Buffer.from(JSON.stringify({ o: { kind: 'genre', id: 'synthwave', seed: 5 }, d: { tracks: { melody: { voice } } }, v: 1 })).toString('base64url');
-      await page.goto(`${url.split('#')[0]}#p=${link}`, { waitUntil: 'networkidle' });
+      await page.goto(url, { waitUntil: 'networkidle' });
       await page.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
       await page.click('#consent-slot button:has-text("No thanks")', { timeout: 3000 }).catch(() => {});
       await page.click('#tab-advanced');
-      await page.evaluate(() => {
+      await page.evaluate((v) => {
+        const select = document.getElementById('track-voice-melody');
+        select.value = v;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
         const editor = document.getElementById('voice-editor-melody');
         if (!editor || editor.hidden) document.getElementById('voice-edit-toggle-melody').click();
-      });
+      }, voice);
       const field = `${section}.${first}`;
       const found = await page.waitForSelector(`#voice-editor-melody .knob-cell[data-field="${field}"]`, { timeout: 8000 }).then(() => true, () => false);
       if (!found) { problems.push(`${width}: ${voice} drew no ${field}`); continue; }

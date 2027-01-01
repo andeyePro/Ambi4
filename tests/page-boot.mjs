@@ -90,12 +90,6 @@ registerHooks({
     };
   },
 });
-/** A retired voice is on no picker until a track plays it: put its option back, as a piece that has one does. */
-function choosable(select, voice) {
-  const option = select.__stockAll?.find((o) => o.value === voice);
-  if (option && !option.isConnected) select.querySelector('.stock-voices').append(option);
-}
-
 function dropSelectorCaches() {
   for (let i = nwsapiInstances.length - 1; i >= 0; i--) {
     const instance = nwsapiInstances[i].deref();
@@ -2592,7 +2586,6 @@ try {
       const fmCells = () => doc.querySelectorAll('#voice-editor-melody .patch-controls .knob-cell[data-field^="fm."]');
       const fmHeading = () => Array.from(doc.querySelectorAll('#voice-editor-melody .knob-section > .panel-label')).some((el) => el.textContent === 'FM');
       const pick = async (voice) => {
-        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         await openEditor('melody');
@@ -2631,7 +2624,6 @@ try {
       const select = doc.getElementById('track-voice-pad');
       const cells = () => doc.querySelectorAll('#voice-editor-pad .patch-controls .knob-cell[data-field^="additive."]');
       const pick = async (voice) => {
-        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         await openEditor('pad');
@@ -2661,7 +2653,6 @@ try {
       const select = doc.getElementById('track-voice-arp');
       const cells = () => doc.querySelectorAll('#voice-editor-arp .patch-controls .knob-cell[data-field^="modal."]');
       const pick = async (voice) => {
-        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         await openEditor('arp');
@@ -2693,7 +2684,6 @@ try {
       const select = doc.getElementById('track-voice-arp');
       const cells = () => doc.querySelectorAll('#voice-editor-arp .patch-controls .knob-cell[data-field^="pluck."]');
       const pick = async (voice) => {
-        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         await openEditor('arp');
@@ -3439,7 +3429,6 @@ try {
       ).filter((el) => !el.matches('.knob-value') && shown(el, root)).length;
       const freshOpen = async (track, voice) => {
         const select = doc.getElementById(`track-voice-${track}`);
-        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         const editor = doc.getElementById(`voice-editor-${track}`);
@@ -3745,7 +3734,6 @@ try {
         const select = doc.getElementById(`track-voice-${track}`);
         layout[track] = {};
         for (const voice of Object.keys(voicesModule.VOICES[track])) {
-          choosable(select, voice);
           select.value = voice;
           select.dispatchEvent(new window.Event('change', { bubbles: true }));
           const editor = await openEditor(track);
@@ -4099,7 +4087,6 @@ try {
         const select = doc.getElementById(`track-voice-${track}`);
         layout[track] = {};
         for (const voice of Object.keys(voicesModule.VOICES[track])) {
-          choosable(select, voice);
           select.value = voice;
           select.dispatchEvent(new window.Event('change', { bubbles: true }));
           const editor = await openEditor(track);
@@ -4254,7 +4241,7 @@ try {
       // v0.0.64: only the two genres the owner did not criticise are offered.
       // The rest still exist as files — that is what keeps old share links
       // playing — and must not appear in the picker.
-      const PUBLIC = new Set(['synthwave', 'techno-tools', 'blues', 'phase-music', 'acid-house']);
+      const PUBLIC = new Set(['synthwave', 'techno-tools', 'blues', 'phase-music']);
       const HIDDEN = new Set(genres.map((g) => g.slug).filter((s) => !PUBLIC.has(s)));
       const shownButHidden = genres
         .filter((genre) => HIDDEN.has(genre.slug) && values().includes(`g:${genre.slug}`))
@@ -4805,8 +4792,7 @@ try {
                     const carriedMelody = decoded.g && decoded.g.essence && decoded.g.essence.instrumentation
                       && decoded.g.essence.instrumentation.perTrack && decoded.g.essence.instrumentation.perTrack.melody;
                     if (!carriedMelody || carriedMelody.autoThreshold !== 0.9) failures.push(`the carried genre lost its ruled Joins at threshold (${JSON.stringify(carriedMelody && carriedMelody.autoThreshold)})`);
-                    // 16, not the 2 any carried genre takes: this one was made from Synthdrive, whose melody drifts by 'always a change'.
-                    if (decoded.v !== 16) failures.push(`a link carrying a genre that drifts by 'always a change' is stamped ${JSON.stringify(decoded.v)}, not 16`);
+                    if (decoded.v !== 2) failures.push(`a link carrying a genre is stamped ${JSON.stringify(decoded.v)}, not the latest schema`);
                   }
                 }
               }
@@ -5236,7 +5222,6 @@ try {
     for (const [voice, note] of [['warm', 'changed'], ['polysaw', 'set back']]) {
       const select = doc.querySelector('.rules-lineup-row[data-track="pad"] .rules-voice-pick');
       if (!select) { failures.push('rules voice: the pad row has no voice list'); break; }
-      choosable(select, voice);
       select.value = voice;
       select.dispatchEvent(new window.Event('change', { bubbles: true }));
       applyRules(doc);
@@ -6521,18 +6506,17 @@ try {
           if (toggle && editor() && !editor().hidden) toggle.click();
         }
         // Deterministic: the same settings, shared again, is the same name.
-        // (Both shared here: picking Sync lead above left the voice held.)
-        const nameOfShare = async () => {
-          clipboard.text = '';
-          shareButton.click();
-          return (await waitUntil(() => clipboard.text.includes('#')))
-            ? shareNameModule.shareNameFor(clipboard.text.slice(clipboard.text.indexOf('#') + 1), SHARE_POOL)
-            : '';
-        };
-        const firstName = await nameOfShare();
-        const secondName = await nameOfShare();
-        if (!firstName || secondName !== firstName) {
-          failures.push(`sharing the same settings twice named "${firstName}" then "${secondName}"`);
+        clipboard.text = '';
+        shareButton.click();
+        const again = await waitUntil(() => clipboard.text.includes('#'));
+        const secondName = again
+          ? shareNameModule.shareNameFor(
+              clipboard.text.slice(clipboard.text.indexOf('#') + 1),
+              SHARE_POOL
+            )
+          : '';
+        if (secondName !== expected) {
+          failures.push(`sharing the same settings twice named "${expected}" then "${secondName}"`);
         }
         // A name the user has typed is theirs — Share must not overwrite it.
         nameBox.value = 'My own name';
@@ -7032,7 +7016,7 @@ try {
         failures.push('New…: the Synth door lists no Subtractive');
       } else {
         const additive = chooser().querySelector('button[data-start="additive"]');
-        if (!additive || additive.disabled) failures.push('New…: Additive should be offered on the melody');
+        if (!additive || additive.disabled) failures.push('New…: Additive should be offered on the melody (Organ stab plays it)');
         subtractive.click();
         const landed = await until(() => {
           const p = params();

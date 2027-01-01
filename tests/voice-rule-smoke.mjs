@@ -219,7 +219,6 @@ test('Synthwave: the same melody with no rule wanders at Randomness 1 (the old l
   const params = compileGenre(synthwave, { rng: seededRng(11) });
   params.tracks.melody.state = 'on';
   params.tracks.melody.randomness = 1;
-  delete params.tracks.melody.voiceRule; // the genre's own
   const { voices } = await play(params, 11, 64);
   assert.ok(new Set(voices).size > 1, 'with no rule and Randomness 1 the wander should have moved the melody at least once in 64 bars');
 }));
@@ -236,19 +235,6 @@ test('Chance 1 each bar draws only from the pool, never Organ stab', () => hidde
   assert.ok(seen.has('keys') && seen.has('tines'), `both pool voices should sound over 32 bars: ${[...seen]}`);
   assert.ok(![...seen].includes('stab'), 'Organ stab is out of the pool and must never sound');
   assert.ok([...seen].every((v) => v === 'keys' || v === 'tines'), `a voice outside the pool sounded: ${[...seen]}`);
-}));
-
-test('Always a change never draws the voice playing, and keeps to its weights', () => hiddenTab(async () => {
-  const params = compileGenre(synthwave, { rng: seededRng(5) });
-  params.tracks.melody.state = 'on';
-  params.tracks.melody.voiceRule = {
-    chance: 1, when: 'bar', order: 'other',
-    pool: [{ id: 'keys', weight: 1 }, { id: 'tines', weight: 1 }, { id: 'bell', weight: 9 }],
-  };
-  const { voices } = await play(params, 5, 64);
-  voices.slice(1).forEach((v, i) => assert.notEqual(v, voices[i], `bar ${i + 1} stayed on ${v}`));
-  const count = (id) => voices.filter((v) => v === id).length;
-  assert.ok(count('bell') > count('keys') && count('bell') > count('tines'), 'Bell, weighted nine, leads');
 }));
 
 test('In turn steps down the pool in order, each bar', () => hiddenTab(async () => {
@@ -286,7 +272,6 @@ test('Next (a fresh compile at a new seed) keeps a held rule when the page carri
 test('a legacy blend (voiceWeights, no rule) still draws per section from its weights', () => hiddenTab(async () => {
   const params = compileGenre(synthwave, { rng: seededRng(3) });
   params.tracks.melody.state = 'on';
-  delete params.tracks.melody.voiceRule; // the genre's own
   params.tracks.melody.voiceWeights = { keys: 1, tines: 1 };
   const { voices } = await play(params, 3, 48);
   assert.ok([...new Set(voices)].every((v) => v === 'keys' || v === 'tines'), `a blend voice outside the weights sounded: ${[...new Set(voices)]}`);
@@ -294,8 +279,8 @@ test('a legacy blend (voiceWeights, no rule) still draws per section from its we
 
 test('getParams: a rule reads back as set, and a track without one carries no key (stored pieces byte-equal)', () => {
   const engine = createEngine(compileGenre(synthwave, { rng: seededRng(2) }), { rng: seededRng(2) });
-  assert.equal(engine.getParams().tracks.melody.voiceRule.order, 'other', 'the genre\'s own rule reads back');
-  engine.setParams({ tracks: { melody: { voiceRule: { chance: 0, order: 'weight', pool: ['keys'] } } } });
+  assert.equal('voiceRule' in engine.getParams().tracks.melody, false);
+  engine.setParams({ tracks: { melody: { voiceRule: { chance: 0, pool: ['keys'] } } } });
   assert.deepEqual(engine.getParams().tracks.melody.voiceRule, { chance: 0, when: 'bar', pool: [{ id: 'keys', weight: 1 }], order: 'weight' });
   assert.equal('voiceRule' in engine.getParams().tracks.pad, false);
 });

@@ -45,7 +45,7 @@
  * see would be caught rather than waved through.
  */
 const PROBE = async (voicesUrl, finderUrl, registryUrl, matchUrl) => {
-  const { VOICES, prepareVoices, preparePulseOscillator } = await import(voicesUrl);
+  const { VOICES } = await import(voicesUrl);
   const { SOUND_WORDS, moveValue } = (await import(finderUrl)).soundFinder; // shipped inside the track editor's file
   const { PARAM_REGISTRY } = await import(registryUrl);
   // v0.0.237: seeded, and read from the moment the note is PLAYED. Run for
@@ -66,21 +66,16 @@ const PROBE = async (voicesUrl, finderUrl, registryUrl, matchUrl) => {
   // renderer failing rather than the voice. It is rendered again and
   // counted; a second failure is an error, never a row measured on nothing.
   let rerenders = 0;
-  const render = async (set, id, patch, tries = 2) => {
-    const voice = VOICES[set][id];
+  const render = async (voice, patch, tries = 2) => {
     const ctx = new OfflineAudioContext(1, SR * RENDER, SR);
     const bus = ctx.createGain();
     bus.connect(ctx.destination);
-    // The Double bass and Pulse bass play on an AudioWorklet: without it they
-    // are measured on a stand-in the listener never hears.
-    await prepareVoices(ctx, { [set]: { state: 'on', voice: id } });
-    await preparePulseOscillator(ctx);
     M.withSeededRandom(() => voice.play(ctx, bus, NOTE, patch));
     const raw = (await ctx.startRendering()).getChannelData(0);
     if (raw.some((x) => !Number.isFinite(x)) || !raw.some((x) => x !== 0)) {
       if (tries <= 1) throw new Error('sound-finder-render: a render came back silent or non-finite twice');
       rerenders += 1;
-      return render(set, id, patch, tries - 1);
+      return render(voice, patch, tries - 1);
     }
     // Every window below is measured from the moment the note is played. A
     // COPY: under node-web-audio-api the channel data is native memory that a
@@ -274,8 +269,7 @@ const PROBE = async (voicesUrl, finderUrl, registryUrl, matchUrl) => {
   };
   const rows = [];
   for (const entry of SOUND_WORDS) {
-    // `or` is the row that answers once the first voice is retired: held too.
-    for (const [set, spec] of Object.entries(entry.sets).flatMap(([set, own]) => [[set, own], ...(own.or ? [[set, own.or]] : [])])) {
+    for (const [set, spec] of Object.entries(entry.sets)) {
       const voice = VOICES[set][spec.voice];
       const base = JSON.parse(JSON.stringify(voice.defaults));
       const moved = JSON.parse(JSON.stringify(voice.defaults));
@@ -289,8 +283,8 @@ const PROBE = async (voicesUrl, finderUrl, registryUrl, matchUrl) => {
         if (!moved[section]) moved[section] = {};
         moved[section][key] = moveValue(moved[section][key], m.direction, row.domain);
       }
-      const a = await render(set, spec.voice, base);
-      const b = await render(set, spec.voice, moved);
+      const a = await render(voice, base);
+      const b = await render(voice, moved);
       const steady = steadyWindow(a);
       const fa = features(a, steady);
       const fb = features(b, steady);

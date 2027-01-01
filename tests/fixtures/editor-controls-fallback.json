@@ -3816,39 +3816,6 @@
     "unit": "%"
    },
    {
-    "field": "squelch.decay",
-    "label": "Filter decay",
-    "kind": "range",
-    "range": [
-     "0",
-     "1",
-     "0.001"
-    ],
-    "unit": "%"
-   },
-   {
-    "field": "squelch.accent",
-    "label": "Accent",
-    "kind": "range",
-    "range": [
-     "0",
-     "1",
-     "0.01"
-    ],
-    "unit": "%"
-   },
-   {
-    "field": "squelch.steep",
-    "label": "Steepness",
-    "kind": "range",
-    "range": [
-     "0",
-     "1",
-     "0.01"
-    ],
-    "unit": "%"
-   },
-   {
     "field": "filter.type",
     "label": "Type",
     "kind": "select",

@@ -16,9 +16,8 @@ export { finderApi as soundFinder, sampleMatchApi as sampleMatch };
 
 const PLUCK_DIALS = [['damping', 'Damping'], ['brightness', 'Brightness'], ['position', 'Position'], ['finger', 'Finger']];
 const STRIKE_DIALS = [['vary', 'Vary'], ['bury', 'Bury'], ['buzz', 'Buzz']];
-const SQUELCH_DIALS = [['decay', 'Filter decay'], ['accent', 'Accent'], ['steep', 'Steepness']];
 /** The sections that say how a string is plucked and a kit is hit. */
-const PLAYED_SECTIONS = [['pluck', 'Plucked string', PLUCK_DIALS], ['strike', 'How it is hit', STRIKE_DIALS], ['squelch', 'Squelch', SQUELCH_DIALS]];
+const PLAYED_SECTIONS = [['pluck', 'Plucked string', PLUCK_DIALS], ['strike', 'How it is hit', STRIKE_DIALS]];
 /** The drum a dial acts on, as a test of its lane: any kick has a beater, only the snare rattles. */
 const ONE_DRUM = { 'strike.bury': (lane) => lane.kind === 'low', 'strike.buzz': (lane) => lane.key === 'mid' };
 /**
@@ -4658,7 +4657,7 @@ export function createTrackEditor(page) {
       },
     });
 
-    // v0.0.217 — the phase process (phase shifting): a second copy of
+    // v0.0.217 — the phase process (Reich's Piano Phase): a second copy of
     // the arp's own figure, this many percent slower, drifting out of step
     // one note at a time and back into unison. Independent of Auto/Manual:
     // it is a process applied to whatever figure is playing, so it sits
@@ -7159,9 +7158,7 @@ export function createTrackEditor(page) {
       return mine ? mine.id : stockVoiceKey(voiceSetOf(track), voiceId);
     };
     const syncHideVoice = () => {
-      // A retired voice leaves the list by itself once the track moves on.
-      hideVoice.hidden = page.hiddenPrefs.voices.includes(hideKey())
-        || (!currentMine() && page.engineModule.isRetiredVoice(voiceSetOf(track), voiceId));
+      hideVoice.hidden = page.hiddenPrefs.voices.includes(hideKey());
     };
     syncHideVoice();
     hideVoice.addEventListener('click', () => {
@@ -7229,16 +7226,14 @@ export function createTrackEditor(page) {
           const live = resolveTrackPatch(track, voice);
           if (live && live.filter && !filterDialLive(live.filter.type, key)) return false;
         }
-        if (['fm', 'additive', 'modal', 'pluck', 'strike', 'squelch', 'pulse'].includes(section) || INSTRUMENT_WORDS[section]) return !!(entry.defaults && entry.defaults[section] && key in entry.defaults[section]);
+        if (['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse'].includes(section) || INSTRUMENT_WORDS[section]) return !!(entry.defaults && entry.defaults[section] && key in entry.defaults[section]);
         if (section === 'source' && !['osc1', 'osc2', 'shape1', 'shape2', 'mix', 'detune', 'octave'].includes(key)) {
           return !!(entry.defaults && entry.defaults.source && key in entry.defaults.source);
         }
         return true;
       };
       const readWords = () => {
-        found = picked.size ? finderApi.findSound([...picked], voiceSetOf(track), {
-          exposes, offered: (id) => !page.engineModule.isRetiredVoice(voiceSetOf(track), id),
-        }) : null;
+        found = picked.size ? finderApi.findSound([...picked], voiceSetOf(track), { exposes }) : null;
         for (const el of chips.querySelectorAll('.ve-finder-word')) {
           el.setAttribute('aria-pressed', String(picked.has(el.dataset.word)));
         }
@@ -7504,8 +7499,7 @@ export function createTrackEditor(page) {
               fields: sampleMatchApi.searchFieldsFor(kitJob.baseline, registry, (field) => fieldExposed(voiceId, field) && drawnFor(field, track, lane), { allow: ['source.pitch'] }),
             }]
             : Object.entries(set)
-            .filter(([id]) => id === voiceId || !(hidden.has(stockVoiceKey(voiceSetOf(track), id))
-              || page.engineModule.isRetiredVoice(voiceSetOf(track), id)))
+            .filter(([id]) => !hidden.has(stockVoiceKey(voiceSetOf(track), id)) || id === voiceId)
             .map(([id, entry]) => ({
               id,
               label: voiceLabel(track, id),
@@ -7870,8 +7864,8 @@ export function createTrackEditor(page) {
     const hint = document.createElement('p');
     hint.className = 'hint';
     hint.textContent =
-      'The voices a redraw may pick from. By weight draws by these weights, '
-      + 'and may keep the one playing; always a change never does; in turn steps down the list. Voice chance in the '
+      'The voices a redraw may pick from. By weight draws one of the others '
+      + 'by these weights; in turn steps down the list. Voice chance in the '
       + 'editor says how often; 0 holds what you picked.';
     panel.append(hint);
     const list = document.createElement('div');
@@ -7953,7 +7947,7 @@ export function createTrackEditor(page) {
     orderRow.className = 'blend-order';
     orderRow.setAttribute('role', 'radiogroup');
     orderRow.setAttribute('aria-label', 'Draw order');
-    for (const [value, text] of [['weight', 'By weight'], ['other', 'By weight, always a change'], ['turn', 'In turn']]) {
+    for (const [value, text] of [['weight', 'By weight'], ['turn', 'In turn']]) {
       const lab = document.createElement('label');
       const radio = document.createElement('input');
       radio.type = 'radio';

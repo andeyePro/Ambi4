@@ -52,7 +52,7 @@ export function poolSummary(pool, order, labelOf = (id) => id, words = {}) {
     const w = Number(entry.weight);
     return Number.isFinite(w) && w !== 1 && order !== 'turn' ? `${labelOf(entry.id)} ×${Math.round(w)}` : labelOf(entry.id);
   });
-  return `${names.join(' › ')} · ${order === 'turn' ? 'in turn' : order === 'other' ? 'by weight, always a change' : 'by weight'}`;
+  return `${names.join(' › ')} · ${order === 'turn' ? 'in turn' : 'by weight'}`;
 }
 
 /** A chance as a word: Hold, Auto (follows Randomness) or a percentage. */

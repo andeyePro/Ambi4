@@ -161,8 +161,7 @@ export function createGenreRules(page) {
   }
 
   // The bass's Walk and what its walked chords do (walking-bass.js).
-  const WALKING_FIELDS = Object.freeze(['walking', 'walkingFigure', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens',
-    'pattern', 'patternNotes', 'patternOctaves', 'patternColour', 'patternAccents', 'patternSlides', 'patternChanges']);
+  const WALKING_FIELDS = Object.freeze(['walking', 'walkingFigure', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
   // The melody's bars left free, and the most of them.
   const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1, fromBass: 1, leansIn: 1 });
   const PAD_FEEL = Object.freeze({ strum: 120 });
@@ -172,7 +171,7 @@ export function createGenreRules(page) {
   const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL), pad: Object.keys(PAD_FEEL) });
   // The Line-up row keys the Rules form models; everything else in a row
   // is carried through it as `extra`.
-  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'plays', 'entersAt', 'sitsOut', 'spreadSteps', 'spreadShape', 'densityScale', 'stabs', 'scaleCents', 'phraseForm', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL), ...Object.keys(PAD_FEEL)]);
+  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'plays', 'entersAt', 'sitsOut', 'spreadSteps', 'densityScale', 'stabs', 'scaleCents', 'phraseForm', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL), ...Object.keys(PAD_FEEL)]);
   // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
   // compiler's non-groove density tracks (the bass and the kit follow
   // their grooves; the pad has no event rate).
@@ -257,8 +256,6 @@ export function createGenreRules(page) {
   function voiceRows(parent, id, spec) {
     const track = page.TRACK_LABELS[id] || id;
     const bank = VOICE_LABELS[voiceSetOf(id)] || {};
-    // A retired voice stays on the row that has it and is offered by no other.
-    const offered = Object.keys(bank).filter((vid) => !page.engineModule.isRetiredVoice(voiceSetOf(id), vid));
     const labelOf = (vid) => bank[vid] || vid;
     const touch = () => { page.rulesModelDirty = true; spec.voicesEdited = true; };
     const box = document.createElement('div');
@@ -283,7 +280,7 @@ export function createGenreRules(page) {
       const pick = document.createElement('select');
       pick.className = 'rule-chip rules-voice-pick';
       pick.setAttribute('aria-label', `${track}: voice ${i + 1}`);
-      for (const vid of [...new Set([...offered, entry.value])]) {
+      for (const vid of [...new Set([...Object.keys(bank), entry.value])]) {
         const opt = document.createElement('option');
         opt.value = vid;
         opt.textContent = labelOf(vid);
@@ -338,7 +335,7 @@ export function createGenreRules(page) {
     }
     // The next voice not listed yet; one that only plays when asked for
     // (page.isOptInVoice) is never the one offered first.
-    const unused = offered.filter((vid) => !spec.voices.some((row) => row.value === vid));
+    const unused = Object.keys(bank).filter((vid) => !spec.voices.some((row) => row.value === vid));
     const spare = unused.find((vid) => !page.isOptInVoice(id, vid)) || unused[0];
     if (spare) {
       box.append(rulesButton('+ voice', `Add a voice the ${track} may play`, () => {
@@ -458,7 +455,6 @@ export function createGenreRules(page) {
           plays: Number.isFinite(spec.plays) ? spec.plays : null,
           sitsOut: Number.isFinite(spec.sitsOut) ? spec.sitsOut : null,
           spreadSteps: Number.isFinite(spec.spreadSteps) ? spec.spreadSteps : null,
-          spreadShape: typeof spec.spreadShape === 'string' ? spec.spreadShape : null,
           // Rebuild gaps: the track's share of the density. null is none
           // written — the dial shows 1, the compiler's own reading.
           densityScale: Number.isFinite(spec.densityScale) ? spec.densityScale : null,
@@ -1006,11 +1002,8 @@ export function createGenreRules(page) {
       const stabs = m.perTrack.pad.stabs;
       rulesFold(lineupMore, 'stabs', `Chord rhythm: ${stabs.length ? `the pad strikes its chords in ${stabs.length === 1 ? 'one bar' : `${stabs.length} bars, in turn`}` : 'none, so the pad holds each chord'}`, renderChordRhythm);
       const stepping = TRACK_IDS_BUILTIN.filter((id) => m.perTrack[id].spreadSteps > 0);
-      const spreadWords = stepping.map((id) => `${page.TRACK_LABELS[id]}, ${SPREAD_SHAPES.find(([value]) => value === (m.perTrack[id].spreadShape || ''))?.[2] ?? 'jump'} every ${m.perTrack[id].spreadSteps} bars`);
-      rulesFold(lineupMore, 'steps', `Spreads: ${stepping.length ? spreadWords.join('; ') : 'every one drifts'}`, renderSpreadSteps);
+      rulesFold(lineupMore, 'steps', `Spreads: ${stepping.length ? `${stepping.map((id) => page.TRACK_LABELS[id]).join(', ')} jump${stepping.length === 1 ? 's' : ''} to new values` : 'every one drifts'}`, renderSpreadSteps);
       rulesFold(lineupMore, 'walking', 'Walking bass: a figure to keep to, slides, skips and a player\u2019s own turns, where Walk is above 0', renderWalkingBass);
-      const { pattern, patternNotes } = m.perTrack.bass;
-      rulesFold(lineupMore, 'pattern', `Bass pattern: ${pattern > 0 ? `one bar of sixteenths, ${Math.max(1, Math.round((patternNotes ?? 0) * 16))} of them sounding, that comes round again` : 'none, so the bass plays its groove'}`, renderBassPattern);
     }
     // The mood, beside Save genre: where the picker groups the genre.
     const mood = document.getElementById('genre-rules-mood');
@@ -1035,39 +1028,16 @@ export function createGenreRules(page) {
     }
   }
 
-  /** What a track's spreads do in the bars they are given: the value, the choice, and the words of the fold. */
-  const SPREAD_SHAPES = [['', 'jump at the end', 'jump'], ['rise', 'climb, then start again', 'climb'], ['fall', 'fall, then start again', 'fall'], ['swell', 'climb, then come back', 'climb and come back'], ['cycle', 'go round like a wave', 'go round']];
-
-  /** How long each track's spreads take, and what they do, instead of drifting. */
+  /** How often each track's spreads jump to a new value, instead of drifting. */
   function renderSpreadSteps(box) {
     const dials = document.createElement('div');
     dials.className = 'rules-row';
     for (const id of TRACK_IDS_BUILTIN) {
       const spec = page.rulesModel.perTrack[id];
-      const shape = document.createElement('select');
-      rulesSpanDial(dials, `essence.perTrack.${id}.spreadSteps`, spanOf(spec.spreadSteps ?? 0), (pair) => { spec.spreadSteps = Math.round(pair[0]); shape.hidden = !(spec.spreadSteps > 0); }, {
-        label: page.TRACK_LABELS[id], min: 0, max: 32, step: 1, span: false, format: (v) => (v ? `${v} bar${v === 1 ? '' : 's'}` : 'drifts'),
-        hint: 'How many bars this track\u2019s spread dials take. They stand still that long and then jump to a new value from anywhere in their spread, unless the list beside this says they climb, fall or come back. At 0 they drift gently instead.',
+      rulesSpanDial(dials, `essence.perTrack.${id}.spreadSteps`, spanOf(spec.spreadSteps ?? 0), (pair) => { spec.spreadSteps = Math.round(pair[0]); }, {
+        label: page.TRACK_LABELS[id], min: 0, max: 16, step: 1, span: false, format: (v) => (v ? `${v} bar${v === 1 ? '' : 's'}` : 'drifts'),
+        hint: 'How many bars each of this track\u2019s spread dials stands still before it jumps to a new value from anywhere in its spread. At 0 they drift gently instead.',
       });
-      shape.className = 'rule-chip';
-      shape.id = `genre-rules-spread-shape-${id}`;
-      shape.hidden = !(spec.spreadSteps > 0);
-      const title = `${page.TRACK_LABELS[id]}: what its spreads do in those bars`;
-      shape.setAttribute('aria-label', title);
-      for (const [value, words] of SPREAD_SHAPES) {
-        const opt = document.createElement('option');
-        opt.value = value;
-        opt.textContent = words;
-        shape.append(opt);
-      }
-      shape.value = spec.spreadShape || '';
-      describe(shape, `${title}. Every dial of the track that has a spread goes together, so a cutoff, a resonance and a decay open at once.`);
-      shape.addEventListener('change', () => {
-        page.rulesModelDirty = true;
-        spec.spreadShape = shape.value || null;
-        renderRulesUI();
-      });
-      dials.append(shape);
     }
     box.append(dials);
   }
@@ -1176,22 +1146,6 @@ export function createGenreRules(page) {
       label: 'Triplets',
       hint: 'How often two quick notes run from one beat into the next. A Swing near 66 makes them even triplets. Heard only where the bass walks.',
     });
-  }
-
-  /** What the bass pattern is made of. */
-  function renderBassPattern(box) {
-    const dials = document.createElement('div');
-    dials.className = 'rules-dials';
-    box.append(dials);
-    for (const [key, label, hint] of [
-      ['pattern', 'Pattern', 'How much of the piece the bass plays a pattern: one bar of sixteenths, made once for each piece, that comes round again and again. It takes the place of the bass\u2019s groove. At 0 there is none.'],
-      ['patternNotes', 'Notes', 'How many of the sixteen steps sound. The rest are silent. The first always sounds, on the chord\u2019s root.'],
-      ['patternOctaves', 'Octave jumps', 'How many of the notes after the first jump up an octave.'],
-      ['patternColour', 'Colour', 'How many are neither the root nor its octave. A pattern has two such notes, from the scale, and the darker are the likelier: a flat second, a minor third, a flat seventh.'],
-      ['patternAccents', 'Accents', 'How many are played hard. What that does besides being louder is the voice\u2019s own: Squelch has an Accent dial.'],
-      ['patternSlides', 'Slides', 'How many run into the next note without a gap, bending to its pitch. Glide, in the bass\u2019s own panel, is how long the bend takes.'],
-      ['patternChanges', 'Changes', 'The chance, every four bars, that a step or two of the pattern is different from then on. At 0 it never changes.'],
-    ]) walkingDial(dials, key, { label, hint });
   }
 
   /** The arp's process, in words. */
@@ -1753,14 +1707,13 @@ export function createGenreRules(page) {
     drawFormChart();
   }
 
-  const maskHitAt = (mask, i) => /[xXo]/.test(mask[i]);
-  // Pressed, a step goes from rest to hit and back; where a hit can be long, by way of that.
-  const toggleMaskAt = (mask, i, long = false) =>
-    mask.slice(0, i) + (!maskHitAt(mask, i) ? 'x' : long && mask[i] !== 'o' ? 'o' : '-') + mask.slice(i + 1);
+  const maskHitAt = (mask, i) => /[xX]/.test(mask[i]);
+  const toggleMaskAt = (mask, i) =>
+    mask.slice(0, i) + (maskHitAt(mask, i) ? '-' : 'x') + mask.slice(i + 1);
   const resizeMask = (mask, len) =>
     (mask.length >= len ? mask.slice(0, len) : mask + '-'.repeat(len - mask.length));
 
-  function maskStrip(mask, title, onToggle, { long = false } = {}) {
+  function maskStrip(mask, title, onToggle) {
     const strip = document.createElement('span');
     strip.className = 'rule-strip';
     if (title) strip.setAttribute('aria-label', title);
@@ -1769,11 +1722,8 @@ export function createGenreRules(page) {
       cell.type = 'button';
       cell.className = 'rule-step';
       if (i % 4 === 0) cell.classList.add('rule-step-beat');
-      cell.setAttribute('aria-pressed', String(/[xXo]/.test(ch)));
-      if (ch === 'o') cell.classList.add('rule-step-long');
-      const stepTitle = long
-        ? `Step ${i + 1}: ${ch === 'o' ? 'open, rings into the next step. Press to rest' : /[xX]/.test(ch) ? 'a hit. Press to open it' : 'a rest. Press to hit'}`
-        : `Step ${i + 1} — press to ${/[xX]/.test(ch) ? 'rest' : 'hit'}`;
+      cell.setAttribute('aria-pressed', String(/[xX]/.test(ch)));
+      const stepTitle = `Step ${i + 1} — press to ${/[xX]/.test(ch) ? 'rest' : 'hit'}`;
       describe(cell, stepTitle);
       cell.setAttribute('aria-label', stepTitle);
       cell.addEventListener('click', () => {
@@ -1952,8 +1902,8 @@ export function createGenreRules(page) {
             row.append(label);
             if (typeof groove[lane] === 'string') {
               row.append(maskStrip(groove[lane], `Pattern ${gi + 1}, ${lane} lane`, (i) => {
-                groove[lane] = toggleMaskAt(groove[lane], i, lane === 'high');
-              }, { long: lane === 'high' }));
+                groove[lane] = toggleMaskAt(groove[lane], i);
+              }));
               row.append(rulesButton('×', `Remove the ${lane} lane from pattern ${gi + 1}`, () => {
                 delete groove[lane];
                 if (!Object.keys(groove).length) m.grooves.splice(gi, 1);
@@ -2084,7 +2034,6 @@ export function createGenreRules(page) {
         if (Number.isFinite(spec.plays)) out.plays = spec.plays;
         if (Number.isFinite(spec.sitsOut)) out.sitsOut = spec.sitsOut;
         if (spec.spreadSteps > 0) out.spreadSteps = spec.spreadSteps;
-        if (spec.spreadSteps > 0 && spec.spreadShape) out.spreadShape = spec.spreadShape;
         if (Number.isFinite(spec.densityScale)) out.densityScale = spec.densityScale;
         if (id === 'pad' && spec.stabs?.some((mask) => /x/i.test(mask))) out.stabs = spec.stabs.slice();
         if (id === 'melody' && spec.scaleCents?.length) out.scaleCents = spec.scaleCents.slice();
@@ -2228,8 +2177,8 @@ export function createGenreRules(page) {
         return `Kit lines are "low: x---", "mid: …" or "high: …" — not "${groove.INVALID}"`;
       }
       for (const lane of ['low', 'mid', 'high']) {
-        if (groove[lane] !== undefined && !/^[xo-]{4,32}$/.test(groove[lane])) {
-          return `Kit patterns use only x, o and - (4 to 32 steps): "${groove[lane]}"`;
+        if (groove[lane] !== undefined && !/^[x-]{4,32}$/.test(groove[lane])) {
+          return `Kit patterns use only x and - (4 to 32 steps): "${groove[lane]}"`;
         }
       }
     }

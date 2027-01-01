@@ -292,8 +292,6 @@ const arcEnergies = (params, complexity = params.complexity) => {
     (_, bar) => engineModule.ladderEnergy(engineModule.sectionAtBar(arc, bar).intensity, complexity));
 };
 
-const byTurns = new Set();
-
 test('open question 50: every Auto track a stock genre leaves at the floor rung joins somewhere in its drawn arc', () => {
   const never = [];
   let checked = 0;
@@ -306,9 +304,6 @@ test('open question 50: every Auto track a stock genre leaves at the floor rung 
         // A rung the genre wrote itself is its word (Machine Tools' texture
         // waits for a build, kept exactly as it was without the owner).
         if (spec.state !== 'auto' || spec.autoThreshold !== undefined) continue;
-        // A track with Plays comes and goes by turns, whatever the energy; the
-        // next test listens for it in the engine instead.
-        if (spec.plays) { byTurns.add(`${genre.slug} ${name}`); continue; }
         checked += 1;
         const rung = rungOf(params, name);
         if (!energies.some((e) => e >= rung)) never.push(`${genre.slug}#${seed} ${name} (${params.structure})`);
@@ -350,8 +345,9 @@ test('open question 50: the lowered rung only reaches the top quarter of the swi
   }
 });
 
-const playGenre = async (slug, want, bars, seed = 1) => {
+const playGenre = async (slug, want, bars) => {
   const genre = stockGenres.find((g) => g.slug === slug);
+  let seed = 1;
   let params = compiled(genre, seed);
   while (!want(params) && seed < 400) params = compiled(genre, ++seed);
   assert.ok(want(params), `${slug}: no seed drew the case`);
@@ -373,20 +369,6 @@ test('open question 50: Minimalism\'s Auto percussion plays inside 96 bars', () 
 test('open question 50: under a Drone, Deep House\'s Auto arp plays inside 48 bars', () => hiddenTab(async () => {
   const { notes, seed } = await playGenre('deep-house', (p) => p.structure === 'drone', 48);
   assert.ok((notes.arp || 0) > 0, `deep-house#${seed} (drone): no arp note in 48 bars (${JSON.stringify(notes)})`);
-}));
-
-test('every Auto track a stock genre gives a Plays is heard inside 64 bars', () => hiddenTab(async () => {
-  assert.ok(byTurns.size >= 4, `only ${byTurns.size} tracks with Plays`);
-  const slugs = new Set([...byTurns].map((key) => key.split(' ')[0]));
-  for (const slug of slugs) {
-    for (const seed of [1, 2, 3]) {
-      const { notes } = await playGenre(slug, () => true, 64, seed);
-      for (const key of byTurns) {
-        const [of, name] = key.split(' ');
-        if (of === slug) assert.ok((notes[name] || 0) > 0, `${slug}#${seed}: no ${name} note in 64 bars (${JSON.stringify(notes)})`);
-      }
-    }
-  }
 }));
 
 let failures = 0;

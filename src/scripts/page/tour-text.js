@@ -144,13 +144,13 @@ export const LESSON_CHAPTERS = [
   },
   {
     engine: 'additive',
-    track: 'pad',
-    voice: 'glass',
+    track: 'melody',
+    voice: 'stab',
     label: 'Additive in three moves',
     steps: [
       {
         target: '.patch-controls .knob-cell[data-field="additive.p1"]',
-        text: 'An additive voice is built up from partials, each a sine at its own level, the way an organ stacks drawbars. P1 is the fundamental, the note itself. Drag it down and the note thins to its overtones alone; drag it back up and the body returns. Nothing is taken away here, only added.',
+        text: 'An additive voice is built up from partials, each a sine at its own level, the way an organ stacks drawbars. P1 is the fundamental, the note itself. Drag it down and the note thins to its overtones alone; drag it back up and the body returns. Nothing is filtered here, only added.',
       },
       {
         target: '.patch-controls .knob-cell[data-field="additive.p3"]',
@@ -158,7 +158,7 @@ export const LESSON_CHAPTERS = [
       },
       {
         target: '.patch-controls .knob-cell[data-field="additive.stretch"]',
-        text: 'Stretch pulls the upper partials off the harmonic series. At zero they sit in tune, or nearly, and the tone reads as one note; drag right and they go sharp, and the sound turns bell-like and shimmering; drag left and it goes flat and dull. Real bells and bars are stretched, which is why they ring rather than hum.',
+        text: 'Stretch pulls the upper partials off the harmonic series. At zero they sit in tune and the tone reads as one note; drag right and they go sharp, and the sound turns bell-like and shimmering; drag left and it goes flat and dull. Real bells and bars are stretched, which is why they ring rather than hum.',
       },
     ],
   },
@@ -264,7 +264,7 @@ export const RULE_CHAPTERS = [
       },
       {
         target: '#voice-editor-melody .ve-header .ve-engine',
-        text: 'The engine chip names how this voice makes its sound, and the dials below show that engine\'s section. Pick another voice in the track\'s voice list to meet the others: FM (Bell), Plucked string, Pulse (Sync lead), partials on the Pad\'s Glass, and Modal on the Texture\'s Chimes. Each brings its own section of dials. Press the chip for a short lesson.',
+        text: 'The engine chip names how this voice makes its sound, and the dials below show that engine\'s section. Pick another voice in the track\'s voice list to meet the others: FM (Bell), Additive (Organ stab), Plucked string, Pulse (Sync lead), and Modal on the Texture\'s Chimes. Each brings its own section of dials. Press the chip for a short lesson.',
       },
       {
         target: '#voice-editor-melody .patch-controls .knob-cell[data-field="filter.type"]',
