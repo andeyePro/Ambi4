@@ -12,6 +12,10 @@
   - The lead is a little quieter beside the arp.
   - A link that uses any of this tells an older version it is newer. The frozen sound digest of 12-Bar Blues moved on purpose. No other genre or preset changed.
   - For a first visit the page is no bigger: the share link's version stamp and the line beside Submit are fetched after the page is up.
+  - On an iPhone, **Pause on the lock screen**, in Control Center or on a headset crackled and the music played on. Safari puts the sound to sleep itself and tells the page nothing; Ambi4 took that for a fault and woke it again at once. Now the piece pauses, the page says so, and Play in either place picks it up where it was.
+  - **A phone call or Siri** is no longer argued with. The piece waits, and comes back once when the call is over. If the sound is taken away again straight after, it stays paused until you press Play.
+  - Coming back to the page during a call no longer builds the sound again from nothing.
+  - The ⓘ beside **Processor** counts both: how often the sound was interrupted, and how often Ambi4 asked for it back.
 
 - [x] **27.0 beta 30: a mix that holds up in a car and on a phone**
   - **12-Bar Blues** is mixed again, against models of headphones, a small speaker, a phone and a car at speed. The drums were far louder than anything else and the chords and arp were lost under them. The drums and bass now sit with the others, and the chords and arp stand well clear on everything but a noisy road, where the chords are still the softest part.
@@ -1232,7 +1236,6 @@
   Suites green: engine 222, voices 283, knob/scope 106, visualiser 45, blocks 41, governor 12,
   prefs 22, share-name 13, genre 29, tutorial 8+8, page-boot.
 
-
 - [x] **v0.0.35 — the two randomness dials come apart, and share links learn their own version** —
   Three things, all of them things that were quietly wrong.
 
@@ -1274,7 +1277,6 @@
   `docs/dial-control-plane-plan.md`; the share-versioning gap above was its most serious catch.
   All suites green: engine 222, voices 283, knob/scope 106, visualiser 45, blocks 41,
   governor 12, prefs 22, share-name 13, genre 29, tutorial 8+8, page-boot.
-
 
 ## 2026-07-25
 

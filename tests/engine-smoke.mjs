@@ -2972,10 +2972,14 @@ test('resume() and onstatechange recover a non-running context', async () => {
   const ctx = liveContexts[liveContexts.length - 1];
   assert.equal(typeof ctx.onstatechange, 'function', 'the engine must watch context state');
 
-  // iOS interruption: the context leaves 'running' behind the engine's back
+  // iOS interruption: the context leaves 'running' behind the engine's back.
+  // While the call lasts nothing is asked of it; once it is over, it is.
   ctx.state = 'interrupted';
   ctx.onstatechange();
-  assert.equal(ctx.state, 'running', 'a state change while running must auto-resume');
+  assert.equal(ctx.state, 'interrupted', 'the engine must not fight a call for the sound');
+  ctx.state = 'suspended';
+  ctx.onstatechange();
+  assert.equal(ctx.state, 'running', 'an interruption that ends suspended must be resumed');
 
   ctx.state = 'interrupted';
   await engine.resume();

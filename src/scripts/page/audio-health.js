@@ -17,7 +17,8 @@ export function healthText(engine, lost = 0) {
   return `On this device: sound ${out.state}, ${out.sampleRate} Hz, ${out.mode} output, ${ms((out.baseLatency || 0) + (out.outputLatency || 0))} delay. `
     + `${totalActiveNotes} notes sounding. `
     + `Late beats ${late.count || 0}, latest wake-up ${ms(late.wake)}, working ${ms(late.lead)} ahead. `
-    + `Notes left out ${late.dropped || 0}. Sound lost ${lost.toFixed(2)} s.`;
+    + `Notes left out ${late.dropped || 0}. Sound lost ${lost.toFixed(2)} s. `
+    + `Interrupted ${out.interruptions || 0} times, asked back ${out.wakesAsked || 0}.`;
 }
 
 /**

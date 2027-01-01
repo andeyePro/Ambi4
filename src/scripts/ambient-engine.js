@@ -5673,6 +5673,7 @@ const RESYNC_GAP = 8;            // behind by more than a busy device explains (
 const TICK_MS = 25;             // scheduler wake-up interval, at its busiest
 const TICK_HOLD_MS = 500;       // the longest a visible tab sleeps between wakes
 const TICK_HIDDEN_MS = 500;     // a hidden one wakes this often: 2.5 s ahead, it has 2 s to spare
+const ASK_AGAIN_MS = 2000;      // a context that stops again this soon is not asked back
 const RESUME_TIMEOUT_MS = 2000; // Safari can leave ctx.resume() pending forever
 const CANCEL_TAIL = 12.5;       // max patch release (12 s) + margin; live-note prune window
 const NOTE_RATE_WINDOW = 20;    // seconds of onset history behind getStats().notesPerMin
@@ -6956,6 +6957,12 @@ export function createEngine(initialParams, options = {}) {
   let ctxSampleRate = 0;       // hardware rate at context creation (iOS can change it)
   let idleSuspended = false;   // the engine suspended the context itself to save power
   let paused = false;          // v26: held mid-piece — the clock is suspended, nothing cleared
+  let waking = null;           // the page's poke still waiting, which a second one joins
+  let lastState = null;        // ctx.state as handleStateChange last saw it
+  let heldOutside = false;     // the lock screen paused the piece, not the page
+  let askedAt = -Infinity;     // Date.now() when the context was last asked back
+  let wakesAsked = 0;
+  let interruptions = 0;
   let pauseTimer = null;       // 2026-10-30: the suspend waiting out pause()'s fade
   let output = null;           // { mode: 'element', streamDest, el } | { mode: 'direct' }
   const liveNotes = new Set(); // { handle, end } cancel handles for sounding notes
@@ -15571,23 +15578,55 @@ export function createEngine(initialParams, options = {}) {
   }
 
   /**
-   * iOS fires 'interrupted' (phone call, Siri, another app) and auto-suspends
-   * without telling the app; a running engine must claw the context back or
-   * sit silent forever with running=true.
+   * The context's state changed, and not always by our hand. In Safari the lock
+   * screen's Pause, and a headset's, suspend a bare context themselves and call
+   * no Media Session handler; its Play resumes it the same way. So that
+   * suspend is a pause of the piece, and taking the context back (as this did
+   * until 27.0 beta 31) was a crackle and no pause. A call or Siri is
+   * 'interrupted', and Safari brings the context back when it is over: nothing
+   * is asked for meanwhile, and once if it ends without.
    */
   function handleStateChange() {
-    // The audio clock moves again: reverb tails caught mid-fade by a pause
-    // finish, and are unwired, after what their fades have left.
-    if (ctx && ctx.state === 'running') for (const fade of reverbFades) armReverbFade(fade);
+    const was = lastState;
+    lastState = ctx && ctx.state;
+    if (lastState === 'running') {
+      // The audio clock moves again: reverb tails caught mid-fade by a pause
+      // finish, and are unwired, after what their fades have left.
+      for (const fade of reverbFades) armReverbFade(fade);
+      if (heldOutside) resume();
+      return;
+    }
     // A pause suspends the context deliberately; waking it here would unfreeze
     // the clock the pause exists to stop.
-    if (!ctx || !isRunning || paused || ctx.state === 'running') return;
-    try {
-      const resumed = ctx.resume();
-      if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
-    } catch {
-      // The next resume()/start() poke gets another chance.
+    if (!ctx || !isRunning || paused) return;
+    if (lastState === 'interrupted') {
+      interruptions += 1;
+      return;
     }
+    const now = Date.now();
+    if (now - askedAt < ASK_AGAIN_MS || (was !== 'interrupted' && output?.mode !== 'element'
+      && globalThis.navigator?.audioSession?.type === 'playback')) {
+      holdOutside();
+      return;
+    }
+    askedAt = now;
+    wakesAsked += 1;
+    resumeWithTimeout();
+  }
+
+  /** Paused from outside the page: the context is asleep already, and it is not ours to suspend. */
+  function holdOutside() {
+    heldOutside = paused = true;
+    stopScheduler();
+    clearSuspend();
+    if (graph && !outroStarted) {
+      // So that it comes back from silence, as from any pause.
+      const at = ctx.currentTime;
+      holdParam(graph.output.gain, at);
+      graph.output.gain.setValueAtTime(SILENCE, at);
+      outputRamp = null;
+    }
+    emit('state', { running: true, paused: true });
   }
 
   /**
@@ -15734,7 +15773,12 @@ export function createEngine(initialParams, options = {}) {
     playOutputElement();
     if (ctx.state !== 'running') {
       requestPlaybackAudioSession();
-      await resumeWithTimeout();
+      // Coming back to the page pokes twice, by visibility and by focus. A
+      // press on Resume always asks: it may be the one the browser allows.
+      if (paused || !waking) waking = resumeWithTimeout();
+      const mine = waking;
+      await mine;
+      if (waking === mine) waking = null;
     }
     if (!ctx) return;
     if (paused) {
@@ -15742,7 +15786,7 @@ export function createEngine(initialParams, options = {}) {
       // stopped where the scheduler left it, so the piece continues from its
       // own next pulse rather than from a re-anchored one. Never a rebuild —
       // that re-anchors, which is precisely what a pause exists to avoid.
-      paused = false;
+      paused = heldOutside = false;
       cancelPauseSuspend();
       // pause() faded the output to silence; the mix comes back the same way
       // rather than starting again at full level on the first sample.
@@ -15759,7 +15803,8 @@ export function createEngine(initialParams, options = {}) {
       emit('state', { running: isRunning, paused: false });
       return;
     }
-    if (isRunning && (ctx.state !== 'running' || ctx.sampleRate !== ctxSampleRate)) {
+    // Not during a call: a new context would only be one more for it to stop.
+    if (isRunning && ctx.state !== 'interrupted' && (ctx.state !== 'running' || ctx.sampleRate !== ctxSampleRate)) {
       rebuildContext();
     }
   }
@@ -16029,7 +16074,7 @@ export function createEngine(initialParams, options = {}) {
     stopScheduler();
     // A stop ends the piece a pause was holding: the next start() is a new one.
     const frozen = paused && ctx && ctx.state === 'suspended';
-    paused = false;
+    paused = heldOutside = false;
     cancelPauseSuspend();
     // A stop during an ending cuts the outro short but still keeps its promise.
     settleFinish();
@@ -16479,6 +16524,8 @@ export function createEngine(initialParams, options = {}) {
       outputLatency: Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : null,
       sampleRate: ctx.sampleRate,
       state: ctx.state,
+      interruptions,
+      wakesAsked,
     };
   }
 

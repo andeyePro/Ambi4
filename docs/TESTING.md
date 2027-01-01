@@ -1159,6 +1159,8 @@ Pause
 - [ ] Pause, then leave the tab for a minute and come back: it is still
       paused, not quietly resumed.
 - [ ] Pause then Finish: stopped at once, and the button reads Pause again.
+- [ ] On an iPhone with the screen locked: Pause on the lock screen stops the
+      sound without a crackle and the page then says Resume; Play brings it back.
 - [ ] Headphone/lock-screen pause key holds the piece as the button does. A
       second press on a piece already held does nothing — it never stops it
       or throws the position away (v0.0.285) — and the play key resumes it.
