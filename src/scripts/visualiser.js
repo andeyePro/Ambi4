@@ -65,8 +65,6 @@
  * the render loop.
  */
 
-import { offFrame, onFrame, pixelRatio } from './frame-clock.js';
-
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -98,6 +96,7 @@ const FALLBACK_TRACK_FAMILY = {
 // lane from --link/--text, when the --track-<id> theme tokens are unset.
 const LANE_ACCENT_RATIOS = [0.15, 0.32, 0.48, 0.64, 0.8, 0.95];
 
+const FRAME_REST_MARGIN_MS = 15; // wake this long before a frame is due (see ensureLoop; scope.js has the same)
 const HISTORY_SECONDS = 24;     // scrolled time visible left of "now"
 const LOOKAHEAD_SECONDS = 0.5;  // small buffer right of "now" so scheduled-ahead notes don't clip
 const WINDOW_SECONDS = HISTORY_SECONDS + LOOKAHEAD_SECONDS;
@@ -107,6 +106,12 @@ const REDUCED_MOTION_FPS = 2;
 const TARGET_FPS = 30; // setFps() default/reset value
 const MIN_FPS = 1;
 const MAX_FPS = 60;
+// v14 05:4xZ: MAX_DPR=2 rendered soft under browser zoom on retina (effective
+// dpr ~2.5-3). Raised to 3 — this canvas is small (device pixel count stays
+// modest even at dpr 3), and the 30fps frame-rate cap (not backing-store
+// size) carries the v9 thermal/perf budget, so this doesn't reopen that
+// issue.
+const MAX_DPR = 3;
 
 /**
  * The strip above the lanes that carries chord names, and (v0.0.36) the strip
@@ -490,7 +495,8 @@ export function initVisualiser(canvas, engine) {
 
   let running = false;
   let held = false; // paused: running, with the audio clock stopped
-  let going = false; // a frame is asked for (frame-clock.js)
+  let rafId = null;
+  let restTimer = null; // the loop asleep between two frames
   let drawnAt = null; // the audio time the last frame showed
   let dpr = 1;
   let cssWidth = 0;
@@ -581,22 +587,18 @@ export function initVisualiser(canvas, engine) {
       }
       analyser.getByteTimeDomainData(buf);
       let sumSquares = 0;
-      for (let i = 0; i < buf.length; i += 4) {
+      for (let i = 0; i < buf.length; i++) {
         const v = (buf[i] - 128) / 128;
         sumSquares += v * v;
       }
-      const rms = Math.sqrt((sumSquares * 4) / buf.length);
+      const rms = Math.sqrt(sumSquares / buf.length);
       return clamp01(rms * 3.2); // headroom so a quiet ambient signal still registers visibly
     } catch {
       return 0;
     }
   }
 
-  /** Every other frame: each reading is of the last fifth of a second. */
-  let levelsDue = false;
   function updateLevels() {
-    levelsDue = !levelsDue;
-    if (!levelsDue) return;
     for (const track of TRACKS) levels.set(track, computeLevel(track));
   }
 
@@ -809,6 +811,15 @@ export function initVisualiser(canvas, engine) {
   let resizeObserver = null;
   let resizing = false;
 
+  function currentDpr() {
+    try {
+      const raw = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+      return Math.min(MAX_DPR, raw);
+    } catch {
+      return 1;
+    }
+  }
+
   function readTextScale() {
     try {
       return Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1);
@@ -821,7 +832,7 @@ export function initVisualiser(canvas, engine) {
     resizing = true;
     try {
       const rect = canvas.getBoundingClientRect();
-      dpr = pixelRatio();
+      dpr = currentDpr();
       // A hidden canvas measures 0×0: keep the size it last had rather than
       // fall back to canvas.width, which is the backing store in DEVICE
       // pixels and grew by the pixel ratio on every resize while hidden
@@ -1322,33 +1333,61 @@ export function initVisualiser(canvas, engine) {
 
   // -- render loop -----------------------------------------------------
 
-  function loop(ts) {
-    going = !destroyed && running && !isHidden() && inView;
-    if (!going) return;
-    const before = drawnAt;
-    renderFrame();
-    // Paused, and the clock has stopped: this frame is the picture until
-    // something changes, and everything that can change it draws itself.
-    if (held && drawnAt === before) going = false;
-    // "Lowest wins": reduced-motion caps at REDUCED_MOTION_FPS, but an
-    // explicit setFps() cap below that (e.g. 1fps) must not be raised back
-    // up to REDUCED_MOTION_FPS just because reduced-motion is also active.
-    else if (going) onFrame(loop, 1000 / (reducedMotion ? Math.min(currentFps, REDUCED_MOTION_FPS) : currentFps));
-  }
-
   function ensureLoop() {
-    if (destroyed || going || !running || isHidden() || !inView) return;
-    if (typeof requestAnimationFrame !== 'function') {
+    if (destroyed || rafId !== null || restTimer !== null || !running || isHidden() || !inView) return;
+    const reqAF = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null;
+    if (!reqAF) {
       renderFrame();
       return;
     }
-    going = true;
-    onFrame(loop);
+    let lastFrameTs = -Infinity;
+    const loop = (ts) => {
+      if (destroyed || !running || isHidden() || !inView) {
+        rafId = null;
+        return;
+      }
+      // "Lowest wins": reduced-motion caps at REDUCED_MOTION_FPS, but an
+      // explicit setFps() cap below that (e.g. 1fps) must not be raised back
+      // up to REDUCED_MOTION_FPS just because reduced-motion is also active.
+      const effectiveFps = reducedMotion ? Math.min(currentFps, REDUCED_MOTION_FPS) : currentFps;
+      const interval = 1000 / effectiveFps;
+      if (ts - lastFrameTs >= interval) {
+        lastFrameTs = ts;
+        const before = drawnAt;
+        renderFrame();
+        rafId = null;
+        // Paused, and the clock has stopped: this frame is the picture until
+        // something changes, and everything that can change it draws itself.
+        if (held && drawnAt === before) return;
+        // Asking for a frame makes the browser run one, drawn or not, so
+        // sleep until just before the next is due and only then ask.
+        const rest = interval - FRAME_REST_MARGIN_MS;
+        if (rest > 0) {
+          restTimer = setTimeout(() => {
+            restTimer = null;
+            rafId = reqAF(loop);
+          }, rest);
+          return;
+        }
+      }
+      rafId = reqAF(loop);
+    };
+    rafId = reqAF(loop);
   }
 
   function stopLoop() {
-    going = false;
-    offFrame(loop);
+    if (restTimer !== null) {
+      clearTimeout(restTimer);
+      restTimer = null;
+    }
+    if (rafId !== null) {
+      try {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+      } catch {
+        // ignore
+      }
+      rafId = null;
+    }
   }
 
   /**
@@ -1779,7 +1818,7 @@ export function initVisualiser(canvas, engine) {
     // device-pixel-content-box won't fire the ResizeObserver on zoom/screen
     // moves, so compare once per rendered frame. `resizing` guards against
     // recursion (resize() calls back into renderFrame()).
-    if (!resizing && pixelRatio() !== dpr) {
+    if (!resizing && currentDpr() !== dpr) {
       resize(); // renders at the fresh ratio
       return;
     }

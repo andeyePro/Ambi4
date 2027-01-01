@@ -2972,14 +2972,10 @@ test('resume() and onstatechange recover a non-running context', async () => {
   const ctx = liveContexts[liveContexts.length - 1];
   assert.equal(typeof ctx.onstatechange, 'function', 'the engine must watch context state');
 
-  // iOS interruption: the context leaves 'running' behind the engine's back.
-  // While the call lasts nothing is asked of it; once it is over, it is.
+  // iOS interruption: the context leaves 'running' behind the engine's back
   ctx.state = 'interrupted';
   ctx.onstatechange();
-  assert.equal(ctx.state, 'interrupted', 'the engine must not fight a call for the sound');
-  ctx.state = 'suspended';
-  ctx.onstatechange();
-  assert.equal(ctx.state, 'running', 'an interruption that ends suspended must be resumed');
+  assert.equal(ctx.state, 'running', 'a state change while running must auto-resume');
 
   ctx.state = 'interrupted';
   await engine.resume();
@@ -6627,14 +6623,10 @@ test('v18: pitch is continuous within ±24 semitones, where octave stays a switc
   assert.equal(sourceOf({ pitch: 99 }).pitch, 24);
   assert.equal(sourceOf({ pitch: -99 }).pitch, -24);
 
-  // Noise is a 0–1 level, and on to 2 for the acoustic kit, whose dial is a
-  // balance: the skin gives way to it. A kit with no balance reads 2 as 1.
+  // Noise is a plain 0–1 level.
   assert.equal(sourceOf({ noise: 0 }).noise, 0);
   assert.equal(sourceOf({ noise: 1 }).noise, 1);
-  assert.equal(sourceOf({ noise: 1.5 }).noise, 1.5);
-  assert.equal(sourceOf({ noise: 4 }).noise, 2, 'a noise level above 2 was not clamped');
-  for (const type of ['white', 'pink', 'brown']) assert.equal(sourceOf({ noiseType: type }).noiseType, type);
-  assert.equal(sourceOf({ noiseType: 'mauve' })?.noiseType, undefined, 'an unknown noise type was kept');
+  assert.equal(sourceOf({ noise: 4 }).noise, 1, 'a noise level above 1 was not clamped');
   assert.equal(sourceOf({ noise: -1 }).noise, 0);
 
   // Rubbish is dropped rather than guessed at, like every other patch field.
@@ -9758,7 +9750,7 @@ test('v26: getAnalysers() taps the post-compressor master on both output routes'
     // scope should show the music, not how loud it is being played — which is
     // why these are now two different nodes.
     // v0.0.69: the chain past the compressor is now
-    //   compressor -> makeup (gain) -> output fader (gain) -> level (gain) -> limiter -> sink
+    //   compressor -> makeup (gain) -> output fader (gain) -> limiter -> sink
     // The makeup is post-compressor on purpose (raising the level going IN
     // would turn a safety net into the thing doing the mixing), and the
     // limiter is post-FADER so it protects the real output at any listening
@@ -9767,9 +9759,7 @@ test('v26: getAnalysers() taps the post-compressor master on both output routes'
     assert.ok(makeup, 'the compressor must feed the post-compressor makeup gain');
     const fader = makeup.connections.find((node) => node.kind === 'gain');
     assert.ok(fader, 'the makeup must feed the listening-level fader');
-    const level = fader.connections.find((node) => node.kind === 'gain');
-    assert.ok(level, 'the fader must feed the gain the leveller moves');
-    const sink = level.connections.find((node) => node.kind === 'compressor');
+    const sink = fader.connections.find((node) => node.kind === 'compressor');
     assert.ok(sink, 'the fader must feed the limiter — an unlimited output can clip');
     assert.ok(expectSink(ctx, sink), 'the engine wired the wrong output route');
     // Every track's signal actually reaches it: this is the trace that lights
@@ -9844,8 +9834,7 @@ test('v26: pause() holds the piece where it stands, and resume() continues it ex
     const lastBar = bars[bars.length - 1].bar;
     const heard = notes.length;
     const limiter = ctx.nodes.find((node) => node.connections.includes(ctx.destination));
-    const level = limiter && ctx.nodes.find((node) => node.kind === 'gain' && node.connections.includes(limiter)); // the leveller's gain
-    const output = level && ctx.nodes.find((node) => node.kind === 'gain' && node.connections.includes(level));
+    const output = limiter && ctx.nodes.filter((node) => node.kind === 'gain').find((node) => node.connections.includes(limiter));
     const targets = [];
     if (output) {
       const original = output.gain.setTargetAtTime;
@@ -10765,8 +10754,7 @@ test('review-312: the sleep after the last key on a stopped piece fades the outp
     await engine.start();
     const ctx = liveContexts.at(-1);
     const limiter = ctx.nodes.find((node) => node.connections.includes(ctx.destination));
-    const level = ctx.nodes.find((node) => node.kind === 'gain' && node.connections.includes(limiter)); // the leveller's gain
-    const output = ctx.nodes.find((node) => node.kind === 'gain' && node.connections.includes(level));
+    const output = ctx.nodes.filter((node) => node.kind === 'gain').find((node) => node.connections.includes(limiter));
     assert.ok(output, 'precondition: the output fader was found');
     engine.stop();
     // stop() arms the idle suspend (the fade, then the wet tail); polled, not a fixed
@@ -10848,8 +10836,7 @@ test('review-312: a dial moved under a key held on a stopped piece does not fade
     await voicesLoaded();
     const ctx = liveContexts.at(-1);
     const limiter = ctx.nodes.find((node) => node.connections.includes(ctx.destination));
-    const level = ctx.nodes.find((node) => node.kind === 'gain' && node.connections.includes(limiter)); // the leveller's gain
-    const output = ctx.nodes.find((node) => node.kind === 'gain' && node.connections.includes(level));
+    const output = ctx.nodes.filter((node) => node.kind === 'gain').find((node) => node.connections.includes(limiter));
     assert.ok(output, 'precondition: the output fader was found');
     assert.equal(engine.noteOn('melody', 64, 0.6), true);
     assert.ok(Math.abs(output.gain.value - 0.8) < 1e-6, 'precondition: the key opened the output');

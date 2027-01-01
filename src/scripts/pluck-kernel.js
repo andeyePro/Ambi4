@@ -238,30 +238,24 @@ export function definePluckProcessor(factory) {
   class PluckStringProcessor extends AudioWorkletProcessor {
     constructor(init) {
       super();
-      this.take((init && init.processorOptions) || {});
-      this.kept = Boolean(this.o.kept);
+      const o = (init && init.processorOptions) || {};
+      this.o = o;
+      this.start = typeof o.start === 'number' ? o.start : 0;
+      this.stop = typeof o.stop === 'number' ? o.stop : Infinity;
+      this.string = null;
       // The voice moves `stop` after construction — a cancel ends the note
       // sooner, a held note later — by posting { stop } here.
       if (this.port) {
         this.port.onmessage = (event) => {
           const data = event && event.data;
-          if (data && data.note) this.take(data.note);
           if (data && typeof data.stop === 'number' && data.stop === data.stop) this.stop = data.stop;
         };
       }
     }
 
-    /** Begin a note: the first, or another on a node kept from the last. */
-    take(o) {
-      this.o = o;
-      this.start = typeof o.start === 'number' ? o.start : 0;
-      this.stop = typeof o.stop === 'number' ? o.stop : Infinity;
-      this.string = null;
-    }
-
     process(inputs, outputs) {
       const out = outputs[0] && outputs[0][0];
-      if (!out) return this.kept || currentTime < this.stop;
+      if (!out) return currentTime < this.stop;
       const block = out.length;
       for (let i = 0; i < block; i++) {
         const t = currentTime + i / sampleRate;
@@ -280,7 +274,7 @@ export function definePluckProcessor(factory) {
         out[i] = this.string.next();
       }
       for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out);
-      return this.kept || currentTime < this.stop;
+      return currentTime < this.stop;
     }
   }
   registerProcessor('ambi4-pluck-string', PluckStringProcessor);

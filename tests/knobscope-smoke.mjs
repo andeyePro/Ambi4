@@ -1425,7 +1425,7 @@ test('scope: live scope works via the byte fallback and pauses when hidden', () 
 
     mockDocument.hidden = true;
     try {
-      stepFrame(40); // loop sees hidden and stops rescheduling
+      stepFrame(); // loop sees hidden and stops rescheduling
       assert.equal(rafCbs.size, 0, 'hidden document must pause the loop');
       for (const cb of [...(docListeners.get('visibilitychange') || [])]) cb();
       mockDocument.hidden = false;

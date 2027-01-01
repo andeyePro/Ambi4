@@ -44,7 +44,7 @@ export function createRecipeView(page) {
     };
     try {
       partReady.editor.buildKnobEditor(box, structuredClone(patch), () => {}, [], (entry && entry.controls) || null, defaults, null, track,
-        (entry && entry.detuneMode) || null, null, kind);
+        (entry && entry.detuneMode) || null, null);
     } finally {
       page.knobApi = live;
     }
@@ -80,19 +80,14 @@ export function createRecipeView(page) {
     const differing = (mine, stock) => mine.filter((dial) => !stock.some((o) => o.field === dial.field && o.text === dial.text));
     const all = readSoundDials(track, voiceId, patch, null);
     const out = changedOnly ? differing(all, readSoundDials(track, voiceId, base, null)) : all;
-    // A kit sound's own tab: only what it sets apart from the kit's own, and
-    // the dials that are on that tab alone.
+    // A kit sound's own tab: only what it sets apart from the kit's own.
     if (track === 'percussion') {
       const strip = ({ perKind, ...rest }) => rest;
       for (const lane of laneListFor(track, p.tracks[track])) {
         const stock = deepMerge(strip(patch), (base.perKind && base.perKind[lane.key]) || {});
         const own = deepMerge(stock, (patch.perKind && patch.perKind[lane.key]) || {});
-        const common = readSoundDials(track, voiceId, stock, null);
-        const factory = changedOnly ? readSoundDials(track, voiceId, base, lane) : [];
-        out.push(...readSoundDials(track, voiceId, own, lane).filter((dial) => {
-          const said = common.find((o) => o.field === dial.field) || factory.find((o) => o.field === dial.field);
-          return said?.text !== dial.text;
-        }));
+        if (JSON.stringify(own) === JSON.stringify(stock)) continue;
+        out.push(...differing(readSoundDials(track, voiceId, own, lane), readSoundDials(track, voiceId, stock, null)));
       }
     }
     return out;
@@ -146,9 +141,6 @@ export function createRecipeView(page) {
         : { sel: `#track-lamp-${track}` }),
       enters: (track) => (rulesReach && TRACK_IDS_BUILTIN.includes(track)
         ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.${track}.entersAt"] .knob` }
-        : { sel: `#track-lamp-${track}` }),
-      plays: (track) => (rulesReach && TRACK_IDS_BUILTIN.includes(track)
-        ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.${track}.plays"] .knob` }
         : { sel: `#track-lamp-${track}` }),
       walking: (field) => (rulesReach
         ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.bass.${field}"] .knob` }
