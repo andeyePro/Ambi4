@@ -3957,13 +3957,16 @@ Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
 The stock genre **Acid House** (slug `acid-house`). What makes it that, and where each rule
 comes from. All of it is a field in Rules; no pattern is stored.
 
-- 118 to 128 bpm, straight, one minor chord, Phrygian or Aeolian (producers' guides in
-  MusicRadar and Attack Magazine give 120 to 130 and both modes).
+- 118 to 128 bpm, straight, one minor chord, Phrygian or Aeolian. The tempo
+  is from a founding player's own account, 128 slowed to 120
+  (https://daily.redbullmusicacademy.com/2012/12/dj-pierre-interview). The two modes are our
+  choice: dark, with the flat seconds and sevenths the lines lean on.
 - One sixteen-step bass pattern: mostly the root, octave jumps, a few flat seconds, sevenths and
-  thirds, some rests, accents and slides on chosen steps (the same guides, and programming notes
+  thirds, some rests, accents and slides on chosen steps (producers' guides, and programming notes
   for the silver bass box of 1982). It repeats, and changes a step or two now and then.
 - The performance is the filter. Cutoff, resonance, envelope and decay climb together for
-  sixteen bars and fall back as the next part begins.
+  sixteen bars and fall back as the next part begins. That shape is our choice: players turned
+  the knobs by hand, to no fixed length.
 - **Squelch** was checked against published measurements of that circuit and the source of an
   open emulation of it. A slide has a time constant of about 12 ms and strikes nothing. An accent
   is louder, opens the filter further, closes it within 200 ms whatever the decay, and builds up
