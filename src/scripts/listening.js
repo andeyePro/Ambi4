@@ -24,7 +24,8 @@ export function grinds(a, b) {
  *
  * A note struck with a bass note lands with it, early or late as that is; the
  * first note on a new chord is one of that chord's; and a note that would grind
- * against the bass steps to the nearest that does not. Returns new notes.
+ * against the bass steps to the nearest that does not. A note that is already
+ * the chord's (`sure`, from a phrase form) keeps its pitch. Returns new notes.
  */
 export function leadHears({ notes, bass, amount, random, pitch, home, changes }) {
   return notes.map((note) => {
@@ -34,7 +35,7 @@ export function leadHears({ notes, bass, amount, random, pitch, home, changes })
     const struck = bass.reduce((best, b) => (Math.abs(b.at - note.at) < Math.abs((best?.at ?? Infinity) - note.at) ? b : best), null);
     const together = struck && Math.abs(struck.at - note.at) < TOGETHER ? struck : null;
     if (together) out.nudge = together.nudge + (together.at - note.at) * note.secPerBeat;
-    if (note.source === 'cadence') return out;
+    if (note.source === 'cadence' || note.sure) return out;
     if (changes(note.beat)) out.degree = home(note);
     const under = bass.filter((b) => b.at < note.at + note.duration && b.until > note.at + 0.05);
     const cost = (degree) => under.reduce((sum, b) => sum + (grinds(pitch({ ...out, degree }), b.midi)

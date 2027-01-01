@@ -30,33 +30,34 @@
     "instrumentation": {
       "perTrack": {
         "pad": {
-          "state": "on",
+          "state": "auto",
+          "plays": 0.58,
           "voice": "polysaw",
           "level": 0.72,
           "randomness": 0.1,
           "stabs": ["x-----x---------", "x-----x-----x---"],
           "entersAt": 12,
-          "sitsOut": 0.25,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "polysaw", "weight": 3}, {"id": "drawbar", "weight": 2}, {"id": "epiano", "weight": 2}]},
           "strum": 22
         },
         "arp": {
-          "state": "on",
+          "state": "auto",
+          "plays": 0.76,
           "voice": "epiano",
           "level": 0.5,
           "randomness": 0.2,
           "entersAt": 8,
-          "sitsOut": 0.3,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 3}, {"id": "drawbar", "weight": 2}, {"id": "marimba", "weight": 2}]}
         },
         "melody": {
-          "state": "on",
+          "state": "auto",
+          "plays": 0.46,
           "voice": "epiano",
-          "level": 0.84,
+          "level": 0.72,
           "randomness": {"min": 0.25, "max": 0.45},
           "entersAt": 4,
-          "scaleCents": [0, 300, 500, 600, 700, 1000], "restBars": 2, "listens": 0.8, "fromBass": 0.85,
-          "sitsOut": 0.1,
+          "scaleCents": [0, 200, 300, 400, 500, 600, 700, 900, 1000], "phraseForm": "AAB", "leansIn": 0.6,
+          "restBars": 2, "listens": 0.8, "fromBass": 0.85,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "epiano", "weight": 5}, {"id": "drawbar", "weight": 4}]},
           "motifRule": {"chance": 0.35, "when": "phrase", "order": "weight", "pool": null}
         },
@@ -77,12 +78,12 @@
         },
         "texture": {"state": "off", "voice": "wash", "level": 0.1, "randomness": 0.2},
         "percussion": {
-          "state": "on",
+          "state": "auto",
+          "plays": 0.86,
           "voice": "acoustic",
           "level": 0.54,
           "randomness": 0.15,
           "entersAt": 2,
-          "sitsOut": 0.1,
           "voiceRule": {"chance": 1, "when": "piece", "order": "weight", "pool": [{"id": "acoustic", "weight": 1}]}
         }
       },
@@ -118,6 +119,7 @@
       }
     },
     "loosens": {"from": 0.1, "bars": 8},
+    "turns": {"min": 4, "max": 12},
     "energyArc": [{"value": "waves", "weight": 1}],
     "dissonanceRange": [0, 0.05],
     "densityBias": 1

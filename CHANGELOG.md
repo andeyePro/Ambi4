@@ -2,6 +2,17 @@
 
 ## 2027-01-01
 
+- [x] **27.0 beta 31: 12-Bar Blues keeps its whole band, and the lead has something to say**
+  - **Every 12-Bar Blues has all five players.** The bass starts, then the drums, the lead and, by the ninth bar, the arp; everyone is in by the thirteenth. Beta 29 left somebody out of about half the pieces, the arp out of three in ten. That was wrong and is gone.
+  - After that the drums, lead, arp and chords come and go, four, eight or twelve bars at a time, always where a phrase starts. One tends to leave as another comes in. The arp plays about three quarters of the time, the drums more, the chords a little over half and the lead a little under half. The bass always plays.
+  - **Plays**, a new dial on each row of the Line-up in Rules, for any genre: how much of the piece a track on Auto plays. **Turns**, beside Intro and ending: how long each turn lasts.
+  - A track on **Auto** that is waiting its turn now has "rests" beside its name, and its tooltip says how much it plays. It used to look almost the same as one that was playing.
+  - **The lead** makes a short line from the bass's figure, says it, says it again over the next chord, then answers it and comes home. Beta 30's leapt about, rarely said anything twice and left its blue notes hanging. Now it moves mostly by step, lands on the chord, and the blue third and flat fifth lead into the next note.
+  - The order of a melody's phrases, such as AAB, is a box on the melody's row in Rules, and **Leans in** beside it is how often a note is led into. Both work in any genre. **Blues, major and minor mixed** is a new melody scale.
+  - The lead is a little quieter beside the arp.
+  - A link that uses any of this tells an older version it is newer. The frozen sound digest of 12-Bar Blues moved on purpose. No other genre or preset changed.
+  - For a first visit the page is no bigger: the share link's version stamp and the line beside Submit are fetched after the page is up.
+
 - [x] **27.0 beta 30: a mix that holds up in a car and on a phone**
   - **12-Bar Blues** is mixed again, against models of headphones, a small speaker, a phone and a car at speed. The drums were far louder than anything else and the chords and arp were lost under them. The drums and bass now sit with the others, and the chords and arp stand well clear on everything but a noisy road, where the chords are still the softest part.
   - The organ chords in 12-Bar Blues play an octave higher. It is the **Octave** dial in the Drawbar organ's editor, so you can put them back.

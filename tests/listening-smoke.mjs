@@ -39,8 +39,12 @@ test('the bass keeps out of a busy beat and answers in an empty one', () => {
 });
 
 const BLUES = JSON.parse(readFileSync(new URL('../src/data/genres/blues.json', import.meta.url), 'utf8'));
+// A tune in phrases keeps its own notes whatever it hears, so its part here is
+// the cell turned over bar by bar, in the scale that grinds most.
 const play = async (listens) => {
   const genre = JSON.parse(JSON.stringify(BLUES));
+  delete genre.essence.instrumentation.perTrack.melody.phraseForm;
+  Object.assign(genre.essence.instrumentation.perTrack.melody, { scaleCents: [0, 300, 500, 600, 700, 1000], state: 'on' });
   genre.essence.instrumentation.perTrack.melody.listens = listens;
   genre.essence.instrumentation.perTrack.bass.walkingListens = listens;
   const out = { together: 0, grind: 0, late: [], busy: [], gap: [], notes: [] };

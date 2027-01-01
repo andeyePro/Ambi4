@@ -66,3 +66,14 @@ export function cleanLoosens(value) {
 
 /** The bars of clean `chords`, each a list of written chords. */
 export const chordBars = (chords) => barsOf(chords).map((bar) => bar.map((chord) => writtenSlot(parseWrittenChord(chord))));
+
+/** How many bars a turn of the tracks that take turns lasts, `{ min, max }` in whole phrases of four; null for none. */
+export function cleanTurns(value) {
+  const ends = [value?.min ?? value, value?.max ?? value];
+  if (!ends.every(Number.isFinite)) return null;
+  const [min, max] = ends.map((bars) => 4 * Math.min(8, Math.max(1, Math.round(bars / 4)))).sort((a, b) => a - b);
+  return { min, max };
+}
+
+/** A melody's phrase form, one letter A to D a phrase ("AAB"), or null. */
+export const cleanPhraseForm = (value) => (typeof value === 'string' && value.toUpperCase().replace(/[^A-D]/g, '').slice(0, 8)) || null;

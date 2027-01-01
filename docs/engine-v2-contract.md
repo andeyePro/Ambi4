@@ -3775,6 +3775,53 @@ At 1, or absent, nothing is drawn or scaled. A link carrying `loosens`,
 `walkingFigure` or `fromBass` is stamped schema 13. Gated by
 `tests/figure-smoke.mjs`.
 
+## Taking turns
+
+`tracks.X.plays` (0..1, sparse, built-in tracks; in Rules each Line-up row's
+Plays) is the share of the bars a track on Auto plays. It replaces the energy ladder
+for that track: `autoThreshold` is not read. Off, On and a section that names
+the track still win. `params.turns` (`{ min, max }` bars, whole fours from 4 to 32,
+sparse, `null` clears; `cleanTurns` in `ending.js`; genre field `essence.turns`,
+in Rules Turns) is how long a turn lasts, 4 to 12 where unsaid.
+
+`src/scripts/turns.js` chooses. Every track with a `plays` is in until the last of
+them has had its `entersAt` and the chord loop has come round. Then the players are
+chosen again at the end of each turn, which always falls on a phrase of the loop
+(four bars) and never runs across the loop's start; longer turns are likelier. Each turn
+owes each track its share of the bars. The ones owed most play, with a little
+luck, as many as the shares add up to, so one comes in as another leaves. No
+track rests for more than two of the longest turns unless its share is under a
+quarter, and at least two tracks play, counting those On.
+
+The draws are hashed from the bass's seed, so a setup without `plays` is the piece
+as it was. On the page a track on Auto that is not playing has "rests" beside
+its name (`data-rests`, from `getResolved().tracks[t].active`), and its tooltip
+says how much it plays. A link carrying `plays`, `turns`, `phraseForm` or
+`leansIn` is stamped schema 14. Gated by `tests/turns-lead-smoke.mjs` and
+`tests/walking-bass-page.mjs`.
+
+## A tune in phrases
+
+`tracks.melody.phraseForm` (one to eight letters A to D, sparse, `null` clears)
+is the order of the melody's phrases, four bars each, laid along the piece from
+the end of its intro. `src/scripts/lead-line.js` writes each bar from the melody's
+cell, by rule; no tune is stored:
+
+- **A letter** is a way of saying the cell: A as it is, B its notes backwards, C
+  upside down, D both. The same letter again is the same line over the chords there
+  now. The cell moves on once the form has been sung through, as the motif rule says.
+- **Bars go in pairs**: the cell, each of its notes on the chord under it, then a
+  shorter bar that goes on from its last note to a held one. An asking phrase stops
+  on a chord note that is not the root. The form's last phrase ends on the root, on
+  the first beat of the next bar where Leaves free gives one.
+- **`tracks.melody.leansIn`** (0..1, sparse): how often a note is led into, half a
+  beat early, by the scale's next note, a tone or less away. It always resolves, which is where
+  a blues scale's third and flat fifth come in. Density scales it.
+- A phrase keeps one octave. Listens moves these notes in time, not in pitch.
+  A manual melody grid, a held melody and Dissonance work as they do elsewhere.
+
+Gated by `tests/turns-lead-smoke.mjs`.
+
 ## A melody scale, bars left free and a chord rhythm
 
 Three sparse settings, absent for off (`null` or 0 clears one). A genre writes
@@ -3824,6 +3871,7 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   at least: short of that the ones with the lowest chance stay in, except at 1.
   The tracks left take the earliest of the genre's `entersAt` bars, in their order,
   and one that sits out has `entersAt` 0, so it plays as soon as it is switched on.
+  No stock genre uses it: a track that comes and goes inside the piece is `plays`.
 - **Players who listen.** `tracks.melody.listens` and `tracks.bass.walkingListens`
   (0..1, sparse) are how often each takes notice of the other. Both write their bar
   first, then `listening.js` revises it before a note is sent. The bass revises
@@ -3841,9 +3889,10 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   the next, low to high; a `stabs` strike off the beat runs high to low. The chord
   stops as one.
 
-The stock genre **12-Bar Blues** (slug `blues`) is the piano's blues scale and a chord
-rhythm with written chords (the slow-change
-and quick-change twelve bars, equally likely), a walking double bass and a swung acoustic kit.
+The stock genre **12-Bar Blues** (slug `blues`) is a melody in AAB phrases, in the major
+and minor blues scales mixed, and a chord rhythm, with written chords (the slow-change
+and quick-change twelve bars, equally likely), a walking double bass that
+always plays and a swung acoustic kit. Kit, melody, arp and pad take turns.
 **Slow Blues** (`slow-blues`), the same band at 48 to 60 bpm, is not offered in the picker; links to it play. No melody is
 stored in either: the notes are drawn like any genre's.
 

@@ -166,7 +166,7 @@
  * and wrapping it round (puts a downbeat kick on beat 4½ of a 7/8 bar).
  */
 
-import { cleanEnding, cleanIntro, cleanLoosens } from './ending.js';
+import { cleanEnding, cleanIntro, cleanLoosens, cleanPhraseForm, cleanTurns } from './ending.js';
 import {
   AUTO_THRESHOLDS,
   BASS_POCKET,
@@ -1044,6 +1044,8 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
   }
   if (over.loosens === null) delete essence.loosens;
   else if (cleanLoosens(over.loosens)) essence.loosens = cleanLoosens(over.loosens);
+  if (over.turns === null) delete essence.turns;
+  else if (cleanTurns(over.turns)) essence.turns = cleanTurns(over.turns);
   if (over.intro === null || cleanIntro(over.intro)) {
     essence.chordLanguage = isObject(essence.chordLanguage) ? essence.chordLanguage : {};
     if (over.intro === null) delete essence.chordLanguage.intro;
@@ -1156,6 +1158,7 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
           const amount = numberOr(spec[key], undefined);
           if (amount !== undefined) clean[key] = clamp(amount, 0, top);
         }
+        if (cleanPhraseForm(spec.phraseForm)) clean.phraseForm = cleanPhraseForm(spec.phraseForm);
         if (scaleCentsOf(spec)) clean.scaleCents = scaleCentsOf(spec);
         if (spec.motifRule === null || isObject(spec.motifRule)) clean.motifRule = spec.motifRule;
         if (spec.motif === null || isObject(spec.motif)) clean.motif = spec.motif;
@@ -1164,6 +1167,9 @@ export function applyGenreOverrides(genreJson, overrides = {}) {
       // number 0..1 rather than an object.
       const autoThreshold = numberOr(spec.autoThreshold, undefined);
       if (autoThreshold !== undefined) clean.autoThreshold = clamp(autoThreshold, 0, 1);
+      // Its share of the bars, where it takes turns with the others.
+      const plays = numberOr(spec.plays, undefined);
+      if (plays !== undefined) clean.plays = clamp(plays, 0, 1);
       // 27.0 beta 5: the bars before the track may enter, over its staged turn.
       const entersAt = numberOr(spec.entersAt, undefined);
       if (entersAt !== undefined) clean.entersAt = Math.round(clamp(entersAt, ...ENTERS_AT_RANGE));
@@ -1239,6 +1245,8 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
   if (cleanEnding(language.ending)) partial.harmony.ending = cleanEnding(language.ending);
   // How the piece loosens up as it goes on. No draw.
   if (cleanLoosens(essence.loosens)) partial.loosens = cleanLoosens(essence.loosens);
+  // How long the tracks that take turns play or rest. No draw.
+  if (cleanTurns(essence.turns)) partial.turns = cleanTurns(essence.turns);
   // v0.0.316: a genre may say how its loop MOVES. Without a rule the hook's
   // own mutation can walk any slot onto any degree, which is how Lofi Beats'
   // I-vi-ii-V turned up a Bm7b5 one bar in a few hundred: lofi's loop is the
@@ -1331,10 +1339,12 @@ export function compileGenre(genreJson, { rng = Math.random, kitComplexity } = {
       if (name === 'melody') {
         for (const key of Object.keys(MELODY_FEEL)) if (spec[key] !== undefined) track[key] = spec[key];
         if (spec.scaleCents !== undefined) track.scaleCents = spec.scaleCents;
+        if (spec.phraseForm !== undefined) track.phraseForm = spec.phraseForm;
       }
       if (name === 'melody' && spec.motifRule !== undefined) track.motifRule = spec.motifRule;
       if (name === 'melody' && spec.motif !== undefined) track.motif = spec.motif;
       if (spec.autoThreshold !== undefined) track.autoThreshold = spec.autoThreshold;
+      if (spec.plays !== undefined) track.plays = spec.plays;
       if (spec.entersAt !== undefined) track.entersAt = spec.entersAt;
       if (spec.spreadSteps) Object.assign(track, { driftShape: 'step', driftBars: spec.spreadSteps });
       if (name === 'percussion') {
@@ -1438,7 +1448,7 @@ function reachAutoTracks(tracks, perTrack, structure, complexity) {
   if (reach > peak) return; // a genre already at the calm end: nothing to reach
   for (const name of TRACK_ORDER) {
     const spec = isObject(perTrack[name]) ? perTrack[name] : null;
-    if (!spec || spec.state !== 'auto' || spec.autoThreshold !== undefined || tracks[name]?.state === 'off') continue;
+    if (!spec || spec.state !== 'auto' || spec.plays || spec.autoThreshold !== undefined || tracks[name]?.state === 'off') continue;
     const rung = AUTO_THRESHOLDS[name];
     if (!Number.isFinite(rung) || rung <= peak) continue;
     tracks[name] = { ...(tracks[name] || {}), autoThreshold: Math.max(0, reach) };

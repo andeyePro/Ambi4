@@ -37,6 +37,8 @@ export const MELODY_SCALES = Object.freeze([
   // note, fourth and fifth are the pure ones.
   { id: 'sung-blues', label: 'Blues, as sung', cents: [0, 319, 498, 583, 702, 1038] },
   { id: 'piano-blues', label: 'Blues, as on a piano', cents: [0, 300, 500, 600, 700, 1000] },
+  // Both pentatonics and the flat fifth: a third that can be either, over a seventh chord.
+  { id: 'mixed-blues', label: 'Blues, major and minor mixed', cents: [0, 200, 300, 400, 500, 600, 700, 900, 1000] },
   { id: 'minor-pentatonic', label: 'Minor pentatonic', cents: [0, 300, 500, 700, 1000] },
   { id: 'major-pentatonic', label: 'Major pentatonic', cents: [0, 200, 400, 700, 900] },
   { id: 'pure-major', label: 'Major, pure ratios', cents: [0, 204, 386, 498, 702, 884, 1088] },
