@@ -5574,6 +5574,15 @@
       "max": "1",
       "spread": "yes",
       "unit": "%"
+     },
+     {
+      "field": "source.noiseType",
+      "label": "Noise type",
+      "hidden": false,
+      "min": "0",
+      "max": "2",
+      "spread": "no",
+      "unit": ""
      }
     ]
    },
@@ -5713,6 +5722,15 @@
       "max": "1",
       "spread": "yes",
       "unit": "%"
+     },
+     {
+      "field": "source.noiseType",
+      "label": "Noise type",
+      "hidden": false,
+      "min": "0",
+      "max": "2",
+      "spread": "no",
+      "unit": ""
      }
     ]
    },
@@ -5852,6 +5870,15 @@
       "max": "1",
       "spread": "yes",
       "unit": "%"
+     },
+     {
+      "field": "source.noiseType",
+      "label": "Noise type",
+      "hidden": false,
+      "min": "0",
+      "max": "2",
+      "spread": "no",
+      "unit": ""
      }
     ]
    },
@@ -5986,6 +6013,168 @@
      {
       "field": "source.noise",
       "label": "Noise",
+      "hidden": false,
+      "min": "0",
+      "max": "1",
+      "spread": "yes",
+      "unit": "%"
+     },
+     {
+      "field": "source.noiseType",
+      "label": "Noise type",
+      "hidden": false,
+      "min": "0",
+      "max": "2",
+      "spread": "no",
+      "unit": ""
+     }
+    ]
+   },
+   {
+    "heading": "Filter",
+    "dials": [
+     {
+      "field": "filter.type",
+      "label": "Type",
+      "hidden": false,
+      "min": "0",
+      "max": "4",
+      "spread": "no",
+      "unit": ""
+     },
+     {
+      "field": "filter.cutoff",
+      "label": "Cutoff",
+      "hidden": false,
+      "min": "0",
+      "max": "1",
+      "spread": "yes",
+      "unit": "Hz"
+     },
+     {
+      "field": "filter.vowel",
+      "label": "Vowel",
+      "hidden": true,
+      "min": "0",
+      "max": "4",
+      "spread": "yes",
+      "unit": ""
+     },
+     {
+      "field": "filter.q",
+      "label": "Resonance",
+      "hidden": false,
+      "min": "0",
+      "max": "1",
+      "spread": "yes",
+      "unit": ""
+     }
+    ]
+   },
+   {
+    "heading": "Envelope",
+    "dials": [
+     {
+      "field": "adsr.attack",
+      "label": "Attack",
+      "hidden": false,
+      "min": "0",
+      "max": "1",
+      "spread": "yes",
+      "unit": "s"
+     },
+     {
+      "field": "adsr.decay",
+      "label": "Decay",
+      "hidden": false,
+      "min": "0",
+      "max": "1",
+      "spread": "yes",
+      "unit": "s"
+     },
+     {
+      "field": "adsr.sustain",
+      "label": "Sustain",
+      "hidden": false,
+      "min": "0",
+      "max": "1",
+      "spread": "yes",
+      "unit": ""
+     },
+     {
+      "field": "adsr.release",
+      "label": "Release",
+      "hidden": false,
+      "min": "0",
+      "max": "1",
+      "spread": "yes",
+      "unit": "s"
+     }
+    ]
+   },
+   {
+    "heading": "Sends",
+    "dials": [
+     {
+      "field": "sends.reverb",
+      "label": "Reverb",
+      "hidden": false,
+      "min": "0",
+      "max": "1",
+      "spread": "yes",
+      "unit": ""
+     },
+     {
+      "field": "sends.delay",
+      "label": "Delay",
+      "hidden": false,
+      "min": "0",
+      "max": "1",
+      "spread": "yes",
+      "unit": ""
+     }
+    ]
+   }
+  ],
+  "acoustic": [
+   {
+    "heading": "Source",
+    "dials": [
+     {
+      "field": "source.pitch",
+      "label": "Pitch",
+      "hidden": false,
+      "min": "-24",
+      "max": "24",
+      "spread": "yes",
+      "unit": "st"
+     },
+     {
+      "field": "source.noise",
+      "label": "Noise",
+      "hidden": false,
+      "min": "0",
+      "max": "2",
+      "spread": "yes",
+      "unit": "%"
+     },
+     {
+      "field": "source.noiseType",
+      "label": "Noise type",
+      "hidden": false,
+      "min": "0",
+      "max": "2",
+      "spread": "no",
+      "unit": ""
+     }
+    ]
+   },
+   {
+    "heading": "How it is hit",
+    "dials": [
+     {
+      "field": "strike.vary",
+      "label": "Vary",
       "hidden": false,
       "min": "0",
       "max": "1",

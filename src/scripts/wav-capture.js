@@ -166,6 +166,8 @@ export async function startWavCapture(node, { maxSeconds = 600, onProgress, onFu
   }
   node.connect(tap);
   tap.connect(mute);
+  // A phone's reserve (ahead.js) moves to a new context now and then: not under a take.
+  ctx.taking = true;
 
   let finished = null;
   async function stop() {
@@ -185,6 +187,7 @@ export async function startWavCapture(node, { maxSeconds = 600, onProgress, onFu
         });
       }
       stopped = true;
+      ctx.taking = false;
       try { node.disconnect(tap); } catch { /* the graph is gone */ }
       try { tap.disconnect(); } catch { /* same */ }
       try { mute.disconnect(); } catch { /* same */ }

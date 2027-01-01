@@ -65,6 +65,7 @@ function trackFields(track) {
     { path: `tracks.${track}.randomness`, label: `${label} randomness`, kind: 'range' },
     // v0.0.200: the auto ladder is a rule — the energy at which the track joins on Auto.
     { path: `tracks.${track}.autoThreshold`, label: `${label} joins at`, kind: 'number' },
+    { path: `tracks.${track}.plays`, label: `${label} plays, as a share of the bars`, kind: 'number' },
     { path: `tracks.${track}.entersAt`, label: `${label} enters after bars`, kind: 'number' },
     // v0.0.216: the walk as a rule — the seed its min-max walks follow, and
     // the walks it holds still.
@@ -85,11 +86,11 @@ function trackFields(track) {
     rows.push({ path: 'tracks.bass.walking', label: 'Bass walk', kind: 'number' });
     rows.push({ path: 'tracks.bass.walkingSlide', label: 'Bass walk slide in', kind: 'number' });
     rows.push({ path: 'tracks.bass.walkingSkips', label: 'Bass walk skips', kind: 'number' });
-    for (const turn of ['Holds', 'Ghosts', 'Triplets', 'Listens']) rows.push({ path: `tracks.bass.walking${turn}`, label: `Bass walk ${turn.toLowerCase()}`, kind: 'number' });
+    for (const turn of ['Figure', 'Holds', 'Ghosts', 'Triplets', 'Listens']) rows.push({ path: `tracks.bass.walking${turn}`, label: `Bass walk ${turn.toLowerCase()}`, kind: 'number' });
   }
   if (track === 'melody') {
     rows.push({ path: 'tracks.melody.scaleCents', label: 'Melody scale, in cents', kind: 'json' });
-    rows.push({ path: 'tracks.melody.restBars', label: 'Melody bars left free', kind: 'number' }, { path: 'tracks.melody.listens', label: 'Melody listens', kind: 'number' });
+    rows.push({ path: 'tracks.melody.restBars', label: 'Melody bars left free', kind: 'number' }, { path: 'tracks.melody.listens', label: 'Melody listens', kind: 'number' }, { path: 'tracks.melody.fromBass', label: 'Melody from the bass', kind: 'number' }, { path: 'tracks.melody.leansIn', label: 'Melody leans in', kind: 'number' }, { path: 'tracks.melody.phraseForm', label: 'Melody phrases', kind: 'json' });
   }
   if (track === 'pad') rows.push({ path: 'tracks.pad.stabs', label: 'Pad chord rhythm', kind: 'json' }, { path: 'tracks.pad.strum', label: 'Pad strum, in milliseconds a note', kind: 'number' });
   for (const [field, words, kind] of DISSOLVED_ROWS) {
@@ -142,6 +143,9 @@ export const RECIPE_FIELDS = Object.freeze([
   { path: 'complexity', label: 'Complexity', kind: 'number' },
   { path: 'repetition', label: 'Repetition', kind: 'number' },
   { path: 'reverbTail', label: 'Reverb tail', kind: 'number' },
+  // How a piece loosens up (ending.js, cleanLoosens). Sparse.
+  { path: 'loosens', label: 'Loosens up', kind: 'json' },
+  { path: 'turns', label: 'Bars in a turn', kind: 'json' },
   // v0.0.254: the master's tape-style saturation. Sparse: absent (0, no
   // stage at all) on every piece that never turns it up.
   { path: 'drive', label: 'Master drive', kind: 'number' },

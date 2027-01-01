@@ -16,8 +16,9 @@
  * at more than 1 dB of reduction, and the deepest). RMS overrates a sub-heavy
  * preset and underrates a hissy one; the two are printed side by side.
  *
- * FAILS when a preset's median sits more than LOUDNESS_SPREAD_DB from the
- * reference: loading a preset must not jump the volume. A preset's level is
+ * FAILS when a preset's loudness (LUFS) sits more than LOUDNESS_SPREAD_DB from the
+ * reference, its own Volume included. Until 27.0 beta 30 it was the median RMS that was held;
+ * the leveller works in LUFS, so a piece at its target can still read low in RMS: loading a preset must not jump the volume. A preset's level is
  * its own per-track Levels, so the fix is one factor over all of them in
  * src/data/factory-presets.json, never code. A quiet preset whose loudest Level
  * is already at 100% cannot be raised that way without changing its balance: it
@@ -67,7 +68,7 @@ async function measureOne(browser, base, { kind, id, seed }) {
     await page.addInitScript((s) => {
       let state = s;
       Math.random = () => ((state = (state * 48271) % 2147483647) / 2147483647);
-      // The limiter has no public handle; its threshold (-1 dB) names it.
+      // The limiter has no public handle; its threshold (-6 dB) names it.
       window.__comps = [];
       const make = BaseAudioContext.prototype.createDynamicsCompressor;
       BaseAudioContext.prototype.createDynamicsCompressor = function patched() {
@@ -85,7 +86,7 @@ async function measureOne(browser, base, { kind, id, seed }) {
     await page.evaluate(() => {
       window.__pl = { bars: [], rms: [], k: [], peak: 0, gr: [] };
       setInterval(() => {
-        const limiter = window.__comps.find((c) => Math.abs(c.threshold.value + 1) < 1e-6);
+        const limiter = window.__comps.find((c) => Math.abs(c.threshold.value + 6) < 1e-6);
         if (limiter && window.__pl.bars.length > 1) window.__pl.gr.push(limiter.reduction);
       }, 50);
       window.__ambi4Engine.on('bar', (e) => window.__pl.bars.push(e.time));
@@ -214,9 +215,10 @@ export default async function drive(page) {
   const presets = {};
   for (const id of Object.keys(PRESETS)) {
     const offDb = level(id) - referenceDb;
-    const atCeiling = offDb < 0 && runs.some((r) => r.id === id && r.topLevel >= 0.99);
+    const offLu = lufsOf(id) - referenceLufs;
+    const atCeiling = offLu < 0 && runs.some((r) => r.id === id && r.topLevel >= 0.99);
     presets[id] = { medianDb: +level(id).toFixed(1), offDb: +offDb.toFixed(1), atCeiling, ...heard(id) };
-    if (!atCeiling && !(DISTANT.has(id) && offDb < 0) && !(Math.abs(offDb) <= LOUDNESS_SPREAD_DB)) faults.push(`${id}: median ${level(id).toFixed(1)} dBFS is ${offDb.toFixed(1)} dB from the public genres' ${referenceDb.toFixed(1)} (allowed ±${LOUDNESS_SPREAD_DB})`);
+    if (!atCeiling && !(DISTANT.has(id) && offLu < 0) && !(Math.abs(offLu) <= LOUDNESS_SPREAD_DB)) faults.push(`${id}: ${lufsOf(id).toFixed(1)} LUFS is ${offLu.toFixed(1)} LU from the public genres' ${referenceLufs.toFixed(1)} (allowed ±${LOUDNESS_SPREAD_DB})`);
   }
   const result = { referenceDb: +referenceDb.toFixed(1), referenceLufs: +referenceLufs.toFixed(1), genres, presets, runs };
   if (faults.length) throw new Error(`preset-loudness-drive: ${faults.length} fault(s)\n  ${faults.join('\n  ')}\n${JSON.stringify(result)}`);

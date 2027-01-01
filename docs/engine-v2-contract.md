@@ -171,7 +171,8 @@ const off = engine.on(type, cb);   // returns unsubscribe fn
 // 'section': { label, intensity, bar, time }
 // 'bar':     { bar, beatsPerBar, time }
 // 'state':   { running }
-// 'rebuilt': { sampleRate }   (v0.0.304: the AudioContext was rebuilt — an iOS
+// 'rebuilt': { sampleRate, by }   (by > 0: the piece only moved to a new context on
+//            a phone's reserve, whose clock began that long after the old one's. Else: v0.0.304: the AudioContext was rebuilt — an iOS
 //            interruption or a rate change; anything tapped off the old graph is dead)
 engine.now();          // AudioContext.currentTime, 0 if not started
 engine.getAnalysers(); // { pad: AnalyserNode|null, ... } per track, null before start()
@@ -984,7 +985,8 @@ play(); RangeValue walk: w∈[0,1], ±0.15/bar, effective = min+(max-min)·w.
 
 - Visual perf floor (immediate): no shadowBlur in any rAF loop (pre-rendered glow
   sprite/gradient allowed); visualiser + live scope ≤30 fps active, ≤2 fps hidden-tab
-  (already off), pause via IntersectionObserver when scrolled out; dpr capped at 3 (v14; scope.js and visualiser.js MAX_DPR).
+  (already off), pause via IntersectionObserver when scrolled out; dpr capped at 3, and at 2 on a
+  touch screen (`pixelRatio`, src/scripts/frame-clock.js).
 - Nothing runs that nobody can see or hear (27.0 beta 4; budgets held by
   tests/power-budget-smoke.mjs, as counts per second on a virtual clock):
   - The scheduler sleeps until the next pulse enters its horizon (`nextWakeMs`)
@@ -992,12 +994,17 @@ play(); RangeValue walk: w∈[0,1], ±0.15/bar, effective = min+(max-min)·w.
     tab, where it books 2.5 s ahead. The notes are the same to the microsecond.
     Jam listens between pulses, so while it is on every 25 ms wake stays, as it
     does in the no-Worker fallback.
-  - A draw loop asks for an animation frame only when one is nearly due (asleep
-    on a timer between them): asking makes the browser run a frame, drawn or not.
+  - Every canvas draws on one clock (src/scripts/frame-clock.js). It asks for an
+    animation frame only when one is nearly due, asleep on a timer in between, and
+    everything due draws in the same one: asking makes the browser run a whole
+    frame, and the scope and the roll, each on its own 30, cost 60 a second.
+    How early it asks it learns: a phone-shaped WebKit runs a frame asked for too
+    soon at once, for nobody.
   - Paused, the displays draw one still picture and stop; what changes it
     (Resume, a resize, a scope control, a repeat mark) draws it again. A hidden
     tab stops both displays, the cost meters, the live marks and the playhead.
-  - A live trace is drawn as the lowest and highest sample of each CSS pixel, not
+  - A live trace is drawn as the lowest and highest sample of every two CSS pixels
+    (27.0 beta 30, one before: 4% of the whole page), not
     all 4096 of its window. A readout is written only when it changes.
 - Power governor (src/scripts/power.js): quality tiers eco|low|med|full + auto.
   Auto senses: PressureObserver (feature-detected), rAF frame-time EMA, audio
@@ -1005,7 +1012,7 @@ play(); RangeValue walk: w∈[0,1], ±0.15/bar, effective = min+(max-min)·w.
   deviceMemory (absent in Firefox and Safari: then the cores alone pick the starting
   tier — v0.0.301; read as 4 GB it started every visit there at Low), battery
   discharging. Governor outputs a budget the engine + visuals
-  honour: max simultaneous notes (voice-steal oldest/quietest; a sounding victim fades over STEAL_FADE, 0.75 s), reverb IR length
+  honour: max simultaneous notes (voice-steal quietest/oldest among notes that began before the new one, fading over STEAL_FADE, 0.75 s; a note not yet heard is never taken back, so the cap gives way when only such notes are left), reverb IR length
   (full 6 s, the Reverb tail dial's whole range; med 4 s; low 2 s; eco 1 s), texture+arp density scale, visual fps cap, scope on/off.
 - Engine: engine.setPowerBudget(budget) + per-track live stats API
   engine.getStats() → {perTrack: {activeNotes, nodesEstimate, notesPerMin}, total,
@@ -1420,7 +1427,8 @@ tracks[t].sequencers[] with weights — sequencer (singular) stays as alias to [
   control surfaces switch with the tabs.
 - Percussion patch: source.pitch replaces octave for percussion voices —
   continuous ±24 semitones (±2 octaves); new source.noise 0-1 (noise-component
-  level). Engine PATCH_SCHEMA + voices honour both; kit perKind inherits.
+  level; to 2 on the acoustic kit, see The band instruments). Engine PATCH_SCHEMA
+  + voices honour both; kit perKind inherits.
 - Voice selector honesty: when voice wander lands on a preset voice, the
   selector display follows the SOUNDING voice name; when the sounding patch has
   user edits (≠ voice defaults), display "custom [engine]" where engine is the
@@ -3289,7 +3297,8 @@ Contract:
   the string is an AudioWorkletNode (processor `ambi4-pluck-string`, mono,
   `processorOptions` `{ freq, damping, brightness, position, velocity, seed,
   start, stop }`) that is silent before `start` (the pluck lands on its exact
-  sample), silent from `stop`, and returns false from `process` after it; a
+  sample), silent from `stop`, and kept for the next note after it ("The phone's
+  audio thread"); a
   zero-offset ConstantSource with the same start and stop is the rig's
   source, so teardown and cancel work exactly as for any other voice; a
   makeup of 1.55 into the envelope keeps the worst case at 0.95 × 1.55 ×
@@ -3429,7 +3438,8 @@ different chords from the same seed. Every compact link now also carries `c`,
 the package version that minted it (which compiler drew the base), and `k`,
 the base's value at each of `SHARE_PIN_PATHS` in index.astro (root, mode,
 timeSignature, bpm, swing, structure, harmony.rhythm, harmony.seed,
-repetition, complexity, tracks.melody.motif) as a POSITIONAL list, null where
+repetition, complexity, tracks.melody.motif, then every track's autoThreshold,
+state and entersAt) as a POSITIONAL list, null where
 the base had none. The receiver lays `k` over its rebuilt base before the
 diff, so the diff lands on the base the sender had. The list is every
 compiled field that moves with the seed (share-roundtrip measures it over 300
@@ -3719,7 +3729,8 @@ pluck of its own note) and `walkingTriplets` (two quick notes run into the next
 beat). Each has its own draws; a link carrying one is stamped schema 9. A walked
 note's length and timing vary with the bass's Randomness, and not at 0.
 
-`src/scripts/walking-bass.js` is the line, pure and seeded; `walkedEvents` in
+`src/scripts/walking-bass.js` is the line, pure and seeded (fetched with
+`listening.js` through `players.js`, apart from the page's first scripts); `walkedEvents` in
 the engine says where it goes and `nextChordFrom` what it is heading for.
 
 - **The line.** A chord opens on its root. Its last beat comes to the next
@@ -3728,6 +3739,16 @@ the engine says where it goes and `nextChordFrom` what it is heading for.
   so a written chord walks its own), mostly by step and one way at a time,
   inside `BASS_RANGE`. No note repeats except a root across a change. On a chord
   longer than a bar, every second downbeat may be the root, third or fifth.
+- **The figure.** `walkingFigure` (sparse, 0..1) is how often a walked bar keeps
+  to the piece's figure. `makeFigure` draws it once a piece, from the bass's seed:
+  a climb through the rungs root, third, fifth, sixth, seventh of whatever chord
+  is sounding, never a rung twice running; its way down, played in every second
+  bar of a chord; and the beats its own short notes follow, each at the odds
+  Skips gives (note source `walk-figure`). A figure bar takes no other skips.
+  A bar shared by two chords plays the start of it on each. Where the next root
+  is new, the last beat leads into it by a semitone as often as Slide in says.
+  The bars that leave the figure walk freely, and are three times likelier to be
+  the last of a four. No lick is stored: the rungs are the chord's.
 - **The beats** are the metre's pulses: two in 6/8, three in 7/8.
 - **The next chord** may be later in the bar, next in the loop, the loop's first
   chord again (no variation changes it), or the opening of the bar a repeat goes
@@ -3743,7 +3764,76 @@ the engine says where it goes and `nextChordFrom` what it is heading for.
 - **Jam.** When the chord moves mid-bar the walked notes still to come walk the
   new one from its root, on the beats they had.
 
-Gated by `tests/walking-bass-smoke.mjs` and `tests/walking-bass-page.mjs`.
+Gated by `tests/walking-bass-smoke.mjs`, `tests/figure-smoke.mjs` and
+`tests/walking-bass-page.mjs`.
+
+## Loosening up
+
+`params.loosens` (`{ from: 0..1, bars: 0..32 }`, sparse, `null` clears;
+`cleanLoosens` in `src/scripts/ending.js`; genre field `essence.loosens`, in Rules
+Opens at and Loose after, beside Intro and ending) is the share of its randomness
+a piece opens with, and the bars after its last playing track comes in at which it
+has it all. The share rises with the square of the bars gone, so the start holds.
+A track switched off is not waited for, and one switched on moves the end. The
+share multiplies:
+
+- every track's Randomness;
+- the odds that a walked bar leaves the figure, slides in, skips (off the figure),
+  holds, ghosts or runs triplets, and that the bass answers a gap;
+- the odds that a track moves to another sequencer tab (so fills too, except that
+  a fill always hands back, and a chain runs as written);
+- the odds that the melody develops its cell or takes a new one.
+
+At 1, or absent, nothing is drawn or scaled. A link carrying `loosens`,
+`walkingFigure` or `fromBass` is stamped schema 13. Gated by
+`tests/figure-smoke.mjs`.
+
+## Taking turns
+
+`tracks.X.plays` (0..1, sparse, built-in tracks; in Rules each Line-up row's
+Plays) is the share of the bars a track on Auto plays. It replaces the energy ladder
+for that track: `autoThreshold` is not read. Off, On and a section that names
+the track still win. `params.turns` (`{ min, max }` bars, whole fours from 4 to 32,
+sparse, `null` clears; `cleanTurns` in `ending.js`; genre field `essence.turns`,
+in Rules Turns) is how long a turn lasts, 4 to 12 where unsaid.
+
+`src/scripts/turns.js` chooses. Every track with a `plays` is in until the last of
+them has had its `entersAt` and the chord loop has come round. Then the players are
+chosen again at the end of each turn, which always falls on a phrase of the loop
+(four bars) and never runs across the loop's start; longer turns are likelier. Each turn
+owes each track its share of the bars. The ones owed most play, with a little
+luck, as many as the shares add up to, so one comes in as another leaves. No
+track rests for more than two of the longest turns unless its share is under a
+quarter, and at least two tracks play, counting those On.
+
+The draws are hashed from the bass's seed, so a setup without `plays` is the piece
+as it was. On the page a track on Auto that is not playing has "rests" beside
+its name (`data-rests`, from `getResolved().tracks[t].active`), and its tooltip
+says how much it plays. A link carrying `plays`, `turns`, `phraseForm` or
+`leansIn` is stamped schema 14. Gated by `tests/turns-lead-smoke.mjs` and
+`tests/walking-bass-page.mjs`.
+
+## A tune in phrases
+
+`tracks.melody.phraseForm` (one to eight letters A to D, sparse, `null` clears)
+is the order of the melody's phrases, four bars each, laid along the piece from
+the end of its intro. `src/scripts/lead-line.js` writes each bar from the melody's
+cell, by rule; no tune is stored:
+
+- **A letter** is a way of saying the cell: A as it is, B its notes backwards, C
+  upside down, D both. The same letter again is the same line over the chords there
+  now. The cell moves on once the form has been sung through, as the motif rule says.
+- **Bars go in pairs**: the cell, each of its notes on the chord under it, then a
+  shorter bar that goes on from its last note to a held one. An asking phrase stops
+  on a chord note that is not the root. The form's last phrase ends on the root, on
+  the first beat of the next bar where Leaves free gives one.
+- **`tracks.melody.leansIn`** (0..1, sparse): how often a note is led into, half a
+  beat early, by the scale's next note, a tone or less away. It always resolves, which is where
+  a blues scale's third and flat fifth come in. Density scales it.
+- A phrase keeps one octave. Listens moves these notes in time, not in pitch.
+  A manual melody grid, a held melody and Dissonance work as they do elsewhere.
+
+Gated by `tests/turns-lead-smoke.mjs`.
 
 ## A melody scale, bars left free and a chord rhythm
 
@@ -3761,6 +3851,14 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   above 0 it is `[0, 300, 500, 600, 700, 1000]`.
 - **`tracks.melody.restBars`** (0..3): bars with no melody at the end of every
   four. The phrase's closing note moves to the last bar that is sung.
+  A melody whose own entry falls inside a phrase sings what is left of that one.
+- **`tracks.melody.fromBass`** (0..1, sparse): how often a new cell is made from
+  the bass's figure (`cellFromFigure`): its beats and climb, or its way down
+  against the bass's climb, one note held over two beats and one note early or led
+  into. In its own scale the melody sings each rung on the nearest step. Above 0,
+  every bar's cell also moves whole to where it starts on a note of its chord.
+  With the bass off the figure is still there. A cell the genre names plays as
+  written.
 - **Intros.** `harmony.intro` (a string of written chords, bars divided by `|`,
   8 bars at most, sparse) plays from bar 0 before the loop or song form starts; who
   is playing is each track's `entersAt`. In Jam the player's chords go first.
@@ -3782,10 +3880,15 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   has used it; `getResolved().kinds` holds the kit sounds struck this bar. Reading them
   opens no walk, so watching a piece never changes it.
 - **`perTrack.*.sitsOut`** (0..1, genre only): the chance a compiled piece has the
-  track off. One draw a track that asks, after every other draw.
+  track off. One draw a track that asks, after every other draw. Three tracks play
+  at least: short of that the ones with the lowest chance stay in, except at 1.
+  The tracks left take the earliest of the genre's `entersAt` bars, in their order,
+  and one that sits out has `entersAt` 0, so it plays as soon as it is switched on.
+  No stock genre uses it: a track that comes and goes inside the piece is `plays`.
 - **Players who listen.** `tracks.melody.listens` and `tracks.bass.walkingListens`
   (0..1, sparse) are how often each takes notice of the other. Both write their bar
-  first, then `listening.js` revises it before a note is sent. A heard melody note
+  first, then `listening.js` revises it before a note is sent. The bass revises
+  nothing while the melody is off or has yet to come in. A heard melody note
   takes the bass's timing when struck with it, is a chord note when it is the first
   of a chord, and steps off a pitch a semitone (in any octave) from the bass. On a
   heard beat the bass drops its short notes and plays softer under the melody, and
@@ -3799,9 +3902,10 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   the next, low to high; a `stabs` strike off the beat runs high to low. The chord
   stops as one.
 
-The stock genre **12-Bar Blues** (slug `blues`) is the piano's blues scale and a chord
-rhythm with written chords (the slow-change
-and quick-change twelve bars, equally likely), a walking double bass and a swung acoustic kit.
+The stock genre **12-Bar Blues** (slug `blues`) is a melody in AAB phrases, in the major
+and minor blues scales mixed, and a chord rhythm, with written chords (the slow-change
+and quick-change twelve bars, equally likely), a walking double bass that
+always plays and a swung acoustic kit. Kit, melody, arp and pad take turns.
 **Slow Blues** (`slow-blues`), the same band at 48 to 60 bpm, is not offered in the picker; links to it play. No melody is
 stored in either: the notes are drawn like any genre's.
 
@@ -3823,8 +3927,9 @@ phase copy's lag is a running sum, so a wandering phase never jumps. Gated by `t
 `bass.double` and `percussion.acoustic` play
 `modal-kernel.js` in an AudioWorklet: every harmonic of a string, and every mode
 of a drum, is a sine wave with its own two-part decay, over short bands of noise
-for the finger or stick. `modal-models.js` holds the numbers, fitted to CC0
-recordings with `sample-match.js`'s ruler and listed there with their sources. No
+for the finger or stick. `modal-models.js` holds the numbers. The string, the kick's beater
+and the hats were fitted to CC0 recordings with `sample-match.js`'s ruler, listed there with
+their sources; the kick's skin, the snare and the finger are set by hand. No
 recording is in the repository. Both are opt-in, so no other genre's voice
 wander draws one.
 
@@ -3833,7 +3938,23 @@ measured. `grain` in its model is each measured pitch's own mix of harmonics, an
 every pluck varies by the spread measured between plucks of one note. The kick is
 tuned to 46 Hz, lower than the drum recorded.
 
-`pluck.finger` (0..1, 0.3) scales the finger's noise. The kit publishes `strike`:
+**The bass's attack.** The string opens itself in the kernel (`rise`), along half a cosine
+lasting `adsr.attack` plus 3 ms, every mode starting near rest, and its amp envelope is at its
+level from the first sample (`open` in `adsrEnv`). An exponential attack does nearly all its
+climbing in the last millisecond or two, and on a 40 to 120 Hz wave that alone was a click: no
+step between samples, so the step law passed it, but -39.5 dB of the note above 4 kHz as it
+started. It is under -54 now, in single notes and across a walk's cut-offs. The other modelled instruments keep the
+exponential attack. The string has no modes above 4 kHz: what was measured there was noise.
+
+**The snare** is a 14-inch drum tuned low and damped. Its lowest mode is 178 Hz, inside the
+165 to 233 Hz a drum-tuning maker gives for a 14-inch snare, and the upper modes, 276 Hz to
+905 Hz, are over in 50 to 120 ms. Six bands of noise an octave apart are the wires; their top
+is 40 dB down in 140 ms. The one measured from a recording had its loudest mode at 1223 Hz, its lowest at 372 Hz, and
+wires that rang 360 ms.
+
+`pluck.finger` (0..1, 0.3) scales the finger's noise: three bands from 115 to 560 Hz, dulled by two
+poles (`dark`), over in about 20 ms, a little higher and shorter on a higher or harder note. At
+0 the worklet is sent no noise at all. The kit publishes `strike`:
 `vary` (0.6) is how far one hit differs from the next in place, ring, pitch and brightness;
 `bury` (0.4) how often the kick's beater stays in the head, a shorter, drier note; `buzz`
 (0.12) how loudly the snare's wires answer a bass note, which they do only while percussion
@@ -3842,7 +3963,31 @@ plays on this kit. The bass's Randomness also spreads how loud each walked note 
 oscillators. `prepareVoices(ctx, tracks)` fetches the kernel before the first bar;
 until it is there, or with no AudioWorklet, a plain stand-in plays.
 
-Gated by `tests/band-instruments-drive.mjs` in a browser and `voices-smoke`.
+**Noise.** On the kits built from oscillators `source.noise` (0..1) scales the noise
+layers and nothing else: at 1 the kit is as built, with its pitched skins, and at 0 a sound
+that is all noise (a hat) is silent. On `percussion.acoustic` it is a balance, stored 0..2:
+0 is the skin alone, 1 the drum as measured, and from 1 to 2 the modes fade out as the noise
+takes over their loudness, until at 2 no mode sounds. The dial halves it, so 1 reads 50% and
+2 reads 100%. 1 has always meant the drum as measured, so no stored patch, spread, routing
+or link needed changing. The registry row says it with `over: 2`: the sanitiser admits up to
+`over`, the voice clamps to its own top, and a dial's own scale is still `domain`. A dial
+used as a modulation source is read on `domain`, so it stops rising at the middle; Match a
+sample searches 0..1.
+
+**Noise type.** `source.noiseType` (`white`, `pink`, `brown`; White is the kit as built) is on
+every kit. Each stop is 3 dB an octave darker than the last, measured from the colour a
+layer was built in, so a layer built pink goes brown and then darker. The burst or band is
+raised to stay as loud to an ear. It does not touch the snare's rattle, nor the electric
+guitar's Pick noise, which has its own section and its own source. An older build drops the
+field and clamps noise to 1, so a link that carries either is stamped schema 12.
+
+**One drum's dials.** `strike.bury` is read on a lane whose kind is `low`, and `strike.buzz` on the
+built-in snare lane, `mid`. The kit editor draws each only on a tab where it acts, and neither
+on Common (`ONE_DRUM` in `track-editor.js`); `vary` is on all of them. A value stored for the
+whole kit still plays, and the drum's tab reads it.
+
+Gated by `tests/band-instruments-drive.mjs` and `tests/onset-render.mjs` in a browser,
+`drum-dials-page` and `voices-smoke`.
 
 ## The modelled instruments
 
@@ -4420,8 +4565,8 @@ transforms its LENGTH, in one direction, audibly, on purpose.
   mid-repetition; the cell runs continuously across barlines. Rhythm,
   velocity, gate, pan and octave wander are the arp's own and unchanged — the
   process replaces only WHICH figure note a slot plays.
-- **Deterministic.** `planArpAdditive(state, slots, length, every, mode)` is
-  exported, pure and draw-free: one bar's slot → cell map from the state at
+- **Deterministic.** `planArpAdditive(state, slots, length, every, mode)`
+  (`arp-additive.js`) is pure and draw-free: one bar's slot → cell map from the state at
   its first slot. No rng draw anywhere, so every other stream — every other
   track, and the arp's own rhythm and mask — is unmoved (the smoke compares a
   whole Minimalism piece with and without it, to the byte, everywhere but the
@@ -4562,6 +4707,34 @@ no download.
   on both) and page-boot (both dials type a value that the
   ENGINE then holds, and 0 clears it).
 
+## The master level
+
+The last three stages of the master are the fader (Volume), one gain called `level`, and the
+limiter. `loudness.js`, fetched with the players, moves `level` so that every piece leaves the page
+near -16 LUFS at the Volume it opens at, down to about -18 where sharp hits hold it back.
+
+- **It listens** at the fader through one AnalyserNode, 16384 samples three times a second, on the
+  main thread from the scheduler's own tick: BS.1770's K weighting, with Volume divided out, so
+  turning Volume down is never undone. A block 10 dB under the running average is a pause and is
+  not counted.
+- **It moves slowly.** A 15 s average; nothing for the first 5 s of music; 0.25 dB a second up,
+  0.5 down; no more than 6 dB from its resting place. It starts to move when it is over 1 dB off
+  and then goes all the way. So it is not a compressor: a beat, a bar or a section keeps its shape.
+- **It stops for peaks.** It will not lift a piece until its usual beat goes more than half a dB into the
+  limiter at the opening Volume (`TOP_DB`). A sparse piece of sharp hits stays quieter.
+- **The limiter** is the browser's compressor at threshold -6 dB, ratio 20, knee 0. That node adds
+  its own makeup, 3.4 dB here, and a hit gets through its 1 ms attack by up to 1.7 dB; the
+  threshold leaves room for both, so the true peak stays under full scale.
+
+A track's Level is untouched: only the whole piece moves. With no AnalyserNode that reads floats,
+or before the players load, `level` rests and nothing else changes.
+Gated by `tests/mix-balance-drive.mjs` in a browser and `tests/loudness-smoke.mjs`.
+
+**The modelled instruments' velocity.** `played()` in `engine-voices.js` gives the Double bass, the Acoustic
+kit, the electric piano, the drawbar organ and the electric guitar a level in proportion to
+velocity. The other voices use `level()`, its square, which spread one walking bass line over 16 dB.
+These models also brighten with a harder strike, so they need less.
+
 ## Polish: Glue, Drive and Tone
 
 TODO.md "Default-sound improvements that are actually cheap": master-bus
@@ -4587,7 +4760,7 @@ not two — so Polish adds two stages, the glue compressor and the tilt EQ.
   (compared under the mock, three configurations), and
   `tests/audio-reference.mjs` is unmoved 24/24.
 - **Where.** `master ─(drive)─► safety compressor ─(tone)─► makeup
-  ─(glue)─► fader ─► limiter`. Tone hangs beside the compressor → makeup
+  ─(glue)─► fader ─► level ─► limiter`. Tone hangs beside the compressor → makeup
   wire, Glue beside makeup → fader, so the three run in SERIES (Tone feeds
   the node Glue hangs off) while each keeps Drive's crossfade beside an
   untouched wire. The scope's master tap is on the safety compressor, so it
@@ -4656,3 +4829,134 @@ not two — so Polish adds two stages, the glue compressor and the tilt EQ.
   share link carries them under schema 6, an arriving link sets both dials,
   0 clears, and both refuse a spread out loud).
 
+## The phone's audio thread (27.0 beta 29)
+
+`tests/phone-audio-smoke.mjs` holds these. The figures are WebKit 18.2 on a fast
+Mac; a phone has less to spare. The audio thread has 2.67 ms for each block.
+
+- **A finished note must leave nothing on the audio thread.** Three things did,
+  for as long as the context lived:
+  - WebKit frees no AudioWorkletNode before its context closes, and still visits
+    one connected to nothing on every block. A new node for each note cost 37% of
+    a core after 5,000 notes. `workletNode` (engine-voices.js) keeps a finished
+    node connected to a gain that goes nowhere, and hands it the next note with a
+    `{ note }` message. A processor made with `kept` never ends by itself.
+  - A filter whose stereo input ends goes back to one channel, and WebKit then
+    waits for ever for the new channel's tail. Every voice with a noise layer did
+    this, the noise being stereo: 3,000 marimba notes cost 31% of a core, now 7%.
+    `finish()` sets `channelCountMode = 'explicit'` on the filters of any note
+    with two channels in it, before the note can sound.
+  - WebKit loses some `ended` events: 111 of 7,500 notes on a busy page were
+    never taken down. Each new note takes down any whose last source is half a
+    second past its stop (`overdue`).
+- **Every block has a steady cost too** (27.0 beta 30). Measured as CPU time and
+  cycles a second with the old and the new page playing side by side, because the
+  same page reads a fifth apart on a quiet and a busy machine:
+  - A worklet node with an input is handed it every block, connected or not:
+    1.9 million instructions a second without one, 3.7 with one left open, 5.6 with
+    one in use. None of the kernels reads an input, so none has one (`workletNode`).
+  - A modal kernel works out its modes and its noise bands four at a time. A
+    processor waits for one mode's last sample; it can do three others meanwhile.
+    By themselves a hat and a bass note take half the time, and the sums are the
+    same to the last bit of a 32-bit sample; in the whole page it is lost in the noise.
+  - Tried and dropped: a whole pad note (six saws, filter, two moving delays) in
+    one kernel, in place of some thirty nodes. It nulled at 50 to 120 dB and cost
+    the same as the nodes, so the nodes stayed. And closing a track's level, tone
+    and sends with a set value once their glide has arrived, because WebKit works
+    out every sample of a param whose last event is a `setTargetAtTime`: the same
+    sound, but it moves every frozen digest. All param timelines are 1.8 points of
+    a core out of 37; what this saves of them was not measured apart.
+- **An instrument note is made before it starts**, one note a block, and finds its
+  loudness a block's worth at a time (`warm`), not all in the block it plays in.
+- **A late wake.** A page held up by the device is woken late. A note up to 60 ms
+  late plays at once; a held note with a second or more left joins for the rest of
+  it; any other is left out. Every beat is counted either way, so the bars, chords
+  and form stay on the grid up to 8 s behind, and past that the piece resumes from
+  a new bar. After a late wake the engine works further ahead (half as long again
+  as it was late, 1 s at most) and comes back to 0.12 s after a minute without
+  another. Jam always works 0.12 s ahead.
+- **The way out on an iPhone.** Where `navigator.audioSession` accepts `playback`
+  the mix goes straight to the destination: that session plays through the mute
+  switch and, from Safari 17.4, with the screen locked. The media element is only
+  for an older iPhone (`playsAsMusic`). WebKit plays an element's stream 5% flat or sharp while its buffer
+  runs low or high, so a late block was heard as a dip in pitch.
+- **Who stopped the context** (27.0 beta 31). Read from WebKit's source
+  (`AudioContext::didReceiveRemoteControlCommand`): with a bare context in a
+  `playback` session, the lock screen's buttons go to the context and not to the
+  page. Pause suspends it, Play resumes it, and no Media Session handler is called;
+  those are only for a media element. The metadata is used, `playbackState` is not.
+  A context the page itself suspends loses its place on the lock screen.
+  So `handleStateChange` takes a `suspended` it did not ask for as a pause
+  (`holdOutside`), and never calls `suspend()` on top of it, or the lock screen's
+  Play would have nothing to play. `interrupted` is a call or Siri: WebKit resumes
+  by itself when it ends, so nothing is asked during it, and once if it ends
+  `suspended`. A context that stops again within two seconds is left paused.
+  Browsers without `navigator.audioSession` are asked back once, as before.
+- **A press always gives sound** (27.0 beta 33). After Play or Resume no context is
+  believed, only its clock: `soundOrFresh` watches `heard` (`currentTime` on the
+  direct route) and, if it has not moved in 700 ms, closes the context and carries
+  on in a new one. The cases, each in `tests/pause-return-smoke.mjs`: `resume()`
+  that never settles, `resume()` that resolves over a clock that stands still, a
+  context left `interrupted`, a start iOS refuses, and a chunk of the reserve that
+  is never finished. A page that has not yet heard any clock gets two seconds.
+  - **Close first, then open** (`throwAway`). With `audioSession.type` set, WebKit
+    keeps believing its session is active after iOS has ended it, and a context
+    opened beside the old one inherits that. So the type goes to `auto`, the old
+    context is closed and waited for (250 ms at most), and only then is the type
+    `playback` again and the new context made. Read from WebKit's source; the
+    Simulator never ends a session in this way.
+  - **The same bar.** `rewind` goes back to the bar that was being heard, and the
+    bars already worked out ahead of it are played again as they were decided, so
+    every later count comes out as it would have.
+  - **Stop** on a piece paused from outside throws the context away at once, so
+    Play never meets the old one.
+  - **Without a press** Safari gives a new context no sound. The piece is then held
+    and the page says Paused; the next press brings it back. The same if two fresh
+    starts fail.
+  - **What the page cannot hear.** The Play of the lock screen and the Dynamic
+    Island goes to the context itself. If that wakes it, the page sees `running` and
+    checks the clock. If it does not, or iOS has frozen the page, no event reaches
+    the page at all, and only a press on the page helps.
+  - `getOutputInfo().freshStarts` counts them.
+- **The phone's reserve** (27.0 beta 32, `src/scripts/ahead.js`, fetched on an
+  iPhone or iPad only). WebKit gives every page with a live context a 128-frame
+  buffer, 2.7 ms, and nothing a page can ask for raises it: not `latencyHint`, a
+  media element, a capture, a sink or a sample rate. So the mix is worked out
+  half a second ahead (`RESERVE`) in an OfflineAudioContext, 4096 frames at a
+  time by `suspend()` and `resume()`, and a second AudioContext plays the chunks
+  end to end. Hidden, the reserve grows at once to three seconds (`HIDDEN`): the
+  page's own thread fills it, and switching apps can hold that up for a second or two. The player has no worklet on purpose: in WebKit a worklet moves a
+  context off the real-time thread. `getOutputInfo().mode` is `reserve`.
+  - **Two clocks.** `ctx.currentTime` is where the work has got to, and is what
+    everything is scheduled on. `engine.now()` is what is being heard, and is
+    what a display must use. The scheduler runs before each chunk, with the clock
+    standing still, so a late wake cannot drop a note.
+  - **Worklet notes** reach a kept node as messages, which an offline render does
+    not wait for. An echo sent through the same queue comes back before the chunk
+    is rendered.
+  - **Lag.** Play, Pause, Stop and the lock screen act on what is heard, at once.
+    A dial is heard up to half a second late. Hands cannot wait that long, so a
+    played key and Jam move the piece to the direct route there and then, with a
+    fade in, and it stays there until the next Play with Jam off.
+  - **Memory.** An offline context keeps all it renders, 11 MB a minute. After five
+    minutes the piece moves to a new one at a barline (`turnOver`), the old one
+    ringing on under it. WebKit frees the old one only if it is run to its end and
+    its samples are transferred away (`drop`). A WAV in progress puts the move off.
+    Nine moves left a Mac's page at a 139 MB footprint, 317 at most on the way.
+  - **Why a swipe stalls the page.** WebKit logs every node made, connected and
+    started, and sends each line to the app's own process. In the background that
+    process is slow to take them, and the page waits: 0.1 to 5 seconds at a time in
+    the iOS Simulator on a Mac with every core busy, on either route. Under 3 is
+    covered. Fewer nodes a note is what would shorten it.
+  - **Counted**: `getOutputInfo().ahead` is `{ reserve, lowest, gaps, lost }`. It
+    cannot see a block the browser's own audio process missed.
+  - `?sound=ahead` and `?sound=direct` in the address force a route on any device.
+  - No sound changed: `tests/ahead-null-drive.mjs` plays every voice both ways, and
+    what differs is at least 80 dB under the note. Other devices are as they were.
+- **One page plays at a time** on one site and browser. A page that starts tells
+  the others over a BroadcastChannel and they pause. A page that is only hidden,
+  or behind a locked screen, plays on.
+- `getStats().late` adds `wake` (seconds, the latest wake), `lead` (how far ahead
+  the engine works now) and `dropped` (notes left out); `getOutputInfo()` adds
+  `state`, `interruptions`, `wakesAsked` and `ahead`. The Processor's ⓘ shows them, with the sound lost since Play, once a
+  second. None of it leaves the device.

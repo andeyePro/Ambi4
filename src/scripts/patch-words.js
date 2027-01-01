@@ -118,6 +118,9 @@ function allowed(controls, section, field) {
 
 const has = (v) => v !== undefined && v !== null;
 
+/** A kit's Noise as its dial reads it: on the acoustic kit a balance, 1 the middle. */
+const noisePct = (patch) => (patch.strike ? (v) => fmt.pct(v / 2) : fmt.pct);
+
 /** Join clause fragments into one sentence: "A, b, c." */
 function sentence(parts) {
   const bits = parts.filter(Boolean);
@@ -278,7 +281,10 @@ export function describePatch({ engineType = '', patch, controls = true, detuneM
     const p = mid(src.pitch);
     if (p !== null && Math.round(p) !== 0) source.push(`tuned ${show(src.pitch, fmt.semitones)} ${p > 0 ? 'up' : 'down'}`.replace(/(-\d+) semitones/, (_, n) => `${n.slice(1)} semitones`));
   }
-  if (kit && can('source', 'noise')) source.push(`noise ${show(src.noise, fmt.pct)}`);
+  if (kit && can('source', 'noise')) {
+    const type = can('source', 'noiseType') && src.noiseType !== 'white' ? `${src.noiseType} ` : '';
+    source.push(`${type}noise ${show(src.noise, noisePct(patch))}`);
+  }
   if (can('source', 'fold')) {
     const f = mid(src.fold);
     if (f !== null && f > 0.005) source.push(`folded ${show(src.fold, fmt.pct)}`);
@@ -400,7 +406,7 @@ export function printableNumbers(patch) {
     else { add(v, fmt.times); out.add(k.slice(1)); }
   }
   add(src.mix, fmt.pct); add(src.detune, fmt.cents); add(src.octave, fmt.plain); add(src.pitch, fmt.semitones);
-  add(src.noise, fmt.pct); add(src.fold, fmt.pct); add(src.bandCentre, fmt.hz); add(src.bandWidth, fmt.octaves);
+  add(src.noise, noisePct(patch)); add(src.fold, fmt.pct); add(src.bandCentre, fmt.hz); add(src.bandWidth, fmt.octaves);
   add(src.burst, fmt.pct); add(src.glide, fmt.semitones); add(src.formant1, fmt.hz); add(src.formant2, fmt.hz);
   add(src.cadence, fmt.perBar);
   add(flt.cutoff, fmt.hz); add(flt.q, fmt.plain); add(flt.envAmount, fmt.pct);
