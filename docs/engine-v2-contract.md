@@ -2567,6 +2567,7 @@ instruments and gives each genre a front line an ear can name in one bar.
 | melody | `stab` | Organ stab | six drawbar partials (1,2,3,4,6,8) with a key click; sustained, peak-trimmed |
 | arp | `muted` | Muted comp | saw + square at Q 5, shut in 60 ms — the damped sixteenth chop |
 | percussion | `dust` | Worn kit | short thumpy kick, snare as a noise puff over a small body, dark quiet hats |
+| percussion | `machine` | Drum machine | long low kick that drops in pitch, a clap of four bursts, noise-and-metal hats that ring when the step is tied (opt-in, 27.0 beta 35) |
 
 House rules are unchanged and each new voice obeys them: dry into
 `destination`, exponential ramps only, peak per note under ~0.25, published
@@ -3321,6 +3322,20 @@ Contract:
   sits after the envelope (type, cutoff, Q; published open at 12 kHz); the
   string's tone is Brightness, inside the loop, where a filter cannot reach.
 
+## The Squelch section
+
+`patch.squelch` on `bass.acid`. Its defaults are the voice as it was before 27.0 beta 35.
+
+- **`decay`** (0.03..2.5 s, 0.22): how long the filter takes to close. Rangeable.
+- **`accent`** (0..1, 0): what a hard note (velocity above 0.78, all of it at 0.92) does to the
+  filter: up to an octave further open on each of cutoff and sweep, closed within 0.2 s, and more
+  after accents a quarter of a second or less apart. On a slid note it opens the filter and
+  strikes nothing. Rangeable.
+- **`steep`** (0..1, 0): a second low-pass behind the first: 12 dB an octave at 0, 24 at 1.
+
+Measured by `tests/squelch-render.mjs`. A link that carries the section away from its defaults is
+stamped schema 15.
+
 ## The Pulse & sync section and its worklet oscillator
 
 Module ownership: **`src/scripts/pulse-kernel.js`** (pure:
@@ -3767,6 +3782,26 @@ the engine says where it goes and `nextChordFrom` what it is heading for.
 Gated by `tests/walking-bass-smoke.mjs`, `tests/figure-smoke.mjs` and
 `tests/walking-bass-page.mjs`.
 
+## The bass pattern
+
+One bar written by the piece, played over and over (`bass-pattern.js`, gated by
+`tests/acid-house-smoke.mjs`). Fields on `tracks.bass`, all sparse; absent, nothing moves:
+
+- **`pattern`** (0..1): how often a bar plays it. A bar that does not is the bass's usual one.
+- **`patternNotes`**, **`patternOctaves`**, **`patternColour`**, **`patternAccents`**,
+  **`patternSlides`** (0..1): the share of the sixteenths that sound; of those notes, the
+  share an octave up, the share on another note of the scale (the second and seventh most
+  often, and no more than two such notes in a pattern), the share struck hard, and the share
+  that slide. The first step is always the root.
+- **`patternChanges`** (0..1): every fourth bar, the chance that one thing in it moves, such as
+  a note, an accent or a rest. No more than two steps differ from the bar before.
+
+A slide ties its step into the next note, so the voice glides with no new strike, whatever the
+track's Glide. An accent is velocity 0.95 against 0.7. Notes last 0.55 of a step. The pattern is
+set against the chord's root, in the piece's scale, and comes from the bass's own seed, so a
+rebuilt piece has the same one. Note source `pattern`. Rules: Line-up "more", Bass pattern.
+A link that carries one is stamped schema 15.
+
 ## Loosening up
 
 `params.loosens` (`{ from: 0..1, bars: 0..32 }`, sparse, `null` clears;
@@ -3875,6 +3910,12 @@ sheet and in the recipe, and a share link carrying one is stamped schema 9.
   value for that many bars, then jump to another from anywhere in the span. It compiles
   to `driftShape: 'step'` and `driftBars`; 0 or unset leaves them drifting. In Rules it
   is under the line-up's more, Spreads.
+- **`perTrack.*.spreadShape`** (`rise`, `fall`, `swell`, `cycle`; genre only): with `spreadSteps`
+  (up to 32 bars), the track's spreads sweep together over that many bars in place of jumping.
+  It compiles to `driftShape`. A pass begins at its own start, so a 16-bar rise is at its lowest
+  in bar 1 and its highest in bar 16; before 27.0 beta 35 it came round a bar early.
+- **`o` in a kit mask** is a hit tied on to the next step: an open hat, on a kit that has one.
+  In Rules a step on the High row goes from rest to hit to open.
 - **Live marks.** `getResolved().tracks[t].now` holds pan and timing (the latest note
   drawn), glide, passingNotes and, on the arp, gate and phase, each null until a note
   has used it; `getResolved().kinds` holds the kit sounds struck this bar. Reading them
@@ -3910,6 +3951,29 @@ always plays and a swung acoustic kit. Kit, melody, arp and pad take turns.
 stored in either: the notes are drawn like any genre's.
 
 Gated by `tests/blues-smoke.mjs` and `tests/blues-page.mjs`.
+
+### Acid House
+
+The stock genre **Acid House** (slug `acid-house`). What makes it that, and where each rule
+comes from. All of it is a field in Rules; no pattern is stored.
+
+- 118 to 128 bpm, straight, one minor chord, Phrygian or Aeolian (producers' guides in
+  MusicRadar and Attack Magazine give 120 to 130 and both modes).
+- One sixteen-step bass pattern: mostly the root, octave jumps, a few flat seconds, sevenths and
+  thirds, some rests, accents and slides on chosen steps (the same guides, and programming notes
+  for the silver bass box of 1982). It repeats, and changes a step or two now and then.
+- The performance is the filter. Cutoff, resonance, envelope and decay climb together for
+  sixteen bars and fall back as the next part begins.
+- **Squelch** was checked against published measurements of that circuit and the source of an
+  open emulation of it. A slide has a time constant of about 12 ms and strikes nothing. An accent
+  is louder, opens the filter further, closes it within 200 ms whatever the decay, and builds up
+  over accents that come close together. The filter falls 18 to 24 dB an octave.
+- The drum machine: kick on every beat, clap on 2 and 4, open hat between the beats, shut
+  hats on sixteenths. Every eighth bar is a fill, and every second one leaves the kick out.
+- Nothing plays a tune. A short minor chord, struck off the beat, comes and goes, and so do the
+  drums. The bass never leaves.
+
+Gated by `tests/acid-house-smoke.mjs`, on 24 seeds and eleven ways of breaking it.
 
 ## An arp figure in a genre
 

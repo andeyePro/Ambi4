@@ -62,11 +62,17 @@
  *                                      0..1 (its share of the bars, on Auto),
  *                                      phraseForm "AAB" and leansIn 0..1 (melody),
  *                                      spreadSteps (bars; Line-up "more": Spreads),
+ *                                      spreadShape rise, fall, swell or cycle (beside
+ *                                      it; absent, the spreads jump),
  *                                      voiceRule, grooveRule (bass),
  *                                      walking, walkingFigure, walkingSlide, walkingSkips,
  *                                      walkingHolds, walkingGhosts, walkingTriplets
  *                                      (bass, 0..1; Line-up row's Walk dial and
  *                                      "more": Walking bass),
+ *                                      pattern, patternNotes, patternOctaves,
+ *                                      patternColour, patternAccents, patternSlides,
+ *                                      patternChanges (bass, 0..1; "more": Bass
+ *                                      pattern),
  *                                      motifRule, motif (melody),
  *                                      restBars 0..3 (melody; its Line-up dial
  *                                      Leaves free), scaleCents [ cents ]
@@ -76,7 +82,9 @@
  *                                      variantRule, fillRule (percussion) }
  *   instrumentation.reverbTail         seconds
  *   instrumentation.patches            { <track>: { <voice>: patch } } (voice editor)
- *   fallbackLists.grooves              [{ low, mid, high }] the kit's mask rows
+ *   fallbackLists.grooves              [{ low, mid, high }] the kit's mask rows: x a
+ *                                      hit, o one tied on to the next step (an
+ *                                      open hat), - a rest
  *   essence.dissonanceRange            [lo, hi] 0..1
  *   essence.densityBias                number 0..2
  *   instrumentation.perTrack.<t>.densityScale
@@ -131,11 +139,19 @@ export const PANEL_FIELDS = Object.freeze([
   'essence.instrumentation.perTrack.*.leansIn',
   'essence.instrumentation.perTrack.*.sitsOut',
   'essence.instrumentation.perTrack.*.spreadSteps',
+  'essence.instrumentation.perTrack.*.spreadShape',
   // The per-track RULES (Now / Chance / Pool), each set in its own editor.
   'essence.instrumentation.perTrack.*.voiceRule',
   'essence.instrumentation.perTrack.*.grooveRule',
   'essence.instrumentation.perTrack.*.walking',
   'essence.instrumentation.perTrack.*.walkingFigure',
+  'essence.instrumentation.perTrack.*.pattern',
+  'essence.instrumentation.perTrack.*.patternNotes',
+  'essence.instrumentation.perTrack.*.patternOctaves',
+  'essence.instrumentation.perTrack.*.patternColour',
+  'essence.instrumentation.perTrack.*.patternAccents',
+  'essence.instrumentation.perTrack.*.patternSlides',
+  'essence.instrumentation.perTrack.*.patternChanges',
   'essence.instrumentation.perTrack.*.walkingSlide',
   'essence.instrumentation.perTrack.*.walkingSkips',
   'essence.instrumentation.perTrack.*.walkingHolds',

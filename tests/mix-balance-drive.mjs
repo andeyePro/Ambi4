@@ -1,6 +1,6 @@
 /**
  * The mix, measured the way it will be heard. Nobody in the container can hear a
- * note, so this renders 12-Bar Blues at full processing and turns it into
+ * note, so this renders 12-Bar Blues and Acid House at full processing and turns it into
  * numbers: how loud each part is beside the whole piece, on flat headphones, on a
  * small speaker, on a phone and in a car at speed; and how loud, how peaky and
  * how hard limited the whole piece leaves the page.
@@ -32,19 +32,29 @@
  * it is 4 dB under what covers it.
  */
 
-const SEEDS = Array.from({ length: 16 }, (_, i) => (i + 1) * 1001);
+const seeds = (length) => Array.from({ length }, (_, i) => (i + 1) * 1001);
 const SECONDS = 84;
 const CONCURRENCY = 3;
 const FROM_BAR = 13;   // everyone has entered
 
 /** Loudness beside the whole piece, in LU: [least, most] for each part, on each model. */
-const WINDOWS = {
+const BLUES = {
   bass: { flat: [-5, -0.5], speaker: [-6.5, -0.5], phone: [-8, -0.5], car: [-5, -0.5] },
   percussion: { flat: [-7, -1.7], speaker: [-7, -1.8], phone: [-4, 2.5], car: [-6, -0.5] },
   melody: { flat: [-10.5, -4.5], speaker: [-7, -1], phone: [-6.5, 1], car: [-12, -5] },
   pad: { flat: [-13.5, -6], speaker: [-10.5, -3], phone: [-12.5, -3], car: [-15, -7] },
   arp: { flat: [-19, -10], speaker: [-15, -6], phone: [-11, -1], car: [-20, -11] },
 };
+/** A machine and a bass line, equal partners; the stab is colour behind them, and may sink under the road. */
+const ACID = {
+  bass: { flat: [-4.5, -1], speaker: [-4.5, -1], phone: [-5, -0.5], car: [-4.5, -1] },
+  percussion: { flat: [-6, -1.5], speaker: [-6, -1.5], phone: [-6.5, -1], car: [-6, -1.5] },
+  pad: { flat: [-20, -10], speaker: [-20, -9], phone: [-21, -7], car: [-22, -10] },
+};
+const GENRES = [
+  { id: 'blues', windows: BLUES, runs: seeds(16) },
+  { id: 'acid-house', windows: ACID, runs: seeds(8), faint: ['pad'] },
+];
 /** The least share of the time each part must stand clear, by model. The car's is what is left above the road. */
 const CLEAR = { flat: 0.75, speaker: 0.75, phone: 0.8, car: 0.1 };
 const LUFS = [-18.5, -14];    // the whole piece at the Volume it opens at
@@ -288,60 +298,63 @@ function judge(run) {
 export default async function drive(page) {
   const base = await page.evaluate(() => location.origin + location.pathname);
   const browser = page.context().browser();
-  const runs = [];
-  let next = 0;
-  const one = async (seed) => {
-    const context = await browser.newContext();
-    try {
-      const tab = await context.newPage();
-      const errors = [];
-      tab.on('pageerror', (e) => errors.push(String(e)));
-      await tab.addInitScript(INIT, SECONDS);
-      const link = Buffer.from(JSON.stringify({ o: { kind: 'genre', id: 'blues', seed }, d: {}, c: 'measure', v: 1 })).toString('base64url');
-      await tab.goto(`${base}#p=${link}`, { waitUntil: 'networkidle', timeout: 45000 });
-      await tab.waitForFunction(() => !!window.__ambi4Engine?.getParams, undefined, { timeout: 60000 });
-      await tab.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
-      await tab.waitForTimeout(400);
-      const run = await tab.evaluate(RENDER, SECONDS);
-      if (errors.length) throw new Error(`the page threw: ${errors[0]}`);
-      runs.push({ seed, voices: run.voices, peak: run.peak, reductions: run.reductions, levels: run.levels, ...judge(run) });
-    } finally { await context.close().catch(() => {}); }
-  };
-  await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
-    while (next < SEEDS.length) { const seed = SEEDS[next]; next += 1; await one(seed); }
-  }));
-
   const wrong = [];
-  const table = {};
-  for (const [name, models] of Object.entries(WINDOWS)) {
-    for (const voice of new Set(runs.filter((r) => r.found[name]).map((r) => r.voices[name]))) {
-      const row = (table[`${name}: ${voice}`] = {});
-      for (const [model, [least, most]] of Object.entries(models)) {
-        const seen = runs.filter((r) => r.voices[name] === voice && r.found[name]?.[model]).map((r) => r.found[name][model]);
-        const lu = mean(seen.map((s) => s.lu)); const share = mean(seen.map((s) => s.share));
-        row[model] = `${lu.toFixed(1)} LU, clear ${Math.round(100 * share)}%`;
-        if (lu < least || lu > most) wrong.push(`${name} (${voice}) is ${lu.toFixed(1)} LU beside the piece on ${model}; it belongs in ${least} to ${most}`);
-        if (share < CLEAR[model]) wrong.push(`${name} (${voice}) stands clear only ${Math.round(100 * share)}% of the time on ${model}`);
-      }
-    }
-    if (!runs.some((r) => r.found[name])) wrong.push(`${name} never played`);
-  }
-  const loud = runs.map((r) => r.loud);
-  if (mean(loud) < LUFS[0] || mean(loud) > LUFS[1]) wrong.push(`the pieces average ${mean(loud).toFixed(1)} LUFS`);
-  for (const r of runs) if (r.loud < LUFS_ONE[0] || r.loud > LUFS_ONE[1]) wrong.push(`seed ${r.seed} is ${r.loud.toFixed(1)} LUFS`);
-  const peak = Math.max(...runs.map((r) => r.peak));
-  if (peak > PEAK) wrong.push(`the output peaks at ${peak.toFixed(2)}`);
-  const reductions = runs.flatMap((r) => r.reductions).sort((a, b) => a - b);
-  const p95 = -reductions[Math.floor(reductions.length * 0.05)];
-  if (p95 > LIMITED_P95) wrong.push(`one look in twenty finds the limiter taking ${p95.toFixed(1)} dB`);
-  let ride = 0;
-  for (const { levels } of runs) for (let i = 10; i < levels.length; i += 1) ride = Math.max(ride, Math.abs(20 * Math.log10(levels[i] / levels[i - 10])));
-  if (ride > RIDE_DB) wrong.push(`the leveller moved ${ride.toFixed(1)} dB in two seconds`);
+  const results = {};
+  for (const { id, windows, runs: SEEDS, faint = [] } of GENRES) {
+    const runs = [];
+    let next = 0;
+    const one = async (seed) => {
+      const context = await browser.newContext();
+      try {
+        const tab = await context.newPage();
+        const errors = [];
+        tab.on('pageerror', (e) => errors.push(String(e)));
+        await tab.addInitScript(INIT, SECONDS);
+        const link = Buffer.from(JSON.stringify({ o: { kind: 'genre', id, seed }, d: {}, c: 'measure', v: 1 })).toString('base64url');
+        await tab.goto(`${base}#p=${link}`, { waitUntil: 'networkidle', timeout: 45000 });
+        await tab.waitForFunction(() => !!window.__ambi4Engine?.getParams, undefined, { timeout: 60000 });
+        await tab.waitForSelector('#generator-app[data-parts="ready"]', { timeout: 20000 });
+        await tab.waitForTimeout(400);
+        const run = await tab.evaluate(RENDER, SECONDS);
+        if (errors.length) throw new Error(`the page threw: ${errors[0]}`);
+        runs.push({ seed, voices: run.voices, peak: run.peak, reductions: run.reductions, levels: run.levels, ...judge(run) });
+      } finally { await context.close().catch(() => {}); }
+    };
+    await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
+      while (next < SEEDS.length) { const seed = SEEDS[next]; next += 1; await one(seed); }
+    }));
 
-  const result = {
-    table, lufs: { mean: +mean(loud).toFixed(1), least: +Math.min(...loud).toFixed(1), most: +Math.max(...loud).toFixed(1) },
-    peak: +peak.toFixed(3), limiterP95: +p95.toFixed(1), limiterMedian: +(-reductions[reductions.length >> 1]).toFixed(1), rideIn2s: +ride.toFixed(2),
-  };
-  if (wrong.length) throw new Error(`${wrong.length} out of place:\n  ${wrong.join('\n  ')}\n${JSON.stringify(result, null, 1)}`);
-  return result;
+    const table = {};
+    for (const [name, models] of Object.entries(windows)) {
+      for (const voice of new Set(runs.filter((r) => r.found[name]).map((r) => r.voices[name]))) {
+        const row = (table[`${name}: ${voice}`] = {});
+        for (const [model, [least, most]] of Object.entries(models)) {
+          const seen = runs.filter((r) => r.voices[name] === voice && r.found[name]?.[model]).map((r) => r.found[name][model]);
+          const lu = mean(seen.map((s) => s.lu)); const share = mean(seen.map((s) => s.share));
+          row[model] = `${lu.toFixed(1)} LU, clear ${Math.round(100 * share)}%`;
+          if (lu < least || lu > most) wrong.push(`${id}: ${name} (${voice}) is ${lu.toFixed(1)} LU beside the piece on ${model}; it belongs in ${least} to ${most}`);
+          if (share < CLEAR[model] && !(model === 'car' && faint.includes(name))) wrong.push(`${id}: ${name} (${voice}) stands clear only ${Math.round(100 * share)}% of the time on ${model}`);
+        }
+      }
+      if (!runs.some((r) => r.found[name])) wrong.push(`${id}: ${name} never played`);
+    }
+    const loud = runs.map((r) => r.loud);
+    if (mean(loud) < LUFS[0] || mean(loud) > LUFS[1]) wrong.push(`${id}: the pieces average ${mean(loud).toFixed(1)} LUFS`);
+    for (const r of runs) if (r.loud < LUFS_ONE[0] || r.loud > LUFS_ONE[1]) wrong.push(`${id}: seed ${r.seed} is ${r.loud.toFixed(1)} LUFS`);
+    const peak = Math.max(...runs.map((r) => r.peak));
+    if (peak > PEAK) wrong.push(`${id}: the output peaks at ${peak.toFixed(2)}`);
+    const reductions = runs.flatMap((r) => r.reductions).sort((a, b) => a - b);
+    const p95 = -reductions[Math.floor(reductions.length * 0.05)];
+    if (p95 > LIMITED_P95) wrong.push(`${id}: one look in twenty finds the limiter taking ${p95.toFixed(1)} dB`);
+    let ride = 0;
+    for (const { levels } of runs) for (let i = 10; i < levels.length; i += 1) ride = Math.max(ride, Math.abs(20 * Math.log10(levels[i] / levels[i - 10])));
+    if (ride > RIDE_DB) wrong.push(`${id}: the leveller moved ${ride.toFixed(1)} dB in two seconds`);
+
+    results[id] = {
+      table, lufs: { mean: +mean(loud).toFixed(1), least: +Math.min(...loud).toFixed(1), most: +Math.max(...loud).toFixed(1) },
+      peak: +peak.toFixed(3), limiterP95: +p95.toFixed(1), limiterMedian: +(-reductions[reductions.length >> 1]).toFixed(1), rideIn2s: +ride.toFixed(2),
+    };
+  }
+  if (wrong.length) throw new Error(`${wrong.length} out of place:\n  ${wrong.join('\n  ')}\n${JSON.stringify(results, null, 1)}`);
+  return results;
 }

@@ -49,6 +49,7 @@ const GENRES = [
   ['blues', '12-Bar Blues'],
   ['slow-blues', 'Slow Blues'],
   ['phase-music', 'Phase Music'],
+  ['acid-house', 'Acid House'],
 ];
 const TRACKS = ['pad', 'arp', 'melody', 'bass', 'texture', 'percussion'];
 const WEIGHTED = [
