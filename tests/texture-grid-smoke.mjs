@@ -152,9 +152,7 @@ globalThis.Worker = class {
   terminate() { handTickers.delete(this); }
 };
 
-// 27.0 beta 29: under the 0.12 s look-ahead, as every real wake is. At 0.12 a note
-// nudged ahead of its beat was reached a few ms late, and is now moved to when it is.
-async function advance(seconds, { step = 0.06 } = {}) {
+async function advance(seconds, { step = 0.12 } = {}) {
   const steps = Math.ceil(seconds / step);
   assert.ok(handTickers.size > 0, 'the engine did not take the hand ticker (no Worker path), so the run is on real timers again');
   for (let i = 0; i < steps; i++) {

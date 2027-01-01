@@ -25,7 +25,6 @@ export const SOURCE_WORDS = Object.freeze({
   'owed-root': 'the root an emptied bass pattern still plays',
   walk: 'a beat of the walking bass line',
   'walk-in': 'the walking line leading into the next root',
-  'walk-figure': 'a short note that belongs to the walking line’s figure',
   'walk-skip': 'a short note of the walking line, just before a beat',
   'walk-ghost': 'a quiet, damped pluck between two beats of the walking line',
   'walk-triplet': 'one of two quick notes running into the next beat',

@@ -226,8 +226,8 @@ if (!part || part === 'page') {
   test('in view: the displays draw, and no frame is asked for that will not be drawn on', () => {
     const s = states['in view'];
     assert.ok(s.canvas['front-scope'] > 1000 && s.canvas['track-visualiser'] > 100, 'the displays are not drawing');
-    under(s.framesAsked, 33, 'frames asked for a second, two displays (60 before they shared a clock)');
-    under(s.framesWoken, 33, 'frames a second (60 before)');
+    under(s.framesAsked, 90, 'frames asked for a second, two displays (120 before)');
+    under(s.framesWoken, 45, 'frames a second (60 before)');
     under(s.canvasCalls, 300000, 'canvas calls a second (976,000 before)');
     under(s.domWrites, 90, 'DOM writes a second (152 before)');
     under(s.domWritesSame, 5, 'DOM writes a second that change nothing (73 before)');

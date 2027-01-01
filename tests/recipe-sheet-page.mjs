@@ -332,7 +332,6 @@ const T = 'tracks.melody';
 const stepAt = `${T}.sequencers.0.steps.0`;
 const span = { min: 0.2, max: 0.8 };
 const SPARSE = {
-  loosens: { from: 0.2, bars: 5 }, 'tracks.bass.walkingFigure': 0.4, 'tracks.melody.fromBass': 0.4,
   drive: 0.4, 'polish.glue': 0.4, 'polish.tone': -0.3, 'harmony.beats': 2, 'harmony.voicing': [{ inversion: 2, extension: 1 }, { inversion: 1, extension: -1 }, { inversion: 0, extension: 0 }, { inversion: 0, extension: 0 }],
   'harmony.hookRule': { chance: 0.5, when: 'section', order: 'turn', pool: [{ voicing: [{ inversion: 1, extension: 0 }], weight: 2 }] },
   'harmony.intro': 'V7 | I7',

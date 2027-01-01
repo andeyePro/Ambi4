@@ -83,12 +83,8 @@ export function createOrganNote(options) {
   amp[9] = 1.4 * num(o.percussion, 0, 0, 1);
   opens[9] = 0;
   const ring = Math.exp(-6.9078 / (num(o.percussionRing, 0.5, 0.05, 4) * sr));
-  // Above the E over middle C the wheels are the horn's alone, which spends half its
-  // turn facing away: without this the top keys come out 4 dB under the rest.
-  const turned = o.rotary === 'slow' || o.rotary === 'fast' ? num(o.rotaryDepth, 0.5, 0, 1) : 0;
-  const lift = 1 + 0.5 * turned * Math.min(1, Math.max(0, Math.log2(f / 330) / 1.2));
   // As loud whatever is pulled out: a stop changes the colour, Level the level.
-  const scale = (0.5 * lift) / Math.sqrt(total + 0.35 * amp[9] * amp[9] + 1e-4);
+  const scale = 0.5 / Math.sqrt(total + 0.35 * amp[9] * amp[9] + 1e-4);
   // A contact closing on a wheel in mid-swing is a step; here it takes from
   // 2.5 ms (no click) down to 0.4 ms, so it is steep and never a step.
   const close = 1 - Math.exp(-1 / ((0.0025 - 0.0021 * click) * sr));
@@ -103,7 +99,7 @@ export function createOrganNote(options) {
   const dry = Math.min(1, 2 - 2 * scan);
   const wet = Math.min(1, 2 * scan);
   const spin = o.rotary === 'slow' ? 0.8 : o.rotary === 'fast' ? 6.7 : 0;
-  const near = turned;
+  const near = o.rotary === 'slow' || o.rotary === 'fast' ? num(o.rotaryDepth, 0.5, 0, 1) : 0;
   const cabinet = o.rotary === 'slow' || o.rotary === 'fast';
   const TWO = 2 * Math.PI;
 
@@ -136,33 +132,21 @@ export function createOrganNote(options) {
   s[5] = 1; s[6] = click * (0.4 + 0.6 * v) * 0.5;
   const bounceFall = Math.exp(-1 / (0.0022 * sr));
   let n = 0;
-  let mix = new Float64Array(128);
 
   /** Write the next samples of the note into left[from..to) and right (or not). */
   const run = (left, from, to, right) => {
-    // One wheel at a time over the samples; one nobody hears is not turned.
-    if (mix.length < to - from) mix = new Float64Array(to - from);
-    for (let i = from; i < to; i++) mix[i - from] = 0;
-    for (let k = 0; k < count; k++) {
-      if (!amp[k]) continue;
-      const c = co[k]; const d = si[k]; const level = amp[k]; const open = opens[k] - n;
-      const fade = k === 9 ? ring : 1;
-      let a = re[k]; let b = im[k]; let on = shut[k]; let e = k === 9 ? s[5] : 1;
-      for (let i = 0; i < to - from; i++) {
-        const r = a * c + b * d;
-        b = b * c - a * d;
-        a = r;
-        if (i >= open) {
-          on += (1 - on) * close;
-          mix[i] += r * level * on * e;
-        }
-        e *= fade;
-      }
-      re[k] = a; im[k] = b; shut[k] = on;
-      if (k === 9) s[5] = e;
-    }
     for (let i = from; i < to; i++) {
-      let x = mix[i - from] * scale;
+      let x = 0;
+      for (let k = 0; k < count; k++) {
+        const r = re[k] * co[k] + im[k] * si[k];
+        im[k] = im[k] * co[k] - re[k] * si[k];
+        re[k] = r;
+        if (n < opens[k]) continue;
+        shut[k] += (1 - shut[k]) * close;
+        x += r * amp[k] * shut[k] * (k === 9 ? s[5] : 1);
+      }
+      s[5] *= ring;
+      x *= scale;
       if (s[6] > 1e-5) {
         // The contacts bounce: a tick with no bottom to it.
         const white = random() * 2 - 1;

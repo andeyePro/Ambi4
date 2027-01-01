@@ -50,19 +50,5 @@ export function cleanEnding(value) {
   };
 }
 
-/** The most bars a piece may take to loosen up after its last player is in. */
-export const LOOSENS_BARS_MAX = 32;
-
-/**
- * `value` as how a piece loosens up, `{ from, bars }`, or null for one that
- * plays at its full randomness throughout: `from` (0..1) is the share of it the
- * piece opens with, `bars` how long after its last player comes in it is all there.
- */
-export function cleanLoosens(value) {
-  if (!value || typeof value !== 'object' || !(value.from >= 0 && value.from < 1)) return null;
-  const bars = Math.round(Number(value.bars));
-  return { from: value.from, bars: Number.isFinite(bars) ? Math.min(LOOSENS_BARS_MAX, Math.max(0, bars)) : 8 };
-}
-
 /** The bars of clean `chords`, each a list of written chords. */
 export const chordBars = (chords) => barsOf(chords).map((bar) => bar.map((chord) => writtenSlot(parseWrittenChord(chord))));

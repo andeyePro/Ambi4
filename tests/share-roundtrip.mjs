@@ -494,10 +494,6 @@ const variants = [
   { want: 6, label: 'one track\'s Enters alone', edit: (p) => { p.tracks.percussion.entersAt = 9; } },
   // Walk: likewise, an older build plays the groove in its place.
   { want: 7, label: 'the bass\'s Walk alone', edit: (p) => { p.tracks.bass.walking = 0.6; } },
-  // The figure, the tune made from it and a piece that loosens up: likewise.
-  { want: 13, label: 'the bass\'s Figure alone', edit: (p) => { p.tracks.bass.walkingFigure = 0.6; } },
-  { want: 13, label: 'a melody From the bass alone', edit: (p) => { p.tracks.melody.fromBass = 1; } },
-  { want: 13, label: 'Opens at alone', edit: (p) => { p.loosens = { from: 0.2, bars: 4 }; } },
   { want: 6, label: 'Polish (Glue and Tone) on', edit: (p) => { p.polish = { glue: 0.4, tone: -0.3 }; } },
   // 2026-10-30 (bug hunt): a user track arrives WHOLE in a diff; at its
   // default dials an older build plays it the same, so it is not stamp 5.

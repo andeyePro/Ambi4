@@ -71,9 +71,7 @@ const HINTS = {
   'source.detune': 'How far apart the oscillators sit, in cents: none is one clean tone, a little is warmth, a lot beats and shimmers.',
   'source.octave': 'Which octave the voice plays in: down for weight, up for sparkle.',
   'source.pitch': 'Tunes the kit up or down in semitones: lower is heavier, higher is tighter.',
-  'source.noise': 'How loud each drum\u2019s own noise is: a thud or click on the kick, a snap on the snare, most of a hat. 100% is the kit as made; a pitched skin plays at any setting.',
-  'source.noise:balance': 'The balance between a drum\u2019s pitched skin and its noise: the skin alone at the left, the real drum in the middle, noise alone at the right, with no pitch left.',
-  'source.noiseType': 'The colour of the noise: White is each drum\u2019s own, Pink is darker, Brown darker still. The loudness stays about the same.',
+  'source.noise': 'How much noise rides on the drum: none is a pure tone, full is mostly snap and hiss.',
   'source.fold': 'Folds the wave back on itself as it grows: a little adds edge, a lot turns it snarling and metallic.',
   'source.tilt': 'The colour of the noise bed: brown and rumbling at the left, flat white at the right.',
   'source.bandCentre': 'Where the resonant band sits — the pitch you hear in the bed. Low is a rumble, high is a hiss.',
@@ -120,7 +118,7 @@ const HINTS = {
   'pluck.damping': 'How long the string rings: free and long at the left, muted at the right as if a palm rests on it.',
   'pluck.brightness': 'The tone of the string: dark and soft like a thumb at the left, bright and twangy like a pick at the right.',
   'pluck.position': 'Where the string is plucked: near the bridge at the left is thin and nasal, the middle at the right is round and hollow.',
-  'pluck.finger': 'How much of the finger you hear as it leaves the string: none at the left, a short, dark scrape and thud on every note at the right.',
+  'pluck.finger': 'How much of the finger you hear as it leaves the string: none at the left, a breathy brush on every note at the right.',
   'strike.vary': 'How much one hit differs from the next, in where it lands, how it rings and how bright it is. None at the left repeats the same hit.',
   'strike.bury': 'How often the kick\u2019s beater stays pressed into the head, for a short, dry thump, rather than bouncing off and letting the drum ring.',
   'strike.buzz': 'How loudly the snare\u2019s wires rattle when the bass plays, as they do when a band shares a room. It needs the bass and the kit playing.',
@@ -129,8 +127,8 @@ const HINTS = {
   'pulse.slave': 'The shape of the synced oscillator: a saw is buzzy and bright, a pulse is hollower and follows Width.',
 };
 
-/** What a patch dial says: its words here, or its registry row's own. `balance`: on a kit whose Noise is one. */
-export function patchHint(field, row, balance = false) {
+/** What a patch dial says: its words here, or its registry row's own. */
+export function patchHint(field, row) {
   const [section, key] = field.split('.');
-  return (balance && HINTS[`${field}:balance`]) || INSTRUMENT_WORDS[section]?.[1][key]?.[2] || HINTS[field] || (row && row.hint) || '';
+  return INSTRUMENT_WORDS[section]?.[1][key]?.[2] || HINTS[field] || (row && row.hint) || '';
 }
