@@ -19,6 +19,8 @@ drawn notes under swing, Save or share in the transport.
 Still to build:
 
 - [ ] The double bass's and acoustic kit's own numbers (each harmonic's level and ring, each drum mode) cannot be read or changed in the app. Show them, editable.
+- [ ] Seven more older voices are to be remade, each under a new id, and the old id retired: bass Fingered; melody Nylon guitar, Flute and Worn keys; pad Strings and Choir; arp Muted comp. Each old one is one entry in `src/scripts/retired-voices.js`, naming its replacement, and both retired-voices tests already run with all seven in it. The hidden genres that use them keep them.
+- [x] Upright, Organ stab, Tines and Electric guitar are offered nowhere and still play in old pieces (27.0 beta 35).
 - [x] An electric piano, a drawbar organ and a guitar for 12-Bar Blues, each editable (27.0 beta 23). The genre no longer plays the guitar.
 - [ ] Two tabs share one current setup, and the last write wins (saved lists merge).
 - [ ] Links do not pin track levels, so a later relevelling moves them.

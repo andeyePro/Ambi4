@@ -2665,8 +2665,7 @@ most people associate with Lofi Beats."
 - **The organ stab is opt-in** (`optIn: true` on `VOICES.melody.stab`): the
   melody's voice wander never draws it (that is how it reached Synthwave,
   which never names it), Deep House's lead moved to `keys`, and no genre or
-  preset names it. It stays in the picker: it is the only host the New
-  additive door has, the synthesis lesson for Additive plays it, and stored
+  preset names it. Since 27.0 beta 35 it is retired (see Retired voices); stored
   pieces name it. `tests/genre-fidelity-smoke.mjs`.
 - **Far Rain** is distant and continuous: the rain bed's band sits at 850 Hz
   (was 2.6 kHz) under a 1.7 kHz lowpass (was 5.2 kHz), tilted brown, with few
@@ -4502,6 +4501,29 @@ What changed, and which measure each answers:
 
 Cinematic stays in HIDDEN_GENRES (the test asserts it): this pass is to make
 it worth his listening again, not to publish it.
+## Retired voices (27.0 beta 35)
+
+`src/scripts/retired-voices.js` holds `RETIRED_VOICES`, by voice set, each id with the
+voice to use instead (or null), and
+`isRetiredVoice(voiceSet, id)`; the engine re-exports both and the page reads
+them from there. Adding an entry is the whole change. A retired voice keeps its
+entry in `VOICES`, its label and its editor, so a genre, link, preset or saved
+piece that names it plays and shows it as before. It is left out of:
+
+- the engine's voice wander. The draw is still made over the whole bank, so the
+  rng stream and every other landing stand; one that lands on a retired voice
+  takes the next voice in the bank. A track's own pick is always a landing;
+- every picker, unless the track has chosen or is sounding it (the same rule as
+  a voice a person hides); the picker's description then says it is an older
+  sound, and "Use X instead" when the list names one. Also New…, the Line-up's voices, the Pool and a rule made from the
+  bank, Match a sample, and the Hidden list;
+- the sound finder: `findSound(..., { offered })` skips its row for the row's
+  `or`. A voice still offered today has an `or` where the seven
+  expected next would leave a word with no answer.
+
+`tests/retired-voices-smoke.mjs` and `tests/retired-voices-page.mjs` run as
+shipped and again with those seven in the list.
+
 ## New… — categories and starting patches (TODO "Factory, edited and your own", step 3)
 
 Module ownership: **`src/scripts/engine-voices.js`** (data only; the engine is
@@ -4516,7 +4538,7 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   modal. No voice is brass yet; the Instrument door shows only headings a
   track uses.
 - `starting-patches.js`: `STARTING_PATCHES[id] = { door, engine, name, words, hosts, patch }` —
-  `door` `synth` (subtractive, fm, additive, modal) or `noise` (white, pink,
+  `door` `synth` (subtractive, fm, modal) or `noise` (white, pink,
   brown); `hosts` maps a voice set to the existing voice that plays it, which
   must BE that engine and have a dial for every field `patch` sets. Each patch
   is complete for the sections it names, so it is sent after clearing the
@@ -4527,8 +4549,9 @@ unchanged), wired by `index.astro`'s New… chooser; gated by
   with its weather off, the band four octaves wide, measured at about 0, -3 and
   -6 dB per octave across 125 Hz-8 kHz.
 - `startingPatchFor(voices, voiceSet, id)` returns `{ voice, patch }` (a copy) or null
-  when that set has no host — the kit has none for any synth engine, Additive
-  plays only on the melody (Organ stab), the colours only on the texture.
+  when that set has no host — the kit has none for any synth engine, the
+  colours only on the texture. A retired host offers nothing. There is no
+  Additive start: the one voice that is only partials, Organ stab, is retired.
 - The page: New… is the last entry of every voice picker (`__new`, never a
   voice id). Instrument picks a stock voice exactly as the picker does; Synth
   and Noise pick the host, park any edit of it under Edited, set the patch at

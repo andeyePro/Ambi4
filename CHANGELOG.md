@@ -2,6 +2,13 @@
 
 ## 2027-01-01
 
+- [x] **27.0 beta 35: a shorter list of instruments**
+  - Four older sounds are no longer offered anywhere: the bass's **Upright** (Double bass replaces it), the melody's **Organ stab** and **Tines** (Electric piano replaces Tines), and **Electric guitar** on the pad, melody and arp. They are gone from the voice pickers, New…, Rules, the pool, "A sound in mind?", Match a sample and the guided tour, and no track drifts onto one by itself.
+  - **Your pieces keep their instruments.** A link, a saved piece or a preset that uses one still plays it and shows its name, and the picker's tooltip says it is an older sound kept for old pieces, and what to use instead where there is a replacement. Once you pick another voice there, it leaves the list.
+  - **A track left to drift between voices no longer lands on Tines or Upright.** Synthdrive's melody did that now and then; at those moments it now takes another voice. Its notes are the same, and Machine Tools, 12-Bar Blues and Phase Music are unchanged.
+  - "A sound in mind?" answers those words with other voices, each measured to do what the word says. Dark, warm and the rest are as they were.
+  - New… no longer has a plain **Additive** sound, which only the Organ stab could play. The Additive lesson is now on the pad's **Glass**.
+
 - [x] **27.0 beta 34: the icon has no brown square**
   - The Ambi4 icon and the animated logo are see-through outside the dial, so the browser tab shows through instead of a brown square.
   - In the small icon the long marks round the dial are a mid brown, so that they show on a light tab as well as a dark one.

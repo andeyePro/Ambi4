@@ -32,6 +32,9 @@ export { FILTER_TYPE_DIALS } from './param-registry.js';
 import { GLOBAL_OWNER, splitAddress, toAddress, toWalkKey, paramSourceAddress, closesLoop } from './dial-address.js';
 export { GLOBAL_OWNER, splitAddress, toAddress, paramSource, paramSourceAddress, closesLoop } from './dial-address.js';
 export { VOWELS as PATCH_VOWELS } from './vowel-formants.js';
+// The older voices nothing offers or draws (the page reads the list from here).
+import { isRetiredVoice } from './retired-voices.js';
+export { RETIRED_VOICES, isRetiredVoice } from './retired-voices.js';
 
 // The recipe schema (TODO.md "Reconstructible Ambi4"): a pure module, no
 // import of this one, so getRecipe()/applyRecipe() below are read/write seams
@@ -9026,7 +9029,13 @@ export function createEngine(initialParams, options = {}) {
       const bank = voiceBank(name);
       const others = Object.keys(bank).filter((id) => id !== effectiveVoice(name) && !(bank[id] && bank[id].optIn));
       if (!others.length) continue;
-      const next = pick(others, rng);
+      // A retired voice keeps its place in the draw, so the piece's stream and
+      // every other draw stand, but the next voice in the bank plays instead.
+      // The track's own pick is always its to come back to.
+      const at = others.indexOf(pick(others, rng));
+      const next = [...others.slice(at), ...others.slice(0, at)]
+        .find((id) => id === params.tracks[name].voice || !isRetiredVoice(voiceSetFor(name), id));
+      if (!next) continue;
       if (next === params.tracks[name].voice) wanderedVoice.delete(name);
       else wanderedVoice.set(name, next);
       changed = true;

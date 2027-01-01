@@ -21,6 +21,7 @@
  * Shape: one entry per WORD; `sets` maps a voice set to the starting voice and
  * the moves there. A word missing a set has nothing honest to say for that
  * track (a kit is not "glassy"), and the finder says so rather than guessing.
+ * `or` is the row to use once that voice is retired (retired-voices.js).
  */
 
 const up = (field, note) => ({ field, direction: 'up', note });
@@ -43,7 +44,7 @@ export const SOUND_WORDS = Object.freeze([
     why: 'Darkness is the top end taken away: a low cutoff, a soft strike, little FM.',
     sets: {
       pad: { voice: 'warm', moves: [down('filter.cutoff', 'close the filter'), down('filter.envAmount', 'and keep it closed')] },
-      melody: { voice: 'tape', moves: [down('filter.cutoff', 'close the filter'), up('adsr.attack', 'soften the start')] },
+      melody: { voice: 'tape', moves: [down('filter.cutoff', 'close the filter'), up('adsr.attack', 'soften the start')], or: { voice: 'keys', moves: [down('filter.cutoff', 'close the filter'), down('fm.depth', 'fewer overtones')] } },
       bass: { voice: 'sawbass', moves: [down('filter.cutoff', 'close the filter'), down('filter.envAmount', 'and keep it closed')] },
       arp: { voice: 'marimba', moves: [down('modal.hardness', 'a soft mallet'), down('filter.cutoff', 'muffle the rest')] },
       texture: { voice: 'colour', moves: [down('source.tilt', 'brown and rumbling'), down('source.bandCentre', 'the band low')] },
@@ -55,7 +56,7 @@ export const SOUND_WORDS = Object.freeze([
     sets: {
       pad: { voice: 'warm', moves: [down('adsr.attack', 'strike, do not swell'), down('adsr.sustain', 'let it fall away')] },
       melody: { voice: 'pluck', moves: [down('adsr.decay', 'shorter'), down('adsr.release', 'and stop dead')] },
-      bass: { voice: 'upright', moves: [down('adsr.decay', 'shorter'), down('adsr.release', 'and stop dead')] },
+      bass: { voice: 'double', moves: [up('pluck.damping', 'damp the string'), down('adsr.release', 'and stop dead')] },
       arp: { voice: 'softPluck', moves: [down('adsr.decay', 'shorter'), down('adsr.release', 'and stop dead')] },
       texture: { voice: 'chimes', moves: [up('modal.damping', 'choke the ring'), up('modal.hardness', 'a sharper strike')] },
     },
@@ -64,8 +65,8 @@ export const SOUND_WORDS = Object.freeze([
     word: 'sustained', opposite: 'plucky',
     why: 'A sustained sound holds while the note lasts and takes its time to fade.',
     sets: {
-      pad: { voice: 'strings', moves: [up('adsr.attack', 'swell in'), up('adsr.release', 'and let it linger')] },
-      melody: { voice: 'flute', moves: [up('adsr.attack', 'ease in'), up('adsr.release', 'and ease out')] },
+      pad: { voice: 'strings', moves: [up('adsr.attack', 'swell in'), up('adsr.release', 'and let it linger')], or: { voice: 'warm', moves: [up('adsr.attack', 'swell in'), up('adsr.release', 'and let it linger')] } },
+      melody: { voice: 'flute', moves: [up('adsr.attack', 'ease in'), up('adsr.release', 'and ease out')], or: { voice: 'keys', moves: [up('adsr.sustain', 'hold the note'), up('adsr.release', 'and ease out')] } },
       bass: { voice: 'round', moves: [up('adsr.attack', 'ease in'), up('adsr.release', 'and let it ring on')] },
       arp: { voice: 'crystal', moves: [up('adsr.sustain', 'hold the note'), up('adsr.release', 'and let it ring into the next')] },
       texture: { voice: 'wash', moves: [up('adsr.attack', 'swell in'), up('adsr.release', 'and fade slowly')] },
@@ -87,9 +88,9 @@ export const SOUND_WORDS = Object.freeze([
     why: 'Grit is a wave folded back on itself, a filter ringing, an FM driven hard.',
     sets: {
       pad: { voice: 'polysaw', moves: [up('source.fold', 'fold the wave'), up('filter.q', 'and ring the filter')] },
-      melody: { voice: 'tines', moves: [up('fm.depth', 'drive the wobble'), up('filter.q', 'and ring the filter')] },
+      melody: { voice: 'keys', moves: [up('fm.depth', 'drive the wobble'), up('filter.q', 'and ring the filter')] },
       bass: { voice: 'acid', moves: [up('source.fold', 'fold it'), up('filter.q', 'squelch')] },
-      arp: { voice: 'muted', moves: [up('source.fold', 'fold the chop'), up('filter.q', 'and ring it')] },
+      arp: { voice: 'muted', moves: [up('source.fold', 'fold the chop'), up('filter.q', 'and ring it')], or: { voice: 'crystal', moves: [up('fm.depth', 'drive the FM'), up('fm.bite', 'and give it more bite')] } },
       // v0.0.296: not the filter here — Sparkle's is a high-pass under sine
       // glints, nothing broad to ring, so more q purified it (impurity -36 %,
       // tests/sound-finder-render-drive.mjs). More bite on top of the drive
@@ -102,7 +103,7 @@ export const SOUND_WORDS = Object.freeze([
     why: 'Warmth is a low-passed saw with a little detune, or wood struck softly.',
     sets: {
       pad: { voice: 'warm', moves: [up('source.detune', 'a little beating'), down('filter.cutoff', 'and no top end')] },
-      melody: { voice: 'nylon', moves: [down('filter.cutoff', 'round it off'), up('adsr.release', 'and let it breathe')] },
+      melody: { voice: 'nylon', moves: [down('filter.cutoff', 'round it off'), up('adsr.release', 'and let it breathe')], or: { voice: 'pluck', moves: [down('filter.cutoff', 'round it off'), up('adsr.release', 'and let it breathe')] } },
       bass: { voice: 'sawbass', moves: [down('filter.cutoff', 'round it off'), up('source.detune', 'a little width')] },
       arp: { voice: 'marimba', moves: [down('modal.hardness', 'a soft mallet'), down('modal.damping', 'and let the wood ring')] },
       texture: { voice: 'colour', moves: [down('source.tilt', 'towards brown'), down('source.bandWidth', 'a narrow, purring band')] },
@@ -114,7 +115,7 @@ export const SOUND_WORDS = Object.freeze([
     sets: {
       pad: { voice: 'glass', moves: [up('additive.stretch', 'stretch the partials'), up('filter.cutoff', 'and let them through')] },
       melody: { voice: 'bell', moves: [up('fm.ratio', 'an inharmonic ratio'), up('filter.cutoff', 'only the high partials through')] },
-      bass: { voice: 'upright', moves: [up('filter.cutoff', 'open it'), down('source.mix', 'more of the pure sine')] },
+      bass: { voice: 'double', moves: [up('pluck.brightness', 'a brighter pluck'), up('filter.cutoff', 'and let it through')] },
       arp: { voice: 'crystal', moves: [up('fm.ratio', 'an inharmonic ratio'), up('adsr.release', 'and let it ring')] },
       texture: { voice: 'chimes', moves: [down('modal.damping', 'let the tubes ring'), up('filter.cutoff', 'and let the top through')] },
     },
@@ -124,14 +125,14 @@ export const SOUND_WORDS = Object.freeze([
     why: 'Thickness is more sound at once: detuned layers, a folded wave, a fuller stack.',
     sets: {
       pad: { voice: 'polysaw', moves: [up('source.detune', 'spread the stack'), up('filter.cutoff', 'and let all of it through')] },
-      melody: { voice: 'stab', moves: [up('additive.p2', 'more octave'), up('additive.p3', 'more twelfth')] },
+      melody: { voice: 'pluck', moves: [up('source.detune', 'two oscillators apart'), up('filter.cutoff', 'and let all of it through')] },
       bass: { voice: 'sawbass', moves: [up('source.detune', 'two saws apart'), up('source.mix', 'both saws, evenly')] },
       // v0.0.296: a 95 ms chop is over before a detune spread can beat, and
       // more mix toward the square leaves only odd harmonics — both thinned
       // it (18.8 -> 12.6 components). More of the saw brings back the even
       // harmonics the square lacks — more sound at once — and the filter
       // lets them through.
-      arp: { voice: 'muted', moves: [down('source.mix', 'all saw, every harmonic'), up('filter.cutoff', 'and let all of it through')] },
+      arp: { voice: 'muted', moves: [down('source.mix', 'all saw, every harmonic'), up('filter.cutoff', 'and let all of it through')], or: { voice: 'softPluck', moves: [up('source.fold', 'fold the wave'), up('source.mix', 'more of the second oscillator')] } },
       texture: { voice: 'colour', moves: [up('source.bandWidth', 'a wider band'), up('source.tilt', 'and less of it rolled off')] },
     },
   },
@@ -141,7 +142,7 @@ export const SOUND_WORDS = Object.freeze([
     sets: {
       pad: { voice: 'glass', moves: [down('additive.p1', 'less fundamental'), up('filter.cutoff', 'more top')] },
       melody: { voice: 'bell', moves: [down('fm.depth', 'a purer tone'), up('filter.cutoff', 'and thinner')] },
-      bass: { voice: 'upright', moves: [up('source.mix', 'less of the round sine'), up('filter.cutoff', 'and more top over the bottom')] },
+      bass: { voice: 'pulse', moves: [down('pulse.width', 'a narrower pulse'), up('filter.cutoff', 'and more top over the bottom')] },
       arp: { voice: 'crystal', moves: [down('fm.depth', 'a purer tone'), up('filter.cutoff', 'and the bottom taken away')] },
       texture: { voice: 'colour', moves: [down('source.bandWidth', 'a narrow band'), up('source.bandCentre', 'sat high')] },
     },
@@ -162,7 +163,7 @@ export const SOUND_WORDS = Object.freeze([
     why: 'Moving is a sound that changes as it sounds: a filter opening, a band sweeping, gusts.',
     sets: {
       pad: { voice: 'warm', moves: [down('adsr.attack', 'a filter that opens inside the note'), up('filter.q', 'and rings as it opens')] },
-      melody: { voice: 'tines', moves: [down('fm.bite', 'a bright flash that fades fast'), up('fm.depth', 'and drive it harder')] },
+      melody: { voice: 'keys', moves: [down('fm.bite', 'a bright flash that fades fast'), up('fm.depth', 'and drive it harder')] },
       bass: { voice: 'acid', moves: [down('filter.cutoff', 'start the filter low, so each note opens it further'), up('filter.q', 'and squelches')] },
       arp: { voice: 'softPluck', moves: [down('filter.cutoff', 'a wah that starts closed'), up('filter.q', 'and rings')] },
       texture: { voice: 'colour', moves: [up('source.sweepDepth', 'a band that sweeps'), up('source.gust', 'and gusts')] },
@@ -189,26 +190,31 @@ export function wordPairs() {
  * word whose voice was not chosen still contributes the moves that exist on
  * the chosen voice's dials — that is what `exposes` is for). `exposes(voice,
  * field)` is the caller's knowledge of which dials a voice has; without it,
- * every move is offered.
+ * every move is offered. `offered(voice)` is false for a retired voice, whose
+ * row gives way to its `or`, or to nothing.
  */
-export function findSound(words, voiceSet, { exposes = null } = {}) {
+export function findSound(words, voiceSet, { exposes = null, offered = () => true } = {}) {
   const chosen = [...new Set((Array.isArray(words) ? words : []).map((w) => String(w).toLowerCase()))];
-  const entries = chosen.map((word) => SOUND_WORDS.find((entry) => entry.word === word)).filter(Boolean);
-  const applicable = entries.filter((entry) => entry.sets && entry.sets[voiceSet]);
+  const applicable = chosen.map((word) => {
+    const entry = SOUND_WORDS.find((e) => e.word === word);
+    const own = entry?.sets?.[voiceSet];
+    const row = [own, own?.or].find((r) => r && offered(r.voice));
+    return row && { ...row, word, why: entry.why };
+  }).filter(Boolean);
   if (!applicable.length) {
     return { voice: null, moves: [], why: chosen.length ? `Nothing here is honestly ${chosen.join(' and ')} on this track.` : 'Pick a word or two.', words: chosen };
   }
   const votes = new Map();
   for (const entry of applicable) {
-    const voice = entry.sets[voiceSet].voice;
+    const { voice } = entry;
     votes.set(voice, (votes.get(voice) || 0) + 1);
   }
   // The voice most words agree on; a tie goes to the first word picked.
-  let voice = applicable[0].sets[voiceSet].voice;
+  let { voice } = applicable[0];
   for (const [candidate, count] of votes) if (count > votes.get(voice)) voice = candidate;
   const moves = [];
   for (const entry of applicable) {
-    for (const move of entry.sets[voiceSet].moves) {
+    for (const move of entry.moves) {
       if (exposes && !exposes(voice, move.field)) continue;
       if (moves.some((m) => m.field === move.field)) continue;
       moves.push({ ...move, word: entry.word });

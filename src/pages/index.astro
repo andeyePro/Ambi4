@@ -5826,7 +5826,6 @@ const VOICES: Record<string, [string, string][]> = {
       function wireTrackRowControls(id) {
         const voiceSelect = document.getElementById(`track-voice-${id}`);
         const lamp = document.getElementById(`track-lamp-${id}`);
-        describe(voiceSelect, VOICE_HINTS[voiceSetOf(id)]);
         if (lamp) describe(lamp, LAMP_HINT);
 
         if (lamp) {
@@ -6093,7 +6092,13 @@ const VOICES: Record<string, [string, string][]> = {
         const stock = groupStockVoices(select);
         const voiceSet = voiceSetOf(track);
         const inPlay = new Set([settings.tracks[track]?.voice, soundingVoice.get(track)]);
-        const want = stockVoiceOptions(select).filter((option) => inPlay.has(option.value) || !isHiddenStockVoice(voiceSet, option.value));
+        // A retired voice (retired-voices.js) is the same, for everyone and for good.
+        const want = stockVoiceOptions(select).filter((option) => inPlay.has(option.value)
+          || !(isHiddenStockVoice(voiceSet, option.value) || engineModule.isRetiredVoice(voiceSet, option.value)));
+        const old = [...inPlay].find((id) => engineModule.isRetiredVoice(voiceSet, id));
+        const instead = old && engineModule.RETIRED_VOICES[voiceSet][old];
+        const hint = `${VOICE_HINTS[voiceSet]}${old ? ` ${voiceLabel(track, old)} is an older sound, kept for old pieces.` : ''}${instead ? ` Use ${voiceLabel(track, instead)} instead.` : ''}`;
+        if (describedText.get(select) !== hint) describe(select, hint, { replace: true });
         const have = [...stock.children];
         if (want.length !== have.length || want.some((option, i) => option !== have[i])) stock.replaceChildren(...want);
       }
@@ -9976,7 +9981,8 @@ const VOICES: Record<string, [string, string][]> = {
         // Step 3: hiding a voice takes it out of the picker, not out of the
         // bank — a rule derived from the bank must not change because of it.
         for (const option of stockVoiceOptions(select)) if (!ids.includes(option.value)) ids.push(option.value);
-        return ids;
+        // A retired one is out of the bank too, unless it is the track's own pick.
+        return ids.filter((id) => id === settings.tracks[track].voice || !engineModule.isRetiredVoice(voiceSetOf(track), id));
       }
 
       /**
@@ -12604,7 +12610,7 @@ const VOICES: Record<string, [string, string][]> = {
             if (mine && mine.voiceSet === voiceSet) items.push({ key, name: mine.name, own: true });
           } else if (key.slice(0, key.lastIndexOf('/')) === voiceSet) {
             const id = key.slice(key.lastIndexOf('/') + 1);
-            if (isStockVoice(voiceSet, id)) items.push({ key, name: VOICE_LABELS[voiceSet][id], own: false });
+            if (isStockVoice(voiceSet, id) && !engineModule.isRetiredVoice(voiceSet, id)) items.push({ key, name: VOICE_LABELS[voiceSet][id], own: false });
           }
         }
         return items;

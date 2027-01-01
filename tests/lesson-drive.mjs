@@ -48,8 +48,8 @@ export default async function drive(page) {
     let stage = 'pick the voice';
     try {
       await page.selectOption(`#track-voice-${chapter.track}`, chapter.voice);
-      // Leaving a voice an earlier chapter edited (the melody's Bell, before
-      // Additive's Organ stab) puts up the leave-guard first; Move on answers.
+      // Leaving a voice an earlier chapter edited (the pad's Warm, before
+      // Additive's Glass) puts up the leave-guard first; Move on answers.
       await page.waitForFunction(([t, v]) => window.__ambi4Engine.getParams().tracks[t]?.voice === v
         || document.getElementById('leave-guard'), [chapter.track, chapter.voice], { timeout: 10000 });
       if (await page.locator('#leave-guard .leave-guard-move').count()) await page.click('#leave-guard .leave-guard-move');

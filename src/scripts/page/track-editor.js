@@ -7158,7 +7158,9 @@ export function createTrackEditor(page) {
       return mine ? mine.id : stockVoiceKey(voiceSetOf(track), voiceId);
     };
     const syncHideVoice = () => {
-      hideVoice.hidden = page.hiddenPrefs.voices.includes(hideKey());
+      // A retired voice leaves the list by itself once the track moves on.
+      hideVoice.hidden = page.hiddenPrefs.voices.includes(hideKey())
+        || (!currentMine() && page.engineModule.isRetiredVoice(voiceSetOf(track), voiceId));
     };
     syncHideVoice();
     hideVoice.addEventListener('click', () => {
@@ -7233,7 +7235,9 @@ export function createTrackEditor(page) {
         return true;
       };
       const readWords = () => {
-        found = picked.size ? finderApi.findSound([...picked], voiceSetOf(track), { exposes }) : null;
+        found = picked.size ? finderApi.findSound([...picked], voiceSetOf(track), {
+          exposes, offered: (id) => !page.engineModule.isRetiredVoice(voiceSetOf(track), id),
+        }) : null;
         for (const el of chips.querySelectorAll('.ve-finder-word')) {
           el.setAttribute('aria-pressed', String(picked.has(el.dataset.word)));
         }
@@ -7499,7 +7503,8 @@ export function createTrackEditor(page) {
               fields: sampleMatchApi.searchFieldsFor(kitJob.baseline, registry, (field) => fieldExposed(voiceId, field) && drawnFor(field, track, lane), { allow: ['source.pitch'] }),
             }]
             : Object.entries(set)
-            .filter(([id]) => !hidden.has(stockVoiceKey(voiceSetOf(track), id)) || id === voiceId)
+            .filter(([id]) => id === voiceId || !(hidden.has(stockVoiceKey(voiceSetOf(track), id))
+              || page.engineModule.isRetiredVoice(voiceSetOf(track), id)))
             .map(([id, entry]) => ({
               id,
               label: voiceLabel(track, id),

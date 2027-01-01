@@ -90,6 +90,12 @@ registerHooks({
     };
   },
 });
+/** A retired voice is on no picker until a track plays it: put its option back, as a piece that has one does. */
+function choosable(select, voice) {
+  const option = select.__stockAll?.find((o) => o.value === voice);
+  if (option && !option.isConnected) select.querySelector('.stock-voices').append(option);
+}
+
 function dropSelectorCaches() {
   for (let i = nwsapiInstances.length - 1; i >= 0; i--) {
     const instance = nwsapiInstances[i].deref();
@@ -2586,6 +2592,7 @@ try {
       const fmCells = () => doc.querySelectorAll('#voice-editor-melody .patch-controls .knob-cell[data-field^="fm."]');
       const fmHeading = () => Array.from(doc.querySelectorAll('#voice-editor-melody .knob-section > .panel-label')).some((el) => el.textContent === 'FM');
       const pick = async (voice) => {
+        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         await openEditor('melody');
@@ -2624,6 +2631,7 @@ try {
       const select = doc.getElementById('track-voice-pad');
       const cells = () => doc.querySelectorAll('#voice-editor-pad .patch-controls .knob-cell[data-field^="additive."]');
       const pick = async (voice) => {
+        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         await openEditor('pad');
@@ -2653,6 +2661,7 @@ try {
       const select = doc.getElementById('track-voice-arp');
       const cells = () => doc.querySelectorAll('#voice-editor-arp .patch-controls .knob-cell[data-field^="modal."]');
       const pick = async (voice) => {
+        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         await openEditor('arp');
@@ -2684,6 +2693,7 @@ try {
       const select = doc.getElementById('track-voice-arp');
       const cells = () => doc.querySelectorAll('#voice-editor-arp .patch-controls .knob-cell[data-field^="pluck."]');
       const pick = async (voice) => {
+        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         await openEditor('arp');
@@ -3429,6 +3439,7 @@ try {
       ).filter((el) => !el.matches('.knob-value') && shown(el, root)).length;
       const freshOpen = async (track, voice) => {
         const select = doc.getElementById(`track-voice-${track}`);
+        choosable(select, voice);
         select.value = voice;
         select.dispatchEvent(new window.Event('change', { bubbles: true }));
         const editor = doc.getElementById(`voice-editor-${track}`);
@@ -3734,6 +3745,7 @@ try {
         const select = doc.getElementById(`track-voice-${track}`);
         layout[track] = {};
         for (const voice of Object.keys(voicesModule.VOICES[track])) {
+          choosable(select, voice);
           select.value = voice;
           select.dispatchEvent(new window.Event('change', { bubbles: true }));
           const editor = await openEditor(track);
@@ -4087,6 +4099,7 @@ try {
         const select = doc.getElementById(`track-voice-${track}`);
         layout[track] = {};
         for (const voice of Object.keys(voicesModule.VOICES[track])) {
+          choosable(select, voice);
           select.value = voice;
           select.dispatchEvent(new window.Event('change', { bubbles: true }));
           const editor = await openEditor(track);
@@ -5222,6 +5235,7 @@ try {
     for (const [voice, note] of [['warm', 'changed'], ['polysaw', 'set back']]) {
       const select = doc.querySelector('.rules-lineup-row[data-track="pad"] .rules-voice-pick');
       if (!select) { failures.push('rules voice: the pad row has no voice list'); break; }
+      choosable(select, voice);
       select.value = voice;
       select.dispatchEvent(new window.Event('change', { bubbles: true }));
       applyRules(doc);
@@ -7015,8 +7029,8 @@ try {
       if (!subtractive) {
         failures.push('New…: the Synth door lists no Subtractive');
       } else {
-        const additive = chooser().querySelector('button[data-start="additive"]');
-        if (!additive || additive.disabled) failures.push('New…: Additive should be offered on the melody (Organ stab plays it)');
+        const fm = chooser().querySelector('button[data-start="fm"]');
+        if (!fm || fm.disabled) failures.push('New…: FM should be offered on the melody (Keys plays it)');
         subtractive.click();
         const landed = await until(() => {
           const p = params();
