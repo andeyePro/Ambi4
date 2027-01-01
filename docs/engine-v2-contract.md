@@ -972,7 +972,8 @@ play(); RangeValue walk: w∈[0,1], ±0.15/bar, effective = min+(max-min)·w.
 
 - Visual perf floor (immediate): no shadowBlur in any rAF loop (pre-rendered glow
   sprite/gradient allowed); visualiser + live scope ≤30 fps active, ≤2 fps hidden-tab
-  (already off), pause via IntersectionObserver when scrolled out; dpr capped at 3 (v14; scope.js and visualiser.js MAX_DPR).
+  (already off), pause via IntersectionObserver when scrolled out; dpr capped at 3, and at 2 on a
+  touch screen (`pixelRatio`, src/scripts/frame-clock.js).
 - Nothing runs that nobody can see or hear (27.0 beta 4; budgets held by
   tests/power-budget-smoke.mjs, as counts per second on a virtual clock):
   - The scheduler sleeps until the next pulse enters its horizon (`nextWakeMs`)
@@ -980,12 +981,17 @@ play(); RangeValue walk: w∈[0,1], ±0.15/bar, effective = min+(max-min)·w.
     tab, where it books 2.5 s ahead. The notes are the same to the microsecond.
     Jam listens between pulses, so while it is on every 25 ms wake stays, as it
     does in the no-Worker fallback.
-  - A draw loop asks for an animation frame only when one is nearly due (asleep
-    on a timer between them): asking makes the browser run a frame, drawn or not.
+  - Every canvas draws on one clock (src/scripts/frame-clock.js). It asks for an
+    animation frame only when one is nearly due, asleep on a timer in between, and
+    everything due draws in the same one: asking makes the browser run a whole
+    frame, and the scope and the roll, each on its own 30, cost 60 a second.
+    How early it asks it learns: a phone-shaped WebKit runs a frame asked for too
+    soon at once, for nobody.
   - Paused, the displays draw one still picture and stop; what changes it
     (Resume, a resize, a scope control, a repeat mark) draws it again. A hidden
     tab stops both displays, the cost meters, the live marks and the playhead.
-  - A live trace is drawn as the lowest and highest sample of each CSS pixel, not
+  - A live trace is drawn as the lowest and highest sample of every two CSS pixels
+    (27.0 beta 30, one before: 4% of the whole page), not
     all 4096 of its window. A readout is written only when it changes.
 - Power governor (src/scripts/power.js): quality tiers eco|low|med|full + auto.
   Auto senses: PressureObserver (feature-detected), rAF frame-time EMA, audio
@@ -4781,6 +4787,23 @@ Mac; a phone has less to spare. The audio thread has 2.67 ms for each block.
   - WebKit loses some `ended` events: 111 of 7,500 notes on a busy page were
     never taken down. Each new note takes down any whose last source is half a
     second past its stop (`overdue`).
+- **Every block has a steady cost too** (27.0 beta 30). Measured as CPU time and
+  cycles a second with the old and the new page playing side by side, because the
+  same page reads a fifth apart on a quiet and a busy machine:
+  - A worklet node with an input is handed it every block, connected or not:
+    1.9 million instructions a second without one, 3.7 with one left open, 5.6 with
+    one in use. None of the kernels reads an input, so none has one (`workletNode`).
+  - A modal kernel works out its modes and its noise bands four at a time. A
+    processor waits for one mode's last sample; it can do three others meanwhile.
+    By themselves a hat and a bass note take half the time, and the sums are the
+    same to the last bit of a 32-bit sample; in the whole page it is lost in the noise.
+  - Tried and dropped: a whole pad note (six saws, filter, two moving delays) in
+    one kernel, in place of some thirty nodes. It nulled at 50 to 120 dB and cost
+    the same as the nodes, so the nodes stayed. And closing a track's level, tone
+    and sends with a set value once their glide has arrived, because WebKit works
+    out every sample of a param whose last event is a `setTargetAtTime`: the same
+    sound, but it moves every frozen digest. All param timelines are 1.8 points of
+    a core out of 37; what this saves of them was not measured apart.
 - **An instrument note is made before it starts**, one note a block, and finds its
   loudness a block's worth at a time (`warm`), not all in the block it plays in.
 - **A late wake.** A page held up by the device is woken late. A note up to 60 ms

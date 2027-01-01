@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-31
+## 2027-01-01
 
 - [x] **27.0 beta 30: a mix that holds up in a car and on a phone**
   - **12-Bar Blues** is mixed again, against models of headphones, a small speaker, a phone and a car at speed. The drums were far louder than anything else and the chords and arp were lost under them. The drums and bass now sit with the others, and the chords and arp stand well clear on everything but a noisy road, where the chords are still the softest part.
@@ -10,6 +10,13 @@
   - **Double bass**, **Electric piano**, **Drawbar organ**, **Electric guitar** and **Acoustic kit**: a soft note is nearer in level to a hard one. They were nearly twice as far apart, in decibels, as they are now.
   - **Acoustic kit**: the kick is 10 dB quieter and hard-played hats 9 dB quieter, level with the other kits. **Drawbar organ**: about as loud as the electric piano, and its top notes are no longer weaker than the rest.
   - Saved and shared pieces that use these five instruments keep their Levels but play with the new balance. The frozen sound digest of 12-Bar Blues moved on purpose. No other public genre's balance changed.
+  - **Processor** at **Low** now takes about a fifth less of a processor than Full did before, where it used to take almost as much. Its displays draw 15 times a second instead of 24. If your phone gets warm, set it to Low: the notes are the same and the reverb is shorter.
+  - **Eco** is still the lightest, a third below Full. Its piano roll draws 10 times a second instead of 15.
+  - **Full** takes about 6% less. The oscilloscope and the piano roll draw together in one frame, instead of each waking the screen for its own.
+  - On a touch screen they are drawn at two pixels to a point, not three, which you cannot see at the distance a phone is held. The oscilloscope's line has half the points, which shows only in dense noise, as a slightly more open weave.
+  - None of this changed how a genre, preset or voice sounds. Each voice was rendered before and after, and what differs is at least 78 dB below the note.
+
+## 2026-12-31
 
 - [x] **27.0 beta 29: a band with a theme, on a phone too**
   - **Phase Music** moves through four chords, changing every four or eight bars. Half its pieces had one chord and never left it.

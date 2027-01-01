@@ -1863,7 +1863,9 @@ function mainFilter(rig, p, { type, freq, q = 1 }) {
     ? clamp(freq * (p.filter.cutoff / anchor), 20, 20000)
     : p.filter.cutoff;
   const node = rig.filter(useType, useFreq, p.filter.q);
-  const trim = rig.gain(Math.min(1, qTrim(p.filter.q) / qTrim(q)));
+  const level = Math.min(1, qTrim(p.filter.q) / qTrim(q));
+  if (level === 1) return { node, out: node };
+  const trim = rig.gain(level);
   node.connect(trim);
   return { node, out: trim };
 }
@@ -4629,7 +4631,7 @@ function workletNode(ctx, name, channels, parameterData, note) {
     }
   } else {
     node = new AudioWorkletNode(ctx, kernels[name].processor, {
-      numberOfInputs: 1,
+      numberOfInputs: 0, // handing the kernel an input it never reads cost Safari as much as a drum
       numberOfOutputs: 1,
       outputChannelCount: [channels],
       ...(parameterData ? { parameterData } : {}),
@@ -4676,11 +4678,14 @@ function workletNote(ctx, rig, dest, name, start, stop, makeup, { parameterData,
     set onended(fn) { life.onended = fn; },
     disconnect: () => life.disconnect(),
   }, start);
-  life.connect(node);
-  const gain = rig.gain(makeup);
-  node.connect(gain);
-  rig.adopt({ disconnect: () => over(gain) });
-  gain.connect(dest);
+  let into = dest;
+  if (makeup !== 1) {
+    into = rig.gain(makeup);
+    into.connect(dest);
+  }
+  life.connect(into);
+  node.connect(into);
+  rig.adopt({ disconnect: () => over(into) });
   return node;
 }
 
@@ -4777,8 +4782,8 @@ const modalReady = (ctx) => workletEntry(ctx, 'modal')?.state === 'ready';
 
 /** One note or hit in the worklet; false when the node cannot be made. */
 function workletModal(ctx, rig, dest, { t, stop, makeup, ...sound }) {
-  return Boolean(workletNote(ctx, rig, dest, 'modal', t, stop, makeup, {
-    processorOptions: { ...sound, seed: Math.floor(Math.random() * 2147483647) },
+  return Boolean(workletNote(ctx, rig, dest, 'modal', t, stop, 1, {
+    processorOptions: { ...sound, gain: (sound.gain > 0 ? sound.gain : 1) * makeup, seed: Math.floor(Math.random() * 2147483647) },
   }));
 }
 

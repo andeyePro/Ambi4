@@ -125,6 +125,10 @@ History audit and UX brief: tracked privately. Dial plan: `docs/dial-control-pla
 ---
 
 
+## Opened by 27.0 beta 30, 2027-01-01
+- [ ] **Playing at Full still costs 94% of what it did, and no less energy that could be measured.** The aim was half. What is left, 12-Bar Blues on a Mac's WebKit, as a share of one core: the displays 10 points, the audio graph with no note in it 7, the drums 5, the chords 3, the bass 4, the arp 3, the reverb 3. Nothing exact is left that is large, so the next step is the owner's choice: displays at 15 a second on a phone at Full, or Auto stopping at Low there.
+- [!] **A pad's whole note in one worklet kernel** — built and dropped the same day. It nulled at 50 to 120 dB against the browser's own nodes and cost the same as they do (272 against 272 million instructions a second for the blues' chords alone).
+
 ## Opened by the v0.0.319 sweep, 2026-12-18
 - [x] **The kit's full-strength hits are over the peak its browser check allows** — the ceiling was wrong for a struck drum: at velocity 0.7 the snare is 0.8 dB and the hats 2.4 dB louder to an ear than the loudest other kit's, though their peaks are several times higher. The check now holds loudness beside the other kits, and a peak of 0.75.
 - [ ] **The electric piano, drawbar organ and electric guitar open on the exponential attack that made the Double bass click** — `instrumentNote` in `engine-voices.js`. Measured, not heard: the cure is the same `open` and `rise`.
