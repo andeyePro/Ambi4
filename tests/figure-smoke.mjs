@@ -20,6 +20,12 @@ const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const pc = (n) => ((n % 12) + 12) % 12;
 const BLUES = JSON.parse(readFileSync(new URL('../src/data/genres/blues.json', import.meta.url), 'utf8'));
+/** The blues with players who sit whole pieces out, which it no longer has. */
+const SITTING = structuredClone(BLUES);
+for (const [track, sitsOut] of Object.entries({ percussion: 0.1, melody: 0.1, arp: 0.3, pad: 0.25 })) {
+  Object.assign(SITTING.essence.instrumentation.perTrack[track], { sitsOut, state: 'on' });
+  delete SITTING.essence.instrumentation.perTrack[track].plays;
+}
 const TRACKS = ['bass', 'percussion', 'melody', 'arp', 'pad'];
 
 // -- the figure ------------------------------------------------------------------
@@ -191,7 +197,7 @@ test('Sits out: the bass always plays, never with fewer than two others, and no 
   const count = Object.fromEntries(TRACKS.map((t) => [t, 0]));
   const turns = [0, 2, 4, 8, 12];
   for (let seed = 1; seed <= 2000; seed += 1) {
-    const { tracks } = compileGenre(BLUES, { rng: mulberry(seed) });
+    const { tracks } = compileGenre(SITTING, { rng: mulberry(seed) });
     const playing = TRACKS.filter((t) => tracks[t].state === 'on');
     for (const t of TRACKS) if (!playing.includes(t)) { count[t] += 1; assert.equal(tracks[t].entersAt, 0, `seed ${seed}: ${t} switched on waits`); }
     assert.ok(playing.includes('bass') && playing.length >= 3, `seed ${seed}: ${playing}`);
@@ -199,7 +205,7 @@ test('Sits out: the bass always plays, never with fewer than two others, and no 
   }
   for (const [t, want] of Object.entries({ percussion: 0.1, melody: 0.1, arp: 0.3, pad: 0.25 })) assert.ok(Math.abs(count[t] / 2000 - want) < 0.04, `${t}: ${count[t] / 2000}`);
   // The floor: with nearly everyone asked to go, three stay, but never one at 100.
-  const empty = structuredClone(BLUES);
+  const empty = structuredClone(SITTING);
   Object.entries({ percussion: 1, melody: 0.99, arp: 0.98, pad: 0.97 }).forEach(([t, sitsOut]) => { empty.essence.instrumentation.perTrack[t].sitsOut = sitsOut; });
   for (let seed = 1; seed <= 50; seed += 1) {
     const { tracks } = compileGenre(empty, { rng: mulberry(seed) });
@@ -210,7 +216,7 @@ test('Sits out: the bass always plays, never with fewer than two others, and no 
 test('a track that sits out plays from the next bar when it is switched on', async () => {
   let tried = 0;
   for (let seed = 1; tried < 6; seed += 1) {
-    const params = compileGenre(BLUES, { rng: mulberry(seed) });
+    const params = compileGenre(SITTING, { rng: mulberry(seed) });
     const quiet = ['percussion', 'arp', 'pad'].find((t) => params.tracks[t].state === 'off');
     if (!quiet) continue;
     tried += 1;

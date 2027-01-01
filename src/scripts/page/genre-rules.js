@@ -3,7 +3,7 @@
  * Save genre. A part of the generator page (src/pages/index.astro), fetched after the
  * page is usable; `page` is what the page lends it.
  */
-import { cleanEnding, cleanIntro, cleanLoosens, endingFault, introFault, ENDING_SLOWS_MAX, LOOSENS_BARS_MAX } from '../ending.js';
+import { cleanEnding, cleanIntro, cleanLoosens, cleanPhraseForm, cleanTurns, endingFault, introFault, ENDING_SLOWS_MAX, LOOSENS_BARS_MAX } from '../ending.js';
 import { entersText } from '../energy-map.js';
 import { cleanScaleCents, MELODY_SCALES, scaleCentsOf, scaleCentsWords } from '../melody-scales.js';
 import {
@@ -83,6 +83,7 @@ export function createGenreRules(page) {
       intro: cleanIntro(rules.intro === undefined ? essence.chordLanguage?.intro : rules.intro),
       ending: cleanEnding(rules.ending === undefined ? essence.chordLanguage?.ending : rules.ending),
       loosens: cleanLoosens(rules.loosens === undefined ? essence.loosens : rules.loosens),
+      turns: cleanTurns(rules.turns === undefined ? essence.turns : rules.turns),
       modeNumerals: isPlainObject(rules.modeNumerals) ? rules.modeNumerals
         : (isPlainObject(essence.chordLanguage?.modeNumerals) ? essence.chordLanguage.modeNumerals : {}),
       articulation: pick(rules.articulation, essence.grooveGrammar?.articulation),
@@ -162,13 +163,15 @@ export function createGenreRules(page) {
   // The bass's Walk and what its walked chords do (walking-bass.js).
   const WALKING_FIELDS = Object.freeze(['walking', 'walkingFigure', 'walkingSlide', 'walkingSkips', 'walkingHolds', 'walkingGhosts', 'walkingTriplets', 'walkingListens']);
   // The melody's bars left free, and the most of them.
-  const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1, fromBass: 1 });
+  const MELODY_FEEL = Object.freeze({ restBars: 3, listens: 1, fromBass: 1, leansIn: 1 });
   const PAD_FEEL = Object.freeze({ strum: 120 });
   const STABS_MAX = 4;
+  // How long a turn lasts where nobody has said (ambient-engine.js, takeTurns).
+  const TURNS_USUAL = Object.freeze({ min: 4, max: 12 });
   const FEEL_KEYS = Object.freeze({ bass: WALKING_FIELDS, melody: Object.keys(MELODY_FEEL), pad: Object.keys(PAD_FEEL) });
   // The Line-up row keys the Rules form models; everything else in a row
   // is carried through it as `extra`.
-  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'entersAt', 'sitsOut', 'spreadSteps', 'densityScale', 'stabs', 'scaleCents', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL), ...Object.keys(PAD_FEEL)]);
+  const RULES_ROW_MODELLED = new Set(['state', 'voice', 'level', 'randomness', 'voiceRule', 'motifRule', 'motif', 'autoThreshold', 'plays', 'entersAt', 'sitsOut', 'spreadSteps', 'densityScale', 'stabs', 'scaleCents', 'phraseForm', 'blueNotes', ...WALKING_FIELDS, ...Object.keys(MELODY_FEEL), ...Object.keys(PAD_FEEL)]);
   // Rebuild gaps (v0.0.317): the tracks whose density takes a Share — the
   // compiler's non-groove density tracks (the bass and the kit follow
   // their grooves; the pad has no event rate).
@@ -374,6 +377,7 @@ export function createGenreRules(page) {
       intro: rules.intro || '',
       ending: rules.ending ? { ...rules.ending } : { chords: '', slows: 0 },
       loosens: rules.loosens ? { ...rules.loosens } : { from: 1, bars: 8 },
+      turns: rules.turns ? { ...rules.turns } : { ...TURNS_USUAL },
       progressionGrammar: rules.progressionGrammar
         .map((row) => ({ chords: row.value.split(/\s+/).filter(Boolean), weight: clamp(row.weight, 0, 10) }))
         .filter((row) => row.chords.length),
@@ -448,6 +452,7 @@ export function createGenreRules(page) {
           autoThreshold: Number.isFinite(spec.autoThreshold) ? spec.autoThreshold : null,
           // The same for the bar it enters: null shows the staged turn.
           entersAt: Number.isFinite(spec.entersAt) ? spec.entersAt : null,
+          plays: Number.isFinite(spec.plays) ? spec.plays : null,
           sitsOut: Number.isFinite(spec.sitsOut) ? spec.sitsOut : null,
           spreadSteps: Number.isFinite(spec.spreadSteps) ? spec.spreadSteps : null,
           // Rebuild gaps: the track's share of the density. null is none
@@ -456,7 +461,7 @@ export function createGenreRules(page) {
           // The bass's walk and the melody's feel; null is none written, which plays as 0.
           ...Object.fromEntries((FEEL_KEYS[id] || []).map((key) => [key, Number.isFinite(spec[key]) ? spec[key] : null])),
           // The melody's own scale; an empty list follows the chords.
-          ...(id === 'melody' ? { scaleCents: scaleCentsOf(spec) || [] } : {}),
+          ...(id === 'melody' ? { scaleCents: scaleCentsOf(spec) || [], phraseForm: cleanPhraseForm(spec.phraseForm) || '' } : {}),
           // The pad's chord rhythm; an empty list holds each chord.
           ...(id === 'pad' ? { stabs: Array.isArray(spec.stabs) ? spec.stabs.slice() : [] } : {}),
         }];
@@ -889,7 +894,7 @@ export function createGenreRules(page) {
           state.append(opt);
         }
         state.addEventListener('change', () => { page.rulesModelDirty = true; spec.state = state.value || null; });
-        describe(state, 'Whether this track plays in pieces drawn from these rules: Off never, Auto when the app wants it, On always.');
+        describe(state, 'Whether this track plays in pieces drawn from these rules: Off never, Auto comes and goes, On always.');
         row.append(state);
         voiceRows(row, id, spec);
         const dials = document.createElement('div');
@@ -911,13 +916,17 @@ export function createGenreRules(page) {
         // the lamp shows the live value).
         rulesSpanDial(dials, `essence.perTrack.${id}.autoThreshold`, spanOf(spec.autoThreshold ?? autoThresholdFloor(id)), (pair) => { spec.autoThreshold = pair[0]; }, {
           label: 'Joins at', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
-          hint: 'The energy at which this track joins when it is on Auto: 0 is always, 1 is only at full energy. Left at its default, a piece that never builds this far brings the track in at its own peak instead (the lamp says where); set it, and it waits for exactly this.',
+          hint: 'The energy at which this track joins when it is on Auto and its Plays is at “by energy”: 0 is always, 1 is only at full energy. Left at its default, a piece that never builds this far brings the track in at its own peak instead (the lamp says where); set it, and it waits for exactly this.',
+        });
+        rulesSpanDial(dials, `essence.perTrack.${id}.plays`, spanOf(spec.plays ?? 0), (pair) => { spec.plays = pair[0]; }, {
+          label: 'Plays', min: 0, max: 1, step: 0.01, span: false, format: (v) => (v ? pctFormat(v) : 'by energy'), parse: pctParse,
+          hint: 'On Auto, how much of the piece this track plays once everyone has come in: 75 is three bars in four. It plays and rests in whole phrases, taking turns with the other tracks that have a share, so one tends to come in as another leaves. Turns, under Intro and ending, is how long each lasts. At 0 the piece\u2019s energy decides, and Joins at says where. Heard only on Auto.',
         });
         // 27.0 beta 5: the bars before the track may enter. No override shows
         // the staged turn every piece has (the pad first, the kit last).
         rulesSpanDial(dials, `essence.perTrack.${id}.entersAt`, spanOf(spec.entersAt ?? page.engineModule?.STAGE_BARS?.[id] ?? 0), (pair) => { spec.entersAt = pair[0]; }, {
           label: 'Enters', min: 0, max: 16, step: 1, span: false, format: entersText,
-          hint: 'How many bars into the piece this track may first sound: 0 is at once. Left alone, a piece opens on the pad and the others follow a bar apart, the kit last, after 5. A track on Auto also waits for its Joins at. Steps you write yourself on a track that is On start at once.',
+          hint: 'How many bars into the piece this track may first sound: 0 is at once. Left alone, a piece opens on the pad and the others follow a bar apart, the kit last, after 5. A track on Auto that has no Plays also waits for its Joins at. Steps you write yourself on a track that is On start at once.',
         });
         rulesSpanDial(dials, `essence.perTrack.${id}.sitsOut`, spanOf(spec.sitsOut ?? 0), (pair) => { spec.sitsOut = pair[0]; }, {
           label: 'Sits out', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
@@ -943,6 +952,23 @@ export function createGenreRules(page) {
           rulesSpanDial(dials, 'essence.perTrack.melody.restBars', spanOf(spec.restBars ?? 0), (pair) => { spec.restBars = Math.round(pair[0]); }, {
             label: 'Leaves free', min: 0, max: MELODY_FEEL.restBars, step: 1, span: false, format: (v) => (v ? `${v} of 4 bars` : 'none'),
             hint: 'How many bars at the end of every four the melody leaves for the rest of the band to answer in.',
+          });
+        }
+        if (id === 'melody') {
+          const form = document.createElement('input');
+          form.type = 'text';
+          form.className = 'rules-cell-text';
+          form.id = 'genre-rules-phrase-form';
+          form.maxLength = 8;
+          form.placeholder = 'phrases: none';
+          form.setAttribute('aria-label', 'The order of the melody\u2019s phrases');
+          form.value = spec.phraseForm || '';
+          describe(form, 'The order of the melody\u2019s phrases, a letter for every four bars, such as AAB. A says the melody\u2019s idea, the same letter says it again over the chords it meets, and a new letter, up to D, answers it. The last one comes home to the chord\u2019s own note. Empty, the melody works its idea over bar by bar, with no form.');
+          form.addEventListener('change', () => { page.rulesModelDirty = true; spec.phraseForm = cleanPhraseForm(form.value) || ''; renderRulesUI(); });
+          row.insertBefore(form, dials);
+          rulesSpanDial(dials, 'essence.perTrack.melody.leansIn', spanOf(spec.leansIn ?? 0), (pair) => { spec.leansIn = pair[0]; }, {
+            label: 'Leans in', min: 0, max: 1, step: 0.01, span: false, format: pctFormat, parse: pctParse,
+            hint: 'How often a note of a melody in phrases is led into by a short one, the next note of its scale above or below. In a blues scale those are the blue third and the flat fifth, and each settles at once. Heard only where the phrases have an order, such as AAB.',
           });
         }
         if (id === 'melody' || id === 'bass') {
@@ -1502,6 +1528,10 @@ export function createGenreRules(page) {
       label: 'Loose after', min: 0, max: LOOSENS_BARS_MAX, step: 1, span: false, format: (v) => `${v} bar${v === 1 ? '' : 's'}`,
       hint: 'How many bars after its last track has come in a piece reaches all of its randomness. It rises slowly at first. Heard only where Opens at is below 100.',
     });
+    rulesSpanDial(dials, 'essence.turns', [m.turns.min, m.turns.max], (pair) => { [m.turns.min, m.turns.max] = pair.map(Math.round); }, {
+      label: 'Turns', min: 4, max: 32, step: 4, format: (v) => `${v} bars`,
+      hint: 'How long the tracks that take turns play or rest before the players change, in phrases of four bars. A turn never runs past the end of the chord loop. Which tracks take turns, and how much each plays, is Plays, on their rows in the Line-up.',
+    });
   }
 
   function renderSongForm() {
@@ -1972,6 +2002,8 @@ export function createGenreRules(page) {
       intro: m.intro || null,
       ending: m.ending?.chords ? { ...m.ending } : null,
       loosens: cleanLoosens(m.loosens),
+      // The usual length goes unsaid, unless the genre's file says one.
+      turns: cleanTurns(m.turns),
       modeNumerals: standIns,
       standInRows: (m.modeNumerals || []).map((entry) => ({ ...entry })),
       articulation: [...(m.articulation || [])],
@@ -1999,11 +2031,13 @@ export function createGenreRules(page) {
         if (isPlainObject(spec.motif)) out.motif = structuredClone(spec.motif);
         if (Number.isFinite(spec.autoThreshold)) out.autoThreshold = spec.autoThreshold;
         if (Number.isFinite(spec.entersAt)) out.entersAt = spec.entersAt;
+        if (Number.isFinite(spec.plays)) out.plays = spec.plays;
         if (Number.isFinite(spec.sitsOut)) out.sitsOut = spec.sitsOut;
         if (spec.spreadSteps > 0) out.spreadSteps = spec.spreadSteps;
         if (Number.isFinite(spec.densityScale)) out.densityScale = spec.densityScale;
         if (id === 'pad' && spec.stabs?.some((mask) => /x/i.test(mask))) out.stabs = spec.stabs.slice();
         if (id === 'melody' && spec.scaleCents?.length) out.scaleCents = spec.scaleCents.slice();
+        if (id === 'melody' && spec.phraseForm) out.phraseForm = spec.phraseForm;
         for (const key of FEEL_KEYS[id] || []) if (Number.isFinite(spec[key])) out[key] = spec[key];
         return [id, out];
       })),
@@ -2229,6 +2263,7 @@ export function createGenreRules(page) {
       const mine = cleanEnding(form.ending);
       if ((mine || !form.ending) && canonicalJson(mine) !== canonicalJson(cleanEnding(own.chordLanguage?.ending))) overrides.ending = mine;
     }
+    if (canonicalJson(form.turns) !== canonicalJson(cleanTurns(own.turns) ?? TURNS_USUAL)) overrides.turns = form.turns;
     if (canonicalJson(form.loosens) !== canonicalJson(cleanLoosens(own.loosens))) overrides.loosens = form.loosens;
     if (canonicalJson(form.modeNumerals) !== canonicalJson(isPlainObject(own.chordLanguage?.modeNumerals) ? own.chordLanguage.modeNumerals : {})) {
       overrides.modeNumerals = form.modeNumerals;
@@ -2384,7 +2419,7 @@ export function createGenreRules(page) {
       // otherwise the sound already built survives" rule as level/randomness.
       if (!sets('autoThreshold') && mine.autoThreshold !== undefined) track.autoThreshold = mine.autoThreshold;
       if (!sets('entersAt') && !landWholeLineUp && mine.entersAt !== undefined) track.entersAt = mine.entersAt;
-      for (const key of id === 'pad' ? ['stabs', ...FEEL_KEYS.pad] : id === 'melody' ? ['scaleCents', ...FEEL_KEYS.melody] : FEEL_KEYS[id] || []) {
+      for (const key of id === 'pad' ? ['stabs', ...FEEL_KEYS.pad] : id === 'melody' ? ['scaleCents', 'phraseForm', ...FEEL_KEYS.melody] : FEEL_KEYS[id] || []) {
         // Taken away in the row counts as a change: a chord rhythm has no "off" value.
         const changed = fresh && canonicalJson(row[key] ?? null) !== canonicalJson(before[key] ?? null);
         if (!changed && !landWholeLineUp && mine[key] !== undefined) track[key] = mine[key];

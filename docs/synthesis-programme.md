@@ -65,6 +65,9 @@ A genre is one JSON file in `src/data/genres/`, compiled at runtime by
 | `chordLanguage.ending` | the last chords, and how much they slow | yes — Rules, Intro and ending |
 | `essence.loosens` | the share of its randomness a piece opens with, and the bars to reach it all | yes — Rules, beside Intro and ending |
 | `perTrack.melody.fromBass` | how often the melody's idea is made from the bass's figure | yes — the melody row's From the bass |
+| `perTrack.*.plays` | the share of the bars a track on Auto plays, taking turns | yes — each row's Plays |
+| `essence.turns` | how many bars a turn lasts | yes — Rules, Turns, beside Intro and ending |
+| `perTrack.melody.phraseForm`, `perTrack.melody.leansIn` | the order of the melody's phrases, and how often a note is led into by the one beside it | yes — the melody row's phrases and Leans in |
 | `perTrack.*.spreadSteps` | how many bars the track's spreads hold a value before jumping | yes — the line-up's more, Spreads |
 | `perTrack.*.sitsOut` | how many pieces leave the track off | yes — each row's Sits out |
 | `perTrack.melody.listens`, `perTrack.bass.walkingListens` | how much the melody and the bass take notice of each other | yes — each row's Listens |

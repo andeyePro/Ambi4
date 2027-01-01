@@ -147,6 +147,9 @@ export function createRecipeView(page) {
       enters: (track) => (rulesReach && TRACK_IDS_BUILTIN.includes(track)
         ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.${track}.entersAt"] .knob` }
         : { sel: `#track-lamp-${track}` }),
+      plays: (track) => (rulesReach && TRACK_IDS_BUILTIN.includes(track)
+        ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.${track}.plays"] .knob` }
+        : { sel: `#track-lamp-${track}` }),
       walking: (field) => (rulesReach
         ? { rules: true, sel: `#genre-rules [data-field="essence.perTrack.bass.${field}"] .knob` }
         : { sel: '#track-lamp-bass' }),

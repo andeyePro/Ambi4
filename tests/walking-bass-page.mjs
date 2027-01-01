@@ -66,6 +66,10 @@ const loose = (from = engine) => {
   const p = from.getParams();
   return [p.tracks.bass.walkingFigure ?? null, p.tracks.melody.fromBass ?? null, p.loosens ?? null];
 };
+const turnsOf = (from = engine) => {
+  const p = from.getParams();
+  return [p.tracks.arp.plays ?? null, p.turns ?? null, p.tracks.melody.phraseForm ?? null, p.tracks.melody.leansIn ?? null];
+};
 const field = (name) => doc.querySelector(`#genre-rules .rules-dial[data-field="${name}"]`);
 const setField = async (name, value) => {
   await waitUntil(() => field(name));
@@ -85,6 +89,19 @@ await setField('essence.loosens.bars', '5');
 await waitUntil(() => loose()[2]?.bars === 5);
 same(loose(), [0.8, 0.5, { from: 0.2, bars: 5 }], 'the engine after Figure, From the bass, Opens at and Loose after');
 
+// Who takes turns, for how long, and the melody's phrases.
+same(turnsOf(), [null, null, null, null], 'a stock genre takes turns');
+await setField('essence.perTrack.arp.plays', '70');
+await waitUntil(() => turnsOf()[0] === 0.7);
+same(turnsOf()[1], null, 'the usual Turns go unsaid');
+await setField('essence.turns', '8-16');
+await waitUntil(() => turnsOf()[1]?.min === 8);
+await setField('essence.perTrack.melody.leansIn', '40');
+await waitUntil(() => turnsOf()[3] === 0.4);
+choose(doc.getElementById('genre-rules-phrase-form'), 'aab');
+await waitUntil(() => turnsOf()[2]);
+same(turnsOf(), [0.7, { min: 8, max: 16 }, 'AAB', 0.4], 'the engine after Plays, Turns, Leans in and the phrases');
+
 // Saved, it is a genre whose every draw walks.
 choose(doc.getElementById('genre-rules-name'), 'Walkers');
 doc.getElementById('genre-rules-save').click();
@@ -96,6 +113,7 @@ same(loose(), [null, null, null], 'another genre, the figure and the rest');
 await pick(mine);
 same(read(), [0.6, 0.4, 0.25], 'a fresh draw from the saved genre');
 same(loose(), [0.8, 0.5, { from: 0.2, bars: 5 }], 'a fresh draw from the saved genre, the figure and the rest');
+same(turnsOf(), [0.7, { min: 8, max: 16 }, 'AAB', 0.4], 'a fresh draw from the saved genre, turns and phrases');
 
 // The Recipe sheet's line leads to the dial, out of its closed fold.
 doc.querySelector('[data-fold="walking"]').click();
@@ -126,6 +144,7 @@ if (other.failed) failures.push(`the link did not boot: ${other.failed}`);
 else {
   await waitUntil(() => other.win.__ambi4Engine?.getParams().tracks.bass.walking);
   same(read(other.win.__ambi4Engine), [0.6, 0.4, 0.25], 'the other end of a share link');
+  same(turnsOf(other.win.__ambi4Engine), [0.7, { min: 8, max: 16 }, 'AAB', 0.4], 'turns and phrases at the other end of a share link');
   same(loose(other.win.__ambi4Engine), [0.8, 0.5, { from: 0.2, bars: 5 }], 'the figure and the rest at the other end of a share link');
 }
 

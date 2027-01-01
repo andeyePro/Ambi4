@@ -40,7 +40,77 @@ export function newReference() {
 }
 
 export function createSubmitPreset(page) {
-  const { presetName, submissionPayload } = page;
+  const { diffTree, factoryPresetBySlug, GENRE_BY_SLUG, isPlainObject, originBase, originSnapshot, paramsSnapshot, presetName } = page;
+
+  function countDiffLeaves(diff) {
+    if (!isPlainObject(diff)) return diff === undefined ? 0 : 1;
+    let n = 0;
+    for (const value of Object.values(diff)) n += countDiffLeaves(value);
+    return n;
+  }
+
+  function provenanceSummary() {
+    const o = originSnapshot();
+    const base = originBase();
+    const rebuildable = !!base;
+    const changed = rebuildable ? countDiffLeaves(diffTree(base, paramsSnapshot())) : null;
+    let from;
+    if (o.kind === 'genre' && typeof o.id === 'string') {
+      const genre = GENRE_BY_SLUG.get(o.id);
+      from = genre ? genre.name || o.id : o.id;
+    } else if (o.kind === 'preset' && typeof o.id === 'string') {
+      from = factoryPresetBySlug(o.id)?.name || o.id;
+    } else if (o.kind === 'blank') {
+      from = 'a blank slate';
+    } else {
+      from = null;
+    }
+    return { kind: o.kind, id: o.id ?? null, seed: o.seed ?? null, from, rebuildable, changed };
+  }
+
+  /** The provenance in one plain sentence, for the person about to submit. */
+  function provenanceSentence() {
+    const p = provenanceSummary();
+    if (!p.rebuildable) {
+      return p.kind === 'preset'
+        ? 'The preset this grew from is no longer in Ambi4, so a submission sends the whole of it.'
+        : 'This setup does not say what it grew from, so a submission sends the whole of it.';
+    }
+    if (p.kind === 'blank') {
+      return p.changed === 0
+        ? 'Built from a blank slate, with nothing changed yet — everything you hear is silence.'
+        : `Built from a blank slate: every one of the ${p.changed} setting${p.changed === 1 ? '' : 's'} in this piece is yours.`;
+    }
+    if (p.kind === 'preset' && p.from) {
+      return p.changed === 0
+        ? `This is our ${p.from} preset exactly as it ships — nothing of yours in it yet.`
+        : `Built on our ${p.from} preset, with ${p.changed} setting${p.changed === 1 ? '' : 's'} changed by you. A submission sends that preset's name and your changes, not a copy of it.`;
+    }
+    if (p.kind === 'genre' && p.from) {
+      return p.changed === 0
+        ? `This is our ${p.from} style exactly as the app drew it — nothing of yours in it yet.`
+        : `Built on our ${p.from} style, with ${p.changed} setting${p.changed === 1 ? '' : 's'} changed by you. A submission sends that style's id and your changes, not a copy of the style.`;
+    }
+    return 'A submission sends what this grew from plus your own changes.';
+  }
+
+  function submissionPayload(name) {
+    const base = originBase();
+    const now = paramsSnapshot();
+    if (!base) {
+      return { v: 1, name, origin: originSnapshot(), params: now, note: 'full tree — origin could not be rebuilt' };
+    }
+    return {
+      v: 1,
+      name,
+      origin: originSnapshot(),
+      diff: diffTree(base, now),
+      // Evidence beside the claim, never instead of it: the AI-free label
+      // is something a person signs about the music.
+      provenance: provenanceSummary(),
+    };
+  }
+
   const formUrl = (subject) =>
     // The contact form's param contract v1 (agreed with the form's
     // maintainers, 2026-07-23): `source` is REQUIRED and is the calling site's
@@ -130,5 +200,5 @@ export function createSubmitPreset(page) {
     window.open(`${base}&message=${encodeURIComponent(paste)}`, '_blank', 'noopener');
   }
 
-  return { showTerms, showHelp, submit };
+  return { provenanceSentence, showTerms, showHelp, submit };
 }

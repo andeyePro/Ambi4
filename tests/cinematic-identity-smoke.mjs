@@ -298,7 +298,7 @@ async function measureGenre(genre) {
 }
 
 const table = {};
-for (const genre of GENRES) table[genre.slug] = await measureGenre(genre);
+for (const genre of GENRES) table[genre.slug] = { ...await measureGenre(genre), walks: genre.essence.instrumentation.perTrack.bass.walking > 0 };
 
 const fmt = (v) => (Number.isFinite(v) ? v.toFixed(2).padStart(7) : '    n/a');
 const printTable = () => {
@@ -316,7 +316,10 @@ if (process.argv.includes('--table')) printTable();
 const cinematic = table.cinematic;
 const others = Object.entries(table).filter(([slug]) => slug !== 'cinematic').map(([, row]) => row);
 const verdicts = MEASURES.map(([name, direction]) => {
-  const pack = others.map((row) => row[name]).filter(Number.isFinite);
+  // A walking bass is below C3 on every beat by its nature, and on 27.0 beta 31
+  // the players above it rest in turns: that is no cinematic pedal under a
+  // high line, so the blues do not set the pack's edge on `outer`.
+  const pack = (name === 'outer' ? others.filter((row) => !row.walks) : others).map((row) => row[name]).filter(Number.isFinite);
   const edge = direction > 0 ? Math.max(...pack) : Math.min(...pack);
   const value = cinematic[name];
   const apart = Number.isFinite(value) && (direction > 0 ? value > edge : value < edge);
