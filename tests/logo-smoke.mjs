@@ -48,11 +48,6 @@ for (const px of [512, 128, 32]) {
 check(svg === buildSvg(), 'ambi4-logo.svg is exactly what scripts/build-logo.mjs writes (rebuild it)');
 check(mark === buildSvg({ mark: true }), 'ambi4-mark.svg is exactly what scripts/build-logo.mjs writes');
 
-for (const [name, text] of [['logo', svg], ['mark', mark]]) {
-  check(!/<rect|#25231f|M0 0H100/i.test(text), `the ${name} is transparent outside the dial (no backdrop square)`);
-}
-check(card.includes('<rect width="1200" height="630" fill="#25231f"/>'), 'the social card keeps its filled background');
-
 const { window } = new JSDOM('');
 for (const [name, text] of [['logo', svg], ['mark', mark]]) {
   const doc = new window.DOMParser().parseFromString(text, 'image/svg+xml');

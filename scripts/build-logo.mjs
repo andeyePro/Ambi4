@@ -27,11 +27,6 @@
  * one of its own periods per iteration, and every duration divides the 12 s
  * master loop, so the loop point is invisible.
  *
- * The logo and the mark have no backdrop: outside the dial they are transparent.
- * Only the social card is filled, because a link preview is a full rectangle.
- * The mark's long ticks take the mid tone, which shows on a light browser tab
- * as well as a dark one.
- *
  * frameSvg(t) evaluates the same keyframes in JS and emits a static SVG of the
  * pose at time t, so the animation can be checked without a browser.
  */
@@ -57,7 +52,7 @@ const HUB_R = +(FACE_R * 0.45).toFixed(2);
 
 // global.css dark theme (the rough is the dark theme)
 const C = {
-  backdrop: '#25231f', // the social card's fill, sampled from the rough logo
+  backdrop: '#25231f', // the rough logo's background, sampled from it
   ring: '#96703a',
   pointer: '#ffb454', // --knob-pointer
   tick: '#8c7f6a',
@@ -290,9 +285,10 @@ export function buildSvg({ t = null, mark = false } = {}) {
   const dash = num(span);
 
   const body =
+    `<path d="M0 0H100V100H0z" fill="${C.backdrop}"/>` +
     `<g fill="none" stroke-linecap="round">` +
     (mark ? '' : `<path d="${minor}" stroke="${C.tick}"/>`) +
-    `<path d="${major}" stroke="${mark ? C.tick : C.tickMajor}" stroke-width="1.8"/>` +
+    `<path d="${major}" stroke="${C.tickMajor}" stroke-width="1.8"/>` +
     `<g transform="rotate(${m0} 50 50)"><g${anim('m', dM)}><path${frame || mark ? '' : ' class="r"'} d="${arc}" stroke="${C.pointer}" stroke-opacity=".5" stroke-width="11" stroke-linecap="butt" stroke-dasharray="${dash} 300"/></g></g>` +
     `<circle cx="50" cy="50" r="36" stroke="${C.ring}" stroke-width="2.5"/>` +
     `</g>` +

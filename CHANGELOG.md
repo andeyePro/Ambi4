@@ -2,11 +2,6 @@
 
 ## 2027-01-01
 
-- [x] **27.0 beta 34: the icon has no brown square**
-  - The Ambi4 icon and the animated logo are see-through outside the dial, so the browser tab shows through instead of a brown square.
-  - In the small icon the long marks round the dial are a mid brown, so that they show on a light tab as well as a dark one.
-  - The picture a shared link shows keeps its dark background, because it fills a rectangle.
-
 - [x] **27.0 beta 33: a pause from the lock screen or Dynamic Island can always be undone**
   - **On an iPhone, a pause from the Dynamic Island could leave Ambi4 silent for good.** Play there, Resume on the page, and even Stop then Play did nothing. iOS can take the sound away from a paused page, and Ambi4 believed Safari when it said the sound was back.
   - Now **one press of Resume or Play on the page brings the music back**. Ambi4 checks that the sound is really moving. If it is not within about 0.7 seconds, it starts the sound afresh and the piece goes on from the start of the bar you paused in.
