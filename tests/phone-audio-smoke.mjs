@@ -132,10 +132,78 @@ test('a run of notes reuses its worklet nodes, and none is ever left connected t
       for (const n of made) assert.ok(n.to.size > 0, 'a node whose note is over is connected to nothing: Safari runs it for ever');
     }
     assert.equal(made.length, 2, 'nodes made for 200 notes, two at a time');
+    assert.ok(made.every((n) => n.options.numberOfInputs === 0), 'a kernel that reads no input is handed one every block');
     assert.equal(made[0].posted.filter((m) => m.note).length, 99, 'a kept node was not given its notes');
   } finally {
     delete globalThis.AudioWorkletNode;
     [URL.createObjectURL] = URLs;
+  }
+});
+
+test('a filter at the voice\'s own resonance has no level of 1 behind it', async () => {
+  const { VOICES } = await import('../src/scripts/engine-voices.js');
+  const gains = (q) => {
+    const { CountingContext } = createAudioRig(createClock());
+    const ctx = new CountingContext();
+    let made = 0;
+    const make = ctx.createGain.bind(ctx);
+    ctx.createGain = () => { made++; return make(); };
+    const patch = structuredClone(VOICES.pad.warm.defaults);
+    patch.filter.q = q;
+    VOICES.pad.warm.play(ctx, ctx.createGain(), { midi: 60, freq: 261.6, when: 0.5, duration: 1, velocity: 0.7, pan: 0 }, patch);
+    return made;
+  };
+  assert.equal(gains(VOICES.pad.warm.defaults.filter.q), gains(6) - 1);
+});
+
+test('two drawings share one frame, a wasted frame teaches the clock, and one that fails takes only itself down', async () => {
+  const before = Object.fromEntries(['window', 'requestAnimationFrame', 'setTimeout', 'clearTimeout'].map((k) => [k, globalThis[k]]));
+  let frame = null;
+  let sleep = null;
+  let asked = 0;
+  try {
+    globalThis.window = { devicePixelRatio: 3, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }) };
+    globalThis.requestAnimationFrame = (fn) => { asked++; frame = fn; return asked; };
+    globalThis.setTimeout = (fn, ms) => { if (ms === undefined) return 0; sleep = { fn, ms }; return 1; };
+    globalThis.clearTimeout = () => { sleep = null; };
+    const { onFrame, pixelRatio } = await import('../src/scripts/frame-clock.js?phone');
+    assert.equal(pixelRatio(), 2, 'a phone paints the third pixel nobody can see');
+    const drawn = { scope: 0, roll: 0 };
+    const draw = (name) => function again() { drawn[name]++; onFrame(again, 1000 / 30); };
+    onFrame(draw('scope'));
+    onFrame(draw('roll'));
+    let t = 1000;
+    const tick = () => { const f = frame; frame = null; f(t); };
+    tick();
+    for (let i = 0; i < 30; i++) {
+      assert.equal(frame, null, 'a frame was asked for in between');
+      const { fn, ms } = sleep;
+      sleep = null;
+      fn();
+      t += Math.max(ms, 1000 / 30);
+      tick();
+    }
+    assert.deepEqual(drawn, { scope: 31, roll: 31 });
+    assert.equal(asked, 31, 'frames asked for, two drawings');
+    // A browser that answers at once runs a frame too early: next time, later.
+    const first = sleep.ms;
+    sleep.fn();
+    sleep = null;
+    t += first;
+    tick();
+    assert.equal(drawn.scope, 31, 'drawn before it was due');
+    while (drawn.scope === 31) {
+      if (sleep) { t += sleep.ms; sleep.fn(); sleep = null; } else t += 5;
+      tick();
+    }
+    assert.ok(sleep.ms > first, 'the same frame would be wasted again');
+    onFrame(() => { throw new Error('a drawing failed'); });
+    sleep.fn();
+    t += 40;
+    tick();
+    assert.equal(drawn.scope, 33, 'one drawing took the other with it');
+  } finally {
+    Object.assign(globalThis, before);
   }
 });
 

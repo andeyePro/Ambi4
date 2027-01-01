@@ -135,13 +135,13 @@
  *   the canvas's current CSS box rather than returning stale/null data.
  *
  * All three live-drawing exports are devicePixelRatio-aware (capped, see
- * MAX_DPR) and redraw on size changes (ResizeObserver, device-pixel-
+ * pixelRatio()) and redraw on size changes (ResizeObserver, device-pixel-
  * content-box where supported). Colours come from --scope-bg / --scope-grid
  * / --scope-trace with amber fallbacks.
  *
  * Shape numbers follow the v5 contract: 0 sine, 1 triangle, 2 sawtooth,
  * 3 square; fractional values interpolate the Fourier coefficients (the same
- * morph the voices use, reimplemented locally — this module imports nothing).
+ * morph the voices use, reimplemented locally).
  * Legacy string osc names ('sine'…'square') are accepted everywhere.
  *
  * v20: the 1..2 (triangle→saw) segment is a variable-skew triangle, not a
@@ -152,6 +152,7 @@
  * always matches what this module's own trace — and the real voices — play).
  */
 
+import { offFrame, onFrame, pixelRatio } from './frame-clock.js';
 import { VOWEL_HOME, vowelBank, bankMagnitude } from './vowel-formants.js';
 
 // ---------------------------------------------------------------------------
@@ -215,14 +216,8 @@ function frameIntervalMs() {
     ? REDUCED_MOTION_INTERVAL_MS
     : Math.max(FRAME_INTERVAL_MS, 1000 / tierFps);
 }
-// v14 05:4xZ: MAX_DPR=2 rendered soft under browser zoom on retina (effective
-// dpr ~2.5-3). Raised to 3 — this canvas is small (device pixel count stays
-// modest even at dpr 3), and the 30fps frame-rate cap (not backing-store
-// size) carries the v9 thermal/perf budget, so this doesn't reopen that
-// issue.
-const MAX_DPR = 3;
 const GLOW_ALPHA = 0.25;
-const TRACE_COLUMNS_PER_PX = 1; // live-trace columns per CSS px, two points each (see buildTracePath)
+const TRACE_COLUMNS_PER_PX = 0.5; // live-trace columns per CSS px, two points each (see buildTracePath): one a pixel cost 4% of the page and differs only on dense noise
 const GLOW_LINE_WIDTH = 6;
 const DIM_ALPHA = 0.35; // trace alpha multiplier while the silence floor is showing
 
@@ -678,15 +673,6 @@ function cssColor(canvas, name, fallback) {
   }
 }
 
-function currentDpr() {
-  try {
-    const raw = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-    return Math.min(MAX_DPR, raw);
-  } catch {
-    return 1;
-  }
-}
-
 /**
  * Measures the canvas's current CSS box (no side effects on the canvas
  * itself) — the shared measurement step fitCanvas uses before it sizes the
@@ -724,7 +710,7 @@ function measureCanvasCssSize(canvas) {
 
 /** Sizes the backing store to CSS px × dpr; returns the CSS-px draw size. */
 function fitCanvas(canvas, ctx) {
-  const dpr = currentDpr();
+  const dpr = pixelRatio();
   const { w, h } = measureCanvasCssSize(canvas);
   const bw = Math.round(w * dpr);
   const bh = Math.round(h * dpr);
@@ -776,20 +762,19 @@ function drawGraticule(canvas, ctx, colors) {
 
   ctx.strokeStyle = grid;
   ctx.lineWidth = 1;
+  // One stroke for the lot: each is a message to the process that draws.
+  ctx.beginPath();
   for (let i = 0; i <= GRID_COLS; i++) {
     const x = snapHairline((w * i) / GRID_COLS, dpr);
-    ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, h);
-    ctx.stroke();
   }
   for (let j = 0; j <= GRID_ROWS; j++) {
     const y = snapHairline((h * j) / GRID_ROWS, dpr);
-    ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y);
-    ctx.stroke();
   }
+  ctx.stroke();
 
   return { w, h, dpr };
 }
@@ -800,14 +785,14 @@ function drawGraticule(canvas, ctx, colors) {
  * caller stroking the same trace twice (glow, then line) builds it once.
  *
  * A live window is 4096 samples, several to every CSS pixel of the canvas.
- * Where there are more than two a pixel, each pixel column is drawn as the
- * lowest and highest sample in it, in the order they came: the same envelope
+ * Where there are more than one a pixel, each column of two pixels is drawn as
+ * the lowest and highest sample in it, in the order they came: the same envelope
  * under a line two pixels wide, and no peak can be missed. This was
  * the single largest cost of the page in view (tests/power-budget-smoke.mjs).
  */
-function buildTracePath(ctx, samples, w, mid, amp) {
+function buildTracePath(ctx, samples, w, mid, amp, gain = 1) {
   const n = samples.length;
-  const yOf = (v) => mid - clampRange(v, -1.2, 1.2) * amp;
+  const yOf = (v) => mid - clampRange(v * gain, -1.2, 1.2) * amp;
   ctx.beginPath();
   ctx.moveTo(0, yOf(samples[0]));
   const columns = Math.max(1, Math.round(w * TRACE_COLUMNS_PER_PX));
@@ -845,7 +830,7 @@ function buildTracePath(ctx, samples, w, mid, amp) {
  * full `h` — a track confined to its own horizontal band rather than the
  * whole canvas.
  */
-function strokeTraceLine(ctx, samples, w, h, color, dimFactor, thin = false, band = null) {
+function strokeTraceLine(ctx, samples, w, h, color, dimFactor, thin = false, band = null, gain = 1) {
   if (!samples || samples.length < 2) return;
 
   ctx.strokeStyle = color;
@@ -854,7 +839,7 @@ function strokeTraceLine(ctx, samples, w, h, color, dimFactor, thin = false, ban
 
   const mid = band ? band.mid : h / 2;
   const amp = band ? band.amp : h * TRACE_HEIGHT;
-  buildTracePath(ctx, samples, w, mid, amp);
+  buildTracePath(ctx, samples, w, mid, amp, gain);
 
   if (thin) {
     ctx.globalAlpha = dimFactor;
@@ -889,22 +874,20 @@ function strokeTraceLine(ctx, samples, w, h, color, dimFactor, thin = false, ban
  * pair since both attachMultiScope draw paths (overlay: full-canvas;
  * spread: its own band) already have those numbers computed.
  */
-function strokeTotalTraceLine(ctx, samples, w, mid, amp, dimFactor) {
+function strokeTotalTraceLine(ctx, samples, w, mid, amp, gain) {
   if (!samples || samples.length < 2) return;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.globalAlpha = dimFactor;
+  ctx.globalAlpha = 1;
 
   ctx.strokeStyle = TOTAL_TRACE_OUTLINE_COLOR;
   ctx.lineWidth = TOTAL_TRACE_OUTLINE_WIDTH;
-  buildTracePath(ctx, samples, w, mid, amp);
+  buildTracePath(ctx, samples, w, mid, amp, gain);
   ctx.stroke();
 
   ctx.strokeStyle = TOTAL_TRACE_COLOR;
   ctx.lineWidth = TOTAL_TRACE_LINE_WIDTH;
   ctx.stroke();
-
-  ctx.globalAlpha = 1;
 }
 
 /**
@@ -916,7 +899,7 @@ function drawScope(canvas, ctx, samples, colors, opts) {
   const resolved = colors || readScopeColors(canvas);
   const { w, h, dpr } = drawGraticule(canvas, ctx, resolved);
   const dimFactor = opts && opts.dim ? DIM_ALPHA : 1;
-  strokeTraceLine(ctx, samples, w, h, resolved.trace, dimFactor);
+  strokeTraceLine(ctx, samples, w, h, resolved.trace, dimFactor, false, null, opts?.gain);
   return { w, h, dpr };
 }
 
@@ -1217,22 +1200,6 @@ function updateGainPeak(state, target, ts) {
   }
 }
 
-// One scratch buffer per caller slot, reused frame to frame (2026-11-06 hunt:
-// a fresh Float32Array per track per frame was ~2.9 MB/s of garbage at 30 fps
-// with six tracks). A trace is drawn before the next is scaled, so a slot is
-// free again by the time it is asked for.
-const scaleScratch = new Map();
-function scaleWindow(win, factor, slot = 'default') {
-  if (factor === 1) return win;
-  let out = scaleScratch.get(slot);
-  if (!out || out.length !== win.length) {
-    out = new Float32Array(win.length);
-    scaleScratch.set(slot, out);
-  }
-  for (let i = 0; i < win.length; i++) out[i] = win[i] * factor;
-  return out;
-}
-
 /**
  * Rising-edge trigger: start the trace at a −→+ zero crossing. Slow pads are
  * near-DC across a single buffer and may have no edge at all in the search
@@ -1263,12 +1230,6 @@ function isDocumentHidden() {
   }
 }
 
-// Every requestAnimationFrame makes the browser run a whole frame, drawn or
-// not. So after a drawn frame the loop sleeps on a timer until this long
-// before the next one is due, and only then asks for a frame: the display
-// still decides when it lands, and the frames in between are never made.
-const FRAME_REST_MARGIN_MS = 15;
-
 /** The audio clock behind this analyser is stopped, so its samples cannot change. */
 function isClockHeld(analyser) {
   const state = analyser && analyser.context && analyser.context.state;
@@ -1277,7 +1238,7 @@ function isClockHeld(analyser) {
 
 /**
  * Shared rAF-loop lifecycle: 30fps cap, 2fps under prefers-reduced-motion
- * (timestamp-gated on the frame clock, asleep on a timer between frames),
+ * (frame-clock.js, which every canvas shares),
  * IntersectionObserver viewport gating, document.hidden pause, and a
  * resize-triggered redraw while paused/no-rAF so a frozen frame stays
  * current. `onVisible`, if supplied, fires when the tab becomes visible
@@ -1288,60 +1249,35 @@ function isClockHeld(analyser) {
  */
 function createRafLoop(canvas, drawFrame, { onVisible, isStill } = {}) {
   let destroyed = false;
-  let rafId = null;
-  let restTimer = null; // asleep between two frames
+  let going = false;
   let still = false; // ended by isStill, not by being hidden or destroyed
   let inView = true; // no IO support → this axis never pauses the loop
   let intersectionObserver = null;
 
   function stopLoop() {
-    if (restTimer !== null) {
-      clearTimeout(restTimer);
-      restTimer = null;
-    }
-    if (rafId !== null) {
-      try {
-        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
-      } catch {
-        // ignore
-      }
-      rafId = null;
-    }
+    going = false;
+    offFrame(loop);
+  }
+
+  function loop(ts) {
+    going = !(destroyed || isDocumentHidden() || !inView);
+    if (!going) return;
+    drawFrame(ts);
+    if (typeof isStill === 'function' && isStill()) {
+      still = true;
+      going = false;
+    } else if (going) onFrame(loop, frameIntervalMs());
   }
 
   function ensureLoop() {
-    if (destroyed || rafId !== null || restTimer !== null || isDocumentHidden() || !inView) return;
+    if (destroyed || going || isDocumentHidden() || !inView) return;
     still = false;
-    const reqAF = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null;
-    if (!reqAF) {
+    if (typeof requestAnimationFrame !== 'function') {
       drawFrame(); // no rAF (bare Node): single static frame
       return;
     }
-    let lastFrameTs = -Infinity;
-    const loop = (ts) => {
-      if (destroyed || isDocumentHidden() || !inView) {
-        rafId = null;
-        return;
-      }
-      const interval = frameIntervalMs();
-      if (ts - lastFrameTs >= interval) {
-        lastFrameTs = ts;
-        drawFrame(ts);
-        if (typeof isStill === 'function' && isStill()) {
-          still = true;
-          rafId = null;
-          return;
-        }
-        rafId = null;
-        restTimer = setTimeout(() => {
-          restTimer = null;
-          rafId = reqAF(loop);
-        }, interval - FRAME_REST_MARGIN_MS);
-        return;
-      }
-      rafId = reqAF(loop);
-    };
-    rafId = reqAF(loop);
+    going = true;
+    onFrame(loop);
   }
 
   function onIntersect(entries) {
@@ -1386,7 +1322,7 @@ function createRafLoop(canvas, drawFrame, { onVisible, isStill } = {}) {
   }
 
   const ro = observeResize(canvas, () => {
-    if (!destroyed && rafId === null && restTimer === null) {
+    if (!destroyed && !going) {
       try {
         drawFrame();
       } catch {
@@ -1480,7 +1416,7 @@ export function attachLiveScope(canvas, analyser) {
       const silent = trace.gainPeak < SILENCE_FLOOR;
       const gain = silent ? 0 : Math.min(GAIN_MAX, 1 / trace.gainPeak);
       const window = triggeredWindow(trace, data);
-      const size = drawScope(canvas, ctx, scaleWindow(window, gain), themeColors, { dim: silent });
+      const size = drawScope(canvas, ctx, window, themeColors, { dim: silent, gain });
       if (size) {
         const label = silent ? 'silent' : `×${gain.toFixed(1)} (${(20 * Math.log10(gain)).toFixed(1)} dB)`;
         drawGainReadout(ctx, size.w, size.h, label, themeColors.trace, size.dpr);
@@ -1527,7 +1463,7 @@ export function attachLiveScope(canvas, analyser) {
 //
 // attachMultiScope prefers the live engine.getTracks() list — for lane
 // count/order AND legend labels — over the hardcoded MULTISCOPE_ALL_TRACKS
-// fallback above. This module imports nothing (see the header doc), so this
+// fallback above. This
 // is a local reimplementation of the same validate-or-null shape used in
 // visualiser.js's own trackRegistryFromEngine().
 
@@ -1959,7 +1895,7 @@ export function attachMultiScope(canvas, engine, opts) {
     const gain = Math.min(GAIN_MAX, 1 / st.gainPeak);
     const windowSamples = triggeredWindow(st, data);
     const color = trackColors.get(id) || themeColors.trace;
-    strokeTraceLine(ctx, scaleWindow(windowSamples, gain), w, h, color, 1, false, band);
+    strokeTraceLine(ctx, windowSamples, w, h, color, 1, false, band, gain);
   }
 
   /** The v26 total (master) trace for the current frame, at vertical centre `mid`/amplitude `amp`. */
@@ -1971,7 +1907,7 @@ export function attachMultiScope(canvas, engine, opts) {
     if (totalTraceState.gainPeak < SILENCE_FLOOR) return; // same "silent draws nothing" rule as every other trace
     const gain = Math.min(GAIN_MAX, 1 / totalTraceState.gainPeak);
     const windowSamples = triggeredWindow(totalTraceState, data);
-    strokeTotalTraceLine(ctx, scaleWindow(windowSamples, gain), w, mid, amp, 1);
+    strokeTotalTraceLine(ctx, windowSamples, w, mid, amp, gain);
   }
 
   function totalTraceActive() {
@@ -2077,7 +2013,7 @@ export function attachMultiScope(canvas, engine, opts) {
     getLayout() {
       if (lastLayout) return lastLayout;
       const { w, h } = measureCanvasCssSize(canvas);
-      return { width: w, height: h, dpr: currentDpr(), spread, bands: computeBands(h) };
+      return { width: w, height: h, dpr: pixelRatio(), spread, bands: computeBands(h) };
     },
     destroy() {
       if (destroyed) return;

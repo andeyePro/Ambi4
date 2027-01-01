@@ -1,5 +1,14 @@
 # Changelog
 
+## 2027-01-01
+
+- [x] **27.0 beta 30: Low is a real saving**
+  - **Processor** at **Low** now takes about a fifth less of a processor than Full did before, where it used to take almost as much. Its displays draw 15 times a second instead of 24. If your phone gets warm, set it to Low: the notes are the same and the reverb is shorter.
+  - **Eco** is still the lightest, a third below Full. Its piano roll draws 10 times a second instead of 15.
+  - **Full** takes about 6% less. The oscilloscope and the piano roll draw together in one frame, instead of each waking the screen for its own.
+  - On a touch screen they are drawn at two pixels to a point, not three, which you cannot see at the distance a phone is held. The oscilloscope's line has half the points, which shows only in dense noise, as a slightly more open weave.
+  - No genre, preset or voice changed. Each voice was rendered before and after, and what differs is at least 78 dB below the note.
+
 ## 2026-12-31
 
 - [x] **27.0 beta 29: a band with a theme, on a phone too**
