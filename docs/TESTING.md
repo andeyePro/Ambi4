@@ -173,6 +173,8 @@ node tests/listening-fixes-smoke.mjs  # hidden genres stay on their own instrume
 node tests/stop-tail-smoke.mjs       # Stop, Finish and Pause then Stop: nothing of the old piece is left to sound in the next
 node tests/tiny-dial-page.mjs        # on the built page: Undo from a tiny dial, a Recipe line's highlight let go
 node tests/blues-smoke.mjs  # a melody scale in cents, bars left free, a chord rhythm, and 12-Bar Blues bar by bar
+node tests/acid-house-smoke.mjs     # the bass pattern, open hats, sweeping spreads, and Acid House on 24 seeds
+node tests/acid-house-page.mjs      # on the built page: the link, and the same rules entered by hand on another genre
 node tests/turns-lead-smoke.mjs    # tracks that take turns and a melody in phrases, over twenty long pieces
 node tests/walking-bass-smoke.mjs  # the walking bass: the line over thousands of seeds, and in the engine
 node tests/feel-smoke.mjs          # swung takes, triplets, slowdowns under a slur, the arp grid under Auto, Enters
@@ -292,7 +294,8 @@ a sweep that cries wolf is a sweep that stops being run.
 | long-render-drive | the real page and engine rendered OFFLINE for eight minutes (Far Rain, Lofi Beats, Synthwave; Energy 0-100 and Change Never/Often typed into the dials mid-play): no lone step in the output that no track accounts for, none in any track outside a drum's noise burst, and a canary step that must be found; ~50 s |
 | genre-measure-drive | every stock genre, 48 bars: notes per bar per track, silence, out-of-scale notes, loudness per bar, chord-loop adherence, and each genre's median within 4 dB of the public genres'; ~12 min |
 | turns-lamp-drive | 12-Bar Blues just started: tracks on Auto that wait their turn have "rests" beside their name, within the name's room from 1280 to 320 px wide; the lamp says how much each plays; Stop clears it; ~10 s |
-| mix-balance-drive | 12-Bar Blues on sixteen seeds, rendered offline: each part's loudness beside the whole and how often it stands clear, on models of headphones, a small speaker, a phone and a car; the piece's LUFS, true peak, and how hard the limiter works; ~1 min |
+| squelch-render | Squelch and the drum machine, one note at a time, rendered offline: a slide strikes nothing, an accent opens the filter and closes it sooner, accents build up, the filter's slope, an open hat as long as its tie; ~10 s |
+| mix-balance-drive | 12-Bar Blues on sixteen seeds and Acid House on eight, rendered offline: each part's loudness beside the whole and how often it stands clear, on models of headphones, a small speaker, a phone and a car; the piece's LUFS, true peak, and how hard the limiter works; ~1 min |
 | undo-everywhere-drive | 72 actions, each diffed at the page store and the engine before, after ⌘Z and after ⇧⌘Z; a no-change gesture leaves no entry; ~9 min |
 | share-browser-drive, presets-drive | a minted link re-opened and compared at the engine, every path; presets save/overwrite/load/delete/caps/full storage |
 | chosen-drive, pitch-drive, section-drive | the grid's engine readouts |
@@ -1376,6 +1379,14 @@ A genre rebuilt by hand (the rebuild rule, owner 2026-12-15)
 - [ ] 12-Bar Blues: the lead and the bass sound like one band. In Rules, Listens
       on the melody and bass rows at 0 lets each play its own part; at 100 the
       lead lands with the bass, and the bass fills where the lead rests.
+- [ ] Acid House: choose it, or open `/#genre=acid-house`. One bar of squelching bass
+      repeats, sliding between some notes and harder on others; its filter opens over
+      sixteen bars and drops back. Drum machine under it, a fill every eighth bar, the
+      kick gone in every second one. A short chord comes and goes. No tune.
+- [ ] Acid House, Rules: under the Line-up, Bass pattern, move each dial and Apply. In Kit
+      patterns a step on the High row goes rest, hit, open. Spreads sweep set to Drift
+      makes the filter wander in place of climbing.
+- [ ] Squelch, in the bass's voice editor: Accent and Steep at 0 is the old sound.
 - [ ] In Rules, change the pad's voice and Apply, change it back and Apply: it
       sounds as it did.
 - [ ] On any genre, choose Double bass and

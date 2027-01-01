@@ -179,7 +179,7 @@ const GENRES = readdirSync(GENRE_DIR)
 // names one. All twelve files stay; four are simply never offered (see
 // HIDDEN_GENRES in index.astro).
 // Blues made it thirteen (27.0 beta 16).
-const GENRE_COUNT = 15;
+const GENRE_COUNT = 16;
 
 const seededRng = (seed) => () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
@@ -744,9 +744,9 @@ test('a fallback kit compiles to manual sequencers, one per groove', () => {
       const slots = sequencerStepsPerBar(params.timeSignature);
       for (const lane of PERCUSSION_LANES) {
         const mask = grooves[i][lane] ?? '';
-        const written = sequencer.steps[lane].map((step) => (step.on ? 'x' : '-')).join('');
+        const written = sequencer.steps[lane].map((step) => (!step.on ? '-' : step.tie ? 'o' : 'x')).join('');
         const expected = Array.from({ length: SEQUENCER_STEP_COUNT }, (unused, slot) => (
-          slot < Math.min(slots, mask.length) && mask[slot] === 'x' ? 'x' : '-'
+          slot < Math.min(slots, mask.length) && /[xo]/.test(mask[slot]) ? mask[slot] : '-'
         )).join('');
         assert.equal(written, expected, `${genre.slug}: groove ${i} lane ${lane}`);
       }

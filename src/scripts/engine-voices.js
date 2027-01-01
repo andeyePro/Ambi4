@@ -512,6 +512,8 @@ function createRig(ctx, destination, note) {
   // Pitch params that are not an oscillator's `frequency` — the worklet
   // oscillator's own a-rate `frequency` — registered through retune().
   const pitchParams = [];
+  // What a voice does besides changing pitch when a slur takes the note over.
+  let onSlur = null;
   // The filters, and whether anything in the note is in stereo — see finish().
   const filters = [];
   let stereo = false;
@@ -696,6 +698,11 @@ function createRig(ctx, destination, note) {
       });
     },
 
+    /** Call `fn({ at, velocity })` at each slur this note is taken over by. */
+    slurred(fn) {
+      onSlur = fn;
+    },
+
     /** Retire one source early — used by grains and one-shot transients. */
     stopAt(node, time) {
       const entry = entryFor(node);
@@ -872,6 +879,7 @@ function createRig(ctx, destination, note) {
       layer.param.setTargetAtTime(SILENCE, sustainEnd, layer.release / 5);
     }
     held.until = sustainEnd;
+    onSlur?.({ at, velocity });
 
     // Web Audio lets a later stop() supersede an earlier one that has not yet
     // fired, which is what keeps the sources alive through the new note.
@@ -1454,6 +1462,16 @@ const strikeFields = (patch, d) => {
   return Object.fromEntries(Object.entries(d.strike).map(([key, own]) => [key, inRange(asked[key], 0, 1, own)]));
 };
 
+/** Squelch's own dials, patch over defaults, clamped to the registry. */
+const squelchOf = (patch, d) => {
+  const asked = part(patch, 'squelch');
+  return {
+    decay: inRange(asked.decay, 0.03, 2.5, d.squelch.decay),
+    accent: inRange(asked.accent, 0, 1, d.squelch.accent),
+    steep: inRange(asked.steep, 0, 1, d.squelch.steep),
+  };
+};
+
 /**
  * The overtone tables, `[ratio, mix, span]` per partial: the ratio over the
  * note, the level, and how long that partial rings relative to the whole.
@@ -1675,6 +1693,7 @@ function patchFor(defaults, patch, kind = null) {
     // The Plucked-string section, on the two voices that publish it.
     ...(plucked(d) ? { pluck: pluckOf(patch, d) } : {}),
     ...(d.strike ? { strike: strikeFields(patch, d) } : {}),
+    ...(d.squelch ? { squelch: squelchOf(patch, d) } : {}),
     // The Pulse & sync section, on Pulse bass and Sync lead.
     ...(pulsed(d) ? { pulse: pulseOf(patch, d) } : {}),
     // The electric piano's, the organ's or the electric guitar's own section.
@@ -2090,6 +2109,7 @@ const DEFAULTS = {
       filter: { type: 'lowpass', cutoff: 455, q: 9, envAmount: 1 },
       adsr: { attack: 0.006, decay: 0.01, sustain: 1, release: 0.12 },
       sends: { reverb: 0.05, delay: 0.06 },
+      squelch: { decay: 0.22, accent: 0, steep: 0 },
     },
     upright: {
       source: {
@@ -2419,6 +2439,20 @@ const DEFAULTS = {
         high: { adsr: { attack: 0.002, decay: 0.028, sustain: 0, release: 0.05 } },
       },
     },
+    // A drum machine's kick, clap and hat, shut or open.
+    machine: {
+      source: {
+        osc1: 'sine', osc2: null, shape1: 0, shape2: null, mix: 0, detune: 0, pitch: 0, noise: 1, noiseType: 'white',
+      },
+      filter: { type: 'lowpass', cutoff: 12000, q: 0.7, envAmount: 0 },
+      adsr: { attack: 0.001, decay: 0.16, sustain: 0, release: 0.05 },
+      sends: { reverb: 0.1, delay: 0 },
+      perKind: {
+        low: { adsr: { attack: 0.002, decay: 0.34, sustain: 0, release: 0.05 } },
+        mid: { adsr: { attack: 0.001, decay: 0.16, sustain: 0, release: 0.05 } },
+        high: { adsr: { attack: 0.001, decay: 0.045, sustain: 0, release: 0.05 } },
+      },
+    },
     // A kick, a snare and a closed hi-hat (modal-models.js). Each sound's Decay
     // scales the ring its model has.
     acoustic: {
@@ -2531,7 +2565,7 @@ const CONTROLS = {
     sawbass: { source: true, filter: true, adsr: true, sends: true },
     // One layer again, like breath: the squelch is the filter, not a blend.
     acid: {
-      source: ['shape1', 'octave', 'fold'], filter: true, adsr: true, sends: true,
+      source: ['shape1', 'octave', 'fold'], squelch: true, filter: true, adsr: true, sends: true,
     },
     upright: { source: true, filter: true, adsr: true, sends: true },
     double: { source: ['octave'], pluck: true, filter: ['type', 'cutoff', 'q'], adsr: true, sends: true },
@@ -2600,6 +2634,9 @@ const CONTROLS = {
       source: ['shape1', 'pitch', 'noise', 'noiseType'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
     },
     dust: {
+      source: ['shape1', 'pitch', 'noise', 'noiseType'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
+    },
+    machine: {
       source: ['shape1', 'pitch', 'noise', 'noiseType'], filter: ['type', 'cutoff', 'q'], adsr: true, sends: true,
     },
   },
@@ -2769,6 +2806,8 @@ const ENGINE_TYPES = {
     // Kick and snare are both a bending skin — the snare's is buried under a
     // puff of noise, but it is there and it is what gives the kit its weight.
     dust: 'physical',
+    // A sine and filtered noise, and nothing that stands for a skin.
+    machine: 'subtractive',
   },
 };
 
@@ -3328,10 +3367,38 @@ function bassSawbass(ctx, destination, note, patch) {
   return finishSustained(rig, { amp: amp.gain, freq: f, peak, release, end, p });
 }
 
+/** The velocities an accent begins at and is whole by. */
+const ACCENT_FROM = 0.78;
+const ACCENT_WHOLE = 0.92;
+/** The most octaves one accent opens the filter by, and how far a run of them can. */
+const ACCENT_OCTAVES = 1;
+const ACCENT_MOST = 2;
+/** An accented note's filter closes at least this fast, in seconds. */
+const ACCENT_DECAY = 0.2;
+/** What is left of one accent this many seconds later is a third of it, and the next adds to that. */
+const ACCENT_MEMORY = 0.25;
+/** Per track input: the accents' charge, and when it was last topped up. */
+const ACCENTS = new WeakMap();
+
+/** How many octaves an accent of `amount` at `t` opens the filter by: more, the closer it follows others. */
+function accentLift(destination, t, amount) {
+  const was = ACCENTS.get(destination);
+  const left = was && t >= was.t ? was.charge * Math.exp((was.t - t) / ACCENT_MEMORY) : 0;
+  const charge = Math.min(left + amount, ACCENT_MOST / ACCENT_OCTAVES);
+  ACCENTS.set(destination, { t, charge });
+  return charge * ACCENT_OCTAVES;
+}
+
 /**
  * Acid: one saw through a lowpass at Q 9 whose envelope is the whole voice —
  * open on the attack, shut by the end of the note, and the harder the note the
  * further it opens. Mono legato slides it, which is the other half of the sound.
+ *
+ * Its own section: `decay` is how long the filter takes to close. `accent` is
+ * what a note struck hard does besides being louder: the filter opens further
+ * and closes sooner, and accents that follow one another open it further still.
+ * A slurred note goes on closing where the last one was, unless it is accented.
+ * `steep` brings in a second filter on the same cutoff, from 12 dB an octave to 24.
  */
 function bassAcid(ctx, destination, note, patch) {
   const p = patchFor(DEFAULTS.bass.acid, patch);
@@ -3343,15 +3410,49 @@ function bassAcid(ctx, destination, note, patch) {
   const t = timeOf(ctx, note);
   const v = velOf(note);
   const dur = durOf(note, 2);
+  const s = p ? p.squelch : DEFAULTS.bass.acid.squelch;
 
   const amp = rig.gain(SILENCE);
   const { node: lowpass, out: filtered } = mainFilter(rig, p, { type: 'lowpass', freq: f * 7, q: 9 });
   amp.connect(lowpass);
-  filtered.connect(rig.out);
+  const cutoffs = [lowpass.frequency];
+  if (s.steep > 0) {
+    // Three octaves above the cutoff at the least, on it at the most.
+    const second = rig.filter('lowpass', 1000, 0);
+    cutoffs.push(second.frequency);
+    filtered.connect(second);
+    second.connect(rig.out);
+  } else filtered.connect(rig.out);
+  const above = (param) => (param === lowpass.frequency ? 1 : 2 ** (3 * (1 - s.steep)));
 
   const at = cutoffAt(p, f * 7);
-  lowpass.frequency.setValueAtTime(at(clamp(f * (6 + 20 * v), 180, 4000)), t);
-  lowpass.frequency.exponentialRampToValueAtTime(at(Math.max(f * 1.8, 80)), t + 0.22);
+  const shut = at(Math.max(f * 1.8, 80));
+  /** Where a note of this velocity opens the filter to, and how long it takes to close. */
+  const opening = (velocity, when) => {
+    const accent = s.accent * clamp((velocity - ACCENT_FROM) / (ACCENT_WHOLE - ACCENT_FROM), 0, 1);
+    const open = at(clamp(f * (6 + 20 * velocity), 180, 4000));
+    if (!accent) return { accent, open, decay: s.decay };
+    return {
+      accent,
+      open: Math.min(open * 2 ** accentLift(destination, when, accent), 9000),
+      decay: s.decay + (Math.min(s.decay, ACCENT_DECAY) - s.decay) * accent,
+    };
+  };
+  const { open, decay } = opening(v, t);
+  for (const param of cutoffs) {
+    param.setValueAtTime(Math.min(open * above(param), 18000), t);
+    param.exponentialRampToValueAtTime(Math.min(shut * above(param), 18000), t + decay);
+  }
+  // A slide does not strike the filter again, but an accent on it still opens it.
+  rig.slurred(({ at: when, velocity }) => {
+    const next = opening(velocity ?? v, when);
+    if (!next.accent) return;
+    for (const param of cutoffs) {
+      param.cancelAndHoldAtTime(when);
+      param.setTargetAtTime(Math.min(next.open * above(param), 18000), when, 0.003);
+      param.setTargetAtTime(Math.min(shut * above(param), 18000), when + 0.012, next.decay / 4);
+    }
+  });
 
   const [tone] = layersFor(p, [
     { type: 'sawtooth', group: 'a', ratio: 1, weight: 0.8, cents: 0, spread: 0 },
@@ -5371,6 +5472,51 @@ function percDust(ctx, destination, note, patch) {
   return rig.finish(end + 0.03);
 }
 
+/**
+ * A drum machine: every sound is a circuit and none is a recording. A sine that
+ * drops into a long thump with a click on its front; a clap, three quick bursts
+ * and a tail, over a short body; and a hat of bright noise, shut unless its
+ * stroke is tied to the next step, when it rings open until the tie ends.
+ */
+function percMachine(ctx, destination, note, patch) {
+  const rig = createRig(ctx, destination, note);
+  const kind = kindOf(note);
+  const p = patchFor(DEFAULTS.percussion.machine, patch, kind);
+  const t = timeOf(ctx, note);
+  const v = velOf(note);
+  const dur = durOf(note, 0.25);
+  // Its kick is nearly as loud every time, its clap less so, and its hats are where the accents are.
+  const peak = level(PEAK.percussion * { low: 1.1, mid: 1.15, high: 0.9 }[kind], v ** { low: 0.4, mid: 0.6, high: 1 }[kind]);
+  const amp = rig.gain(1);
+  amp.connect(insertFilter(rig, p, rig.out));
+  let end = t;
+
+  if (kind === 'low') {
+    end = membrane(rig, amp, { t, from: 210, to: 50, bend: 0.06, attack: 0.002, decay: 0.34, peak, p, hold: dur });
+    // What a small loudspeaker hears of the kick.
+    membrane(rig, amp, { t, type: 'triangle', from: 900, to: 160, bend: 0.03, attack: 0.001, decay: 0.05, peak: peak * 0.5, p, hold: dur, span: 0.15 });
+    noiseBurst(rig, amp, { t, freq: 2600, q: 0.8, decay: 0.01, peak: peak * 0.35, attack: 0.001, p, hold: dur, span: 0.03 });
+  } else if (kind === 'mid') {
+    // The bursts are hands a hundredth of a second apart.
+    for (const [late, span, loud] of [[0, 0.08, 0.7], [0.011, 0.08, 0.8], [0.022, 1, 1]]) {
+      const ends = noiseBurst(rig, amp, { t: t + late, freq: 1350, q: 1.3, decay: 0.16 * span, peak: peak * loud, attack: 0.001, p, hold: dur, span });
+      if (ends > end) end = ends;
+    }
+    membrane(rig, amp, { t: t + 0.022, from: 240, to: 180, bend: 0.03, attack: 0.001, decay: 0.07, peak: peak * 0.4, p, hold: dur, span: 0.45 });
+  } else {
+    const choke = rig.gain(1);
+    choke.connect(amp);
+    const open = note.held === true;
+    end = noiseBurst(rig, choke, { t, type: 'highpass', freq: 7600, q: 3, decay: open ? 1 : 0.045, peak: peak * (open ? 0.85 : 1), attack: 0.001, p, hold: dur, span: open ? 22 : 1 });
+    if (open && end > t + dur) {
+      // The next stroke shuts it.
+      choke.gain.setTargetAtTime(SILENCE, t + dur, 0.008);
+      end = t + dur + 0.07;
+    }
+  }
+  return rig.finish(end + 0.03);
+}
+
 // ---------------------------------------------------------------------------
 // 5. The library
 // ---------------------------------------------------------------------------
@@ -5703,6 +5849,15 @@ export const VOICES = {
       // Opt-in: the engine's voice wander never draws it.
       optIn: true,
     },
+    machine: {
+      label: 'Drum machine',
+      play: percMachine,
+      engineType: ENGINE_TYPES.percussion.machine,
+      defaults: DEFAULTS.percussion.machine,
+      controls: CONTROLS.percussion.machine,
+      // Opt-in: the engine's voice wander never draws it.
+      optIn: true,
+    },
   },
 };
 
@@ -5811,7 +5966,7 @@ const CATEGORIES = {
     cloud: 'noise', call: 'nature',
   },
   arp: { softPluck: 'synth', crystal: 'synth', marimba: 'mallets', muted: 'plucked', string: 'plucked' },
-  percussion: { soft: 'drums', hand: 'drums', tick: 'drums', dust: 'drums', acoustic: 'drums' },
+  percussion: { soft: 'drums', hand: 'drums', tick: 'drums', dust: 'drums', acoustic: 'drums', machine: 'drums' },
 };
 for (const [track, bank] of Object.entries(CATEGORIES)) {
   for (const [id, category] of Object.entries(bank)) {

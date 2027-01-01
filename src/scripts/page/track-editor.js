@@ -16,8 +16,9 @@ export { finderApi as soundFinder, sampleMatchApi as sampleMatch };
 
 const PLUCK_DIALS = [['damping', 'Damping'], ['brightness', 'Brightness'], ['position', 'Position'], ['finger', 'Finger']];
 const STRIKE_DIALS = [['vary', 'Vary'], ['bury', 'Bury'], ['buzz', 'Buzz']];
+const SQUELCH_DIALS = [['decay', 'Filter decay'], ['accent', 'Accent'], ['steep', 'Steepness']];
 /** The sections that say how a string is plucked and a kit is hit. */
-const PLAYED_SECTIONS = [['pluck', 'Plucked string', PLUCK_DIALS], ['strike', 'How it is hit', STRIKE_DIALS]];
+const PLAYED_SECTIONS = [['pluck', 'Plucked string', PLUCK_DIALS], ['strike', 'How it is hit', STRIKE_DIALS], ['squelch', 'Squelch', SQUELCH_DIALS]];
 /** The drum a dial acts on, as a test of its lane: any kick has a beater, only the snare rattles. */
 const ONE_DRUM = { 'strike.bury': (lane) => lane.kind === 'low', 'strike.buzz': (lane) => lane.key === 'mid' };
 /**
@@ -7226,7 +7227,7 @@ export function createTrackEditor(page) {
           const live = resolveTrackPatch(track, voice);
           if (live && live.filter && !filterDialLive(live.filter.type, key)) return false;
         }
-        if (['fm', 'additive', 'modal', 'pluck', 'strike', 'pulse'].includes(section) || INSTRUMENT_WORDS[section]) return !!(entry.defaults && entry.defaults[section] && key in entry.defaults[section]);
+        if (['fm', 'additive', 'modal', 'pluck', 'strike', 'squelch', 'pulse'].includes(section) || INSTRUMENT_WORDS[section]) return !!(entry.defaults && entry.defaults[section] && key in entry.defaults[section]);
         if (section === 'source' && !['osc1', 'osc2', 'shape1', 'shape2', 'mix', 'detune', 'octave'].includes(key)) {
           return !!(entry.defaults && entry.defaults.source && key in entry.defaults.source);
         }

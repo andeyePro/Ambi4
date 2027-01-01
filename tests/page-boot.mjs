@@ -4241,7 +4241,7 @@ try {
       // v0.0.64: only the two genres the owner did not criticise are offered.
       // The rest still exist as files — that is what keeps old share links
       // playing — and must not appear in the picker.
-      const PUBLIC = new Set(['synthwave', 'techno-tools', 'blues', 'phase-music']);
+      const PUBLIC = new Set(['synthwave', 'techno-tools', 'blues', 'phase-music', 'acid-house']);
       const HIDDEN = new Set(genres.map((g) => g.slug).filter((s) => !PUBLIC.has(s)));
       const shownButHidden = genres
         .filter((genre) => HIDDEN.has(genre.slug) && values().includes(`g:${genre.slug}`))
